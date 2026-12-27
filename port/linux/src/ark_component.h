@@ -8,10 +8,10 @@
 /* Private Win64 build for offline ODST and optional Halo 2/3 Preview.
  * Keep the official Ark package for setup and default launches.
  * Build from this base plus tools/ark-patches in order. */
-#define ARK_ODST_REVISION "6bdc6f6648a45dba820f35b89c82e0ba27f1c098"
+#define ARK_ODST_REVISION "0077d8bb275c70a923f28a67047b15edc0068d35"
 #define ARK_ODST_EXE "forerunner-odst.exe"
-#define ARK_ODST_NOTICES_SHA256 "8da19268d58c4a65679a61208541495ef0d50197dc2561ca9bc183029d145912"
-#define ARK_ODST_SHA256 "4b40a759b942c8e2203027d6708481a1b95de4fe1b2016b27a99121ce62a616b"
+#define ARK_ODST_NOTICES_SHA256 "710bdd0d8fbebfeb07c9237f91654b8e92bdab23e01db1f73aa876836ba3c63f"
+#define ARK_ODST_SHA256 "293db06ed899a851cd02f115f8c1939c3eebf8368ef6b8e72eba3996f91bea78"
 #define ARK_SDL_SHA256 "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
 static const struct {
 	const char *title, *mode, *formats;

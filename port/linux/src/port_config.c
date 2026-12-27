@@ -2750,7 +2750,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"separated by commas, 64 at most. A map is a multiplayer map's name\n"
 		"(bloodgulch), custom_maps\\<name> or a level's path; a gametype a\n"
 		"built-in's name (slayer, team_slayer, ctf...), an OpenCE gametype's\n"
-		"(swat...), a gametypes/<name>.toml or file=<saved gametype>." },
+		"(swat...), a gametypes/<name>.toml or file=<saved gametype>.\n"
+		"For campaign missions use a10:coop or a10:coop+difficulty=easy." },
 	{ "server.rotation_fallback", _config_boolean, "false", "HALO_SERVER_ROTATION_FALLBACK", _environment_value,
 		_platform_server,
 		"With no playable rotation entry, play bloodgulch:slayer rather than\n"
@@ -2865,7 +2866,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"for a server at home)." },
 	{ "server.coop_difficulty", _config_string, "\"normal\"", "HALO_SERVER_COOP_DIFFICULTY", _environment_value,
 		_platform_server,
-		"Co-op rotation entries' (<level>:coop) difficulty: \"easy\", \"normal\",\n"
+		"Default for <level>:coop without +difficulty. Choose \"easy\", \"normal\",\n"
 		"\"hard\" or \"impossible\"." },
 	{ "server.list_on_brokers", _config_boolean, "false", "HALO_SERVER_LIST_ON_BROKERS", _environment_value,
 		_platform_server,

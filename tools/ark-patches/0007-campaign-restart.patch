@@ -1,0 +1,379 @@
+Subject: Restart the active player's last loaded solo mission in the native basic menu
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 0077d8bb275c70a923f28a67047b15edc0068d35
+Upstream-License: GPL-3.0-or-later
+
+Forerunner adaptation of the existing profile and local campaign paths.
+BirchWoodGod, ccacc6b520752643ae489f9b0e613888cc158946 (mission and difficulty)
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+BirchWoodGod, 74ff192479dfd80e631136c44d083650d35a3bbe (local roster)
+https://github.com/ChupathingyCE/chupathingyce/pull/3995
+Milenko, 23a402337e5bb531fb3df6b3c06b51d84b1208dc (ODST campaign selection)
+https://github.com/ChupathingyCE/chupathingyce/pull/3780
+
+diff --git a/port/linux/game/halo2/h3_level.h b/port/linux/game/halo2/h3_level.h
+--- a/port/linux/game/halo2/h3_level.h
++++ b/port/linux/game/halo2/h3_level.h
+@@ -320,4 +320,6 @@
+ starts that mission at that difficulty. Call it when a mission starts or a checkpoint is taken. */
+ void h3_menu_campaign_saved(char const *mission, short difficulty);
++char const *h3_menu_last_solo(short *difficulty);
++boolean h3_menu_odst_campaign_file(char const *mission);
+ /* the front end's settings as the game takes them (h3_menu.c; the profile's file is read when first
+ asked): whether subtitles are shown (SUBTITLES: automatic and enabled yes - this mode showed them
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -673,4 +673,7 @@
+ /* (a Halo 2 level's sources open: its sounds, its bitmaps' pixels) */
+ static boolean halo2_mode_sources_open;
++/* Set by a completed level load. Consume once, on its first gameplay tick.
++ * A level need not have any scripts or squads to be a campaign mission. */
++static char h3_solo_candidate[64];
+ #endif
+ 
+@@ -716,4 +719,5 @@
+ 		/* (and its gravity lifts and man cannons: h2_phantoms.c) */
+ 		h3_phantoms_level_loaded(name);
++		snprintf(h3_solo_candidate, sizeof(h3_solo_candidate), "%s", name ? name : "");
+ 		/* (and Halo 3's gravity: h3_gameplay.c) */
+ 		{
+@@ -3241,4 +3245,17 @@
+ 	}
+ 	h3_campaign_update();
++	if (h3_solo_candidate[0])
++	{
++		boolean h3_coop_level_wanted(void);
++		boolean h3_level_direct_loaded(void);
++		boolean h3_survival_asked(void);
++		void h3_menu_campaign_saved(char const *mission, short difficulty);
++		short game_difficulty_level_get(void);
++
++		if (game_connection() == _game_connection_local && !h3_coop_level_wanted() &&
++			!h3_survival_asked() && h3_level_direct_loaded())
++			h3_menu_campaign_saved(h3_solo_candidate, game_difficulty_level_get());
++		h3_solo_candidate[0] = 0;
++	}
+ 	h3_ai_update();
+ 	h3_equipment_update();
+diff --git a/port/linux/game/halo2/h3_menu_basic.c b/port/linux/game/halo2/h3_menu_basic.c
+--- a/port/linux/game/halo2/h3_menu_basic.c
++++ b/port/linux/game/halo2/h3_menu_basic.c
+@@ -157,4 +157,5 @@
+ 	_basic_main_direct,
+ 	_basic_main_matchmaking,
++	_basic_main_restart,
+ 	NUMBER_OF_BASIC_MAIN_ROWS,
+ 
+@@ -626,4 +627,14 @@
+ }
+ 
++boolean h3_menu_odst_campaign_file(char const *mission)
++{
++	short k;
++
++	for (k = 0; k < BASIC_ODST_LEVELS; k++)
++		if (!strcmp(mission, basic_odst_levels[k].file))
++			return TRUE;
++	return FALSE;
++}
++
+ /* Forerunner direct MCC launches bypass the campaign lobby. Only a
+  * requested local party on a playable campaign map takes this route. */
+@@ -638,9 +649,5 @@
+ 	if (halo3odst_mode_active())
+ 	{
+-		short k;
+-		for (k = 0; k < BASIC_ODST_LEVELS; k++)
+-			if (!strcmp(mission, basic_odst_levels[k].file))
+-				break;
+-		if (k == BASIC_ODST_LEVELS)
++		if (!h3_menu_odst_campaign_file(mission))
+ 			return;
+ 	}
+@@ -1356,4 +1363,6 @@
+ 	rows[count++] = _basic_main_controls;
+ #endif
++	if (h3_menu_last_solo(NULL))
++		rows[count++] = _basic_main_restart;
+ 	rows[count++] = _basic_main_profile;
+ 	return count;
+@@ -1401,4 +1410,29 @@
+ 	case _basic_screen_main:
+ 		focus = main_row(focus);
++		if (focus == _basic_main_restart)
++		{
++			short difficulty;
++			char const *mission = h3_menu_last_solo(&difficulty);
++			char level[128];
++			FILE *file;
++
++			if (!mission)
++				break;
++			snprintf(level, sizeof(level), "%s%s.map", H3_MAPS_FOLDER, mission);
++			if (!(file = fopen(level, "rb")))
++			{
++				snprintf(basic.dialog, sizeof(basic.dialog), "Install %s.map to restart this mission.", mission);
++				basic.dialog_on = TRUE;
++				break;
++			}
++			fclose(file);
++			snprintf(level, sizeof(level), "levels\\%s\\%s\\%s", halo3odst_mode_active() ? "atlas" : "solo", mission, mission);
++			h3_survival_pick(FALSE, NONE);
++			h3_coop_solo_start();
++			main_set_difficulty(difficulty);
++			platform_log("h3 menu: basic: RESTART SOLO %s difficulty %d", mission, (int)difficulty);
++			main_set_map_name(level);
++			break;
++		}
+ 		if (focus == _basic_main_campaign || focus == _basic_main_firefight)
+ 		{
+@@ -2577,5 +2611,5 @@
+ 	{
+ 		static char const *const labels[NUMBER_OF_BASIC_MAIN_ROWS] = { "HOST GAME", "FIND GAME", "ONLINE GAMES", "CONTROLS", "PROFILE",
+-			"CAMPAIGN", "FIREFIGHT", "HOST ONLINE GAME", "DIRECT IP", "MATCHMAKING" };
++			"CAMPAIGN", "FIREFIGHT", "HOST ONLINE GAME", "DIRECT IP", "MATCHMAKING", "RESTART SOLO" };
+ 		short rows[NUMBER_OF_BASIC_MAIN_ROWS], count = main_rows(rows), k;
+ 		char name[MAXIMUM_PLAYER_PROFILE_NAME_LENGTH];
+@@ -2589,5 +2623,12 @@
+ 		if (basic_look)
+ 			h3_menu_basic_look_card(496.0f, y, 72.0f);
+-		if (odst)
++		if (focus >= 0 && focus < count && rows[focus] == _basic_main_restart)
++		{
++			static char const *const levels[] = { "Easy", "Normal", "Heroic", "Legendary" };
++			short difficulty;
++			char const *mission = h3_menu_last_solo(&difficulty);
++			snprintf(line, sizeof(line), "%s on %s from the beginning.", mission, levels[difficulty]);
++		}
++		else if (odst)
+ 			snprintf(line, sizeof(line), "Early. Expect rough edges.");
+ 		else
+diff --git a/port/linux/game/halo2/h3_menu.c b/port/linux/game/halo2/h3_menu.c
+--- a/port/linux/game/halo2/h3_menu.c
++++ b/port/linux/game/halo2/h3_menu.c
+@@ -874,4 +874,5 @@
+ {
+ 	boolean read, appearance_chosen, solo_saved;
++	long profile_index;
+ 	short options[H3M_PANE_SLOTS][H3M_PANE_ROWS];
+ 	short armor[2][4];
+@@ -2537,4 +2538,6 @@
+ 	if (profile_index != NONE && player_profile_get_enclosing_directory_path(profile_index, directory) && directory[0])
+ 		snprintf(known_directory, sizeof(known_directory), "%s", directory);
++	else if (profile_index != NONE)
++		return FALSE;
+ 	else
+ 		snprintf(directory, sizeof(directory), "%s", place ? "" : known_directory);
+@@ -2555,6 +2558,24 @@
+ static void game_settings_apply(void);
+ 
++/* A profile value is an identifier, never a path. ODST's arena names
++ * are not restart points and its story levels belong to a different title. */
++static boolean solo_mission_valid(char const *mission)
++{
++	int k;
++	boolean halo3odst_mode_active(void);
++
++	if (!mission || !mission[0])
++		return FALSE;
++	if (halo3odst_mode_active())
++		return h3_menu_odst_campaign_file(mission);
++	for (k = 1; k < (int)NUMBEROF(h3m_missions) - 1; k++)
++		if (!strcmp(mission, h3m_missions[k]))
++			return TRUE;
++	return FALSE;
++}
++
+ static void profile_read(void)
+ {
++	boolean own_file;
+ 	char path[400], line[200];
+ 	FILE *file;
+@@ -2569,5 +2590,7 @@
+ 	h3p.solo_difficulty = 1;
+ 	h3p.read = TRUE;
++	h3p.profile_index = player_ui_get_active_player_profile_index(0);
+ 	file = profile_path(path, sizeof(path), 0) ? fopen(path, "r") : NULL;
++	own_file = file != NULL;
+ 	if (!file)
+ 		file = profile_path(path, sizeof(path), 1) ? host_fopen(path, "r") : NULL;
+@@ -2615,10 +2638,12 @@
+ 		else if (!strcmp(word, "solo"))
+ 		{
+-			int difficulty = 1;
+-
+-			if (sscanf(line, "%*s %31s %d", h3p.solo_mission, &difficulty) == 2)
++			char mission[32], difficulty, extra;
++
++			if (own_file && sscanf(line, "%*s %31s %c %c", mission, &difficulty, &extra) == 2 &&
++				difficulty >= '0' && difficulty <= '3' && solo_mission_valid(mission))
+ 			{
++				snprintf(h3p.solo_mission, sizeof(h3p.solo_mission), "%s", mission);
+ 				h3p.solo_saved = TRUE;
+-				h3p.solo_difficulty = (short)(difficulty < 0 ? 0 : difficulty > 3 ? 3 : difficulty);
++				h3p.solo_difficulty = (short)(difficulty - '0');
+ 			}
+ 		}
+@@ -2631,7 +2656,11 @@
+ static void look_to_store(void);
+ 
+-static void profile_save(void)
+-{
+-	char path[400];
++static boolean profile_write(boolean mission)
++{
++	char path[400] = "", target[1024], temporary[1088];
++	void platform_translate_path(char const *, char *, unsigned long);
++	int posix_replace_file(char const *, char const *);
++	int posix_temporary_path(char const *, char *, unsigned long);
++	boolean staged, ok;
+ 	FILE *file;
+ 	short const *o;
+@@ -2645,11 +2674,20 @@
+ 		platform_log("h3 menu: no profile in use: %s", menus_campaign_profile_ensure() ? "the last one or a new one taken" : "none could be made");
+ 	}
+-	file = profile_path(path, sizeof(path), 0) ? fopen(path, "w") : NULL;
+-	if (!file)
++	staged = profile_path(path, sizeof(path), 0);
++	/* The title shim keeps all other Xbox filenames in memory. Resolve the
++	 * profile path first, then stage beside it on the host filesystem. */
++	file = NULL;
++	if (staged)
++	{
++		platform_translate_path(path, target, sizeof(target));
++		if (posix_temporary_path(target, temporary, sizeof(temporary)))
++			file = host_fopen(temporary, "w");
++	}
++	if (!staged && !mission)
+ 		file = profile_path(path, sizeof(path), 1) ? host_fopen(path, "w") : NULL;
+ 	if (!file)
+ 	{
+ 		platform_log("h3 menu: Halo 3's settings could not be saved (%s)", path);
+-		return;
++		return FALSE;
+ 	}
+ 	o = h3p.options[_h3m_slot_controls];
+@@ -2670,7 +2708,36 @@
+ 	if (h3p.solo_saved && h3p.solo_mission[0])
+ 		fprintf(file, "solo %s %d\n", h3p.solo_mission, (int)h3p.solo_difficulty);
+-	fclose(file);
++	ok = !ferror(file);
++	if (fclose(file))
++		ok = FALSE;
++	if (staged && (!ok || posix_replace_file(temporary, target)))
++	{
++#pragma push_macro("remove")
++#undef remove
++		remove(temporary);
++#pragma pop_macro("remove")
++		ok = FALSE;
++	}
++	if (!ok)
++	{
++		platform_log("h3 menu: could not commit profile %s", path);
++		return FALSE;
++	}
++	h3p.profile_index = player_ui_get_active_player_profile_index(0);
+ 	platform_log("h3 menu: Halo 3's settings saved to %s", path);
+-	look_to_store();
++	if (!mission)
++		look_to_store();
++	return TRUE;
++}
++
++static void profile_save(void)
++{
++	profile_write(FALSE);
++}
++
++static void profile_sync(void)
++{
++	if (!h3p.read || h3p.profile_index != player_ui_get_active_player_profile_index(0))
++		profile_read();
+ }
+ 
+@@ -2943,19 +3010,10 @@
+ int h3_menu_brightness_step(int delta)
+ {
+-	static boolean read_once;
+-	static long read_for;
+ 	short *brightness = &h3p.options[_h3m_slot_display][1];
+-	long profile_index;
+ 	short wanted;
+ 
+ 	if (!halo3_mode_active())
+ 		return NONE;
+-	profile_index = player_ui_get_active_player_profile_index(0);
+-	if (!h3p.read || !read_once || profile_index != read_for)
+-	{
+-		profile_read();
+-		read_once = TRUE;
+-		read_for = profile_index;
+-	}
++	profile_sync();
+ 	wanted = (short)((*brightness + (delta < 0 ? 4 : delta > 0 ? 1 : 0)) % 5);
+ 	if (wanted != *brightness)
+@@ -2964,6 +3022,4 @@
+ 		game_settings_apply();
+ 		profile_save();
+-		/* (a profile made for the save is the one these settings are now read for) */
+-		read_for = player_ui_get_active_player_profile_index(0);
+ 	}
+ 	return *brightness;
+@@ -3033,18 +3089,36 @@
+ }
+ 
+-/* the campaign's last mission started, for the main menu's RESUME SOLO GAME (the campaign's
+-code calls this as the player gets on: h3_level.h) */
++char const *h3_menu_last_solo(short *difficulty)
++{
++	if (player_ui_get_active_player_profile_index(0) == NONE)
++		return NULL;
++	profile_sync();
++	if (!h3p.solo_saved)
++		return NULL;
++	if (difficulty)
++		*difficulty = h3p.solo_difficulty;
++	return h3p.solo_mission;
++}
++
+ void h3_menu_campaign_saved(char const *mission, short difficulty)
+ {
+-	if (!mission || !mission[0])
++	boolean menus_campaign_profile_ensure(void);
++	void halo2_mode_profile_remember(void);
++
++	if (!solo_mission_valid(mission) || difficulty < 0 || difficulty > 3)
+ 		return;
+-	if (!h3p.read)
+-		profile_read();
++	if (player_ui_get_active_player_profile_index(0) == NONE && !menus_campaign_profile_ensure())
++		return;
++	halo2_mode_profile_remember();
++	profile_sync();
+ 	if (h3p.solo_saved && !strcmp(h3p.solo_mission, mission) && h3p.solo_difficulty == difficulty)
+ 		return;
+ 	snprintf(h3p.solo_mission, sizeof(h3p.solo_mission), "%s", mission);
+-	h3p.solo_difficulty = (short)(difficulty < 0 ? 0 : difficulty > 3 ? 3 : difficulty);
++	h3p.solo_difficulty = difficulty;
+ 	h3p.solo_saved = TRUE;
+-	profile_save();
++	if (!profile_write(TRUE))
++		profile_read();
++	else
++		platform_log("h3 menu: solo mission %s difficulty %d saved", mission, (int)difficulty);
+ }
+ 
+@@ -7765,5 +7839,4 @@
+ 			snprintf(level, sizeof(level), "levels\\solo\\%s\\%s", mission, mission);
+ 			platform_log("h3 menu: %s solo game: %s on %s", h3p.solo_saved ? "resume" : "start", level, h3m_difficulties[difficulty]);
+-			h3_menu_campaign_saved(mission, difficulty);
+ 			main_set_difficulty(difficulty);
+ 			h3_coop_solo_start();
+@@ -7808,5 +7881,4 @@
+ 			snprintf(level, sizeof(level), "levels\\solo\\%s\\%s", h3m_missions[h3m.mission], h3m_missions[h3m.mission]);
+ 			platform_log("h3 menu: campaign: %s on %s", level, h3m_difficulties[h3m.difficulty]);
+-			h3_menu_campaign_saved(h3m_missions[h3m.mission], h3m.difficulty);
+ 			/* (System Link hosted from this lobby: the mission started as the hosted game's, network co-op - every
+ 			machine in it loads the level -, h3_coop.c) */

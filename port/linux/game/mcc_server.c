@@ -79,16 +79,22 @@ void mcc_server_resolve(struct server_entry *entry)
             identity.scenario_type==0 ? "the coop gametype" : "a multiplayer gametype");
 }
 
-int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),void *context)
+int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),
+                         void *multiplayer,void *campaigns)
 {
-    short row,count,index;
-    /* Read the cached catalog; an HTTP refresh must not rescan mid-game. */
+    short index,count;
+    int listed=0;
+    /* The unfiltered catalog is dense. Use its index directly so listing a
+     * Workshop collection does not search from the first map for each row. */
     count=mcc_maps_count(FALSE);
-    for (row=0;row<count;row++) {
+    for (index=0;index<count;index++) {
         char const *level;
-        index=mcc_maps_index(row,FALSE);
+        void *context=mcc_maps_campaign(index)?campaigns:multiplayer;
+        if (!context) continue;
         level=mcc_maps_level_name(index);
-        if (level) each(context,level+9,level,"mcc");
+        if (!level) continue;
+        each(context,level+9,level,"mcc");
+        listed++;
     }
-    return count;
+    return listed;
 }

@@ -1,5 +1,25 @@
 # Forerunner upstream feature matrix
 
+### Dedicated CE campaigns and Windows Ark 0077d8bb27
+
+* **Adapted** from OpenCE #875 and #843. Rotation difficulty is scoped to
+  each co-op entry. In-play host notices recognize a network campaign.
+  Forerunner adds a campaign picker, dedicated controls, MCC package
+  filtering, effective difficulty readback and Spark discovery. A scheduled
+  map change is distinct from an authored end-of-level transition.
+* **Integrated in the optional companion** from ChupathingyCE
+  `6bdc6f6648..0077d8bb27`. Windows changes cover build stamp lookup
+  (#4160), title match results (#4146), files-aware matchmaking and
+  playlist availability (#4162, #4175). The existing reporting preferences
+  and network gates apply. No acceptance against public services. The
+  official Nightly binary remains separate. #4158 and #4161 are Deck
+  changes. CE gamma and unit lighting (#4152 and #4151) have their own
+  CE paths. See [credits](CONTRIBUTORS.md) and [sources](THIRD_PARTY_NOTICES.md).
+* **Forerunner adaptation** in Ark patch 0007 uses the upstream profile
+  record and mission roster on solo campaign entry. Basic menus can
+  restart the last loaded mission. In-mission checkpoint state remains
+  in memory. No Reach simulation or additional network protocol.
+
 ### Comparing actual Windows levels
 
 The Windows CE benchmark uses [Milenko's stock map selector and

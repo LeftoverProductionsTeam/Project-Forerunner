@@ -669,7 +669,7 @@ are checked in all. `/api/login` takes `POST` alone (any other method:
 | `GET /api/gametypes/{name}` | viewer | `{"ok":true,"name":…,"text":"<the TOML>"}` |
 | `PUT /api/gametypes/{name}` | admin | `{"text":"<TOML>"}` → `{"ok":true}`, or `400 invalid` with `line` and `message` (a name is `a`–`z`, `0`–`9`, `_` and `-`, 32 at most) |
 | `DELETE /api/gametypes/{name}` | admin | `{"ok":true}` |
-| `GET /api/maps` | viewer | `{"ok":true,"maps":[{"name":"bloodgulch","level":"levels\\test\\bloodgulch\\bloodgulch","kind":"xbox","title":"Blood Gulch"}…]}` (`kind`: `xbox`, `custom` or `mcc`; `title` is the map's display name, else its `name`) |
+| `GET /api/maps` | viewer | `{"ok":true,"maps":[{"name":"bloodgulch","level":"levels\\test\\bloodgulch\\bloodgulch","kind":"xbox","title":"Blood Gulch"}…]}` (`kind`: `xbox`, `custom` or `mcc`; `title` is the map's display name, else its `name`). The sibling `campaigns` array uses the same fields. Keep full `level` paths when queuing a mission. |
 | `GET /api/bans` | admin | `{"ok":true,"bans":[{"n":0,"when":"2026-10-19 18:00:00","ip":"…","hwid":"…","discord_id":"…","discord_verified":true,"players":"…","reason":"…","until":<unix>\|null}…]}` |
 | `GET /api/vpn` | viewer | `{"ok":true,"policy":"link","fail":"open","lists":[{"master":"<url>","key_id":"…","serial":12,"generated":<unix>,"fetched":<unix>\|null,"ranges":30582,"error":""}…],"file":"<server.vpn_list>","allow_ranges":0,"block_ranges":0,"held":true,"refused":{"vpn_link_required":0,"vpn_blocked":0,"vpn_link_invalid":0,"vpn_link_too_new":0,"vpn_link_in_use":0}}` (`held`: a list is held, from a master or the file) |
 | `POST /api/vpn/check` | moderator | `{"ip":"203.0.113.5"}` → `{"ok":true,"listed":true,"by":"netlist"}` (`by`: `netlist`, `vpn_block.txt`, `vpn_allow.txt`, or `""`) |
@@ -902,7 +902,16 @@ a rotation that long is saved whole and read back after a restart.
   `maps/<name>.map`, else a Custom Edition map of `custom_maps`),
   `custom_maps\<name>` (a Custom Edition map; `/` is taken for `\`), or a
   level's path (`levels\test\bloodgulch\bloodgulch`). A campaign level is
-  played as co-op only: `<level>:coop`, at `server.coop_difficulty`.
+  played as co-op only. A plain `<level>:coop` uses `server.coop_difficulty`.
+  Set `+difficulty=easy`, `normal`, `hard` or `impossible` for an individual
+  mission. The numeric equivalents are 0 through 3. For example, with
+  `rotation = 'b30:coop+difficulty=easy+riding=true, a30:coop'` the second
+  mission inherits the host defaults. In the server panel open **Rotation**,
+  select **Co-op**, pick an installed campaign and choose **Difficulty** and
+  **Vehicle riding**. Use **Add** and **Save**. For an existing entry open
+  **Co-op rules**, change a value, then choose **Apply** and **Save**.
+  The next lobby picks up the change. During a co-op game, `sv_say` and
+  `tell` deliver host messages to the connected players.
 - The gametype (`slayer` when there is none) is a built-in's name
   (`slayer`, `team_slayer`, `slayer_pro`, `elimination`, `phantoms`,
   `endurance`, `rockets`, `snipers`, `stalker`, `ctf`, `ironctf`,

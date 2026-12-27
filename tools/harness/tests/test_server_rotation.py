@@ -14,7 +14,7 @@ from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 CASES = [
     "names", "custom-maps", "paths", "gametypes", "rules", "whitespace-comments", "quotes", "long", "ui",
     "rotation-separators", "rotation-limits", "round-trip", "rule-find", "rule-values", "check-kind", "map-header",
-    "resolve", "maps-each",
+    "resolve", "maps-each", "campaigns-each",
     "long-map-level",
     "rotation-cut-entry",
     "resolve-version",
@@ -22,6 +22,7 @@ CASES = [
     "mode-rules",
     "riding-rule",
     "riding-coop-entry",
+    "coop-difficulty",
 ]
 
 # a fault in server_rotation.c and the case that must catch it
@@ -56,7 +57,13 @@ NEGATIVE_CONTROLS = {
                           "resolve"),
     "missing-unflagged": (("entry->map_name, entry->map_name, entry->map_name);\n\t\tentry->map_missing = 1;",
                            "entry->map_name, entry->map_name, entry->map_name);"), "resolve"),
-    "campaign-listed": (("type != 1 ||", ""), "maps-each"),
+    "campaign-listed": (("type == 0 ? campaigns : multiplayer", "type == 0 && campaigns ? campaigns : multiplayer"),
+                        "maps-each"),
+    "multiplayer-campaign": (("type == 0 ? campaigns : multiplayer", "type == 1 ? campaigns : multiplayer"),
+                             "campaigns-each"),
+    "coop-difficulty-ignored": (('!strcmp(entry->gametype, "coop") && text_equal_case(', '0 && text_equal_case('),
+                                "coop-difficulty"),
+    "coop-difficulty-global-only": (("return (short)choice->value;", "break;"), "coop-difficulty"),
     "riding-alias-dropped": (('RULE_BOOLEAN("vehicle_riding", "riding",', 'RULE_BOOLEAN("vehicle_riding", NULL,'),
                              "riding-rule"),
     "custom-maps-case-sensitive": (("posix_find_entry_case_insensitive(folder, file_name, on_disk, sizeof(on_disk))",
@@ -78,7 +85,7 @@ def generated(fault=None):
             ("mcc_server.h", "/* MCC resolution is exercised by test_mcc_server.py. */\n"
              "static void mcc_server_resolve(struct server_entry *entry) {(void)entry;}\n"
              "static int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),"
-             "void *context) {(void)each; (void)context; return 0;}\n"), ("under_test.inc", code))
+             "void *multi, void *coop) {(void)multi; (void)each; (void)coop; return 0;}\n"), ("under_test.inc", code))
 
 
 @pytest.mark.parametrize("case", CASES)

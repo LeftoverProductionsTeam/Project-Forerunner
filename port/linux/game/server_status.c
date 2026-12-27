@@ -292,6 +292,13 @@ static void server_status_entry(
 	server_json_string(json, "text", entry->text);
 	server_json_string(json, "map", entry->map_name);
 	server_json_string(json, "gametype", entry->gametype);
+	if (!strcmp(entry->gametype, "coop"))
+	{
+		static char const *const names[] = { SERVER_COOP_DIFFICULTIES };
+		short difficulty = server_rotation_coop_difficulty(entry, config_string("server.coop_difficulty"));
+
+		server_json_string(json, "coop_difficulty", names[difficulty]);
+	}
 	server_json_object_begin(json, "rules");
 	for (index = 0; index < entry->rule_count; index++)
 		server_json_integer(json, entry->rules[index].key, entry->rules[index].value);
@@ -443,6 +450,16 @@ static struct
 	char const *title;
 } const server_map_titles[] =
 {
+	{ "a10", "The Pillar of Autumn" },
+	{ "a30", "Halo" },
+	{ "a50", "The Truth and Reconciliation" },
+	{ "b30", "The Silent Cartographer" },
+	{ "b40", "Assault on the Control Room" },
+	{ "c10", "343 Guilty Spark" },
+	{ "c20", "The Library" },
+	{ "c40", "Two Betrayals" },
+	{ "d20", "Keyes" },
+	{ "d40", "The Maw" },
 	{ "beavercreek", "Battle Creek" },
 	{ "bloodgulch", "Blood Gulch" },
 	{ "boardingaction", "Boarding Action" },
@@ -491,9 +508,19 @@ static void server_status_map(
 void server_status_maps(
 	struct server_json *json)
 {
+	struct server_json missions;
+
+	server_json_begin(&missions);
+	server_json_array_begin(&missions, NULL);
 	server_json_array_begin(json, "maps");
-	server_maps_each(server_status_map, json);
+	server_maps_each(server_status_map, json, &missions);
 	server_json_array_end(json);
+	server_json_array_end(&missions);
+	if (missions.failed)
+		json->failed = 1;
+	else
+		server_json_raw(json, "campaigns", server_json_text(&missions));
+	server_json_free(&missions);
 }
 
 void server_status_gametypes(

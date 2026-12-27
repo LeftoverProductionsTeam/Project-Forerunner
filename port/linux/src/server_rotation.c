@@ -134,6 +134,33 @@ const struct server_rule_definition server_rule_definitions[] =
 	RULE_INTEGER("team_scoring", NULL, "race", _server_engine_race, 0, 2, "How a team's laps are counted"),
 };
 
+/* Per-mission co-op difficulty, adapted from Guven, OpenCE #875 (AGPL-3.0-or-later).
+ * https://github.com/OpenCommunityEdition/OpenCE/commit/4732f160323dcf483789ce6ad049b33882243828
+ * Keep this out of multiplayer gametypes and use the same order to resolve the server default. */
+static const char *const coop_difficulty_words[] = { SERVER_COOP_DIFFICULTIES, NULL };
+static const struct server_rule_definition server_coop_difficulty_rule =
+	RULE_CHOICE("difficulty", NULL, "coop", ALL, coop_difficulty_words,
+		"The co-op level's difficulty, in place of server.coop_difficulty");
+
+short server_rotation_coop_difficulty(const struct server_entry *entry, const char *setting)
+{
+	int rule;
+	short difficulty;
+
+	for (rule = 0; rule < entry->rule_count; rule++)
+	{
+		const struct server_rule *choice = &entry->rules[rule];
+
+		if (!strcmp(choice->key, server_coop_difficulty_rule.key) && choice->value >= 0 &&
+			choice->value < (long)(sizeof(coop_difficulty_words) / sizeof(coop_difficulty_words[0])) - 1)
+			return (short)choice->value;
+	}
+	for (difficulty = 0; coop_difficulty_words[difficulty]; difficulty++)
+		if (!strcmp(setting, coop_difficulty_words[difficulty]))
+			return difficulty;
+	return 1; /* normal, as before */
+}
+
 int server_rule_definition_count(void)
 {
 	return (int)(sizeof(server_rule_definitions) / sizeof(server_rule_definitions[0]));
@@ -483,7 +510,8 @@ int server_rotation_parse_entry(const char *text, int length, struct server_entr
 			value_length = strlen(value_text);
 			while (value_length && is_space(value_text[value_length - 1]))
 				value_text[--value_length] = 0;
-			definition = server_rule_find(rule);
+			definition = !strcmp(entry->gametype, "coop") && text_equal_case(rule, server_coop_difficulty_rule.key) ?
+				&server_coop_difficulty_rule : server_rule_find(rule);
 			if (!definition)
 			{
 				snprintf(entry->rejected, sizeof(entry->rejected), "no rule is named \"%s\"", rule);
@@ -732,9 +760,9 @@ void server_rotation_resolve(struct server_entry *entry)
 	server_rotation_check_kind(entry, type, version);
 }
 
-/* the multiplayer maps of a folder (an absolute one), each told; how many */
+/* Classify each installed cache once, even when both lists are requested. */
 static int maps_in_folder(const char *folder, int custom,
-	void (*each)(void *context, const char *name, const char *level, const char *kind), void *context)
+	void (*each)(void *, const char *, const char *, const char *), void *multiplayer, void *campaigns)
 {
 	void *directory = posix_directory_open(folder);
 	char name[256];
@@ -748,6 +776,7 @@ static int maps_in_folder(const char *folder, int custom,
 		char path[1400];
 		char map[SERVER_MAP_SIZE];
 		char level[SERVER_MAP_SIZE + 32];
+		void *list;
 		long version, type;
 		size_t index;
 
@@ -760,31 +789,38 @@ static int maps_in_folder(const char *folder, int custom,
 		if (!strcmp(map, "bitmaps") || !strcmp(map, "sounds") || !strcmp(map, "loc") || !strcmp(map, "ui"))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", folder, name);
-		if (!server_map_header(path, &version, &type) || type != 1 || (custom ? version != 609 : version != 5))
+		if (!server_map_header(path, &version, &type) || (type != 0 && type != 1) || (custom ? version != 609 : version != 5))
 			continue;
 		if (custom)
 			snprintf(level, sizeof(level), "custom_maps\\%s", map);
+		else if (type == 0)
+			snprintf(level, sizeof(level), "levels\\%s\\%s", map, map);
 		else
 			snprintf(level, sizeof(level), "levels\\test\\%s\\%s", map, map);
-		each(context, map, level, custom ? "custom" : "xbox");
+		/* The campaign picker submits the full path to avoid ambiguous bare names. */
+		if (type == 0 && (!plain_name(map) || strlen(level) >= SERVER_MAP_SIZE))
+			continue;
+		list = type == 0 ? campaigns : multiplayer;
+		if (!list)
+			continue;
+		each(list, map, level, custom ? "custom" : "xbox");
 		count++;
 	}
 	posix_directory_close(directory);
 	return count;
 }
 
-int server_maps_each(void (*each)(void *context, const char *name, const char *level, const char *kind),
-	void *context)
+int server_maps_each(void (*each)(void *, const char *, const char *, const char *),
+	void *multiplayer, void *campaigns)
 {
 	char folder[1024];
 	int count;
 
 	platform_translate_path("d:\\maps", folder, sizeof(folder));
-	count = maps_in_folder(folder, 0, each, context);
+	count = maps_in_folder(folder, 0, each, multiplayer, campaigns);
 	custom_maps_folder(folder, sizeof(folder));
-	count += maps_in_folder(folder, 1, each, context);
-	count += mcc_server_maps_each(each, context);
-	return count;
+	count += maps_in_folder(folder, 1, each, multiplayer, campaigns);
+	return count + mcc_server_maps_each(each, multiplayer, campaigns);
 }
 
 #endif

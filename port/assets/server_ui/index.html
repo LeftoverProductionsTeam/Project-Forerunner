@@ -110,8 +110,10 @@
         <form id="rotation-add" class="fields">
           <label>Map <select id="add-map" data-needs="admin"></select></label>
           <label>Gametype <select id="add-gametype" data-needs="admin"></select></label>
-          <label>Rules <input id="add-rules" placeholder="score=50+time=15" data-needs="admin"></label>
-          <button data-needs="admin">Add</button>
+          <label id="rotation-rules">Rules <input id="add-rules" placeholder="score=50+time=15" data-needs="admin"></label>
+          <label id="rotation-difficulty" hidden>Difficulty <select id="add-difficulty" data-needs="admin"></select></label>
+          <label id="rotation-riding" hidden>Vehicle riding <select id="add-riding" data-needs="admin"></select></label>
+          <button id="add-entry" data-needs="admin">Add</button>
         </form>
         <p id="rotation-note" class="note"></p>
         <div class="bar">

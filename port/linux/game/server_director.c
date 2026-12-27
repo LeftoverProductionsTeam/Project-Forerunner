@@ -610,16 +610,9 @@ static boolean server_apply_entry(
 	csmemset(&variant, 0, sizeof(variant));
 	if (!strcmp(entry->gametype, "coop"))
 	{
-		static char const *const difficulties[] = { "easy", "normal", "hard", "impossible" };
-		char const *setting = config_string("server.coop_difficulty");
-		short difficulty;
+		/* Guven's OpenCE #875, credited in server_rotation.c. Resolve again for every lobby. */
+		short difficulty = server_rotation_coop_difficulty(entry, config_string("server.coop_difficulty"));
 
-		for (difficulty = 0; difficulty < (short)NUMBEROF(difficulties) && strcmp(setting, difficulties[difficulty]);
-			difficulty++)
-		{
-		}
-		if (difficulty == (short)NUMBEROF(difficulties))
-			difficulty = 1;
 		if (!(entry->map_kind == _server_map_mcc ?
 			ui_widget_port_mcc_cooperative_level_choose(entry->level, difficulty) :
 			ui_widget_port_cooperative_level_choose(entry->level, difficulty)))

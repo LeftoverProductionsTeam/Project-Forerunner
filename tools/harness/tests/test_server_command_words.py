@@ -1,7 +1,8 @@
 """The words of a dedicated server's commands (port/linux/game/server_commands.c): the tokenizer (spaces, quotes, no
 escapes, at most MAXIMUM_WORDS), the text after some words, a reason kept printable, ban durations, numbers in range,
 bans.txt's fields, and a player found by slot or the start of their name, with the name as server_status.c reads it
-and checks it against the web page's; and how long each role may ban for (a moderator a day at most)."""
+and checks it against the web page's; notice delivery in campaign co-op and multiplayer; and how long each role
+may ban for (a moderator a day at most)."""
 
 import re
 import sys
@@ -13,18 +14,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, CHECK_FAILED, constant, enum_with, function, mutated, port_limits, read, run  # noqa: E402
 
 CASES = ["split-words", "rest-after-words", "printable-text", "durations", "integers", "ban-fields", "find-player",
-         "player-matches", "ban-limits"]
+         "player-matches", "ban-limits", "notices"]
 
 SOURCES = {
     "source/game/players.c": ["player_name_character_ascii"],
     "port/linux/game/server_status.c": ["server_status_player_name", "server_status_player_matches"],
+    "port/linux/game/network_coop.c": ["network_coop_active"],
     "port/linux/game/server_commands.c": ["split_words", "rest_after_words", "printable_text", "parse_duration",
                                           "parse_integer", "name_begins_with", "find_player", "ban_field",
-                                          "ban_duration_allowed"],
+                                          "ban_duration_allowed", "send_notice", "command_tell"],
 }
 
 # a fault in the code, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "coop-notice-dropped": ((" && !network_coop_active()", ""), "send_notice", "notices"),
+    "notice-during-load": (("!game_in_progress() || ", ""), "send_notice", "notices"),
     "quotes-split": (("if (*cursor == '\"')", "if (0)"), "split_words", "split-words"),
     "words-unbounded": (("while (*cursor && count < maximum)", "while (*cursor)"), "split_words", "split-words"),
     "tabs-in-words": (("while (*cursor == ' ' || *cursor == '\\t')", "while (*cursor == ' ')"), "split_words",
@@ -72,6 +76,7 @@ def generated(fault=None, faulty_function=None):
     with_limits = commands + port_limits()
     config = f"#define MAXIMUM_WORDS {constant(commands, 'MAXIMUM_WORDS')}\n"
     config += f"#define MAXIMUM_SLOTS {constant(with_limits, 'MAXIMUM_SLOTS')}\n"
+    config += f"#define NOTICE_SIZE {constant(commands, 'NOTICE_SIZE')}\n"
     # (a product of numbers, which constant() does not take whole)
     config += f"#define MODERATOR_BAN_SECONDS ({re.search(r'MODERATOR_BAN_SECONDS = ([^,]+),', commands).group(1)})\n"
     config += enum_with(read("port/linux/src/server_console.h"), "_server_role_moderator") + "\n"

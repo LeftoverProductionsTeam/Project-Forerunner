@@ -310,6 +310,48 @@ function makeEntry(map, gametype, rules) {
   return { text, map: parsed.map, gametype: gametype || '', rules: parsed.rules, rejected: null };
 }
 
+// Co-op has its own rotation rules. Keep them out of the multiplayer gametype schema.
+const DIFFICULTY = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Heroic'], ['impossible', 'Legendary']];
+const RIDING = [['true', 'On'], ['false', 'Off']];
+
+function rotationMaps(catalog, gametype) {
+  const coop = gametype === 'coop';
+  const maps = coop ? catalog.campaigns : catalog.maps;
+  return (Array.isArray(maps) ? maps : []).filter((map) => map && map.name)
+    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
+    .map((map) => {
+      const token = (coop && map.level) || mapToken(map);
+      const detail = coop ? token : map.kind === 'custom' ? 'custom' : map.name;
+      return { token, label: titleOf(map) + ' (' + detail + ')' };
+    });
+}
+
+// Read the complete entry, since /api/rotation's map field can be just the filename.
+function coopRules(entry) {
+  const text = entryText(entry.text);
+  const colon = text.indexOf(':');
+  const [mode, ...rules] = text.slice(colon + 1).split('+');
+  if (colon < 1 || mode.toLowerCase() !== 'coop') return null;
+  const result = { level: text.slice(0, colon), difficulty: '', riding: '', other: [] };
+  for (const rule of rules) {
+    const [key, value] = rule.toLowerCase().split('=');
+    if (key === 'difficulty') result.difficulty = /^[0-3]$/.test(value) ? DIFFICULTY[value][0] : value;
+    else if (key === 'riding' || key === 'vehicle_riding') {
+      if (['on', 'yes', '1', 'true'].includes(value)) result.riding = 'true';
+      else if (['off', 'no', '0', 'false'].includes(value)) result.riding = 'false';
+    } else result.other.push(rule);
+  }
+  return result;
+}
+
+function makeCoopEntry(level, difficulty, riding, other = []) {
+  const parts = [level + ':coop', ...other];
+  if (difficulty) parts.push('difficulty=' + difficulty);
+  if (riding) parts.push('riding=' + riding);
+  const text = parts.join('+');
+  return { text, ...parseEntryText(text), rejected: null };
+}
+
 function rotationMove(entries, index, delta) {
   const moved = entries.slice();
   const target = index + delta;
@@ -326,10 +368,37 @@ function rotationInsert(entries, entry, at = entries.length) {
   return result;
 }
 
+// A live refresh replaces the objects even if the mission being edited is unchanged.
+function rotationReplace(entries, index, original, updated) {
+  if (!entries[index] || entries[index].text !== original.text) return null;
+  const result = entries.slice();
+  result[index] = updated;
+  return result;
+}
+
 // PUT /api/rotation's rejected[] on the entries it names (by index)
 function markRejected(entries, rejected) {
   const reasons = new Map((rejected || []).map((item) => [item.index, item.reason]));
   return entries.map((entry, index) => ({ ...entry, rejected: reasons.has(index) ? reasons.get(index) : null }));
+}
+
+// Each edit replaces the entries array. Apply a reply, including its rejection
+// indexes, only to that draft and only if a newer request hasn't superseded it.
+async function rotationRequest(page, call, method) {
+  const entries = page.rotation && page.rotation.entries;
+  const request = call(method, '/api/rotation', method === 'PUT' ? { entries: entries.map((entry) => entry.text) } : undefined);
+  page.rotationRequest = request;
+  const result = await request;
+  if (page.rotationRequest !== request) return null;
+  page.rotationRequest = null;
+  const current = entries === (page.rotation && page.rotation.entries);
+  if (current && result.ok) {
+    page.rotation = result.data;
+    page.dirty = false;
+  } else if (current && method === 'PUT' && result.error.code === 'rejected') {
+    page.rotation.entries = markRejected(entries, result.error.rejected || result.data.rejected);
+  }
+  return { result, current };
 }
 
 // ---------- settings: a form from the server's table
@@ -652,12 +721,22 @@ function h(tag, props, children) {
 
 const option = (value, text, selected, disabled) => h('option', { value, text, selected, disabled });
 
+function rotationGametypeOptions(builtin, files, mode) {
+  // Co-op is a rotation mode, not a base for multiplayer gametype files.
+  return [
+    h('optgroup', { attrs: { label: 'Built-in' } }, [...new Set([...builtin, 'coop'])]
+      .map((name) => option(name, name === 'coop' ? 'Co-op' : name, name === mode))),
+    h('optgroup', { attrs: { label: 'Files' } }, files.map((file) =>
+      option(file.name, file.name + ' (' + file.base + ')', file.name === mode))),
+  ];
+}
+
 // ===================================================================== the page
 
 function startPage(root) {
   const $ = (id) => doc.getElementById(id);
   const api = createApi(root.fetch.bind(root));
-  const page = { role: null, status: null, players: [], maps: [], gametypes: null, rotation: null, dirty: false,
+  const page = { role: null, status: null, players: [], maps: [], campaigns: [], gametypes: null, rotation: null, dirty: false,
     settings: [], log: { cursor: 0, lines: [] }, seq: 0, history: [], historyIndex: 0, commands: [], samples: [], feed: [],
     dossiers: new Set(), editor: null, timers: [] };
   const listen = (id, event, handler) => $(id).addEventListener(event, handler);
@@ -871,17 +950,29 @@ function startPage(root) {
 
   async function loadRotation(force) {
     if (page.dirty && !force) return;
-    const result = await call('GET', '/api/rotation');
-    if (!result.ok) return;
-    page.rotation = result.data;
-    page.dirty = false;
-    renderRotation();
+    const reply = await rotationRequest(page, call, 'GET');
+    if (reply && reply.current && reply.result.ok) renderRotation();
   }
 
   function editRotation(entries) {
     page.rotation.entries = entries;
     page.dirty = true;
     renderRotation();
+  }
+
+  const ruleOptions = (choices, value) => [option('', 'Server default'),
+    ...choices.map(([key, label]) => option(key, label, key === value))];
+
+  function editCoop(index, entry, rules) {
+    const difficulty = h('select', {}, ruleOptions(DIFFICULTY, rules.difficulty));
+    const riding = h('select', {}, ruleOptions(RIDING, rules.riding));
+    ask('Co-op rules', [para(rules.level), h('label', {}, ['Difficulty', difficulty]),
+      h('label', {}, ['Vehicle riding', riding])], 'Apply', () => {
+      const updated = makeCoopEntry(rules.level, difficulty.value, riding.value, rules.other);
+      const entries = rotationReplace(page.rotation.entries, index, entry, updated);
+      if (!entries) return toast('The rotation changed. Open this entry again.', true);
+      editRotation(entries);
+    });
   }
 
   function renderRotation() {
@@ -891,12 +982,14 @@ function startPage(root) {
     const entries = rotation.entries;
     $('rotation').replaceChildren(...entries.map((entry, index) => {
       const current = !page.dirty && index === rotation.index;
+      const coop = coopRules(entry);
       const play = () => ask(`Play ${entry.text} now?`, para('The game in progress ends without its scores; the rotation goes on after this one.'),
         'Play now', () => call('POST', '/api/rotation/play', playBody(entry)));
       return h('li', { class: (entry.rejected ? 'rejected' : '') + (current ? ' current' : '') }, [
         h('span', {}, [h('span', { class: 'entry-text', text: entry.text }), current && h('span', { class: 'badge', text: 'current' }),
           entry.rejected && h('span', { class: 'reason', text: entry.rejected })]),
         h('span', { class: 'actions' }, [
+          coop && small('Co-op rules', admin, () => editCoop(index, entry, coop)),
           small('Up', admin && index > 0, () => editRotation(rotationMove(entries, index, -1))),
           small('Down', admin && index < entries.length - 1, () => editRotation(rotationMove(entries, index, 1))),
           small('Remove', admin, () => editRotation(rotationRemove(entries, index)), 'danger'),
@@ -909,38 +1002,52 @@ function startPage(root) {
     $('rotation-revert').disabled = !page.dirty;
   }
 
+  function rotationMode() {
+    const mode = $('add-gametype').value;
+    const coop = mode === 'coop';
+    $('rotation-rules').hidden = coop;
+    $('rotation-difficulty').hidden = $('rotation-riding').hidden = !coop;
+    const maps = rotationMaps(page, mode);
+    const previous = $('add-map').value;
+    $('add-map').replaceChildren(...(maps.length ? maps.map(({ token, label }) => option(token, label, token === previous)) :
+      [option('', coop ? 'No campaign levels found' : 'No multiplayer maps found')]));
+    $('add-entry').disabled = !maps.length || !roleAtLeast(page.role, 'admin');
+  }
+
+  listen('add-gametype', 'change', rotationMode);
+
   function renderPickers() {
     const gametypes = page.gametypes;
     const builtin = builtinNames(gametypes.builtin);
-    $('add-map').replaceChildren(...page.maps.slice().sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
-      .map((map) => option(mapToken(map), `${titleOf(map)} (${map.kind === 'custom' ? 'custom' : map.name})`)));
-    $('add-gametype').replaceChildren(
-      // Co-op is a rotation mode, not a base for multiplayer gametype files.
-      h('optgroup', { attrs: { label: 'Built-in' } }, [...new Set([...builtin, 'coop'])].map((name) => option(name, name))),
-      h('optgroup', { attrs: { label: 'Files' } }, (gametypes.files || []).map((file) => option(file.name, `${file.name} (${file.base})`))));
+    const mode = $('add-gametype').value;
+    $('add-gametype').replaceChildren(...rotationGametypeOptions(builtin, gametypes.files || [], mode));
+    $('add-difficulty').replaceChildren(...ruleOptions(DIFFICULTY, $('add-difficulty').value));
+    $('add-riding').replaceChildren(...ruleOptions(RIDING, $('add-riding').value));
+    rotationMode();
     $('new-base').replaceChildren(...builtin.map((name) => option(name, name)));
   }
 
   listen('rotation-add', 'submit', (event) => {
     event.preventDefault();
     try {
-      editRotation(rotationInsert(page.rotation.entries, makeEntry($('add-map').value, $('add-gametype').value, $('add-rules').value)));
-      $('add-rules').value = '';
+      const map = $('add-map').value;
+      const mode = $('add-gametype').value;
+      if (!map || !page.rotation || !roleAtLeast(page.role, 'admin')) return;
+      const entry = mode === 'coop' ? makeCoopEntry(map, $('add-difficulty').value, $('add-riding').value) :
+        makeEntry(map, mode, $('add-rules').value);
+      editRotation(rotationInsert(page.rotation.entries, entry));
+      if (mode === 'coop') $('add-difficulty').value = $('add-riding').value = '';
+      else $('add-rules').value = '';
     } catch (error) {
       toast(error.message, true);
     }
   });
   listen('rotation-save', 'click', async () => {
-    const result = await call('PUT', '/api/rotation', { entries: page.rotation.entries.map((entry) => entry.text) });
-    if (result.ok) {
-      page.rotation = result.data;
-      page.dirty = false;
-      toast('The rotation is saved.');
-    } else {
-      if (result.error.code === 'rejected') page.rotation.entries = markRejected(page.rotation.entries, result.error.rejected || result.data.rejected);
-      toast(errorText(result), true);
-    }
-    renderRotation();
+    const reply = await rotationRequest(page, call, 'PUT');
+    if (!reply) return;
+    if (reply.result.ok) toast(reply.current ? 'The rotation is saved.' : 'Saved. Newer changes still need saving.');
+    else toast(errorText(reply.result), true);
+    if (reply.current) renderRotation();
   });
   listen('rotation-revert', 'click', () => loadRotation(true));
 
@@ -1384,6 +1491,7 @@ function startPage(root) {
   function signedOut(message) {
     if (!page.role) return;
     page.role = null;
+    page.rotationRequest = null;
     live.stop();
     page.timers.forEach(clearInterval);
     page.timers = [];
@@ -1415,6 +1523,7 @@ function startPage(root) {
     showTab(location.hash.slice(1) || 'status');
     const [status, maps] = await Promise.all([call('GET', '/api/status'), call('GET', '/api/maps')]);
     if (maps.ok) page.maps = (Array.isArray(maps.data.maps) ? maps.data.maps : []).filter((map) => map && map.name);
+    page.campaigns = maps.ok && Array.isArray(maps.data.campaigns) ? maps.data.campaigns : [];
     if (status.ok) takeStatus(status.data);
     // (each on its own: one that fails leaves the others, and the
     // connection, to start)
@@ -1530,7 +1639,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     ROLES, CATEGORIES, GROUPS, roleAtLeast, banPresets, formatDuration, formatClock, formatTime, formatAgo, formatUntil,
     teamName, stateLabel, errorText, createApi, takeLog, mergeLog, pushSample, sparkPoints, describeEvent, parseEntryText,
-    rulesText, mapToken, makeEntry, rotationMove, rotationRemove, rotationInsert, markRejected, settingControl,
+    rulesText, mapToken, makeEntry, rotationMaps, coopRules, makeCoopEntry, rotationMove, rotationRemove, rotationInsert,
+    rotationReplace, rotationRequest, rotationGametypeOptions, markRejected, settingControl,
     settingsChanges, settingValue, normalizeSetting, settingEditable, settingRole, OWNER_SETTINGS, parseToml, setTomlValue,
     formatTomlValue, engineOf, builtinNames, gametypeFields, fieldValue, newGametypeText, titleOf, playBody,
     commandsFromHelp, complete, historyStep, h, setDocument, createLive,

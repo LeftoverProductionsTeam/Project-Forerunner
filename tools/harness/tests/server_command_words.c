@@ -7,8 +7,9 @@ a reason kept to printable ASCII, a ban's duration, a number in range, a
 field of a bans.txt line, and a player found by slot or the start of their
 name, with the name read from the game (server_status.c,
 player_name_character_ascii of source/game/players.c) and checked against
-the web page's (server_status_player_matches); and how long a role may ban
-for (ban_duration_allowed). test_server_command_words.py takes the limits
+the web page's (server_status_player_matches); which machines get a server
+notice; and how long a role may ban for (ban_duration_allowed).
+test_server_command_words.py takes the limits
 (config.inc) and the code (under_test.inc).
 */
 
@@ -29,6 +30,7 @@ struct network_player
 {
 	boolean valid;
 	wchar_t name[12];
+	long machine_index;
 };
 
 struct network_game
@@ -59,6 +61,32 @@ static void say(char const *format, ...)
 	va_start(arguments, format);
 	vsnprintf(said, sizeof(said), format, arguments);
 	va_end(arguments);
+}
+
+/* Use the real network_coop_active predicate even when the game engine is absent. */
+enum { _game_connection_local, _game_connection_network_server, _game_connection_network_client };
+enum { _scenario_type_solo, _scenario_type_multiplayer };
+static struct { short type; } scenario, *global_scenario;
+static short connection;
+static boolean playing, engine;
+static short game_connection(void) { return connection; }
+static boolean game_in_progress(void) { return playing; }
+static boolean game_engine_running(void) { return engine; }
+
+static long broadcasts, whispers, recipient;
+static char delivered[NOTICE_SIZE];
+
+static void distributed_send_notice(char const *text)
+{
+	broadcasts++;
+	snprintf(delivered, sizeof(delivered), "%s", text);
+}
+
+static void distributed_send_notice_to_machine(long machine_index, char const *text)
+{
+	whispers++;
+	recipient = machine_index;
+	snprintf(delivered, sizeof(delivered), "%s", text);
 }
 
 #include "under_test.inc"
@@ -93,6 +121,39 @@ static char const *printable(char const *source, long size)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+
+	CASE("notices")
+	{
+		char *words[] = { "tell", "2", "Regroup" };
+
+		connection = _game_connection_network_server;
+		send_notice(NONE, "Lobby");
+		CHECK(!broadcasts && !whispers && strstr(said, "Lobby"), "a lobby notice reached the network");
+		global_scenario = &scenario;
+		scenario.type = _scenario_type_solo;
+		send_notice(NONE, "Loading");
+		CHECK(!broadcasts && !whispers && strstr(said, "Loading"), "a campaign still loading received a notice");
+		playing = TRUE;
+		connection = _game_connection_local;
+		send_notice(NONE, "Solo");
+		CHECK(!broadcasts && !whispers && strstr(said, "Solo"), "a solo game received a server notice");
+
+		connection = _game_connection_network_server;
+		said[0] = 0;
+		send_notice(NONE, "Checkpoint");
+		CHECK(broadcasts == 1 && !whispers && !said[0] && !strcmp(delivered, "Checkpoint"),
+			"a live co-op notice was lost: %s", said);
+		add_player(2, L"Guest");
+		game.players[2].machine_index = 5;
+		CHECK(command_tell("tell 2 Regroup", 3, words) && broadcasts == 1 && whispers == 1 &&
+			recipient == 5 && !strcmp(delivered, "Regroup"), "tell did not reach just the guest's machine");
+
+		engine = TRUE;
+		scenario.type = _scenario_type_multiplayer;
+		send_notice(NONE, "Slayer");
+		CHECK(broadcasts == 2 && whispers == 1 && !strcmp(delivered, "Slayer"), "multiplayer notice lost");
+		return 0;
+	}
 
 	/* words between spaces and tabs, a quoted one whole (no escapes); no
 	more than the maximum, the rest of the line left as it was */

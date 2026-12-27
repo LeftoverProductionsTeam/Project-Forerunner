@@ -1,5 +1,31 @@
 # Spark–Forerunner integration contract status
 
+### Campaign rotation and solo mission restart
+
+Detect these additive fields on the selected Windows binary. Older binaries
+without the fields must keep their existing launch controls.
+
+* CE `--spark-authoring` exposes `dedicated_coop_rotation`. Choose a full
+  `level` from the dedicated host's `GET /api/maps` → `campaigns`. Keep
+  Workshop package folders and spaces. The host accepts Xbox, Custom Edition
+  and MCC campaign levels. Use `server.rotation` in the server profile or the
+  authenticated Rotation panel. For example,
+  `rotation = 'b30:coop+difficulty=easy+riding=true, a30:coop'` changes the
+  first game only. Use `easy`, `normal`, `hard` (Heroic) or `impossible`
+  (Legendary). Omit an override to inherit the server setting. The host
+  resolves each entry when it opens a lobby. Read back `GET /api/rotation`
+  → `entries[].coop_difficulty`, `rules` and `rejected`. No LiveLink change
+  to a running mission and no map rebuild.
+* The `--spark-capabilities` compatibility component's `solo_restart` requires
+  its named component revision, executable and notices. Halo 3 Preview and
+  ODST offline use their own profiles. Start an installed MCC story mission
+  solo, then open the same title and profile in its basic menu and choose
+  **Restart Solo**. It reloads the last mission from the beginning with its
+  difficulty. The runtime owns the native `solo` record in `halo3_profile.txt`.
+  No sidecar, checkpoint export, LiveLink write or multiplayer synchronization.
+  Firefight, cinematics and co-op are excluded. Check the on-screen mission,
+  the difficulty and the child's `RESTART SOLO` log. Keep Nightly separate.
+
 ### CE shader preparation for private Play
 
 Read `display.prepare_shaders` in `--spark-authoring` → `runtime_settings`

@@ -8,5 +8,6 @@ void mcc_server_update(int pregame);
 /* 0: legacy request, 1: quoted MCC command, -1: invalid MCC input. */
 int mcc_server_play_line(char const *map,char const *gametype,char *line,int size);
 void mcc_server_resolve(struct server_entry *entry);
-int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *), void *context);
+int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),
+                         void *multiplayer,void *campaigns);
 #endif

@@ -1724,6 +1724,9 @@ static void build_rows(void)
 						else if (players && strcmp(players, "1"))
 							snprintf(row->help, sizeof(row->help), "%sStart with %s local players. Connect controllers first. Progress may not carry over.",
 								odst ? "Offline alpha. " : "Preview. ", players);
+						else if (launcher.ark_odst_available && (odst || config_boolean("launcher.ark_preview")) && ark_mission_local_limit(mission) > 1)
+							snprintf(row->help, sizeof(row->help), "%sRestart Solo in the basic menu replays the last solo mission from its start.",
+								odst ? "Offline alpha. " : "Preview. ");
 						else if (odst)
 							snprintf(row->help, sizeof(row->help), "Offline alpha. Start this mission solo. Progress may not carry over.");
 						else

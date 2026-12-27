@@ -388,6 +388,19 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "reload", "Next direct mission launch. No map rebuild.");
 			server_json_string(&json, "readback", "Check h3 coop local count in the child debug.txt and the individual HUDs in gameplay.");
 			server_json_object_end(&json);
+			server_json_object_begin(&json, "solo_restart");
+			server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
+			server_json_string(&json, "revision", ARK_ODST_REVISION);
+			server_json_string(&json, "entry", "Title basic menu > Restart Solo");
+			server_json_string(&json, "formats", "Installed MCC story levels in this title's campaign list. Excludes cinematics.");
+			server_json_string(&json, "validation", "Use a matching companion with notices. Start a solo mission. Reselect the same profile and title.");
+			server_json_string(&json, "authority", "Local profile. Co-op, Firefight and multiplayer cannot update the solo selection.");
+			server_json_string(&json, "serialization", "Native halo3_profile.txt solo <scenario> <difficulty 0-3>. No map or sidecar field.");
+			server_json_string(&json, "readback", "Restart Solo shows scenario and difficulty. Child debug.txt logs RESTART SOLO on selection.");
+			server_json_string(&json, "reload", "Starts the selected mission from the beginning. No saved checkpoint or rebuild.");
+			server_json_boolean(&json, "live_edit", 0);
+			server_json_boolean(&json, "checkpoint", 0);
+			server_json_object_end(&json);
 			server_json_array_begin(&json, "mcc_campaign");
 			for (int m = 0; m < count; ++m)
 			{
@@ -725,6 +738,28 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "reload", "Apply in settings, or pass to private Play before launch. No content rebuild.");
 	server_json_boolean(&json, "live_edit", FALSE);
 	server_json_object_end(&json);
+	{
+		static const char *const difficulties[] = { SERVER_COOP_DIFFICULTIES, NULL };
+		server_json_object_begin(&json, "dedicated_coop_rotation");
+		server_json_string(&json, "game", "halo1");
+		server_json_string(&json, "formats", "Installed Xbox, Custom Edition and MCC campaign caches. Use the full level from GET /api/maps campaigns.");
+		server_json_string(&json, "entry", "Dedicated server > Rotation > Gametype > Co-op");
+		server_json_string(&json, "authority", "Dedicated host. Only operators with rotation permission can change the schedule.");
+		server_json_string(&json, "setting", "server.rotation");
+		server_json_string(&json, "environment", "HALO_SERVER_ROTATION");
+		server_json_string(&json, "default_setting", "server.coop_difficulty");
+		server_json_string(&json, "default", "normal");
+		server_json_array_begin(&json, "difficulty");
+		for (int i = 0; difficulties[i]; ++i)
+			server_json_string(&json, NULL, difficulties[i]);
+		server_json_array_end(&json);
+		server_json_string(&json, "serialization", "Comma-separated server.rotation entries. <level>:coop[+difficulty=name][+riding=true|false]. Use TOML literal strings for paths.");
+		server_json_string(&json, "validation", "Campaign only. A difficulty name or 0..3 overrides this entry only. Omit difficulty or riding to inherit the server setting.");
+		server_json_string(&json, "reload", "Save the rotation in the panel or load server settings on startup. Applies when a new lobby selects the entry. No map rebuild.");
+		server_json_string(&json, "readback", "GET /api/rotation entries[].coop_difficulty gives the resolved name. rules.difficulty is present only on explicit overrides.");
+		server_json_boolean(&json, "live_edit", 0);
+		server_json_object_end(&json);
+	}
 	server_json_object_begin(&json, "network_session");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "Native CE runtime multiplayer and co-op maps, including System Link. No map or mode field.");

@@ -33,10 +33,10 @@ static FILE *fixture_fopen(char const *name,char const *mode) {
 #undef fopen
 void mcc_maps_rescan(void) {rescans++;}
 short mcc_maps_count(boolean multiplayer) {assert(!multiplayer);return 2;}
-short mcc_maps_index(short row,boolean multiplayer) {assert(row<2&&!multiplayer);return row;}
+boolean mcc_maps_campaign(short index) {assert(index>=0&&index<2);return index==1;}
 char const *mcc_maps_level_name(short index) {return index==0 ? "mcc_maps\\123\\arena" : "mcc_maps\\123\\mission";}
 static void each(void *user,char const *name,char const *level,char const *kind) {
-    (void)user;assert(!strcmp(name,listed%2 ? "123\\mission" : "123\\arena"));assert(!strcmp(level+9,name));
+    assert(user==(listed%2?&rescans:&listed));assert(!strcmp(name,listed%2 ? "123\\mission" : "123\\arena"));assert(!strcmp(level+9,name));
     assert(!strcmp(kind,"mcc"));listed++;
 }
 static void save(unsigned version,unsigned type) {
@@ -69,11 +69,11 @@ int main(void) {
     e=parse("bloodgulch:ctf");assert(e.map_kind==_server_map_name&&!e.rejected[0]);
     e=parse("custom_maps/arena:slayer");assert(e.map_kind==_server_map_custom&&!e.rejected[0]);
     e=parse("levels/a10/a10:coop");assert(e.map_kind==_server_map_path&&!e.rejected[0]);
-    assert(mcc_server_maps_each(each,NULL)==2&&rescans==0&&listed==2);
-    assert(mcc_server_maps_each(each,NULL)==2&&rescans==0&&listed==4);
+    assert(mcc_server_maps_each(each,&listed,NULL)==1&&rescans==0&&listed==1);
+    assert(mcc_server_maps_each(each,NULL,&rescans)==1&&rescans==0&&listed==2);
     mcc_server_request_rescan();mcc_server_request_rescan();
     mcc_server_update(0);assert(rescans==0);
-    assert(mcc_server_maps_each(each,NULL)==2 && rescans==0);
+    assert(mcc_server_maps_each(each,&listed,&rescans)==2 && rescans==0&&listed==4);
     mcc_server_update(1);assert(rescans==1);
     mcc_server_update(1);assert(rescans==1);
     mcc_server_request_rescan();mcc_server_update(1);assert(rescans==2);

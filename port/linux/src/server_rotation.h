@@ -19,6 +19,9 @@ to a game's variant and options, and checks each against its game engine.
 #ifndef __HALO_LINUX_SERVER_ROTATION_H
 #define __HALO_LINUX_SERVER_ROTATION_H
 
+/* Native difficulty indices in the order used by the console, status and Spark. */
+#define SERVER_COOP_DIFFICULTIES "easy", "normal", "hard", "impossible"
+
 enum
 {
 	SERVER_ROTATION_MAXIMUM_ENTRIES = 64,
@@ -128,6 +131,8 @@ struct server_rotation
 /* one entry's text read: 1 if it says something (its rejected says
 whether it can be played) */
 int server_rotation_parse_entry(const char *text, int length, struct server_entry *entry);
+/* A co-op entry's +difficulty (0 easy to 3 impossible), otherwise server.coop_difficulty. */
+short server_rotation_coop_difficulty(const struct server_entry *entry, const char *setting);
 /* the rotation's text read: every entry, rejected ones too */
 void server_rotation_parse(const char *text, struct server_rotation *rotation);
 /* the number of entries that are not rejected */
@@ -139,10 +144,10 @@ void server_rotation_text(struct server_rotation const *rotation, char *text, in
 its level and map name set, or it rejected (map_missing) */
 void server_rotation_resolve(struct server_entry *entry);
 
-/* each multiplayer map there is: the maps folder's (kind "xbox") and
-custom_maps' (kind "custom"), by its name, with its level's path; how many */
+/* Installed Xbox, custom and MCC levels. Each cache is visited once and passed
+ * to its list's context. A NULL context omits that list. Returns the total sent. */
 int server_maps_each(void (*each)(void *context, const char *name, const char *level, const char *kind),
-	void *context);
+	void *multiplayer, void *campaigns);
 
 /* a cache file's header: its version (5 for the Xbox's, 7 for Halo PC's,
 609 for Custom Edition's) and its scenario's type (0 campaign, 1

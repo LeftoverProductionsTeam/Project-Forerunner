@@ -20,7 +20,9 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -50,16 +52,17 @@ def _free_port():
 class Machine:
     """a machine's folder (bin/ with the game and its config.toml, data/, saves/, home/) and its process"""
 
-    def __init__(self, base, name, maps=True):
+    def __init__(self, base, name, maps=True, *, prepared=False):
         self.folder = base / name
         self.name = name
         for part in ("bin", "data", "saves", "home", "xdg"):
             (self.folder / part).mkdir(parents=True, exist_ok=True)
-        shutil.copy(GAME, self.folder / "bin" / "halo")
-        if SDL.is_file():
-            shutil.copy(SDL, self.folder / "bin" / SDL.name)
-        if maps:
-            (self.folder / "data" / "maps").symlink_to(RETAIL_MAPS)
+        if not prepared:
+            shutil.copy(GAME, self.folder / "bin" / "halo")
+            if SDL.is_file():
+                shutil.copy(SDL, self.folder / "bin" / SDL.name)
+            if maps:
+                (self.folder / "data" / "maps").symlink_to(RETAIL_MAPS)
         self.process = None
         self.output = self.folder / "out.txt"
 
@@ -301,6 +304,83 @@ def test_second_sigint_exits_130(machines):
 
 
 # ---------- a rotation played
+
+def run_coop_rotation(work, executable, data_root, n):
+    """Run inside net_compare.qa_batch, with a fresh work directory and only the fixture maps in data_root/maps."""
+    work = Path(work).resolve()
+    with ExitStack() as cleanup:
+        def start(name, address, peer, *arguments, **settings):
+            copy = n.prepare_copy(work, name, executable, data_root)
+            machine = Machine(work, name, prepared=True)
+            options = SimpleNamespace(start=3, skip=0, seconds=240, events=False, window=False)
+            env = machine.environment()
+            env.update(n.copy_environment(copy, address, peer, "join" if not arguments else "", 0, options, ()))
+            env.pop("HALO_TEST_INPUT", None)  # No bot input or manufactured combat events.
+            env.update(HALO_LOG_ROOT=str(copy["data"]), HALO_NO_AUDIO="1", HALO_VR="0")
+            env.update({key: str(value) for key, value in settings.items()})
+            output = cleanup.enter_context(machine.output.open("w"))
+            machine.process = n.start([*copy["command"], *arguments], cwd=machine.folder, env=env,
+                                      stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT, text=True)
+            cleanup.callback(machine.process.stdin.close)
+            cleanup.callback(n.stop, machine.process)
+            return machine
+
+        address = CLIENT_ADDRESSES[0]
+        port = _free_port()
+        server = start("server", SERVER_ADDRESS, address, "--server", HALO_SERVER_WEB_PORT=port,
+                       HALO_SERVER_WEB_BIND="127.0.0.1", HALO_SERVER_WEB_PASSWORD=PASSWORD,
+                       HALO_SERVER_MASTER_PUBLISH="false", HALO_SERVER_PUBLIC="false", HALO_SERVER_AUTO_UPDATE="off",
+                       HALO_SERVER_LOBBY_SECONDS=3, HALO_SERVER_MAP_VOTE="false", HALO_SERVER_COOP_DIFFICULTY="hard",
+                       HALO_SERVER_ROTATION=r"levels\b30\b30:coop+difficulty=easy,levels\a30\a30:coop")
+        _until(lambda: "server: ready" in server.text(), 90, "server: ready", server)
+        api = Api(port)
+        api.login()
+        status, listing = api.call("GET", "/api/maps")
+        assert status == 200 and listing["ok"], listing
+        campaigns = {m["name"]: m["level"] for m in listing["campaigns"] if m["kind"] == "xbox"}
+        assert not any(row["level"] in campaigns.values() for row in listing["maps"])
+        # Submit the same full paths as the panel, then check the host's resolved defaults.
+        rotation = [campaigns["b30"] + ":coop+difficulty=easy", campaigns["a30"] + ":coop"]
+        status, saved = api.call("PUT", "/api/rotation", {"entries": rotation})
+        assert status == 200 and saved["ok"], saved
+        entries = api.call("GET", "/api/rotation")[1]["entries"]
+        assert [row["coop_difficulty"] for row in entries] == ["easy", "hard"], entries
+        assert entries[0]["rules"]["difficulty"] == 0 and "difficulty" not in entries[1]["rules"]
+        guest = start("guest", address, SERVER_ADDRESS, HALO_NETWORK_TEST_NAME="Tester", HALO_TEXT_CHAT="true")
+        receipts = []
+        for level, difficulty in (("b30", "easy"), ("a30", "hard")):
+            _until(lambda: f"started: coop on {level}, 1 player" in server.text(), 120, f"playing {level}", server)
+            # Require a new in-game frame on the same guest before sending notices.
+            offset = len(guest.text())
+            tick = _until(lambda: re.search(r"network test: tick (\d+) .*\| local \d+ ", guest.text()[offset:]),
+                          45, f"guest simulation on {level}", guest)
+            # game_difficulty_get deliberately reports Easy as Normal. Inspect the actual active game instead.
+            offset = len(server.text())
+            server.send("inspect (game_difficulty_get_real)")
+            _until(lambda: re.search(rf"console: {difficulty}$", server.text()[offset:], re.MULTILINE),
+                   10, f"actual difficulty {difficulty} on {level}", server)
+            notices = (f"{level} broadcast", f"{level} private")
+            server.send(f"sv_say {notices[0]}")
+            server.send(f"tell Tester {notices[1]}")
+            # Only the receiving machine logs this in the distributed notice handler.
+            _until(lambda: all(f"the host: {text}" in guest.debug() for text in notices),
+                   15, f"guest delivery of {notices}", guest)
+            receipts.append((level, difficulty, int(tick[1]), notices))
+            if level == "b30":
+                server.send("sv_end_game")
+                _until(lambda: "ended (command)" in server.text(), 15, "co-op rotation advance", server)
+        server.send("quit")
+        assert server.wait(15) == 0, server.text()[-3000:]
+        return receipts
+
+
+def test_coop_rotation_difficulty_and_notices(tmp_path):
+    _needs_game("ui", "b30", "a30")
+    import net_compare as n
+
+    with n.qa_batch(tmp_path, "headless multiplayer"):
+        run_coop_rotation(tmp_path, GAME, RETAIL_MAPS.parent, n)
+
 
 def test_rotation_moderation_and_shutdown(machines):
     """a client joins, plays the first entry (ended by sv_end_game), the postgame, then the second entry; the API

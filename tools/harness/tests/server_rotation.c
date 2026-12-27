@@ -47,8 +47,11 @@ const char *platform_custom_edition_root(void)
 	return custom_edition_root;
 }
 
+static int folders_opened;
+
 void *posix_directory_open(const char *path)
 {
+	folders_opened++;
 	return opendir(path);
 }
 
@@ -654,6 +657,35 @@ int main(int argc, char **argv)
 		CHECK(playable("a10:coop+riding=true") && rule_of("vehicle_riding") == 1, "a10:coop+riding=true: %s", entry.rejected);
 		return 0;
 	}
+	/* Guven's OpenCE #875 cases, extended for Forerunner's MCC and fallback paths.
+	 * https://github.com/OpenCommunityEdition/OpenCE/commit/4732f160323dcf483789ce6ad049b33882243828
+	 * AGPL-3.0-or-later */
+	CASE("coop-difficulty")
+	{
+		CHECK(playable("a10:coop+difficulty=easy") && rule_of("difficulty") == 0 &&
+			server_rotation_coop_difficulty(&entry, "hard") == 0, "a10 easy: %s", entry.rejected);
+		CHECK(playable("a10:coop+riding=false+DIFFICULTY=Impossible") && entry.rule_count == 2 &&
+			rule_of("vehicle_riding") == 0 && server_rotation_coop_difficulty(&entry, "normal") == 3,
+			"riding and impossible: %s", entry.rejected);
+		CHECK(rejected_with("a10:coop+difficulty=noble", "difficulty takes easy, normal, hard or impossible"),
+			"difficulty=noble: %s", entry.rejected);
+		CHECK(rejected_with("a10:coop+difficulty=4", "difficulty takes"), "difficulty=4: %s", entry.rejected);
+		CHECK(rejected_with("bloodgulch:slayer+difficulty=easy", "no rule is named \"difficulty\"") &&
+			!server_rule_find("difficulty"), "a slayer entry's difficulty: %s", entry.rejected);
+
+		server_rotation_parse("mcc_maps/2945040447/b30_evolved:coop+difficulty=hard+difficulty=easy,"
+			"a30:coop,levels/b30/b30:coop+difficulty=1", &rotation);
+		CHECK(rotation.count == 3 && server_rotation_playable(&rotation) == 3, "co-op rotation was rejected");
+		CHECK(rotation.entries[0].map_kind == _server_map_mcc && rotation.entries[0].rule_count == 1 &&
+			server_rotation_coop_difficulty(&rotation.entries[0], "hard") == 0,
+			"an MCC entry lost its last override");
+		CHECK(server_rotation_coop_difficulty(&rotation.entries[1], "hard") == 2 &&
+			server_rotation_coop_difficulty(&rotation.entries[1], "invalid") == 1,
+			"a previous entry changed the next level's default");
+		CHECK(server_rotation_coop_difficulty(&rotation.entries[2], "hard") == 1,
+			"a campaign path lost its numeric override");
+		return 0;
+	}
 	/* numbers in range, booleans' words, choices' words and indices; why not */
 	CASE("rule-values")
 	{
@@ -842,7 +874,7 @@ int main(int argc, char **argv)
 		make_root(argv[0], case_name);
 		write_maps();
 		write_map("custom_maps/Mixed_Case.map", 609, 1, 0x800, "daeh", "toof");
-		server_maps_each(tell_map, &told);
+		server_maps_each(tell_map, &told, NULL);
 		CHECK(strstr(maps_told, "mixed_case custom_maps\\mixed_case custom;"), "%s", maps_told);
 		CHECK(resolved("mixed_case:ctf"), "mixed_case: %s", entry.rejected);
 		CHECK(entry.map_kind == _server_map_custom && !strcmp(entry.level, "custom_maps\\mixed_case"),
@@ -873,6 +905,32 @@ int main(int argc, char **argv)
 		CHECK(!resolved("custom_maps\\xboxmap"), "an Xbox map (version 5) in custom_maps was taken");
 		return 0;
 	}
+	CASE("campaigns-each")
+	{
+		int count, told = 0;
+
+		make_root(argv[0], case_name);
+		write_maps();
+		write_map("maps/pc_solo.map", 7, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/not_ce.map", 5, 0, 0x800, "daeh", "toof");
+		/* The admin panel requests both lists in one pass over the two folders. */
+		int campaigns = 0, multiplayer = 0;
+		folders_opened = 0;
+		count = server_maps_each(tell_map, &multiplayer, &campaigns);
+		CHECK(count == 5 && campaigns == 2 && multiplayer == 3 && folders_opened == 2,
+			"%d co-op, %d multiplayer after %d folders", campaigns, multiplayer, folders_opened);
+		maps_told[0] = 0;
+		count = server_maps_each(tell_map, NULL, &told);
+		CHECK(count == 2 && told == 2, "%d campaigns (%d told): %s", count, told, maps_told);
+		CHECK(strstr(maps_told, "a10 levels\\a10\\a10 xbox;"), "%s", maps_told);
+		CHECK(strstr(maps_told, "c_campaign custom_maps\\c_campaign custom;"), "%s", maps_told);
+		CHECK(resolved("levels\\a10\\a10:coop+difficulty=hard") && server_rotation_coop_difficulty(&entry, "easy") == 2,
+			"stock level: %s", entry.rejected);
+		CHECK(resolved("custom_maps\\c_campaign:coop+riding=true+difficulty=easy") &&
+			server_rotation_coop_difficulty(&entry, "hard") == 0 && rule_of("vehicle_riding") == 1,
+			"custom level: %s", entry.rejected);
+		return 0;
+	}
 	/* the multiplayer maps there are: the Xbox's of version 5, Custom
 	Edition's of 609, not the resource maps', the main menu's or a campaign's */
 	CASE("maps-each")
@@ -881,14 +939,14 @@ int main(int argc, char **argv)
 
 		make_root(argv[0], case_name);
 		write_maps();
-		count = server_maps_each(tell_map, &told);
+		count = server_maps_each(tell_map, &told, NULL);
 		CHECK(count == 3 && told == 3, "%d maps (%d told): %s", count, told, maps_told);
 		CHECK(strstr(maps_told, "bloodgulch levels\\test\\bloodgulch\\bloodgulch xbox;"), "%s", maps_told);
 		CHECK(strstr(maps_told, "sidewinder levels\\test\\sidewinder\\sidewinder xbox;"), "%s", maps_told);
 		CHECK(strstr(maps_told, "hugeass custom_maps\\hugeass custom;"), "%s", maps_told);
 		snprintf(data_root, sizeof(data_root), "/nonexistent-halo-harness");
 		maps_told[0] = 0;
-		CHECK(!server_maps_each(tell_map, &told) && !maps_told[0], "maps were found in no folder");
+		CHECK(!server_maps_each(tell_map, &told, NULL) && !maps_told[0], "maps were found in no folder");
 		return 0;
 	}
 	fprintf(stderr, "unknown case: %s\n", case_name);

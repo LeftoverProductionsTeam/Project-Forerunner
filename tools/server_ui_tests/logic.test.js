@@ -126,6 +126,72 @@ test("the rotation editor's operations leave the list given alone", () => {
   assert.strictEqual(entries[1].rejected, null);
 });
 
+test('pending rotation loads and saves never overwrite newer edits or mark a different row rejected', async () => {
+  const original = app.makeEntry('bloodgulch', 'slayer', 'score=20');
+  const mission = app.makeCoopEntry('levels\\a10\\a10', 'easy', 'true');
+  const ok = { ok: true, data: { entries: [original] } };
+  const rejected = { ok: false, error: { code: 'rejected', rejected: [{ index: 0, reason: 'missing' }] } };
+  for (const [method, response] of [['GET', ok], ['PUT', ok], ['PUT', rejected]]) {
+    const page = { rotation: { entries: [original] }, dirty: method === 'PUT' };
+    let finish;
+    const request = app.rotationRequest(page, (verb, path, body) => {
+      assert.strictEqual(verb, method);
+      assert.strictEqual(path, '/api/rotation');
+      assert.deepStrictEqual(body, method === 'PUT' ? { entries: [original.text] } : undefined);
+      return new Promise((resolve) => { finish = resolve; });
+    }, method);
+    page.rotation.entries = app.rotationInsert(page.rotation.entries, mission, 0);
+    page.dirty = true;
+    finish(response);
+    assert.deepStrictEqual(await request, { result: response, current: false });
+    assert.strictEqual(page.dirty, true);
+    assert.deepStrictEqual(page.rotation.entries, [mission, original]);
+  }
+});
+
+test('rotation replies honor request order and report errors for the submitted draft', async () => {
+  const entry = app.makeCoopEntry('custom_maps\\mission', '', '');
+  const page = { rotation: null, dirty: false };
+  let finish;
+  const pending = app.rotationRequest(page, () => new Promise((resolve) => { finish = resolve; }), 'GET');
+  const saved = { ok: true, data: { entries: [entry] } };
+  await app.rotationRequest(page, async () => saved, 'GET');
+  finish({ ok: true, data: { entries: [] } });
+  assert.strictEqual(await pending, null);
+  assert.deepStrictEqual(page.rotation.entries, [entry]);
+  page.dirty = true;
+  const rejected = { ok: false, error: { code: 'rejected' }, data: { rejected: [{ index: 0, reason: 'missing' }] } };
+  await app.rotationRequest(page, async () => rejected, 'PUT');
+  assert.strictEqual(page.rotation.entries[0].rejected, 'missing');
+  assert.strictEqual(page.dirty, true);
+  await app.rotationRequest(page, async () => ({ ok: true, data: { entries: [entry] } }), 'PUT');
+  assert.strictEqual(page.dirty, false);
+  assert.strictEqual(page.rotation.entries[0].rejected, null);
+});
+
+test('a co-op dialog survives an unchanged refresh but cannot replace a changed or removed mission', () => {
+  const original = app.makeCoopEntry('levels\\a10\\a10', 'easy', '');
+  const updated = app.makeCoopEntry('levels\\a10\\a10', 'hard', '');
+  const multiplayer = app.makeEntry('sidewinder', 'ctf', 'score=3');
+  const refreshed = [multiplayer, { ...original }, { ...original }];
+  assert.deepStrictEqual(app.rotationReplace(refreshed, 1, original, updated), [multiplayer, updated, original]);
+  assert.deepStrictEqual(refreshed[1], original);
+  assert.strictEqual(app.rotationReplace([updated, original], 0, original, updated), null);
+  assert.strictEqual(app.rotationReplace([multiplayer], 0, original, updated), null);
+  assert.strictEqual(app.rotationReplace([], 0, original, updated), null);
+});
+
+test('rebuilding the rotation picker keeps a selected file, multiplayer mode or co-op', () => {
+  app.setDocument(fakeDocument);
+  const builtin = ['slayer', 'ctf'];
+  for (const mode of ['weekly', 'ctf', 'coop']) {
+    const groups = app.rotationGametypeOptions(builtin, [{ name: 'weekly', base: 'slayer' }], mode);
+    const options = groups.flatMap((group) => group.childNodes);
+    assert.deepStrictEqual(options.filter((option) => option.selected).map((option) => option.value), [mode]);
+  }
+  assert.deepStrictEqual(builtin, ['slayer', 'ctf']);
+});
+
 test("an entry's text, its rules, and custom maps' names", () => {
   const entry = app.makeEntry('sidewinder', 'team_slayer', 'score=50 time=15');
   assert.strictEqual(entry.text, 'sidewinder:team_slayer+score=50+time=15');
@@ -137,6 +203,40 @@ test("an entry's text, its rules, and custom maps' names", () => {
   assert.strictEqual(app.mapToken({ name: 'hugeass', kind: 'custom' }), 'custom_maps\\hugeass');
   assert.strictEqual(app.mapToken({ name: 'custom_maps\\hugeass', kind: 'custom' }), 'custom_maps\\hugeass');
   assert.strictEqual(app.mapToken({ name: 'bloodgulch', kind: 'xbox' }), 'bloodgulch');
+});
+
+test('the co-op picker only offers campaign levels, including distinct caches with the same name', () => {
+  const catalog = {
+    maps: [{ kind: 'xbox', name: 'bloodgulch', level: 'levels\\test\\bloodgulch\\bloodgulch' }],
+    campaigns: [
+      { kind: 'xbox', name: 'a10', level: 'levels\\a10\\a10' },
+      { kind: 'custom', name: 'a10', level: 'custom_maps\\a10' },
+      { kind: 'mcc', name: 'a10', level: 'mcc_maps\\My Pack\\a10' },
+    ],
+  };
+  const tokens = (mode) => app.rotationMaps(catalog, mode).map(({ token }) => token);
+  assert.deepStrictEqual(tokens('coop'), catalog.campaigns.map((map) => map.level));
+  assert.strictEqual(new Set(app.rotationMaps(catalog, 'coop').map(({ label }) => label)).size, 3);
+  assert.deepStrictEqual(tokens('slayer'), ['bloodgulch']);
+  assert.deepStrictEqual(app.rotationMaps({ maps: catalog.maps }, 'coop'), []);
+  const entry = app.makeCoopEntry(tokens('coop')[0], '', '');
+  assert.strictEqual(entry.text, 'levels\\a10\\a10:coop');
+  assert.deepStrictEqual(app.playBody(entry), { map: 'levels\\a10\\a10', gametype: 'coop' });
+});
+
+test('co-op rules survive Add, Save and Play now, keeping the complete MCC path and other rules on edit', () => {
+  const level = 'mcc_maps\\My Pack\\a10';
+  const entry = app.makeCoopEntry(level, 'hard', 'false');
+  assert.strictEqual(entry.text, level + ':coop+difficulty=hard+riding=false');
+  assert.deepStrictEqual(app.playBody(entry), { map: entry.text });
+  const saved = { map: 'a10', gametype: 'coop', rules: { difficulty: 2, vehicle_riding: 0 },
+    text: level + ':coop +DIFFICULTY=2 +vehicle_riding=0 +ff=off' };
+  const parsed = app.coopRules(saved);
+  assert.deepStrictEqual(parsed, { level, difficulty: 'hard', riding: 'false', other: ['ff=off'] });
+  const changed = app.makeCoopEntry(parsed.level, 'impossible', 'true', parsed.other);
+  assert.deepStrictEqual(app.playBody(changed), { map: level + ':coop+ff=off+difficulty=impossible+riding=true' });
+  assert.strictEqual(app.makeCoopEntry(level, '', '', parsed.other).text, level + ':coop+ff=off');
+  assert.strictEqual(app.coopRules(app.makeEntry('bloodgulch', 'slayer', 'riding=true')), null);
 });
 
 test('MCC picker entries retain their namespace when saved or played', () => {

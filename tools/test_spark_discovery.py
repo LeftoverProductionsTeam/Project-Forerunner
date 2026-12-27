@@ -301,6 +301,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert party["default"] == 1 and party["max_local_players"] == 4
                     assert party["component"] == ("offline_component" if component["mode"] == "halo3odst" else "preview_component")
                     assert component[party["component"]]["sha256"]
+                    restart = component["solo_restart"]
+                    assert restart["component"] == party["component"]
+                    assert restart["revision"] == component[party["component"]]["revision"]
+                    assert not restart["live_edit"] and not restart["checkpoint"]
+                    assert "halo3_profile.txt" in restart["serialization"]
                     for row in component["mcc_campaign"]:
                         assert row["max_local_players"] == (1 if row["scenario"] in ("005_intro", "130_epilogue") else 4)
                     sight = component["reticle"]
@@ -311,6 +316,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert "unzoomed" in sight["scope"] and "LiveLink" in sight["reload"]
                 else:
                     assert "reticle" not in component and "direct_campaign_players" not in component
+                    assert "solo_restart" not in component
                 if component["mode"] == "halo3":
                     assert component["mission_environment"] == "HALO_H3_START_MISSION"
                     missions = {m["scenario"]: m["title"] for m in component["mcc_campaign"]}
@@ -451,6 +457,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert float(settings[picture["setting"]]["default_text"]) == picture["default"]
     assert all(name in picture["formats"] for name in ("Vulkan", "D3D11", "OpenGL"))
     assert "config.toml" in picture["serialization"] and "lightmaps" in picture["behavior"]
+    rotation = catalog["dedicated_coop_rotation"]
+    assert rotation["game"] == "halo1" and rotation["setting"] == "server.rotation"
+    assert rotation["difficulty"] == ["easy", "normal", "hard", "impossible"]
+    assert rotation["default"] == "normal" and rotation["default_setting"] == "server.coop_difficulty"
+    assert not rotation["live_edit"] and "rules.difficulty" in rotation["readback"]
     session = catalog["network_session"]
     assert session["game"] == "halo1" and session["live_edit"] is False
     assert "System Link" in session["formats"] and "config.toml" in session["serialization"]

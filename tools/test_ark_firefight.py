@@ -301,6 +301,92 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_ark_solo_restart_is_title_and_profile_local(compiler, tmp_path):
+    patch = "0007-campaign-restart.patch"
+    text, valid = patched_function(patch, "static boolean solo_mission_valid(")
+    _, levels = patched_function(patch, "boolean h3_menu_odst_campaign_file(char const *mission)\n{")
+    _, sync = patched_function(patch, "static void profile_sync(void)")
+    _, last = patched_function(patch, "char const *h3_menu_last_solo(short *difficulty)\n{")
+    _, save = patched_function(patch, "void h3_menu_campaign_saved(char const *mission, short difficulty)\n{")
+    # The decision to record comes after native session setup, never from menu intent.
+    guard = text[text.index("if (game_connection() == _game_connection_local"):
+                 text.index("h3_menu_campaign_saved(h3_solo_candidate")]
+    assert "!h3_coop_level_wanted()" in guard and "!h3_survival_asked()" in guard
+    assert "h3_level_direct_loaded()" in guard
+    assert "host_fopen(temporary" in text and "posix_replace_file(temporary, target)" in text
+    source, exe = tmp_path / "restart.c", tmp_path / "restart.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "ark_component.h"
+#define TRUE 1
+#define FALSE 0
+#define NONE (-1)
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+#define platform_log(...) ((void)0)
+typedef int boolean;
+static int odst, active, writes, fail;
+static struct profile {
+    int read, profile_index, solo_saved;
+    short solo_difficulty;
+    char solo_mission[32];
+} h3p, saved[2];
+static int player_ui_get_active_player_profile_index(int player) { assert(!player); return active; }
+static void profile_read(void) { h3p = saved[active]; h3p.profile_index = active; h3p.read = 1; }
+static int profile_write(int mission) {
+    assert(mission && active == h3p.profile_index);
+    if (fail) return FALSE;
+    saved[active] = h3p;
+    ++writes;
+    return TRUE;
+}
+void halo2_mode_profile_remember(void) { assert(active != NONE); }
+boolean halo3odst_mode_active(void) { return odst; }
+boolean menus_campaign_profile_ensure(void) { return FALSE; }
+static const char *h3m_missions[ARK_H3_MISSION_COUNT];
+#define BASIC_ODST_LEVELS ARK_ODST_MISSION_COUNT
+#define basic_odst_levels ark_odst_missions
+#define file id
+""" + levels + valid + sync + last + save + r"""
+#undef file
+int main(void) {
+    short difficulty = -1;
+    for (int k=0; k<ARK_H3_MISSION_COUNT; ++k) h3m_missions[k] = ark_h3_missions[k].id;
+    for (odst=0; odst<2; ++odst) {
+        assert(!solo_mission_valid(NULL) && !solo_mission_valid("../sc130") && !solo_mission_valid("guardian"));
+        for (int k=0; k<ARK_ODST_MISSION_COUNT; ++k)
+            assert(solo_mission_valid(ark_odst_missions[k].id) == odst);
+        for (int k=0; k<ARK_H3_MISSION_COUNT; ++k)
+            assert(solo_mission_valid(h3m_missions[k]) == (!odst && k>0 && k<ARK_H3_MISSION_COUNT-1));
+    }
+    odst = 0;
+    active = NONE;
+    h3_menu_campaign_saved("010_jungle", 0);
+    assert(!writes && !h3_menu_last_solo(NULL));
+    active = 0;
+    h3_menu_campaign_saved("010_jungle", 2);
+    h3_menu_campaign_saved("010_jungle", 2);
+    h3_menu_campaign_saved("020_base", 4);
+    h3_menu_campaign_saved("sc130", 1);
+    assert(writes == 1);
+    active = 1;
+    assert(!h3_menu_last_solo(NULL));
+    h3_menu_campaign_saved("020_base", 0);
+    assert(!strcmp(h3_menu_last_solo(&difficulty), "020_base") && difficulty == 0);
+    active = 0;
+    assert(!strcmp(h3_menu_last_solo(&difficulty), "010_jungle") && difficulty == 2);
+    fail = 1;
+    h3_menu_campaign_saved("040_voi", 1);
+    assert(!strcmp(h3_menu_last_solo(NULL), "010_jungle") && writes == 2);
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", "-I", str(PATCHES.parents[1] / "port/linux/src"),
+                    str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_odst_split_atmosphere_falls_back_only_for_local_coop(compiler, tmp_path):
     patch = "0004-odst-split-atmosphere.patch"
     text, requested = patched_function(patch, "static int frame_atmosphere_requested(void)")
