@@ -102,6 +102,8 @@ long config_integer(void);
 long config_integer(void) { return 0; }
 long coop_enemies_new_game(void);
 long coop_enemies_new_game(void) { return 0; }
+void coop_vehicles_checkpoint_saved(void);
+void coop_vehicles_checkpoint_saved(void) {}
 void coop_enemies_checkpoint_saved(void);
 void coop_enemies_checkpoint_saved(void) {}
 void coop_enemies_reset(long tick);

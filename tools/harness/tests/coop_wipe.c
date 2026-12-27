@@ -95,6 +95,9 @@ static struct {int count;} client_looping_sounds;
 static struct {int objective,nav_point_count,nav_refresh_next,nav_refresh_remaining;} host_hud_state,checkpoint_hud_state;
 static struct {boolean offered,skip_save_written;int voters,cooldown_until;} skip_vote;
 static void skip_vote_clear(void){}
+static int saved_homes,saved_riders;
+static void coop_vehicles_checkpoint_saved(void){saved_homes++;}
+static void coop_enemies_checkpoint_saved(void){saved_riders++;}
 static void coop_enemies_new_game(void){}
 static void coop_pickups_new_game(void){}
 static void coop_scripts_new_game(void){}
@@ -149,7 +152,9 @@ int main(int argc,char **argv)
   }
   setup();add_player();game_state_save();wipe();CHECK(reverts==1&&!respawns,"new matching checkpoint rejected");
  } else CASE("save") {
+  saved_homes=saved_riders=0;
   host_hud_state.objective=1;game_state_save();
+  CHECK(saved_homes==1&&saved_riders==1,"successful save omitted host side state");
   CHECK(checkpoint_hud_state.objective==1,"successful save omitted native guidance");
   host_hud_state.objective=2;
   capture_nav_points=FALSE;game_state_save();capture_nav_points=TRUE;
@@ -158,6 +163,7 @@ int main(int argc,char **argv)
   add_player();save_succeeds=FALSE;game_state_save();
   CHECK(!network_coop_wipe_reverts(),"failed save replaced membership snapshot");
   CHECK(checkpoint_hud_state.objective==1,"failed native save replaced checkpoint guidance");
+  CHECK(saved_homes==1&&saved_riders==1,"failed capture or write advanced host side state");
   setup();game_state_globals.saved_game_valid=FALSE;wipe();CHECK(!reverts&&respawns==1,"missing saved state rewound");
  } else CASE("new-map") {
   CHECK(network_coop_wipe_reverts(),"valid checkpoint rejected");

@@ -74,6 +74,13 @@ Continue. The marker belongs to the runtime, with no cache or script
 schema changes. Check a fresh scaled encounter because earlier saves
 lack the marker and existing actors retain ordinary command behavior.
 
+After 1c225b681d the host checks any replacement vehicle table against
+the same checkpoint tick and scenario vehicle rows before saving or
+restoring the profile. Invalid vehicle data leaves the prior profile
+intact. An absent table remains valid. No new editor fields or file
+formats. Check that driving a replacement after Continue respects the
+remaining host budget.
+
 The runtime owns serialization. Empty queues retain FRCOOP01. Checkpoints
 with waiting passengers or pending scaled units use FRCOOP02 and require an updated runtime.
 The host validates the tag group and scenario rows before accepting the

@@ -215,7 +215,14 @@ static int stubbs_mode_active(void){return 0;}
 static long game_time_get(void){return 400;}
 static long network_coop_guidance_size(void){return 4;}
 static void *global_scenario_get(void){return 0;}
-static long coop_vehicles_saved_homes(void *out,long n,void *base){memcpy(out,"HOME",4);return 4;}
+static int failed_home;
+static long coop_vehicles_saved_homes(void *out,long n,void *base){
+    if(failed_home==1)return NONE;
+    memcpy(out,failed_home?"FAIL":"HOME",4);return 4;
+}
+static int coop_vehicles_saved_homes_valid(void const *p,long n,void const *base,long tick){
+    return tick==400&&n==4&&!memcmp(p,"HOME",4);
+}
 static long coop_enemies_profile_write(void *out,long n,long tick){
     assert(tick==400&&n>=4);
     if(game_state_globals.header->difficulty!=3)return 0;
@@ -230,6 +237,14 @@ int main(int argc,char **argv){
     game_state_globals.header->difficulty=atoi(argv[1]);
     if(!strcmp(argv[1],"2"))lock=posix_gear_lock("coop-host.bin.lock");
     if(!strcmp(argv[1],"3"))memset(&thread_globals,1,sizeof(thread_globals));
+    if(argv[1][0]=='2'){
+        for(failed_home=1;failed_home<=2;failed_home++){
+            game_state_port_coop_store("GOAL");
+            assert(!host_write.thread&&!host_write.record);
+            assert(game_state_port_coop_saved_game(name,&difficulty)&&difficulty==1);
+        }
+        failed_home=0;
+    }
     image[GAME_STATE_SIZE-1]=31;
     game_state_port_coop_store("GOAL");
     assert((host_write.thread!=NULL)==(argv[1][0]!='3'));
@@ -306,11 +321,15 @@ static void game_state_call_after_load_procs(void){after++;}
 static void *global_scenario_get(void){return &disk;}
 static int game_state_image_accept(void *bytes,long n){assert(n==GAME_STATE_SIZE);return !((byte *)bytes)[819];}
 static int passengers;
+#define error(...) assert(0)
 static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
     assert(tick==45);
     if(n<4||memcmp(p,"SHIP",4))return NONE;
     if(apply){assert(n==4&&homes==2);passengers++;}
     return 4;
+}
+static int coop_vehicles_saved_homes_valid(void const *p,long n,void const *base,long tick){
+    return tick==45&&base==&disk&&(n==4||n==8)&&((byte const *)p)[0]==21;
 }
 static void coop_vehicles_saved_homes_load(void const *p,long n,void const *base){
     assert(n==(homes?4:8)&&((byte const *)p)[0]==21&&base==&disk);homes++;
@@ -350,14 +369,19 @@ int main(void){
     disk.payload[GAME_STATE_SIZE]=42;seal();
     disk.payload[12]++;r->payload_crc=crc32(0,disk.payload,sizeof(disk.payload));r->header_crc=host_save_header_crc(r);
     assert(!game_state_port_coop_load());assert(!before&&!after&&!restored&&!homes);
+    disk.payload[GAME_STATE_SIZE+16]=22;seal();assert(!game_state_port_coop_load());
+    assert(!before&&!after&&!restored&&!homes);
+    disk.payload[GAME_STATE_SIZE+16]=21;
     disk.payload[819]=1;seal();assert(!game_state_port_coop_load());
     assert(before==1&&after==1&&!restored&&!homes);
     disk.payload[819]=0;seal();assert(game_state_port_coop_load());
     assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
     r->signature[7]='2';seal();assert(!game_state_port_coop_load());
     assert(before==2&&after==2&&!passengers);
-    memcpy(disk.payload+GAME_STATE_SIZE+16,"SHIP",4);disk.payload[GAME_STATE_SIZE+20]=21;
-    seal();assert(game_state_port_coop_load());
+    memcpy(disk.payload+GAME_STATE_SIZE+16,"SHIP",4);
+    disk.payload[GAME_STATE_SIZE+20]=22;seal();assert(!game_state_port_coop_load());
+    assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
+    disk.payload[GAME_STATE_SIZE+20]=21;seal();assert(game_state_port_coop_load());
     assert(before==3&&after==3&&restored==2&&homes==2&&passengers==1);return 0;
 }
 '''

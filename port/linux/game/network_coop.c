@@ -2659,6 +2659,7 @@ void network_coop_checkpoint_saved(
 		return;
 	/* This callback follows a successful native checkpoint write. The replay
 	 * cache is outside that image, just like live session membership. */
+	coop_vehicles_checkpoint_saved();
 	coop_enemies_checkpoint_saved();
 	checkpoint_hud_state = host_hud_state;
 #ifdef HALO_HOST_CAMPAIGN_SAVE

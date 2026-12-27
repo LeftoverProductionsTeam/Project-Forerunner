@@ -233,8 +233,6 @@ typedef void (*game_state_before_save_proc)(void);
 static game_state_before_save_proc before_save_procs[] =
 {
 	dummy,
-	/* port: the host's vehicle home table follows the saved object handles. */
-	coop_vehicles_before_save,
 };
 
 static game_state_before_load_proc before_load_procs[] =
@@ -1230,7 +1228,7 @@ void game_state_port_coop_store(void const *guidance)
 	struct host_save_header *record;
 	byte *image;
 	long hud_size = network_coop_guidance_size();
-	long riders;
+	long riders, homes;
 	byte *extra;
 
 	game_state_port_coop_flush(TRUE);
@@ -1261,7 +1259,14 @@ void game_state_port_coop_store(void const *guidance)
 	}
 	if (riders)
 		record->signature[7] = '2';
-	record->home_bytes = riders + coop_vehicles_saved_homes(extra + riders, HOST_HOME_BYTES - riders, global_scenario_get());
+	homes = coop_vehicles_saved_homes(extra + riders, HOST_HOME_BYTES - riders, global_scenario_get());
+	if (homes == NONE || !coop_vehicles_saved_homes_valid(extra + riders, homes, global_scenario_get(), record->tick))
+	{
+		free(record);
+		error(_error_silent, "co-op: invalid vehicle homes. Previous profile checkpoint retained.");
+		return;
+	}
+	record->home_bytes = riders + homes;
 	host_write.record = record;
 	host_write.written = FALSE;
 	if (!create_thread(FLAG(1), host_save_write, record, &host_write.thread))
@@ -1327,6 +1332,11 @@ boolean game_state_port_coop_load(void)
 				free(record);
 				return FALSE;
 			}
+		}
+		if (!coop_vehicles_saved_homes_valid(extra + riders, record->home_bytes - riders, global_scenario_get(), record->tick))
+		{
+			free(record);
+			return FALSE;
 		}
 		game_state_note_event("host co-op continue");
 		game_state_call_before_load_procs();

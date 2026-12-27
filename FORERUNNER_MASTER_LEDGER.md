@@ -6,6 +6,15 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Host Continue after 1c225b681d. Capture homes only after successful
+native saves. Validate vehicle rows and tick before publishing the
+profile and before applying either FRCOOP image. Parsed the two save
+paths and five vehicle functions, generated the wipe, offline restore
+and vehicle fixtures. Include test_coop_checkpoint.py, test_coop_wipe.py,
+test_coop_nav_points.py and test_coop_vehicles.py in grouped checks.
+Exercise a failed save followed by revert, then Continue with both a
+spent vehicle copy and queued passengers. Native execution pending.
+
 CE combat after f3358b533e. Include tools/test_campaign_combat.py in
 the grouped native pass. Check large encounters, swarm counts, ally
 proximity and missing trigger/projectile fallback. Include speech, look

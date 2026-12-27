@@ -318,7 +318,7 @@ void coop_vehicles_update(void)
 	}
 }
 
-void coop_vehicles_before_save(void)
+void coop_vehicles_checkpoint_saved(void)
 {
 	if (vehicles_host())
 	{
@@ -355,17 +355,19 @@ long coop_vehicles_saved_homes(void *buffer, long size, void const *base)
 	uintptr_t start;
 	long stride, needed, number;
 
-	if (!buffer || !base || !saved_valid || !vehicles_host() || base != global_scenario_get() ||
-		saved_vehicles.count <= 0 || saved_vehicles.count > VEHICLE_HOMES)
+	if (!vehicles_host() || (saved_valid && !saved_vehicles.count))
 		return 0;
+	if (!buffer || !base || !saved_valid || base != global_scenario_get() ||
+		saved_tick != game_time_get() || saved_vehicles.count < 0 || saved_vehicles.count > VEHICLE_HOMES)
+		return NONE;
 	saved.tick = saved_tick;
 	saved.count = saved_vehicles.count;
 	needed = (long)(sizeof(saved) + saved.count * sizeof(struct coop_saved_home));
 	if (size < needed)
-		return 0;
+		return NONE;
 	placements = scenario_get_object_type_scenario_datums(global_scenario_get(), _object_type_vehicle, &stride);
 	if (placements->count < saved.count || !placements->address || stride < (long)sizeof(struct scenario_object_datum))
-		return 0;
+		return NONE;
 	start = (uintptr_t)tag_block_get_element_with_size(placements, 0, stride);
 	csmemcpy(buffer, &saved, sizeof(saved));
 	for (number = 0; number < saved.count; number++)
@@ -376,7 +378,7 @@ long coop_vehicles_saved_homes(void *buffer, long size, void const *base)
 
 		if (!start || (uintptr_t)home->source < start || offset % stride ||
 			offset / stride >= (uintptr_t)placements->count)
-			return 0;
+			return NONE;
 		csmemset(&record, 0, sizeof(record));
 		record.row = (long)(offset / stride);
 		record.current = home->current;
@@ -400,30 +402,38 @@ long coop_vehicles_saved_homes(void *buffer, long size, void const *base)
 	return needed;
 }
 
-void coop_vehicles_saved_homes_load(void const *buffer, long size, void const *base)
+/* Preflight and restore use identical row checks. The first pass must
+ * leave the live campaign and its last in-session checkpoint untouched. */
+static boolean vehicles_read_homes(void const *buffer, long size, void const *base, long tick, boolean apply)
 {
 	struct coop_saved_homes saved;
 	struct scenario *scenario;
 	struct tag_block *placements;
 	long stride, number;
+	long rows[VEHICLE_HOMES];
 
-	saved_valid = FALSE;
-	if (!buffer || !base || !vehicles_host() || base != global_scenario_get() || size < (long)sizeof(saved))
-		return;
+	if (apply)
+		saved_valid = FALSE;
+	if (size == 0)
+		return TRUE;
+	if (!buffer || !base || (apply && !vehicles_host()) || base != global_scenario_get() || size < (long)sizeof(saved))
+		return FALSE;
 	csmemcpy(&saved, buffer, sizeof(saved));
-	if (saved.tick < 0 || saved.count <= 0 || saved.count > VEHICLE_HOMES ||
+	if (saved.tick < 0 || (tick != NONE && saved.tick != tick) || saved.count <= 0 || saved.count > VEHICLE_HOMES ||
 		size != (long)(sizeof(saved) + saved.count * sizeof(struct coop_saved_home)))
-		return;
+		return FALSE;
 	scenario = global_scenario_get();
 	placements = scenario_get_object_type_scenario_datums(scenario, _object_type_vehicle, &stride);
 	if (placements->count < saved.count || !placements->address || stride < (long)sizeof(struct scenario_object_datum) ||
 		!scenario->vehicle_palette.address)
-		return;
-	csmemset(&saved_vehicles, 0, sizeof(saved_vehicles));
+		return FALSE;
+	if (apply)
+		csmemset(&saved_vehicles, 0, sizeof(saved_vehicles));
 	for (number = 0; number < saved.count; number++)
 	{
 		struct coop_saved_home record;
-		struct coop_vehicle_home *home = &saved_vehicles.homes[number];
+		struct coop_vehicle_home *home;
+		struct scenario_object_datum const *source;
 		struct scenario_object_palette_entry const *entry;
 		long i;
 
@@ -433,31 +443,39 @@ void coop_vehicles_saved_homes_load(void const *buffer, long size, void const *b
 			record.copies < 0 || record.copies > vehicles_extra_count(HALO_PORT_MAXIMUM_NETWORK_PLAYERS, 200, 0) ||
 			record.settled < 0 || record.settled > VEHICLE_SETTLE_TICKS ||
 			(record.entered && (record.entered != TRUE || record.settled != VEHICLE_SETTLE_TICKS)))
-			return;
-		home->source = tag_block_get_element_with_size(placements, record.row, stride);
-		if (!home->source || !VALID_INDEX(home->source->palette_entry_index, scenario->vehicle_palette.count))
-			return;
-		entry = TAG_BLOCK_GET_ELEMENT(&scenario->vehicle_palette, home->source->palette_entry_index,
+			return FALSE;
+		source = tag_block_get_element_with_size(placements, record.row, stride);
+		if (!source || !VALID_INDEX(source->palette_entry_index, scenario->vehicle_palette.count))
+			return FALSE;
+		entry = TAG_BLOCK_GET_ELEMENT(&scenario->vehicle_palette, source->palette_entry_index,
 			struct scenario_object_palette_entry);
 		if (!entry || entry->reference.index != record.definition)
-			return;
+			return FALSE;
 		for (i = 0; i < number; i++)
-			if (saved_vehicles.homes[i].source == home->source)
-				return;
-		home->current = record.current;
-		home->definition = record.definition;
-		home->copies = record.copies;
-		home->settled = record.settled;
+			if (rows[i] == record.row)
+				return FALSE;
+		rows[number] = record.row;
 		if (record.settled == VEHICLE_SETTLE_TICKS)
 		{
 			if (!VALID_INDEX(record.bsp, scenario->structure_bsp_references.count) ||
 				!valid_real_point3d(&record.position) || !valid_real_point3d(&record.center) ||
 				!valid_real_vector3d_axes2(&record.forward, &record.up) ||
 				!valid_real(record.radius) || record.radius <= 0)
-				return;
+				return FALSE;
 			for (i = 0; i < (long)NUMBEROF(record.colors); i++)
 				if (!valid_real(record.colors[i]))
-					return;
+					return FALSE;
+		}
+		if (!apply)
+			continue;
+		home = &saved_vehicles.homes[number];
+		home->source = source;
+		home->current = record.current;
+		home->definition = record.definition;
+		home->copies = record.copies;
+		home->settled = record.settled;
+		if (record.settled == VEHICLE_SETTLE_TICKS)
+		{
 			home->anchored = TRUE;
 			home->entered = (boolean)record.entered;
 			home->bsp = record.bsp;
@@ -471,9 +489,23 @@ void coop_vehicles_saved_homes_load(void const *buffer, long size, void const *b
 			csmemcpy(home->placement.change_colors, record.colors, sizeof(record.colors));
 		}
 	}
-	saved_vehicles.count = (short)saved.count;
-	saved_tick = saved.tick;
-	saved_valid = TRUE;
+	if (apply)
+	{
+		saved_vehicles.count = (short)saved.count;
+		saved_tick = saved.tick;
+		saved_valid = TRUE;
+	}
+	return TRUE;
+}
+
+boolean coop_vehicles_saved_homes_valid(void const *buffer, long size, void const *base, long tick)
+{
+	return vehicles_read_homes(buffer, size, base, tick, FALSE);
+}
+
+void coop_vehicles_saved_homes_load(void const *buffer, long size, void const *base)
+{
+	vehicles_read_homes(buffer, size, base, NONE, TRUE);
 }
 
 void coop_vehicles_after_load(void)

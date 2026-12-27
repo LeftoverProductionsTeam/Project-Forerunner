@@ -248,6 +248,13 @@ backend. The OpenRemix provider owns sizing here. No scale changes.
 
 ### CE host Continue and scripted dedicated transitions
 
+Forerunner follow-up after 1c225b681d. Vehicle homes and passenger
+snapshots now share the successful native save callback. Host Continue
+checks the vehicle section before changing the world and distinguishes
+a failed export from an empty table. No new files or capacity increase.
+This protects the current checkpoint. It does not implement OpenH1's
+separate historical checkpoint selection (#1443). Native checks pending.
+
 * **Adapted** the host checkpoint, lobby lifetime and background write from
   erin.cena in OpenH1/GoatH1, AGPL-3.0-or-later. See the [source credits](CONTRIBUTORS.md#upstream-implementation-credits)
   for 470bb1f7b7, ba8beadf5f and 66ab97dff9 (#659). The first two

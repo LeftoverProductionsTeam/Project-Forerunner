@@ -405,9 +405,9 @@ static void blocked_test(void) {
  allocation_failed=0;nearby=1;coop_vehicles_update();CHECK(new_count==1,"unblocked pad never retried");
 }
 static void checkpoint(void) {
- long index=reset();settle();now=102;coop_vehicles_before_save();drive(index,11);CHECK(coop_vehicle_homes.homes[0].copies==1,"copy");
+ long index=reset();settle();now=102;coop_vehicles_checkpoint_saved();drive(index,11);CHECK(coop_vehicle_homes.homes[0].copies==1,"copy");
  coop_vehicles_after_load();CHECK(!coop_vehicle_homes.homes[0].copies&&coop_vehicle_homes.homes[0].current==index,"budget not restored");
- coop_vehicle_homes.homes[0].copies=1;coop_vehicles_before_save();coop_vehicle_homes.homes[0].copies=9;coop_vehicles_after_load();CHECK(coop_vehicle_homes.homes[0].copies==1,"consumed budget not restored");
+ coop_vehicle_homes.homes[0].copies=1;coop_vehicles_checkpoint_saved();coop_vehicle_homes.homes[0].copies=9;coop_vehicles_after_load();CHECK(coop_vehicle_homes.homes[0].copies==1,"consumed budget not restored");
  now=103;coop_vehicles_after_load();CHECK(!coop_vehicle_homes.count,"unrelated core retained handles");
 }
 static void host_continue(void) {
@@ -425,11 +425,16 @@ static void host_continue(void) {
  get(vehicle)->object.base_change_colors[0]=.25f;
  settle();drive(vehicle,11);copy=last_copy;
  coop_vehicles_register(make(2,1),&sources[3]); /* second vehicle still settling */
- CHECK(!coop_vehicles_saved_homes(image,size,&rider_scenario),"exported without a checkpoint");
- coop_vehicles_before_save();
+ CHECK(coop_vehicles_saved_homes(image,size,&rider_scenario)==NONE,"exported without a checkpoint");
+ coop_vehicles_checkpoint_saved();
  memset(storage,0x5a,sizeof(storage));
- CHECK(!coop_vehicles_saved_homes(image,size-1,&rider_scenario)&&image[0]==0x5a,"short export wrote data");
+ CHECK(coop_vehicles_saved_homes(image,size-1,&rider_scenario)==NONE&&image[0]==0x5a,"short export wrote data");
  CHECK(coop_vehicles_saved_homes(image,size,&rider_scenario)==size,"host vehicle export failed");
+ CHECK(coop_vehicles_saved_homes_valid(image,size,&rider_scenario,now),"valid vehicle data rejected");
+ CHECK(!coop_vehicles_saved_homes_valid(image,size,&rider_scenario,now+1),"accepted homes from another tick");
+ CHECK(!coop_vehicles_saved_homes_valid(image,size-1,&rider_scenario,now),"accepted truncated data");
+ CHECK(coop_vehicles_saved_homes_valid(NULL,0,&rider_scenario,now),"refused absent table");
+ CHECK(saved_valid&&saved_tick==now&&saved_vehicles.count==2,"validation mutated checkpoint");
  CHECK(storage[0]==0x5a&&storage[size+1]==0x5a,"vehicle export exceeded bounds");
  rider_scenario.vehicles.address=reloaded;
  coop_vehicles_new_game();
@@ -463,6 +468,7 @@ static void host_continue(void) {
  coop_vehicles_after_load();CHECK(!saved_valid&&!coop_vehicle_homes.count,"accepted a partial or foreign set of homes");
  row.row=0;
  memcpy(image+sizeof(struct coop_saved_homes)+sizeof(row),&row,sizeof(row));
+ CHECK(!coop_vehicles_saved_homes_valid(image,size,&rider_scenario,102),"accepted duplicate vehicle row in preflight");
  coop_vehicles_saved_homes_load(image,size,&rider_scenario);CHECK(!saved_valid,"accepted duplicate vehicle row");
 }
 static void recreated(void) {

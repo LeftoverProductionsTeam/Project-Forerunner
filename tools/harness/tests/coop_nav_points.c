@@ -93,6 +93,7 @@ static void update_queues_reset_and_fill_with_lies(void){}
 static void game_state_port_restamp_revert_time(void){}
 static void hs_runtime_port_shift_sleep_times(long ticks){}
 static void network_distributed_checkpoint_boundary(void){}
+static void coop_vehicles_checkpoint_saved(void){}
 static void coop_enemies_checkpoint_saved(void){}
 static void coop_enemies_reset(long tick){(void)tick;}
 static void network_distributed_reverted(void){}
