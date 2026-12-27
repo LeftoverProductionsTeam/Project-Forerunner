@@ -1,5 +1,47 @@
 # Forerunner test evidence
 
+### Offline ODST progression on the installed companion
+
+Guarded disposable copies of efb53019, MCC, Easy, seven spare lives,
+640×480 bgfx Vulkan at 30 FPS. Upstream play driver with infinite ammo,
+deathless disabled, no forced waits. These are partial gameplay results.
+Both runs exited 0 at their limits, neither showed a scored kill, wave
+clear or populated second wave. No claim about human play or online.
+No retained QA directory.
+
+- Chasm Ten l200/6, five squads and five enemies. 100 simulated seconds,
+  134.41 s elapsed, peak commit 4468.9 MiB, desktop VRAM delta 827 MiB,
+  905790608 bytes at exit. 22 captures, last SHA-256
+  64f05de4ce80ff97e4fe6f70ce47da5bfc5bc395a90baf5f43b971ff6762821a.
+- Lost Platoon sc110/4, six squads and 24 enemies. Respawn observed
+  with six lives remaining. At 60.5 s the player pursued a visible enemy
+  in BSP 4. The wave living count was still above or equal to the cleanup
+  threshold at the 115 s limit. 168.83 s elapsed, peak commit 4189 MiB,
+  desktop VRAM delta 1026 MiB, 915050476 bytes at exit. 28 captures,
+  last SHA-256 da4299134114c97cdd13a9959b0e494816f79e10b269b142e83757605db4b1a1.
+
+### Installed Windows c3ac0f489e
+
+Latest/forerunner.exe and hidden Latest/halo.exe both reported c3ac0f48
+through Spark discovery. Both SHA-256
+4cc35a9abf900385db681588773a7b19fa7f7546505cd29141160728b03bc95d.
+The installed checker separately verified Ark nightly 0b53ca82, the
+patched ODST companion efb53019, and both existing map/mode pairs.
+
+- MegaWorld c0837526 / 3ebc17a6 loaded and advanced with rendering enabled
+  in 30.88 s, peak commit 2348.1 MiB.
+- Original forest 941c55ae / 10ff8461 did the same in 30.89 s, peak commit
+  1987.0 MiB. Neither is an end-to-end mission or independent network test.
+- Grouped update 77.47 s. Ninja 7.12 s, four workers, 203.9 MiB peak commit.
+  Minimum available RAM/commit 13131/19552 MiB, desktop VRAM delta 136 MiB.
+  Managed build bytes 7077280536 before, 7546810026 sampled at promotion
+  (469529490 increase, not a continuous peak measurement). Windows64
+  470504138 bytes including 110877215 object bytes. Latest logical size
+  3388374655 to 3388385362, Previous 2507067452 and playtest-data
+  1644367318 unchanged by size. No separate compiler cache added.
+- The B30 result below belongs to the private executable. Only evidence
+  changed from that source to this installation.
+
 ### Private d830efd8a5 Windows gameplay
 
 SHA256 521922a425b742af914c45399e7fdf688762fa89dcb8b023de9182d95a982f52.

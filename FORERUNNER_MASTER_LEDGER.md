@@ -1,5 +1,10 @@
 # Forerunner engineering checkpoint
 
+Latest c3ac0f489e includes CE co-op boarding, checkpoint and idle health
+delivery, plus Ark listing isolation. Installed discovery, package identities
+and both native map startup checks passed. See TEST_EVIDENCE.md for the
+separate private gameplay results. These are not additional distinct cases.
+
 ### Grouped verification resumed after e21f5de207
 
 Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
