@@ -1,5 +1,34 @@
 # Spark–Forerunner integration contract status
 
+## CE Infection and OpenCE direct play, Win64 9bc47e24d0
+
+Read --spark-authoring 1 on the selected binary. The infection_forms object
+describes the player's display preference and required combat form tags.
+This setting is local. Do not write it to a map sidecar.
+
+Use custom_mode.opence_file_bases when present. The desktop file loader now
+accepts swat, infection, gun_game, hardcore, hardcore_ctf, hardcore_oddball
+and hardcore_king via the existing dedicated rules parser. Put the UTF-8
+file in HALO_SAVE_ROOT/gametypes/looktest.toml on the host. Example verified
+on a separate copy of the MCC13 multiplayer forest cache:
+
+```toml
+base = "infection"
+[options]
+time_limit = 1
+[slayer]
+infection_countdown = 0
+```
+
+Host with HALO_NETWORK_TEST=host:mcc_maps\forest:file:looktest and a guest
+using join. The host must log "loaded looktest.toml" and "infection: active".
+Keep Infection teams enabled and Gun Game teams disabled. Use the matching
+engine table. Restart the match after a rule change. Guests do not need
+the file. No LiveLink edits, legacy profile conversion or additional
+sidecar permissions. This example is independent of the Survival package.
+The desktop OpenCE path is for direct play. The ordinary Create Game
+profile editor does not import these extended files.
+
 ## CE Infection appearance, private 362b5b4bc1
 
 PC CE Infection only. In a native multiplayer cache include a model

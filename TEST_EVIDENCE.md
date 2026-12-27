@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Win64 Latest 9bc47e24d0, Infection and direct play
+
+Both installed executable names returned the same infection_forms choices
+and seven custom_mode.opence_file_bases via --spark-authoring 1 with no
+writes in disposable data. SHA-256 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f.
+The catalog test passed. Deployment and network readiness checks passed
+37 cases. No recount of existing focused checks.
+
+Before the desktop loader fix, base = "infection" failed in the desktop
+playlist parser. On 9bc47e24d0 a private host alone supplied looktest.toml
+as documented in SPARK_INTEGRATION_CONTRACT.md. Two OpenGL 4.5 clients on
+one PC reached tick 1950 on the isolated restored map (941c55ae, no
+Survival sidecar). The host loaded engine 2, score 50, reported active
+Infection with one infected of two players, then result and winner 0
+with one human and one infected. Each client resolved its own preference.
+This establishes timeout progression, not melee conversion or public play.
+Peak individual commit 2137.8 MiB, desktop VRAM delta 1241 MiB, 1946798688
+logical QA bytes before disposal. On the preceding fb481163 build a
+scripted PC Video Setup click and right press selected Flood Human and OK
+saved it to config.toml. A second process read the same config and retained
+the value. No claim for physical interaction or distinct shadow poses.
+
+Incremental compile/link 7.89 s, 203.7 MiB peak commit. Guarded promotion
+70.0 s after admission, sampled staging peak 469820726 bytes. MegaWorld
+c0837526 / 3ebc17a6 and original forest 941c55ae / 10ff8461 passed rendered
+startup and simulation advancement in 31.02 and 30.98 s. Logical sizes in
+bytes excluding links: Latest 3388458251, Previous 2507067452, playtest-data
+1644367318, build/windows64 470719954 including 110985655 obj. Latest config
+and Previous binary and config hashes unchanged. No FPS comparison.
+
 ## CE Infection combat forms, private 362b5b4bc1
 
 Win64 SHA-256 99760013d284f1ff072c6d4b24e75b4fa8458578d0d93a446482dd1adb676393.

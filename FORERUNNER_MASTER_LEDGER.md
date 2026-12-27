@@ -1,16 +1,17 @@
 # Forerunner engineering checkpoint
 
-Private CE 362b5b4bc1 rendered both opt-in Infection combat forms on
-the restored forest cache with two local clients, including custom biped
-animation paths. Shadow, menu persistence and online acceptance remain open.
-Keep Latest on 2f61039a3a pending grouped verification.
+Latest CE 9bc47e24d0 includes Infection combat forms and direct OpenCE
+rule files. A private two-client Infection timeout completed on OpenGL.
+Both installed names passed authoring readback. PC settings saved and
+survived restart. Extended profile editing, other direct-play bases, shadow
+and online acceptance remain open. See TEST_EVIDENCE.md.
 
 Private ODST 18 loaded 29405 additional Chasm Ten navigation surfaces.
 Actors used them, but the initial wave stalled with four survivors. No
 promotion. See TEST_EVIDENCE.md for the remaining floor and player-route
 failures. The focused count below excludes unsuccessful gameplay gates.
 
-Latest CE 2f61039a3a includes the Delta Guide, campaign audio and CE Sinc
+Earlier CE 2f61039a3a includes the Delta Guide, campaign audio and CE Sinc
 import group. Installed discovery on both names, Ark package validation,
 MegaWorld and restored forest load and simulation checks passed.
 The paired A10 case used the preceding audio binary and tested mixer

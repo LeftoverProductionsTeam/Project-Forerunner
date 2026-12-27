@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## PC CE direct play, 9bc47e24d0
+
+Forerunner now connects the existing desktop file: entry to its existing
+OpenCE builders and dedicated TOML rule validator for seven extra bases.
+The standard ChupathingyCE playlist path remains first (credits in
+CONTRIBUTORS.md). Infection timeout passed on rendered loopback clients.
+The other six extended bases have discovery evidence only for this path.
+Extended TOML is not imported into the legacy profile editor.
+
 ## CE audio import — 2f61039a3a, partial GoatH1 #1156
 
 Kaiser-windowed sinc integrated for CE Vorbis and mod rate conversion,
