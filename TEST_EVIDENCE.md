@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+## CE native file reload recovery on 02f8c71fb3 runtime sources
+
+test_reload_keeps_last_valid_rules_until_repaired passed in the existing
+Win64 import fixture (1.72 s suite, 80.4 MiB peak job commit). The actual
+gametype_choose_file, folder I/O and standard parser retained score 37 and
+enemy vehicle entry through malformed TOML, removal and an invalid catalog
+index. The repaired Team Slayer file applied score 41 with entry disabled.
+Only two UI writes occurred. Catalog lookup, variant construction and UI
+write were fixture boundaries. This does not exercise the extended OpenCE
+parser, rendered button feedback or a connected server.
+
 ## Private Win64 d8f9fab524 — CE local file gameplay
 
 Blood Gulch SHA-256 50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f.

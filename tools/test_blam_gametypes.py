@@ -218,6 +218,8 @@ def import_menu(tmp_path_factory):
     code += "\n" + source[source.index("#define BLAM_NAME_CUT"):source.index("void gametype_files_import(")]
     code += "\n" + function(source, "gametype_build")
     code += "\n" + function(source, "gametype_files_read_game")
+    menu = GAMETYPE_FILES.with_name("menu_functions.c").read_text(encoding="utf-8", errors="surrogateescape")
+    code += "\n" + function(menu, "gametype_choose_file")
     # The profile stub is seeded as if a previously saved game type were present.
     folder = tmp_path_factory.mktemp("blam-import")
     driver = folder / "menu.c"
@@ -274,13 +276,37 @@ static long profile_write(const struct server_gametype *game, const char *title)
     printf("profile: %s, score: %d\n", title, game->values[SERVER_GAMETYPE_SCORE_LIMIT]);
     return 1;
 }
+/* Exercise selection against the real folder and parser. Only the
+ * catalog lookup and final player UI write are replaced here. */
+static int applied, score, entry;
+const char *gametype_files_opence_stem(long index) { return index == 0 ? "riders" : NULL; }
+static boolean ui_widget_port_game_variant_set(struct game_variant *variant,
+                                               const struct game_variant_options *options)
+{
+    applied++;
+    score = variant->universal_variant.score_to_win;
+    entry = options->entry;
+    return TRUE;
+}
 """ + code + r"""
 int main(int argc, char **argv)
 {
     assert(argc == 3);
     root = argv[1];
     mode = argv[2];
-    if (!strncmp(mode, "file:", 5)) {
+    if (!strcmp(mode, "reload")) {
+        assert(gametype_choose_file(0));
+        assert(applied == 1 && score == 37 && entry);
+        assert(gametype_folder_write(root, "riders", "base = ["));
+        assert(!gametype_choose_file(0));
+        assert(gametype_folder_remove(root, "riders"));
+        assert(!gametype_choose_file(0));
+        assert(!gametype_choose_file(1));
+        assert(applied == 1 && score == 37 && entry);
+        assert(gametype_folder_create(root, "riders", "base = \"team_slayer\"\nscore_limit = 41\n"));
+        assert(gametype_choose_file(0));
+        assert(applied == 2 && score == 41 && !entry);
+    } else if (!strncmp(mode, "file:", 5)) {
         struct game_variant variant;
         struct game_variant_options options;
         if (gametype_files_read_game(mode + 5, &variant, &options))
@@ -348,6 +374,14 @@ def test_file_launch_canonical_stem_and_authored_title(import_menu, tmp_path):
     assert "selected Team Ride score=37 entry=1" in import_menu(tmp_path, "file:RIDERS")
     assert "selected " not in import_menu(tmp_path, "file:../riders")
     assert list(tmp_path.iterdir()) == [saved]
+
+
+def test_reload_keeps_last_valid_rules_until_repaired(import_menu, tmp_path):
+    saved = tmp_path / "riders.toml"
+    saved.write_text('base = "team_slayer"\nscore_limit = 37\n[vehicles]\nenemy_vehicle_entry = true\n')
+    log = import_menu(tmp_path, "reload")
+    assert "is not read" in log and "cannot load file:riders" in log
+    assert "score_limit = 41" in saved.read_text()
 
 
 def test_legacy_menu_import_preserves_original_and_saved_rules(import_menu, tmp_path):
