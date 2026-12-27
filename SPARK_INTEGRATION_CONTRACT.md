@@ -27,6 +27,14 @@ longer has actors, the pending unit is discarded. Pending rows count
 against capacity and survive a checkpoint inside the existing checked
 queue section. No new setting, tag, network message or live edit.
 
+After 56073a4f9f in source, leave clearance for the final biped radius
+and standing height. Provide alternate squad starts and nearby encounter
+firing positions on the same floor for crowded rooms. Moving an extra
+does not substitute the alternate start's actor or commands. Airborne
+starts search at spawn height. An extra can be omitted if no safe spot
+is found. Recompile changed native scenario tags and restart the level.
+Verify actual live counts on the simulation owner.
+
 Keep original placements and script timing as authored. A delayed unit
 can miss commands issued before its arrival. Verify the original squad
 before the switch and the scaled members on both peers afterward.

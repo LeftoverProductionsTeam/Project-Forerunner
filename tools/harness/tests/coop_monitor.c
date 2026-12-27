@@ -1,5 +1,6 @@
 #include "harness.h"
 #include <stdarg.h>
+#include <math.h>
 #define NONE (-1)
 #define PIN(v,l,h) ((v)<(l)?(l):((v)>(h)?(h):(v)))
 #define MAX(a,b) ((a)>(b)?(a):(b))
@@ -16,7 +17,8 @@ struct tag_reference {long index;};
 struct actor_starting_location {real_point3d position;short actor_variant_index;};
 struct squad_definition {char *name;short actor_palette_index,min_count,max_count,platoon_index,unique_leader_type,major_upgrade;struct block starting_locations;};
 struct platoon_definition {char *name;};
-struct encounter_definition {char *name;struct block squads,platoons;};
+struct firing_position_definition {real_point3d position;};
+struct encounter_definition {char *name;struct block squads,platoons,firing_positions;};
 struct encounter_datum {short unique_leader_count,original_count;};
 struct actor_variant_definition {struct tag_reference actor_reference,major_upgrade_reference;};
 struct actor_definition {short type;};
@@ -42,6 +44,12 @@ static short encounter_get_actor_starting_location(long e,short s,int spawning){
 static int game_time_get(void){return 1;}
 static int coop_enemies_spread_position(real_point3d const *p,short n,long *taken,real_point3d *out){(void)n;(void)taken;*out=*p;out->x+=1;return 1;}
 static int coop_enemies_fallback_position(real_point3d const *p,short n,real_point3d *out){(void)n;*out=*p;return 1;}
+static int crowded;
+static int coop_enemies_extra_location(long e,short s,short start,short n,struct actor_variant_definition const *variant,struct actor_starting_location *out){
+ (void)e;(void)s;(void)n;(void)variant;
+ if(crowded)return FALSE;
+ *out=locations[start];out->position.x+=1;return TRUE;
+}
 static void ai_get_major_upgrade_chance(short choice,int *upgrade,int *random,float *chance){(void)choice;*upgrade=upgrade_choice;*random=0;*chance=0;}
 static int ai_consider_major_upgrade(long e,short s,float c){(void)e;(void)s;(void)c;return 0;}
 static int extras_placed;
@@ -108,6 +116,20 @@ int main(int argc,char **argv)
  encounters[0].name="fixture";encounters[0].squads=(struct block){1,squads};
  scenario.ai_encounters=(struct block){1,encounters};scenario.ai_actor_palette=(struct block){4,palette};
  CASE("monitor") {squads[0].actor_palette_index=1;encounter_create(0,NONE,NONE);CHECK(placed[1]==1&&!extra_queries,"Monitor squad must retain exactly its authored actor without scaling queries");}
+ else CASE("spacing") {
+  struct firing_position_definition spots[]={{{5,0,0}},{{2,0,0}},{{1,0,0}},{{3,0,0}},{{0,0,3}}};
+  real_point3d origin={0,0,0},out;
+  struct coop_size size={0.45f,1.7f};
+  encounters[0].firing_positions=(struct block){5,spots};
+  coop_enemies_stander_add(&origin,0.4f);
+  CHECK(!coop_enemies_stander_near(&spots[2].position,0.15f),"small biped rejected");
+  CHECK(coop_enemies_stander_near(&spots[2].position,size.radius),"wide biped overlapped");
+  CHECK(coop_enemies_firing_position(encounters,&origin,&size,&out)&&out.x==3,"nearest free fallback lost");
+  coop_enemies_stander_add(&out,size.radius);
+  CHECK(coop_enemies_firing_position(encounters,&origin,&size,&out)&&out.x==5,"reused reserved start");
+  coop_enemies_stander_add(&out,size.radius);
+  CHECK(!coop_enemies_firing_position(encounters,&origin,&size,&out),"used blocked or wrong-floor start");
+ }
  else CASE("wait") {
   scenario.structure_bsp_references.count=2;squads[0].starting_locations.count=2;
   encounter_create(0,NONE,NONE);
@@ -139,7 +161,11 @@ int main(int argc,char **argv)
   members[1].unit.campaign_extra_marker=0;
   CHECK(ai_scripting_command_list_status(2)==3,"ordinary swarm status changed");
  }
- else CASE("combat") {for(int i=0;i<4;i++){extras_placed=0;extra=i;memset(placed,0,sizeof(placed));encounter_create(0,NONE,NONE);CHECK(placed[0]==1+i&&extras_placed==i,"Sentinel scaling or extra identity changed");}}
+ else CASE("combat") {
+  crowded=1;encounter_create(0,NONE,NONE);
+  CHECK(placed[0]==1&&!extras_placed,"crowded start stacked extra enemies or lost authored actor");
+  crowded=0;
+  for(int i=0;i<4;i++){extras_placed=0;extra=i;memset(placed,0,sizeof(placed));encounter_create(0,NONE,NONE);CHECK(placed[0]==1+i&&extras_placed==i,"Sentinel scaling or extra identity changed");}}
  else CASE("mixed") {encounters[0].squads.count=2;squads[0].actor_palette_index=1;squads[1].actor_palette_index=2;encounter_create(0,NONE,NONE);CHECK(placed[1]==1&&placed[2]==4&&extra_queries==1,"Monitor exemption must not suppress combat squads in the same encounter");}
  else CASE("override") {locations[0].actor_variant_index=1;CHECK(!encounter_place_actor(0,0,0,FALSE,1)&&!placed[1],"starting-location override created an extra Monitor");}
  else CASE("upgrade") {variants[0].major_upgrade_reference.index=1;upgrade_choice=1;CHECK(!encounter_place_actor(0,0,0,FALSE,1)&&!placed[1],"major upgrade created an extra Monitor");upgrade_choice=0;CHECK(encounter_place_actor(0,0,0,FALSE,1)&&placed[0]==1,"unused major upgrade suppressed a Sentinel");}

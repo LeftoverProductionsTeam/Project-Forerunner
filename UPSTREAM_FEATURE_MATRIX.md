@@ -23,8 +23,11 @@ The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/Op
 Only scaled placements awaiting campaign ground are deferred. Forerunner
 retains pending rows while the actor reserve is full and checks adjacent
 rows against squad membership once per group. Separate regional residency
-is unchanged. Actor-sized spacing, firing-position fallback and varied
-idle phases from that change are outside this adaptation.
+is unchanged. Actor-sized spacing, airborne rings and firing-position
+fallback are integrated in source. Forerunner resolves the final major
+variant first and tracks both height and radius. Firing positions require
+floor validation even for airborne starts. Native verification and
+upstream idle variation remain open.
 
 ### CE effects spanning more than eight bitmap pages
 

@@ -3300,9 +3300,10 @@ static boolean encounter_place_actor(
 		short actor_palette_index = squad_definition->actor_palette_index;
 		struct scenario *scenario = global_scenario_get();
 
-		/* port: an extra enemy goes on free ground around its starting
-		location, else around the squad's others in turn */
-		if (extra_number > 0)
+		/* Independent regions keep their own fallback. The current camera
+		structure cannot decide that a remote start has no room. */
+		boolean regional_extra = extra_number > 0 && scenario_uses_regional_gameplay(scenario);
+		if (regional_extra)
 		{
 			/* (what was found taken around the starting locations while this
 			squad's extra enemies are placed, not tried again for the rest of
@@ -3389,6 +3390,13 @@ static boolean encounter_place_actor(
 					if (placed_variant->actor_reference.index != NONE &&
 						actor_definition_get(placed_variant->actor_reference.index)->type == _actor_monitor)
 						return FALSE;
+					if (!regional_extra)
+					{
+						if (!coop_enemies_extra_location(encounter_index, squad_index, starting_location_index,
+							extra_number, placed_variant, &spread_location))
+							return FALSE;
+						starting_location = &spread_location;
+					}
 				}
 				placed = actor_place_squad_member(actor_palette_entry->index, encounter_index, squad_index,
 					starting_location, upgrade_major, initial_variant, extra_number > 0) != NONE;

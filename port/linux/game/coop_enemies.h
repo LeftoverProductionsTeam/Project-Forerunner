@@ -44,7 +44,19 @@ boolean coop_enemies_spread_position(
 	short number,
 	long *taken,
 	real_point3d *position);
-/* encounters.c: where the `number`th extra enemy (counting from 1) goes
+/* Scaled campaign actors only. Keep the authored start's overrides even
+when the final biped needs room near another start. */
+struct actor_variant_definition;
+struct actor_starting_location;
+boolean coop_enemies_extra_location(
+	long encounter_index,
+	short squad_index,
+	short starting_location_index,
+	short extra_number,
+	struct actor_variant_definition const *variant,
+	struct actor_starting_location *location);
+
+/* Regional multiplayer only: where the `number`th extra enemy (counting from 1) goes
 when no starting location has room: a place on rings around `origin` with
 the way open and ground below, whoever stands there (as extra enemies were
 placed before free ground was looked for), so the squad still gets every

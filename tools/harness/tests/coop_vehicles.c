@@ -329,6 +329,7 @@ static boolean encounter_extra_squad_alive(long e,short s){
 static boolean encounter_retry_extra(long e,short s,short n){
  CHECK(e==0x10003&&s==1&&n==1+waiting_attempts%2,"queue order");waiting_attempts++;return waiting_ready;
 }
+static struct {long encounter_index;} coop_spread;
 #include "rider_release.inc"
 
 static long reset(void) {
@@ -522,7 +523,8 @@ static void rider_release(char const *name) {
   CHECK(!coop_enemies_local_checkpoint(header,NULL,0,FALSE),"lost passengers on short save");
   CHECK(coop_enemies_local_checkpoint(header,buf,sizeof(buf),FALSE),"local save failed");
   memset(&coop_enemies,0,sizeof(coop_enemies));
-  CHECK(coop_enemies_local_checkpoint(header,buf,sizeof(buf),TRUE)&&coop_enemies.multiplier==3&&
+  coop_spread.encounter_index=42;
+  CHECK(coop_enemies_local_checkpoint(header,buf,sizeof(buf),TRUE)&&coop_spread.encounter_index==NONE&&coop_enemies.multiplier==3&&
         coop_enemies.rider_count==1,"local restore lost settings or passengers");
   now+=RIDER_RELEASE_TICKS-1;coop_enemies_update();
   CHECK(rider_successes==2&&rider_variants[1]==6,"local resumed passenger missing");

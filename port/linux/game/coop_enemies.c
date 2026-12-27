@@ -68,6 +68,7 @@ Only the host runs the AI, so all of this is the host's.
 #include "cutscene/recorded_animations.h"
 #include "cutscene/recorded_animation_definitions.h"
 #include "units/bipeds.h"
+#include "units/biped_definitions.h"
 #include "units/unit_definitions.h"
 
 #include "coop_enemies.h"
@@ -125,6 +126,13 @@ typedef char coop_enemies_spread_spots_assert[
 
 /* distance between rings */
 #define SPREAD_SPACING 0.8f
+#define SPREAD_MARGIN 0.25f
+#define SPREAD_DEFAULT_RADIUS 0.3f
+#define SPREAD_DEFAULT_HEIGHT 1.6f
+#define SPREAD_STANDER_HEIGHT 1.5f
+#define SPREAD_NEARBY 14.0f
+#define FIRING_POSITION_REACH 10.0f
+#define FIRING_POSITION_FLOOR_DIFFERENCE 1.0f
 /* height above the floor at which the way to a spot is checked */
 #define SPREAD_STEP_HEIGHT 0.6f
 /* how far a spot's floor may be above or below the starting location's:
@@ -1170,8 +1178,35 @@ static boolean firefight_flood_clear(real_point3d const *spot, real_point3d cons
 	return TRUE;
 }
 
+/* Scaled campaign placement adapted from g0atbutt, OpenH1/goath1
+   d6f9cc269959fe33e7fae7842359b3fd6b666229 (#829), AGPL-3.0-or-later. */
+enum { MAXIMUM_SPREAD_LOCATIONS = 32, MAXIMUM_STANDERS = 512 };
+struct coop_stander
+{
+	real_point3d position;
+	real radius;
+};
+
+/* what is known while a squad's extra enemies are placed, in one tick
+(encounter_create): who stands near, and the places found taken around
+each starting location, which aren't tried again (placing enemies only
+takes room) */
+static struct
+{
+	long encounter_index;
+	long time;
+	short squad_index;
+	/* the size the places were found taken for */
+	real radius, height;
+	unsigned long full;
+	long taken[MAXIMUM_SPREAD_LOCATIONS][BIT_VECTOR_SIZE_IN_LONGS(COOP_ENEMIES_SPREAD_SPOTS)];
+	short stander_count;
+	struct coop_stander standers[MAXIMUM_STANDERS];
+} coop_spread = { NONE, NONE, NONE };
+
+struct coop_size;
 static boolean coop_enemies_spread_clear(real_point3d const *origin, short number, long *taken,
-	real_point3d *position, real_point3d const *players, short count);
+	real_point3d *position, real_point3d const *players, short count, struct coop_size const *size);
 
 /* Only the built-in director owns these optional, not-initially-placed
  * transports. Never borrow a campaign or Extraction aircraft. */
@@ -1385,7 +1420,7 @@ static long firefight_spawn(short number)
 		firefight.spawn_blocked = TRUE;
 		return NONE;
 	}
-	if (!coop_enemies_spread_clear(&origin, number + 1, NULL, &position, players, count))
+	if (!coop_enemies_spread_clear(&origin, number + 1, NULL, &position, players, count, NULL))
 	{
 		if (count) firefight.spawn_blocked = TRUE;
 		return NONE;
@@ -2026,10 +2061,73 @@ static boolean coop_enemies_floor(
 	return TRUE;
 }
 
-/* whether a biped stands within SPREAD_CLEARANCE of a spot on the floor,
-or the spot is inside a vehicle */
+struct coop_size
+{
+	real radius;
+	real height;
+};
+
+static void coop_enemies_unit_size(
+	long unit_definition_index,
+	struct coop_size *size)
+{
+	size->radius = SPREAD_DEFAULT_RADIUS;
+	size->height = SPREAD_DEFAULT_HEIGHT;
+	if (unit_definition_index != NONE &&
+		object_definition_get(unit_definition_index)->object.type == _object_type_biped)
+	{
+		struct biped_definition *definition = biped_definition_get(unit_definition_index);
+
+		if (definition->biped.collision_radius > 0.0f)
+			size->radius = definition->biped.collision_radius;
+		if (definition->biped.collision_height_standing > 0.0f)
+			size->height = definition->biped.collision_height_standing;
+	}
+}
+
+/* whether one of coop_spread's standers is in the way of an enemy of
+`radius` standing at `point` */
+static boolean coop_enemies_stander_near(
+	real_point3d const *point,
+	real radius)
+{
+	short index;
+
+	for (index = 0; index < coop_spread.stander_count; index++)
+	{
+		struct coop_stander const *stander = &coop_spread.standers[index];
+		real dx = stander->position.x - point->x;
+		real dy = stander->position.y - point->y;
+		real clearance = stander->radius + radius + SPREAD_MARGIN;
+
+		if (fabsf(stander->position.z - point->z) < SPREAD_STANDER_HEIGHT &&
+			dx * dx + dy * dy < clearance * clearance)
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static void coop_enemies_stander_add(
+	real_point3d const *point,
+	real radius)
+{
+	if (coop_spread.stander_count < MAXIMUM_STANDERS)
+	{
+		coop_spread.standers[coop_spread.stander_count].position = *point;
+		coop_spread.standers[coop_spread.stander_count].radius = radius;
+		coop_spread.stander_count++;
+	}
+}
+
+/* Whether a spot on the floor is out of the level, inside a vehicle, or
+too near a biped: with a size, coop_spread's (the bipeds near the
+squad and the enemies placed since, whether or not they are in the
+level's clusters yet); else the bipeds there, within SPREAD_SEARCH_RADIUS */
 static boolean coop_enemies_occupied(
-	real_point3d const *floor)
+	real_point3d const *floor,
+	struct coop_size const *size)
 {
 	real_point3d body = { floor->x, floor->y, floor->z + SPREAD_STEP_HEIGHT };
 	struct location location;
@@ -2037,11 +2135,13 @@ static boolean coop_enemies_occupied(
 	short object_count;
 	short index;
 
+	if (size && coop_enemies_stander_near(floor, size->radius))
+		return TRUE;
 	scenario_location_from_point(&location, &body);
 	if (location.cluster_index == NONE)
 		return TRUE;
-	object_count = objects_in_sphere(0, _object_mask_biped | _object_mask_vehicle, &location, &body,
-		SPREAD_SEARCH_RADIUS, object_indices, NUMBEROF(object_indices));
+	object_count = objects_in_sphere(0, (size ? 0 : _object_mask_biped) | _object_mask_vehicle, &location,
+		&body, SPREAD_SEARCH_RADIUS + (size ? size->radius : 0.0f), object_indices, NUMBEROF(object_indices));
 	/* A full query may omit another living actor; do not call that empty. */
 	if (object_count >= NUMBEROF(object_indices))
 		return TRUE;
@@ -2067,34 +2167,272 @@ static boolean coop_enemies_occupied(
 }
 
 /* Whether an enemy can stand at `spot`: reachable from `from` (beside the
-starting location) with nothing in the way, a floor within a step of
-`floor_height` (the starting location's), room above it, and nobody there.
-The floor goes in `position`. */
+starting location; NULL: not looked at, a firing position the AI walks to)
+with nothing in the way, a floor within `SPREAD_FLOOR_DIFFERENCE` of
+`floor_height`, room above it for the enemy, and nobody there. The floor
+goes in `position`. */
 static boolean coop_enemies_spot_free(
 	real_point3d const *from,
 	real_point3d const *spot,
 	real floor_height,
+	struct coop_size const *size,
 	real_point3d *position)
 {
-	/* (level, at step height: down to the starting location's floor, a spot
-	whose floor is a little higher would end the look inside it) */
-	real_vector3d way = { spot->x - from->x, spot->y - from->y, 0.0f };
-	real_vector3d up = { 0.0f, 0.0f, SPREAD_HEADROOM };
+	real_vector3d up = { 0.0f, 0.0f, size ? size->height : SPREAD_HEADROOM };
 	real_point3d floor;
 	real_point3d feet;
 
-	if (coop_enemies_blocked(from, &way) || !coop_enemies_floor(spot, &floor) ||
-		fabsf(floor.z - floor_height) > SPREAD_FLOOR_DIFFERENCE)
+	/* (level, at step height: down to the starting location's floor, a spot
+	whose floor is a little higher would end the look inside it) */
+	if (from)
 	{
-		return FALSE;
+		real_vector3d way = { spot->x - from->x, spot->y - from->y, 0.0f };
+
+		if (coop_enemies_blocked(from, &way))
+			return FALSE;
 	}
+	if (!coop_enemies_floor(spot, &floor) || fabsf(floor.z - floor_height) > SPREAD_FLOOR_DIFFERENCE)
+		return FALSE;
 	/* (headroom is checked from just above the floor, so the floor itself
 	doesn't count as in the way) */
 	feet = floor;
 	feet.z += 0.1f;
-	if (coop_enemies_blocked(&feet, &up) || coop_enemies_occupied(&floor))
+	if (coop_enemies_blocked(&feet, &up) || coop_enemies_occupied(&floor, size))
 		return FALSE;
 	*position = floor;
+	return TRUE;
+}
+
+static boolean coop_enemies_air_position(
+	real_point3d const *origin,
+	short number,
+	struct coop_size const *size,
+	real_point3d *position)
+{
+	real spacing = MAX(SPREAD_SPACING, 2.0f * size->radius + SPREAD_MARGIN);
+	short ring;
+
+	for (ring = 0; ring < SPREAD_RINGS; ring++)
+	{
+		short place_count = (short)(SPREAD_PLACES_PER_RING * (ring + 1));
+		real radius = spacing * (real)(ring + 1);
+		short place;
+
+		for (place = 0; place < place_count; place++)
+		{
+			short around = (short)((number + place) % place_count);
+			real angle = (real)around * (_pi * 2.0f / (real)place_count);
+			real_vector3d way = { (real)cos(angle) * radius, (real)sin(angle) * radius, 0.0f };
+			real_point3d spot = { origin->x + way.i, origin->y + way.j, origin->z };
+			struct location location;
+
+			scenario_location_from_point(&location, &spot);
+			if (location.cluster_index == NONE || coop_enemies_blocked(origin, &way) ||
+				coop_enemies_stander_near(&spot, size->radius))
+			{
+				continue;
+			}
+			*position = spot;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/* The nearest of an encounter's firing positions to `origin`, within
+FIRING_POSITION_REACH and on its floor, with nobody there (coop_spread's
+standers), for an enemy of `size`; where the level's structure is loaded,
+with its floor and room to stand (coop_enemies_spot_free, but not the way
+from `origin`: the AI's own places, which it walks between). FALSE if none. */
+static boolean coop_enemies_firing_position(
+	struct encounter_definition const *encounter_definition,
+	real_point3d const *origin,
+	struct coop_size const *size,
+	real_point3d *position)
+{
+	real best_distance = FIRING_POSITION_REACH * FIRING_POSITION_REACH;
+	boolean found = FALSE;
+	short index;
+
+	for (index = 0; index < encounter_definition->firing_positions.count; index++)
+	{
+		struct firing_position_definition const *firing_position = TAG_BLOCK_GET_ELEMENT(
+			&encounter_definition->firing_positions, index, struct firing_position_definition);
+		real dx = firing_position->position.x - origin->x;
+		real dy = firing_position->position.y - origin->y;
+		real distance = dx * dx + dy * dy;
+		real_point3d spot;
+
+		if (distance >= best_distance ||
+			fabsf(firing_position->position.z - origin->z) > FIRING_POSITION_FLOOR_DIFFERENCE ||
+			coop_enemies_stander_near(&firing_position->position, size->radius))
+		{
+			continue;
+		}
+		spot = firing_position->position;
+		if (!coop_enemies_spot_free(NULL, &firing_position->position, firing_position->position.z,
+			size, &spot))
+		{
+			continue;
+		}
+		best_distance = distance;
+		*position = spot;
+		found = TRUE;
+	}
+	return found;
+}
+
+/* coop_spread begun for a squad's extra enemies: the places found taken
+forgotten, and the standers gathered (the living bipeds near the squad's
+starting locations, and every starting location of the encounter, kept
+free for the squads placed after this one) */
+static void coop_enemies_spread_begin(
+	long encounter_index,
+	short squad_index,
+	struct encounter_definition const *encounter_definition,
+	struct squad_definition const *squad_definition)
+{
+	real_rectangle3d bounds;
+	struct object_iterator iterator;
+	struct unit_datum *unit;
+	short squad_number, index;
+
+	coop_spread.encounter_index = encounter_index;
+	coop_spread.squad_index = squad_index;
+	coop_spread.time = game_time_get();
+	coop_spread.radius = 0.0f;
+	coop_spread.full = 0;
+	coop_spread.stander_count = 0;
+	csmemset(coop_spread.taken, 0, sizeof(coop_spread.taken));
+
+	bounds.x0 = bounds.y0 = bounds.z0 = 1e30f;
+	bounds.x1 = bounds.y1 = bounds.z1 = -1e30f;
+	for (index = 0; index < squad_definition->starting_locations.count; index++)
+	{
+		real_point3d const *point = &TAG_BLOCK_GET_ELEMENT(&squad_definition->starting_locations, index,
+			struct actor_starting_location)->position;
+
+		bounds.x0 = MIN(bounds.x0, point->x - SPREAD_NEARBY);
+		bounds.x1 = MAX(bounds.x1, point->x + SPREAD_NEARBY);
+		bounds.y0 = MIN(bounds.y0, point->y - SPREAD_NEARBY);
+		bounds.y1 = MAX(bounds.y1, point->y + SPREAD_NEARBY);
+		bounds.z0 = MIN(bounds.z0, point->z - SPREAD_NEARBY);
+		bounds.z1 = MAX(bounds.z1, point->z + SPREAD_NEARBY);
+	}
+	object_iterator_new(&iterator, _object_mask_biped, 0);
+	while ((unit = (struct unit_datum *)object_iterator_next(&iterator)) != NULL)
+	{
+		real_point3d const *point = &unit->object.position;
+		struct coop_size size;
+
+		if (TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || unit->object.parent_object_index != NONE ||
+			point->x < bounds.x0 || point->x > bounds.x1 || point->y < bounds.y0 || point->y > bounds.y1 ||
+			point->z < bounds.z0 || point->z > bounds.z1)
+		{
+			continue;
+		}
+		coop_enemies_unit_size(unit->definition_index, &size);
+		coop_enemies_stander_add(point, size.radius);
+	}
+	for (squad_number = 0; squad_number < encounter_definition->squads.count; squad_number++)
+	{
+		struct squad_definition const *squad = TAG_BLOCK_GET_ELEMENT(&encounter_definition->squads, squad_number,
+			struct squad_definition);
+
+		for (index = 0; index < squad->starting_locations.count; index++)
+		{
+			real_point3d const *start = &TAG_BLOCK_GET_ELEMENT(&squad->starting_locations, index,
+				struct actor_starting_location)->position;
+
+			if (start->x >= bounds.x0 && start->x <= bounds.x1 && start->y >= bounds.y0 &&
+				start->y <= bounds.y1 && start->z >= bounds.z0 && start->z <= bounds.z1)
+				coop_enemies_stander_add(start, SPREAD_DEFAULT_RADIUS);
+		}
+	}
+}
+
+boolean coop_enemies_extra_location(
+	long encounter_index,
+	short squad_index,
+	short starting_location_index,
+	short extra_number,
+	struct actor_variant_definition const *variant,
+	struct actor_starting_location *location)
+{
+	struct encounter_definition *encounter_definition = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->ai_encounters,
+		DATUM_INDEX_TO_ABSOLUTE_INDEX(encounter_index), struct encounter_definition);
+	struct squad_definition *squad_definition = TAG_BLOCK_GET_ELEMENT(&encounter_definition->squads, squad_index,
+		struct squad_definition);
+	short count = squad_definition->starting_locations.count;
+	struct actor_starting_location *starting_location;
+	struct coop_size size;
+	real_point3d floor;
+	short tried;
+
+	if (!VALID_INDEX(starting_location_index, count))
+		return FALSE;
+	if (extra_number == 1 || coop_spread.encounter_index != encounter_index ||
+		coop_spread.squad_index != squad_index || coop_spread.time != game_time_get())
+	{
+		coop_enemies_spread_begin(encounter_index, squad_index, encounter_definition, squad_definition);
+	}
+	starting_location = TAG_BLOCK_GET_ELEMENT(&squad_definition->starting_locations, starting_location_index,
+		struct actor_starting_location);
+	coop_enemies_unit_size(variant->unit_reference.index, &size);
+	/* A full reservation table cannot safely account for another placement. */
+	if (coop_spread.stander_count >= MAXIMUM_STANDERS)
+		return FALSE;
+	/* A lower ceiling may still fit a shorter actor of the same width. */
+	if (size.radius != coop_spread.radius || size.height != coop_spread.height)
+	{
+		coop_spread.radius = size.radius;
+		coop_spread.height = size.height;
+		coop_spread.full = 0;
+		csmemset(coop_spread.taken, 0, sizeof(coop_spread.taken));
+	}
+	*location = *starting_location;
+	/* (one that starts in the air: on rings around it at its height) */
+	if (!coop_enemies_floor(&starting_location->position, &floor))
+	{
+		if (!coop_enemies_air_position(&starting_location->position, extra_number, &size, &location->position) &&
+			!coop_enemies_firing_position(encounter_definition, &starting_location->position, &size,
+				&location->position))
+		{
+			return FALSE;
+		}
+		coop_enemies_stander_add(&location->position, size.radius);
+		return TRUE;
+	}
+	/* (free ground around its starting location, else around the squad's
+	others in turn) */
+	for (tried = 0; tried < count; tried++)
+	{
+		short candidate_index = (short)((starting_location_index + tried) % count);
+		struct actor_starting_location *candidate = TAG_BLOCK_GET_ELEMENT(&squad_definition->starting_locations,
+			candidate_index, struct actor_starting_location);
+		boolean tracked = candidate_index < MAXIMUM_SPREAD_LOCATIONS;
+
+		if (tracked && TEST_FLAG(coop_spread.full, candidate_index))
+			continue;
+		if (coop_enemies_spread_clear(&candidate->position, extra_number,
+			tracked ? coop_spread.taken[candidate_index] : NULL, &location->position, NULL, 0, &size))
+		{
+			break;
+		}
+		if (tracked)
+			SET_FLAG(coop_spread.full, candidate_index, TRUE);
+	}
+	/* (else the nearest free firing position; else, for a swarm, free room
+	around it, whatever the ground; else none) */
+	if (tried == count &&
+		!coop_enemies_firing_position(encounter_definition, &starting_location->position, &size, &location->position) &&
+		!(variant->actor_reference.index != NONE &&
+			TEST_FLAG(actor_definition_get(variant->actor_reference.index)->flags, _actor_definition_swarm_actor_bit) &&
+			coop_enemies_air_position(&starting_location->position, extra_number, &size, &location->position)))
+	{
+		return FALSE;
+	}
+	coop_enemies_stander_add(&location->position, size.radius);
 	return TRUE;
 }
 
@@ -2543,6 +2881,7 @@ boolean coop_enemies_local_checkpoint(long *header, void *storage, long availabl
 	}
 	else
 	{
+		coop_spread.encounter_index = NONE;
 		/* Older saves had no multiplier, even if the current menu enables it. */
 		coop_enemies_set_battles(1);
 		coop_enemies.vehicle_count = coop_enemies.rider_count = coop_enemies.waiting_count = 0;
@@ -2579,6 +2918,7 @@ boolean coop_enemies_local_checkpoint(long *header, void *storage, long availabl
 
 void coop_enemies_reset(long restored_tick)
 {
+	coop_spread.encounter_index = NONE;
 	coop_enemies_restore_riders(restored_tick);
 	/* A full world revert invalidates the wave handles. Restart the built-in
 	encounter with its original allowance and score, preserving the map's
@@ -2640,23 +2980,27 @@ boolean coop_enemies_spread_position(
 	long *taken,
 	real_point3d *position)
 {
-	return coop_enemies_spread_clear(origin, number, taken, position, NULL, 0);
+	return coop_enemies_spread_clear(origin, number, taken, position, NULL, 0, NULL);
 }
 
 static boolean coop_enemies_spread_clear(real_point3d const *origin, short number, long *taken,
-	real_point3d *position, real_point3d const *players, short count)
+	real_point3d *position, real_point3d const *players, short count, struct coop_size const *size)
 {
 	real_point3d from = *origin;
 	real_point3d floor;
-	real floor_height = coop_enemies_floor(origin, &floor) ? floor.z : origin->z;
+	boolean grounded = coop_enemies_floor(origin, &floor);
+	real floor_height = grounded ? floor.z : origin->z;
+	real spacing = size ? MAX(SPREAD_SPACING, 2.0f * size->radius + SPREAD_MARGIN) : SPREAD_SPACING;
 	short ring, first_spot = 0;
 
+	if (size && !grounded)
+		return FALSE;
 	from.z = floor_height + SPREAD_STEP_HEIGHT;
 	/* Only the Flood director (no taken bitmap) searches past the stock rings. */
 	for (ring = 0; ring < (count && !taken ? SPREAD_RINGS * 2 : SPREAD_RINGS); ring++)
 	{
 		short place_count = (short)(SPREAD_PLACES_PER_RING * (ring + 1));
-		real radius = SPREAD_SPACING * (real)(ring + 1);
+		real radius = spacing * (real)(ring + 1);
 		short place;
 
 		/* (each enemy starts at a different place on the ring, so a squad
@@ -2674,7 +3018,7 @@ static boolean coop_enemies_spread_clear(real_point3d const *origin, short numbe
 			spot.y += (real)sin(angle) * radius;
 			spot.z = floor_height;
 			if ((!count || firefight_flood_clear(&spot, players, count)) &&
-				coop_enemies_spot_free(&from, &spot, floor_height, position) &&
+				coop_enemies_spot_free(&from, &spot, floor_height, size, position) &&
 				(!count || firefight_flood_clear(position, players, count)))
 				return TRUE;
 			if (taken)
