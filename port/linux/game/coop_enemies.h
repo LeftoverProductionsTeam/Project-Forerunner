@@ -8,13 +8,13 @@ Network co-op's extra enemies, for its players (coop_enemies.c).
 #define __COOP_ENEMIES_H
 
 /* network_coop.c: a game begins (its EXTRA ENEMIES read), or the host's
-game state went back (a cutscene skipped): the dropships' riders kept are
-forgotten. A full world revert restarts the built-in Firefight encounter;
+game state went back. Only matching in-session checkpoints keep queued
+dropship riders. A full world revert restarts the built-in Firefight encounter;
 respawn-only team wipes preserve its progress and shared lives. */
 void coop_enemies_new_game(
 	void);
-void coop_enemies_reset(
-	void);
+void coop_enemies_checkpoint_saved(void);
+void coop_enemies_reset(long restored_tick);
 
 void coop_enemies_direct_pursuer(long actor_index, boolean wake);
 

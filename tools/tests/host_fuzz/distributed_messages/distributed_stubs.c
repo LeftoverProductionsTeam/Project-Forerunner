@@ -102,8 +102,10 @@ long config_integer(void);
 long config_integer(void) { return 0; }
 long coop_enemies_new_game(void);
 long coop_enemies_new_game(void) { return 0; }
-long coop_enemies_reset(void);
-long coop_enemies_reset(void) { return 0; }
+void coop_enemies_checkpoint_saved(void);
+void coop_enemies_checkpoint_saved(void) {}
+void coop_enemies_reset(long tick);
+void coop_enemies_reset(long tick) { (void)tick; }
 long coop_enemies_update(void);
 long coop_enemies_update(void) { return 0; }
 long coop_spectate_nothing_to_watch(void);

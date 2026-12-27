@@ -169,7 +169,7 @@ struct coop_kept_rider
 
 /* ---------- globals */
 
-static struct
+static struct coop_enemy_state
 {
 	/* EXTRA ENEMIES, as the game began with it: its choice, and the amount
 	of PER PLAYER (a percentage) and of STATIC MULTIPLIER */
@@ -181,6 +181,11 @@ static struct
 	struct coop_kept_rider riders[MAXIMUM_KEPT_RIDERS];
 	short rider_count;
 } coop_enemies;
+
+/* Host session checkpoint only. Adapted from erin.cena, OpenH1/goath1
+ * 91ee2090d7e40c8456dd149202e3cbc4668a7afa (AGPL-3.0-or-later). */
+static struct coop_enemy_state saved_riders;
+static long saved_rider_tick = NONE;
 
 /* One host encounter, using existing campaign tags, navigation and co-op
 replication. The actor creation and clear-all-wave progression are adapted from
@@ -2192,6 +2197,7 @@ void coop_enemies_new_game(
 	long waves_per_round = config_integer("network.firefight_waves_per_round");
 	long rounds_per_set = config_integer("network.firefight_rounds_per_set");
 
+	saved_rider_tick = NONE;
 	csmemset(&coop_enemies, 0, sizeof(coop_enemies));
 	firefight_groups_bound = FALSE;
 	csmemset(&firefight, 0, sizeof(firefight));
@@ -2235,11 +2241,52 @@ void coop_enemies_new_game(
 		!strcmp(mode, "multiplier") ? _coop_enemies_multiplier : _coop_enemies_none;
 }
 
-void coop_enemies_reset(
-	void)
+static void coop_enemies_copy_riders(struct coop_enemy_state *to, struct coop_enemy_state const *from)
 {
+	to->vehicle_count = from->vehicle_count;
+	to->rider_count = from->rider_count;
+	csmemcpy(to->vehicles, from->vehicles, from->vehicle_count * sizeof(from->vehicles[0]));
+	csmemcpy(to->riders, from->riders, from->rider_count * sizeof(from->riders[0]));
+}
+
+void coop_enemies_checkpoint_saved(void)
+{
+	/* Commit only after a successful world save. Even an empty queue
+	 * supersedes the previous checkpoint, including a save at the same tick. */
+	saved_rider_tick = NONE;
+	if (coop_enemies_host() && !firefight.enabled && coop_enemies.rider_count)
+	{
+		coop_enemies_copy_riders(&saved_riders, &coop_enemies);
+		saved_rider_tick = game_time_get();
+	}
+}
+
+static void coop_enemies_restore_riders(long restored_tick)
+{
+	short i;
 	coop_enemies.vehicle_count = 0;
 	coop_enemies.rider_count = 0;
+	if (restored_tick == NONE || restored_tick != saved_rider_tick ||
+		!coop_enemies_host() || firefight.enabled)
+		return;
+
+	/* Preserve current host and script rules. Never shift the snapshot itself
+	 * as repeated wipes may restore this checkpoint at later host times. */
+	coop_enemies_copy_riders(&coop_enemies, &saved_riders);
+	for (i = 0; i < coop_enemies.vehicle_count; ++i)
+	{
+		struct coop_riding_vehicle *vehicle = &coop_enemies.vehicles[i];
+		if (vehicle->releasing)
+		{
+			long remaining = vehicle->next_release_time - restored_tick;
+			vehicle->next_release_time = game_time_get() + (remaining > 0 ? remaining : 0);
+		}
+	}
+}
+
+void coop_enemies_reset(long restored_tick)
+{
+	coop_enemies_restore_riders(restored_tick);
 	/* A full world revert invalidates the wave handles. Restart the built-in
 	encounter with its original allowance and score, preserving the map's
 	frozen actor/spawn/wave/count settings. Respawn-only wipes do not call here. */

@@ -1,5 +1,12 @@
 # Forerunner upstream feature matrix
 
+### Co-op campaign dropship passengers
+
+Partial adaptation of erin.cena's [OpenH1/goath1 91ee2090d7](https://github.com/OpenH1/goath1/commit/91ee2090d7e40c8456dd149202e3cbc4668a7afa).
+In-session queue recovery only, pending native verification. Forerunner
+rebases the remaining release delay on each rewind and keeps host rules.
+Disk Continue and solo Bigger Battles are outside this adaptation.
+
 ### CE effects spanning more than eight bitmap pages
 
 Source integration pending native verification. Milenko's ChupathingyCE

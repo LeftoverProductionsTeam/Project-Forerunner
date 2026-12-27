@@ -2639,6 +2639,7 @@ void network_coop_checkpoint_saved(
 		return;
 	/* This callback follows a successful native checkpoint write. The replay
 	 * cache is outside that image, just like live session membership. */
+	coop_enemies_checkpoint_saved();
 	checkpoint_hud_state = host_hud_state;
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	if (coop_allow_profile_save && coop_continue_profile == player_ui_get_active_player_profile_index(0) &&
@@ -4404,7 +4405,7 @@ it was meant to skip. */
 void network_coop_reverted(
 	long now)
 {
-	long ticks;
+	long ticks, restored_tick;
 	short index;
 
 	if (!coop_host())
@@ -4412,7 +4413,8 @@ void network_coop_reverted(
 	/* (a game whose layout has a checkpoint epoch: the next, said to every
 	loaded client before anything of the reverted game) */
 	network_distributed_checkpoint_boundary();
-	ticks = now - game_time_get();
+	restored_tick = game_time_get();
+	ticks = now - restored_tick;
 	if (ticks > 0)
 	{
 		game_time_set_distributed(now);
@@ -4422,8 +4424,8 @@ void network_coop_reverted(
 	}
 	coop_restore_statistics();
 	players_coop_restore_progress(FALSE);
-	/* (the dropships' riders kept are of the game state reverted from) */
-	coop_enemies_reset();
+	/* Match the image before clock correction, release on the corrected clock. */
+	coop_enemies_reset(game_state_port_saved_game_valid() ? restored_tick : NONE);
 	network_distributed_reverted();
 	checkpoint_scripted_loops(TRUE);
 	/* Restore only the last successfully saved guidance, not the discarded

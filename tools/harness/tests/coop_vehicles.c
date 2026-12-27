@@ -267,10 +267,6 @@ static boolean valid_real_vector3d_axes2(real_vector3d const *f,real_vector3d co
 #include "under_test.inc"
 
 #include "rider_types.inc"
-static struct {
- struct coop_riding_vehicle vehicles[MAXIMUM_RIDING_VEHICLES];short vehicle_count;
- struct coop_kept_rider riders[MAXIMUM_KEPT_RIDERS];short rider_count;
-} coop_enemies;
 struct squad_definition {short default_state,initial_state;};
 struct encounter_definition {struct tag_block squads;};
 static struct squad_definition rider_squads[2];
@@ -447,6 +443,32 @@ static void rider_release(char const *name) {
  coop_enemies.rider_count=2;
  for(i=0;i<2;i++) {coop_enemies.riders[i].vehicle_index=ship;coop_enemies.riders[i].encounter_index=0x10003;
   coop_enemies.riders[i].squad_index=1;coop_enemies.riders[i].variant_definition_index=5+i;}
+ if(!strcmp(name,"riders-checkpoint")) {
+  now=80;coop_enemies_update();
+  CHECK(rider_successes==1&&rider_variants[0]==5,"first rider did not exit");
+  now++;coop_enemies_checkpoint_saved();
+  for(i=1;i<=2;i++) {
+   now=100*i;memset(&coop_enemies,0,sizeof(coop_enemies));
+   coop_enemies.percent=150;coop_enemies_restore_riders(81);
+   CHECK(coop_enemies.percent==150,"revert replaced host rules");
+   now+=RIDER_RELEASE_TICKS-2;coop_enemies_update();
+   CHECK(rider_successes==i&&coop_enemies.rider_count==1,"revert lost rider or released too early");
+   now++;coop_enemies_update();
+   CHECK(rider_successes==i+1&&rider_offsets[i]==1&&rider_variants[i]==6&&!coop_enemies.rider_count,
+         "repeated revert changed release phase, position or passenger");
+  }
+  return;
+ }
+ if(!strcmp(name,"riders-discard")) {
+  now=40;coop_enemies_checkpoint_saved();
+  coop_enemies_restore_riders(39);CHECK(!coop_enemies.rider_count,"unrelated save inherited queue");
+  connection=1;coop_enemies_restore_riders(40);CHECK(!coop_enemies.rider_count,"client restored host queue");
+  connection=2;coop_enemies_restore_riders(40);CHECK(coop_enemies.rider_count==2,"lost seated queue");
+  firefight.enabled=1;coop_enemies_restore_riders(40);CHECK(!coop_enemies.rider_count,"wave inherited campaign queue");
+  firefight.enabled=0;coop_enemies_checkpoint_saved();coop_enemies_restore_riders(40);
+  CHECK(!coop_enemies.vehicle_count&&!coop_enemies.rider_count,"empty replacement revived old queue");
+  return;
+ }
  if(!strcmp(name,"riders-seated")) {
   objects[2].object.parent_object_index=ship;coop_enemies_update();CHECK(!rider_attempts,"released before any passenger disembarked");
   objects[2].object.parent_object_index=NONE;objects[2].object.damage_flags=FLAG(_object_dead_bit);

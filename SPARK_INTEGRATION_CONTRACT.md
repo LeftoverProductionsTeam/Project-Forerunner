@@ -1,5 +1,13 @@
 # Spark–Forerunner integration contract status
 
+### Network campaign checkpoint riders (source only)
+
+Existing co-op Extra Enemies settings apply. A host checkpoint can retain
+pending extra passengers on native transports within the same session.
+The release uses the original encounter, squad, actor variant and remaining
+delay. No extra script event or spawning action is required. This does
+not persist the queue through profile Continue or restore Firefight waves.
+
 ### Custom Edition multi-page particle effects (source only)
 
 Applies to the Halo 1 PC Custom Edition cache path after 8e87b58057 with

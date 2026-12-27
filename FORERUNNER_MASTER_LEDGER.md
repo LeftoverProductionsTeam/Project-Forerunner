@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Host campaign passenger recovery. Production fixture extraction and clock
+ordering checked. Queue test_coop_vehicles.py and test_coop_nav_points.py
+with the next guarded suite. In the next two-peer campaign session, save
+between extra dropship passengers, revert twice and verify one remaining
+release per restored timeline on both peers. No profile restart coverage.
+
 CE page batching on top of 8e87b58057. Source fixture extracted. Independent
 planner model matched 500 mixed cases and 9,000 budget cases. Native batch
 admission stopped before launch at 1,517 MiB free commit (4,096 required).
