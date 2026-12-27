@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## CE Infection combat forms, private 362b5b4bc1
+
+Win64 SHA-256 99760013d284f1ff072c6d4b24e75b4fa8458578d0d93a446482dd1adb676393.
+Incremental build 8.86 s, 202.8 MiB peak job commit. The extended native
+test rejected unrelated bipeds and stale graph IDs and accepted the
+matching biped graph. Both existing PC menu layout checks passed.
+No extra focused cases counted.
+
+Two private loopback pairs on one PC, separate copied data, third person,
+640×480 capped at 30, seeds 3 and 7, start delay 6 seconds. Temporary
+mcc_maps/forest.map was byte-identical to restored 941c55ae, without the
+Survival sidecar. The map's own Zombie Apocalypse banner still appears.
+Host selected Infection, logged two players and one infected. Host and
+guest reached tick 660 in each session. Eleven captures per peer per run.
+Sampled frames showed the original uninfected player and the guest's
+selected combat form. These were not Survival or online tests.
+
+| Requested renderer | Host / guest preference | Desktop VRAM delta | Largest single process commit | QA bytes before disposal |
+| --- | --- | ---: | ---: | ---: |
+| D3D11 | human / elite | 303 MiB | 2539.1 MiB | 1941244999 |
+| Vulkan | elite / human | 646 MiB | 2623.6 MiB | 2213195450 |
+
+The measurements are functional test observations, not a speed comparison.
+The two clients used environment preferences. Menu save/reload, distinct
+shadow poses and a full round on this cache were not verified.
+
 ## CE Infection presentation, private 5fc49ef67e
 
 Win64 incremental build 12.44 s, 977.6 MiB peak job commit, minimum

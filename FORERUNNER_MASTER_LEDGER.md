@@ -1,8 +1,8 @@
 # Forerunner engineering checkpoint
 
-Private CE 5fc49ef67e adds opt-in map-resident Infection combat forms.
-Two new focused checks passed. Rendered player and shadow acceptance
-requires a multiplayer Infection fixture with compatible Flood tags.
+Private CE 362b5b4bc1 rendered both opt-in Infection combat forms on
+the restored forest cache with two local clients, including custom biped
+animation paths. Shadow, menu persistence and online acceptance remain open.
 Keep Latest on 2f61039a3a pending grouped verification.
 
 Private ODST 18 loaded 29405 additional Chasm Ten navigation surfaces.

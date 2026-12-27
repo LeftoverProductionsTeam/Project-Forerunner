@@ -1,10 +1,13 @@
 # Spark–Forerunner integration contract status
 
-## CE Infection appearance, private 5fc49ef67e
+## CE Infection appearance, private 362b5b4bc1
 
 PC CE Infection only. In a native multiplayer cache include a model
 (mode or mod2) and matching antr at `characters\floodcombat_human\floodcombat_human`
-or `characters\floodcombat elite\floodcombat elite`. Build the map and reload the match.
+or `characters\floodcombat elite\floodcombat elite`. If no same-name antr
+is present, a loaded biped using the exact model may reference a differently
+named animation graph. The reference must resolve to a loaded antr datum.
+Build the map and reload the match.
 Require a matching skeleton, compatible node checksums and a base
 idle animation. No donor pack, sidecar fields or live tag replacement.
 The local display preference `display.infection_forms` accepts classic
