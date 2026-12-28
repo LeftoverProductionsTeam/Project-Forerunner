@@ -369,7 +369,10 @@ after a checkpoint return. The in-game selection controlled a fresh
 mission. In two-process loopback, Extra Enemies determined host counts
 independently of the local setting. B30 Normal 3x preserved both
 Marine squads through landing. Latest continued the older 20b7a857
-B40 save. Pending riders across restart remain open.
+B40 save. B30 solo recovered eight seated passengers and deployed
+32 reserves after a restart with Off using a scripted Spirit drop.
+Solo mid-drop rewind and Continue each delivered the same remaining
+16. Peer recovery during partial unloading remains open.
 The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/OpenH1/goath1/pull/829)
 ([d6f9cc2699](https://github.com/OpenH1/goath1/commit/d6f9cc269959fe33e7fae7842359b3fd6b666229)).
 Only scaled placements awaiting campaign ground are deferred. Forerunner

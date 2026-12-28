@@ -281,8 +281,14 @@ different local settings. The two squads totalled 5 or 10 respectively.
 On installed B30 Normal, Off and 3x placed 20 and 60 Covenant
 respectively while nine Marines landed in each run. Latest continued
 a Previous 20b7a857 B40 save with the five existing enemies intact.
-Later legacy spawns, live AI service intervals and Internet sessions
-remain unverified.
+A 2x B30 solo save restored eight Spirit passengers after restarting
+with Off. All 32 pending actors deployed after a live exit. For a
+scripted drop, check the craft is at the destination, open it and
+confirm disembarkation. An unload request alone did not trigger
+deployment on the distant ship. A solo mid-drop checkpoint restored
+the same remaining 16 releases on rewind and Continue. Later legacy
+spawns, peer recovery
+mid-drop, live AI service intervals and Internet sessions remain unverified.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement

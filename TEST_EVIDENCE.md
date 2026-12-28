@@ -1,5 +1,72 @@
 # Forerunner test evidence
 
+## CE solo campaign — Spirit reserves through Save and Quit
+
+Installed f7dfe566, stock B30 Normal, 640×480 Vulkan, fixed step, 60 cap.
+Fresh test profile, Bigger Battles 2x. Unskipped opening, 0.1 s actor
+samples. Controlled scenario using retail script functions in the QA
+driver, not an unassisted flight. The same cache as the allied test below.
+
+- Tick 1171 object_create_anew lid_cship. At 1201 vehicle_load_magic
+  using cd-passenger and ai_actors beach_lz. The Covenant went from
+  41 actors with one seated to nine seated, including the pilot.
+  Forced a checkpoint at 1261 with game_save_totally_unsafe. Save and
+  Quit via pause menu. FBB1 at byte 300 recorded 2x with a 608-byte
+  passenger payload. Both copies after Continue matched SHA-256
+  436742a820b1bf28b8cf1610de7f511c2d7016ff37829807b1370cabe24d7b76.
+- Fresh process with Off, Campaign → Continue. At 1262 all nine
+  were still seated. In the initial control, vehicle_unload alone on
+  the distant craft produced no exit through 1743 and no reserves.
+  In the second run object_teleport to beach_lz_banshee_flag at 1292,
+  unit_open at 1322 and vehicle_unload cd-passenger at 1382 gave
+  six seated and ten total at 1413. Only the pilot remained seated at
+  1431. The later ai_exit_vehicle at 1532 came after those exits.
+  Across 1262–1935, 41 distinct Covenant handles, nine restored plus
+  32 reserves. The simultaneous count at 1536 was 40. Do not infer
+  41 simultaneous survivors or claim network recovery.
+- Second run 50.03/25.27 seconds, exits 0/0. Peak commit 2780.8/2634.6
+  MiB, desktop VRAM delta 524 MiB. Stage 1,459,382,449 bytes at last
+  sample. Both isolated stages disposed. No installed save changes.
+
+### Partial deployment, one rewind and a process restart
+
+Same installed build and scenario. Teleport at 1291, open at 1321,
+unload at 1381. Force a checkpoint during reserve deployment at 1471.
+FBB1 payload now 352 bytes, consistent with 16 remaining. One observed
+game_revert at 1621. The QA cue clock restarted at 1472 so the second
+scheduled revert did not execute. No second live rewind credited.
+
+The in-session return and fresh Campaign → Continue with Off each
+began at 1472 with the same 24 Covenant handles. Exactly the same
+16 further handles appeared, one per sample at ticks 1476, 1479, 1485,
+1488, 1491, 1497, 1500, 1503, 1509, 1512, 1515, 1521, 1524, 1527,
+1533 and 1536. No additional handles through 1875 and 1821 respectively.
+Later combat losses differed. The rendered solo Continue view
+showed the weapon, HUD and Marines on the beach. Exit codes 0/0.
+55.77/21.98 s, peak commit 2784.1/2530.2 MiB, desktop VRAM delta
+525 MiB, stage 1,478,131,774 bytes at final sample, disposed.
+
+- Save d3241d0af49d75e60e1e8d5656d186324bee20f0013aeb3d3e27704c83e8193f
+- Continue frame 880 c4ab9a0a4bdd69556026474daa620968a8eb80a809dcc5f0814356d7ce2b077a
+
+## CE rendering — grouped native fixtures
+
+On 29fc03998e, 75 passed in 9.49 s without skips. Guarded wall time
+10.08 s, peak job commit 45.8 MiB, 151,191 bytes in disposable stage
+at final sample. No new game build or GPU comparison. Cases overlap
+previous groups including model cleanup. No cumulative counter increment.
+
+- Under tools/harness/tests, test_glow_marker_line, test_glow_segments,
+  test_first_person_particle_depth, test_sprite_reservations,
+  test_particle_pages and test_particle_run_cuts cover 44 cases.
+- test_mod_shaders covers 11 including the override lifecycle and field
+  bounds. tools/test_map_fuzz.py covers empty and repeated model unload.
+  The private Win64 link map lists mod_shaders_update and
+  mod_shaders_tags_unloaded from mod_shaders.o. No live edit claim.
+- test_dithering covers seven and test_present_framebuffer covers 12
+  including fresh and cached presentation, HDR, gamma and fallbacks.
+
+
 ## CE campaign — native checkpoint and AI fixture reconciliation
 
 On c29b50a2c5 (runtime sources as 8f6263c887), 50 distinct selected

@@ -425,8 +425,13 @@ constant, host None vs 2x gave 1 + 4 vs 2 + 8. Peer actor handles
 matched in 10/10 samples per rule. Latest B30 Normal Off vs 3x placed
 20 vs 60 Covenant, unchanged Marine squads (4 + 5) through landing.
 Latest continued Previous 20b7a857 B40 at tick 1003 with the five
-existing enemies intact despite 3x. Later legacy spawns, mid-flight
-Continue and extended network combat remain open.
+existing enemies intact despite 3x. [B30 solo Continue](TEST_EVIDENCE.md)
+restored a controlled 2x Spirit transport in a fresh process with Off.
+Eight passengers exited and 32 reserves deployed, 41 unique Covenant
+including the pilot. A partial drop restored 24 identical actors and
+the same 16 remaining releases on one rewind and a fresh Continue.
+Later legacy spawns, natural flight, partial unload across peer
+recovery and extended network combat remain open.
 
 Host Extra Enemies. Native script wait and monitor tests passed.
 Verify live authored command completion with a moving extra and
@@ -436,33 +441,28 @@ In gameplay save between disembarkations, revert twice, close and
 Continue. Verify one remaining release per timeline on both peers,
 a subsequent wipe, vehicle homes and unchanged solo saves.
 
-CE page batching on top of 8e87b58057. Source fixture extracted. Independent
-planner model matched 500 mixed cases and 9,000 budget cases. Native batch
-admission stopped before launch at 1,517 MiB free commit (4,096 required).
-Do not retry during this pressure window. Add test_particle_pages and
-test_particle_run_cuts to the CE effects group below. Include an authored
+CE page batching on top of 8e87b58057. The native page, cut, glow,
+depth and sprite fixtures passed in the [75-case group](TEST_EVIDENCE.md)
+after pressure cleared. Include an authored
 effect with 56 pages and repeats on both sides of a transparent plane.
 Check stable ordering, radius, culling and diagnostics under queue pressure.
 
-CE effects batch pending native verification. Group test_glow_marker_line,
-test_glow_segments, test_first_person_particle_depth and test_sprite_reservations
-with the next guarded checks. In one populated effects session compare the
+CE rendered effects remain open. In one populated effects session compare the
 same camera and particle load across builds for dropped groups, vertex usage
 and frame times. Include two/three-marker glows, solid and camouflaged legs,
 ejected casings, culled groups and split views. No new game-state pools.
 
-Loose shader overrides are source-only. Field layout and harness generation
-checked. Queue test_mod_shaders.py and test_map_fuzz.py's model cleanup case
-with the next guarded native batch. Regenerate the build graph for mod_shaders.c.
+Loose shader overrides passed the native fixtures and model cleanup
+check. The Win64 build graph and private link map include mod_shaders.o.
 In one Xbox/CE Mods session check model and ground replacements, shader-only
 and shared bitmap reload, invalid edit retention, removal and unchanged impact
 materials. Check MCC exclusion. No rendering or gameplay result yet.
 
-Add test_dithering and test_present_framebuffer to the guarded native
-batch. During the next OpenGL session check skies, fog, HUD, changing
+Dithering and presentation passed 19 focused checks. During the
+next OpenGL session check skies, fog, HUD, changing
 brightness, HDR/scRGB bypass, MSAA, AA resolves and disabling dithering.
 Compare SDR color storage and check textures after toggling. Both menu
-layouts and CPU arithmetic passed. No GPU or native execution yet.
+layouts and CPU arithmetic passed. GPU acceptance remains open.
 
 Include tools/test_vehicle_hijack.py in the grouped desktop checks.
 Exercise EMP-tagged damage on a vehicle and a seated rider, repeat at
