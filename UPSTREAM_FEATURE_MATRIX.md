@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## Installed Windows Ark campaign — partial
+
+[ChupathingyCE f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca)
+with Forerunner companion patches 1–12, executable c1df9d55.
+[Local MCC evidence](TEST_EVIDENCE.md) covers the following boundaries.
+
+| Title | Verified in the installed component | Still open |
+| --- | --- | --- |
+| Halo 2 | Outskirts solo checkpoint after process restart. Two local views, respawn and in-session revert. | Physical sign-in, online co-op and mission completion |
+| Halo 3 | Solo opening handoff with cinematics off, Crow's Nest solo rollback and local two-player cross-BSP revert after test relocation, Sierra 117 split-screen wipe recovery and third-person view | Combat mission handoff, persistent checkpoints after exit and Machinima recording |
+| ODST | Tayari Plaza local teammate respawn, restart after a wipe before the first safe save and new checkpoints | Full mission progression and cross-region recovery |
+
 ## Ark campaign and camera review — private sources only
 
 ChupathingyCE [1c83578690](https://github.com/ChupathingyCE/chupathingyce/commit/1c835786909fcfb2cd41f038f6c5ee8c0df6582c)

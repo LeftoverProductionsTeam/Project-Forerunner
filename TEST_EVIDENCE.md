@@ -1,5 +1,95 @@
 # Forerunner test evidence
 
+## Installed Ark Preview level 12 — local campaign recovery boundaries
+
+Private copies of c1df9d55 and the corresponding SDL3, MCC content,
+Vulkan 640×480 capped at 30, offline, dummy audio.
+
+**Outskirts, two players.** The title's Campaign → Cooperative →
+Outskirts → Normal path ran with HALO_H2_COOP_PLAYERS=2 and All Levels
+enabled. The count substitutes for controller sign-in. Two opening skips,
+HUDs and battle rifles visible in both views at tick 445. The test killed
+one unit at 465. At 490 the upper view showed the death camera and the
+lower view remained in first person. At 685 both had weapons and HUDs
+again. At 750 game_revert returned to 373 per the AI log. At 915 both
+views again showed the original HUD ammo counts. Both position samples
+at 940 matched the pair at 390 to displayed precision (-592.15, -629.94,
+1.55) and (-592.16, -630.95, 1.60). No solo savegame_h2.bin was written.
+This is local co-op only, without physical controllers.
+
+Reviewed BMP SHA-256 prefixes 345b0c85, 0381638d, 63041407 and 3e7587db
+in tick order before disposal. 1376 mission frames, exit 0 in 65.39 s,
+5218.3 MiB peak commit. Workspace 902362874 bytes before cleanup.
+Minimum available RAM/commit 12235/16371 MiB, desktop VRAM delta 1458 MiB.
+
+**Crow's Nest local split-screen cross-BSP revert passed.** 020_base
+Normal, two players with mission scripts running, opening cinematic off.
+No tour, walker or post-revert positioning. HALO_TEST_COMMANDS_FRONT_END=1.
+Requested game_save_no_timeout at 40. The engine saved at 55 in BSP 0.
+At 93 both players were in valid leaves. A single test relocation at
+115 (@goto -60.95 91.12 0.4) triggered a 57 ms native switch to BSP 5.
+Both were in BSP 5 leaf 1663 at 119 and 128. Requested game_revert at
+130. The AI task state restored once and the script clock returned to
+55. At 156 both positions matched tick 93 to displayed precision.
+A new checkpoint at 207 recorded two BSP changes. Both positions
+remained valid at ticks 275 and 600.
+
+| Player sample | Tick 93, BSP 0 | Tick 128, BSP 5 | Tick 156, BSP 0 |
+| --- | --- | --- | --- |
+| First | -23.63 43.01 -6.00, leaf 4695 | -60.96 90.95 0.11 | -23.63 43.01 -6.00, leaf 4695 |
+| Second | -24.72 42.62 -5.65, leaf 4699 | -60.56 90.95 0.47 | -24.72 42.62 -5.65, leaf 4699 |
+
+1141 frames, max including entry 1805.020 ms. After excluding 150
+frames P95/P99/max 35.144/36.834/44.584 ms. Exit 0 in 74.30 s, peak
+commit 5219.7 MiB. Workspace 880279252 bytes before cleanup. Minimum
+RAM/commit 11983/16373 MiB, peak desktop VRAM delta 1209 MiB.
+This verifies recovery after a forced crossing, not walking the seam,
+completing a mission or synchronization between separate machines.
+
+**Crow's Nest with the opening cinematic enabled.** Direct 020_base
+on Normal with HALO_H3_COOP_PLAYERS=2 and HALO_H3_TEST_DIE=12:a.
+Both players started 0.9 units apart. The script clock and game tick
+differ during the opening. Both deaths registered at game tick 1657.
+The last checkpoint was tick 0. At 1748 the engine reverted and both
+players returned at tick 0 at their original positions. The cinematic
+zone set ran again and BSP 5 bounds were logged. This proves split-screen
+start recovery only. It does not prove restoring a later save across BSPs.
+
+2316 level frames. After excluding 150 frames, P95/P99/max were
+33.413/37.467/2045.307 ms. The spike remains unattributed. Exit 0
+in 115.31 s, peak commit 4246.2 MiB, workspace 880954247 bytes before
+disposal. Minimum available RAM/commit 12702/17308 MiB, peak desktop
+VRAM delta 860 MiB.
+
+**Crow's Nest solo cinematic revert.** HALO_TEST_COMMANDS alone suppresses
+direct mission start via front_end_testing in halo2_mode.c. That menu-only
+run (71.36 s, peak commit 3040.2 MiB, workspace 872490110 bytes before
+cleanup) gets no gameplay credit. Setting HALO_TEST_COMMANDS_FRONT_END=1
+kept the requested mission active. The cinematic switched to BSP 5 in
+50 ms at tick 6. Positions at 36 and 220 were in BSP 5, leaf -1. At 230
+game_revert restarted the opening. The scene switched back into BSP 5 in
+46 ms and continued past tick 650. No intervening safe checkpoint or
+proof of player collision in the cinematic BSP. 957 mission frames,
+2877.962 ms worst including entry, P95/P99/max 33.340/33.513/2038.615 ms
+after excluding 150 frames. Exit 0 in 71.38 s, 4307.1 MiB peak commit,
+902099880 bytes before cleanup. Minimum RAM/commit 12640/17288 MiB,
+peak desktop VRAM delta 1008 MiB.
+
+**Crow's Nest BSP test tour.** With HALO_H3_TEST_TOUR=10, cinematics
+off, HALO_TEST_COMMANDS_FRONT_END=1 and game_save_no_timeout at 40, the
+game saved at 73 in zone set 9, BSP 0. At 225 the position was in leaf
+254. At 308 the tour had moved to BSP 5 leaf 1663. game_revert at 312
+restored AI task state (one save and one restore) and script clock 73.
+The tour immediately placed the player at stop zero and later repeated
+the BSP 5 stop. A kill volume then killed the player at (-61.0, 90.3,
+-6.3). The tour suppresses normal mission scripts and sets position, so
+this checks the engine restore path only. No normal traversal credit.
+
+643 frames, P95/P99/max 33.757/47.452/3458.212 ms after the first 150.
+Exit 0 in 63.25 s, peak commit 4506.2 MiB. Workspace 902717908 bytes
+before cleanup, minimum RAM/commit 12711/17115 MiB, peak VRAM delta
+1012 MiB.
+
 ## Installed Ark Preview level 12 — opening mission handoff
 
 Private c1df9d55, Halo 3 MCC, Normal, Vulkan 640×480 capped at 30 FPS.

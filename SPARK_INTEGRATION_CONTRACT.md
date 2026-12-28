@@ -637,6 +637,20 @@ are involved.
   Cinematic-only starts allow one. Firefight, online joins and title lobbies
   use their own controls. Inspect the local count and body lines in the
   child debug log and check each view. No cache or script edit is involved.
+* For private MCC campaign playtests, keep the same isolated title profile
+  between sessions when checking progress. On Preview level 12 (c1df9d55),
+  Halo 2 Campaign → Resume reads the solo profile checkpoint. Starting
+  a mission from Select Level discards the prior solo save.
+  Verify the mission, difficulty and checkpoint tick in the child log.
+  Halo 3 and offline ODST Restart Solo reload the mission from the start.
+  An in-session revert can restore a checkpoint. After a local wipe before
+  the first safe save, tick zero is a valid fallback. Check the game tick
+  and restored player bodies, since the cinematic clock can differ.
+  For Halo 2 split screen, use the title's Campaign → Cooperative
+  menu. The two-player Outskirts check restored both local positions
+  in the running session and wrote no solo checkpoint to the profile.
+  These saves belong to the game. No Spark serialization, live writes
+  or online recovery are implied. See [campaign evidence](TEST_EVIDENCE.md).
 * In the 6bdc6f66 companion, read `preview_component.host_rules` for
   the Preview title host. Store `[network]` keys in its own profile with
   the title closed. `lobby_timeout` accepts 0–3600 seconds (default 30,
