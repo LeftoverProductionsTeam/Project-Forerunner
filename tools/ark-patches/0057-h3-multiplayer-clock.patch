@@ -1,0 +1,30 @@
+Subject: Recover subsecond guest clock drift after loading Halo 3 multiplayer
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner extension of 0027 and 0054 for rendered clients joining
+a dedicated server. Keep the existing client rate and freshness guards.
+MrBruh, host tick 0d548798e51ef174636be8a881cf86d4a5fa0d06
+Milenko, slow client guard f856568f9aa219f5d555b8ab6cdd64c8784ac12f
+
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -2059,13 +2059,13 @@
+ 	unsigned long age;
+ 	long allowance = 2;
+ 	long behind;
+ 
+ 	if (local < 0 || distributed_host_time < 0 || due <= 0 ||
+-		/* The Xbox and MCC level builders can finish half a second
+-		 * apart. Use the same bounded catch-up for a mixed Halo 2 room. */
+-		!((halo3_mode_active() && !halo3odst_mode_active() && network_coop_active()) ||
++		/* A dedicated server can finish a Halo 3 level before its
++		 * rendered joiner, just as mixed Halo 2 builds load at different rates. */
++		!((halo3_mode_active() && !halo3odst_mode_active()) ||
+ 			(halo2_mode_game() == 2 && h2_tag_map_other_set())) ||
+ 		!network_objects_client_synchronized() || !distributed_host_heard.heard ||
+ 		!(rate > 0.f && rate <= 100.f * TICKS_PER_SECOND))
+ 		return due;
+ 	age = system_milliseconds() - distributed_host_time_received;
