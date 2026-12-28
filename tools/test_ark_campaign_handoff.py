@@ -867,6 +867,68 @@ int main(void) {
         subprocess.run([exe], check=True, timeout=5, env=env)
 
 
+def test_halo2_single_weapon_collection(compiler, tmp_path):
+    patch = "0065-h2-item-reference.patch"
+    text, lookup = patched_function(patch, "static long netgame_item_stand_in(")
+    _, resolve = patched_function(patch, "H2_ALIGN static long netgame_collection_stand_in(")
+    assert text.count("netgame_collection_stand_in(build->cache, collection,") == 5
+    source, exe = tmp_path / "collection.c", tmp_path / "collection.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#define H2_ALIGN
+#define NONE (-1)
+struct h2_cache_tag { unsigned long group_tag,address; };
+struct h2_cache { const char *item; long count,index; unsigned long group; };
+static const struct { const char *name; unsigned long group; } netgame_stand_ins[]={
+    {"battle_rifle",'weap'},{"energy_sword",'weap'},{"shotgun",'weap'},{"ghost",'vehi'}
+};
+static long netgame_stand_in(const char *name){
+    for(int i=0;i<4;i++) if(strstr(name,netgame_stand_ins[i].name)) return i;
+    return NONE;
+}
+static int h2_cache_tag_get(struct h2_cache *cache,long index,struct h2_cache_tag *tag){
+    tag->group_tag=index==3?'itmc':cache->group;
+    tag->address=200;
+    return index==3 || index==9;
+}
+static int h2_cache_block(struct h2_cache *cache,unsigned long at,long size,long *n,unsigned long *start){
+    assert(at==200 && size==16);
+    *n=cache->count; *start=256;
+    return *n>=0;
+}
+static long h2_cache_reference(struct h2_cache *cache,unsigned long at){
+    assert(at==260);
+    return cache->index;
+}
+static const char *h2_cache_tag_name(struct h2_cache *cache,long index){
+    assert(index==9);
+    return cache->item;
+}
+""" + lookup + resolve + r"""
+int main(void){
+    struct h2_cache c={"objects\\weapons\\melee\\energy_blade\\energy_blade",1,9,'weap'};
+    const char *old="multiplayer\\single_weapons\\battle_rifle";
+    assert(netgame_collection_stand_in(&c,3,old)==1);
+    c.item="objects\\weapons\\shotgun";
+    assert(netgame_collection_stand_in(&c,3,old)==2);
+    assert(netgame_collection_stand_in(&c,3,"custom_pickup")==2);
+    c.count=2;
+    assert(netgame_collection_stand_in(&c,3,old)==0);
+    c.count=1; c.group='eqip';
+    assert(netgame_collection_stand_in(&c,3,old)==0);
+    c.group='weap'; c.index=NONE;
+    assert(netgame_collection_stand_in(&c,3,old)==0);
+    c.index=9; c.item="unknown";
+    assert(netgame_collection_stand_in(&c,3,old)==0);
+    assert(netgame_collection_stand_in(&c,NONE,"ghost")==3);
+    assert(netgame_collection_stand_in(&c,NONE,NULL)==NONE);
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_campaign_mcc_page_gaps(compiler, tmp_path):
     """A jump must preserve partial requests and restore a wrapped deflate dictionary."""
     import zlib

@@ -1,6 +1,9 @@
 # Forerunner engineering checkpoint
 
-## Windows tracing and Ark Preview 64 — private validation
+## Windows tracing and Ark Preview 64 — installed 8198b197e7c
+
+Both executable names, component identities, installed discovery,
+authored map pairs and rendered startup/simulation checks passed.
 
 Blood Gulch fixed-view Vulkan comparison. Near-white pixels on a sunlit
 metal panel fell from 7.20% to 4.63%. Native lighting bound on all 35
@@ -460,10 +463,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 905 distinct scoped cases passed across revisions.**
+**Grouped verification — 906 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-889 distinct focused cases plus sixteen integrated Windows campaign cases.
+890 distinct focused cases plus sixteen integrated Windows campaign cases.
+One additional isolated Halo 2 item reference case for 0065. Still
+requires a grouped component build and Spark Lockout pickup verification.
 Four new cases cover traced specular response, authored layer repeats,
 baked outdoor exposure and compressed MCC range skips. Extended mip planning, packaging credits
 and render comparisons receive no extra count.

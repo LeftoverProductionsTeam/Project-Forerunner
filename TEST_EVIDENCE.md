@@ -1,5 +1,40 @@
 # Forerunner test evidence
 
+## Source after 8198b197 — Halo 2 single-item collections
+
+All 65 patches applied to a private index at f901146bd0. Compiled
+test_halo2_single_weapon_collection exercised the real patched lookup
+with synthetic cache responses. Energy blade and shotgun overrides,
+unknown, missing, wrong-group, weighted and vehicle fallbacks passed.
+Three source/credit checks passed. This does not demonstrate a full
+companion build or the real Lockout pickup. Installed Preview stays at 64.
+
+## Installed 8198b197e7c, Windows x64
+
+Latest/forerunner.exe and Latest/halo.exe returned identical discovery and
+SHA-256 c42f185fab73151eaac494e53e147f6e851c62ecb4b4859b43ac157ae7dccd47.
+Verified Ark Nightly 0b53ca8218, Preview 64, its notices and all four
+patch levels. Installed Spark discovery case passed. Packaged credits
+include Milenko, erin.cena and Paul Hontz and the adapted source IDs.
+
+Exact promotion candidate loaded and advanced rendered simulation on
+megaworld_19_extraction_supply c0837526cf / 3ebc17a64c (30.97 s)
+and zombie_apocalypse_restored 941c55ae6b / 10ff846165 (30.89 s).
+Both exited normally. These are release checks, not mission completions.
+Previous executable and both map/mode pairs matched pre-update hashes.
+
+Grouped updater 75.83 s, incremental tree 5.83 s. Largest measured
+promotion process commit 2349.1 MiB, desktop VRAM delta 136 MiB.
+During the isolated material experiment the first combined harness
+exited 1 in the build step after the focused tests. The guarded shell build
+in a fresh environment succeeded. Final update compile succeeded.
+Bytes after cleanup: Latest 3389356420 (increase 4277), Previous
+2507067452, Windows build 470787563, downloads 11011364, bgfx
+271372479, QA root 1175320923. OpenRemix caches included in Latest
+and Windows build respectively 161064389 and 57838342 bytes.
+Observed managed scratch 7599296147 of 34359738368 bytes during
+promotion. Private build, comparison and Guardian workspaces disposed.
+
 ## Blood Gulch Vulkan path tracing — fixed-view comparison
 
 Win64 baseline 358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f,
