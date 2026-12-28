@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## Halo 2 MCC tutorial — private integration, visual confirmation pending
+
+[0024](tools/ark-patches/0024-h2-training-controls.patch) corrects repeated
+control hints after [BirchWoodGod’s decoder](https://github.com/ChupathingyCE/chupathingyce/commit/f8265a563fad02f6bc78d92fd7433265883630d0)
+([#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017)).
+Forerunner keeps the original stick instruction and removes only a
+complete matching alternate list. Xbox input is unchanged. Four English
+MCC rows passed [native readback](TEST_EVIDENCE.md). Private Win64 only.
+
 ## Private Ark campaign starting equipment — verified on Crow’s Nest
 
 [0023](tools/ark-patches/0023-h3-campaign-join-profile.patch) reuses

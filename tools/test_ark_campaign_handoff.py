@@ -203,3 +203,41 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_mcc_training_controls(compiler, tmp_path):
+    patch, controls = patched_function("0024-h2-training-controls.patch", "static void text_training_controls(")
+    assert "if (!h2_text.xbox_source)\n\t\ttext_training_controls(h2_text.training);" in patch
+    source, exe = tmp_path / "training.c", tmp_path / "training.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <wchar.h>
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+enum { TOKEN_BUTTON = 0xf000 };
+""" + controls + r"""
+static void check(const wchar_t *input, const wchar_t *expected) {
+    wchar_t prompt[256];
+    assert(wcslen(input) < NUMBEROF(prompt));
+    wcscpy(prompt, input);
+    text_training_controls(prompt);
+    assert(wcscmp(prompt, expected ? expected : input) == 0);
+}
+int main(void) {
+#define MOVE L"\uf010"
+#define LOOK L"\uf011"
+#define ALT(k) L"\nPress " k L"\nPress " k L", Hold " k L", Press " k
+    check(LOOK L" at beacon" ALT(LOOK) L" or Press " LOOK, LOOK L" at beacon");
+    check(MOVE L" inside" ALT(MOVE) L", Press " MOVE, MOVE L" inside");
+    check(MOVE L" inside" ALT(MOVE) L" or Press " MOVE, MOVE L" inside");
+    check(MOVE L" inside" ALT(MOVE) L" or Press " LOOK, NULL);
+    check(LOOK L" up" ALT(LOOK) L" or Press " LOOK L"\nKeep moving", NULL);
+    check(LOOK L" up" ALT(LOOK), NULL);
+    check(LOOK L" up\nPress " MOVE, NULL);
+    check(L"Press " LOOK L" to turn", NULL);
+    check(L"\uf002 up" ALT(L"\uf002") L" or Press \uf002", NULL);
+    check(L"", NULL);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

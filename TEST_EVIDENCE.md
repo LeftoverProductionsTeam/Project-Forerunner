@@ -1,5 +1,109 @@
 # Forerunner test evidence
 
+## Private Halo 2 MCC — The Armory completed, Cairo Station reached
+
+ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca and Ark patches
+0001–0024. Private Win64 SHA-256
+ca3c1c4ce4a36304f135efee91d160e8ce5793a1253fb452b912103f73462b69.
+Same portable settings and media setup as 0023. Four workers, seconds
+75.77 configure, 85.19 FFmpeg, 138.27 compilation and link. Peak tree
+commit by phase 121.4/216.2/900.8 MiB. 1,271,609,037 build bytes.
+Tested the patch helper in test_campaign_mcc_training_controls and
+checked packaged credit links. Both passed. Separate native readback
+compiled the actual decoder and fix together against the four English
+MCC Armory prompts with alternate controls. Counts in wide characters
+before → after were 60 → 16, 69 → 25, 82 → 40, 67 → 23. Each retained
+the complete first instruction. The initial asset probe detected 26
+rows across languages. English is the runtime path under test. No
+localized or original Xbox acceptance implied.
+
+Offline solo --mode=halo2_mcc on Vulkan, windowed 640×480 capped at 30,
+dummy audio. Separate test profile. All Levels enabled for starting
+The Armory directly via Campaign → Select Level on Normal. Opening
+cinematic skips at ticks 60 and 120. Used SDL pad and mouse test inputs,
+position and nearby-object logs. No forced win, teleport, scripted
+objective completion, or command to switch maps. Reached all four green
+lights and accepted inverted aiming. Stepped into the station, faced
+the sergeant and used X when prompted at (32.87, -46.18, 3.05).
+The shield objective completed. Joined Johnson in the elevator at
+(27.74, -45.12, 3.00), rode to height 7, then boarded the tram and
+rode through to (55.28, -23.23, 6.90). The campaign logged 01a_tutorial
+won, 3 of 15 unlocked. The next map began on Normal and saved tick 1
+in 50 ms. This process rendered 12,955 tutorial frames and 1490 Cairo
+frames. One frame showed a rigid Marine above the ground at
+the top of the elevator (9930). Animation and collision fidelity remain
+open. 31 cold tutorial Vulkan pipelines took 142 ms total, 22 in one
+frame took 98 ms. No performance improvement claimed.
+
+Reviewed BMPs by frame number and SHA-256
+
+- 3330 calibration 50ce523d9e7485217ea099b11b8af059c451331dbb522887d8fa17b705a28922
+- 7770 shield objective 6d07b705f287cf3bd1f8d29db250a75cc20ca58d45402099a1a515eb6c1f0cee
+- 9270 elevator objective 93deef117ef7cf2a401b043da30abc04adf2393bd7d34cc8e4c54b6c3884ce29
+- 9930 rigid actor 8ebb20eb09bd135fb9995863b4eccc93b7cc63f5d65a84004e6164ef411b6b17
+- 11430 tram objective f934b30a1b1807fb67500ca9029c801bc9ad34350f902018cd87f690ff58f338
+- 13320 Cairo cinematic a8122bd521bf1056d0899d2d2810e981e43deab6ae39ce778245d439da88cfa3
+
+At exit the profile contained completed 2, difficulty 1, last 2 (Armory
+bit only), SHA-256 d1df420d82e259ea545af1393feddf76e820be0f70d980b1f22adf44b307b0f4.
+A second process read that state and focused Cairo Station. Explicit
+Select Level started Cairo again and replaced the first save as designed.
+At tick 300 the player was in BSP 0 leaf 6823, (60.49, -9.18, 7.00).
+Frame 1200 SHA-256 640f701b2c60abb93b62424430987b5516c8b03c714a737b3c68e47dcfb8ebf9.
+Both processes exited 0 in 499.52/54.28 s, peaks 4936.8/4532.2 MiB
+commit, desktop VRAM delta 1325 MiB. Minimum available RAM/commit
+11889/16073 MiB. Workspace 2,809,490,213 logical bytes including build.
+
+
+With All Levels off, a third process used Campaign → Resume. The menu
+picked Cairo Station on Normal. Opening skips at 60 and 120. A tick 1
+checkpoint was written in 37 ms. Tick 330 matched the previous position,
+BSP and leaf. Frame 540 shows the room, crew and HUD, SHA-256
+4cb0f48df4638b33d7d24932ab8034500df051aa3845e547280fb6d5874bac0b.
+This verifies the opening via Resume after a separate level selection.
+It cannot distinguish a restart from restoration of a mid-mission save.
+
+Fourth process listed 3/15 missions, focused Cairo and explicitly
+selected The Armory, which cleared the temporary checkpoint as expected.
+The sergeant issued the four-light instructions through tick 2714.
+Sampled frames through 4620 did not show the alternate-control text.
+The fix is verified with real decoded data, pending an in-game view
+of an affected prompt. Exits 0 in 40.05 and 167.02 s. Peak commit
+4657.8 and 3576.3 MiB. Minimum free RAM/commit 12194/16770 MiB,
+desktop VRAM delta 1006 MiB. Dummy audio throughout.
+
+Reapplying the final patch with LF checkout produced byte-identical
+source to the private build. Logical bytes at cleanup including the
+round-trip check were 2,904,724,936 in the disposable directory
+(8,617,117 in p2/cache), 4,080,045,859 across playtest-data,
+3,388,472,358 Latest, 2,507,067,452 Previous, 470,752,042 build/windows64
+and 271,372,479 build/bgfx. The private directory was removed.
+
+## Halo 2 Preview — fresh profile unlock and calibration
+
+Installed c1df9d55 copied to a guarded private workspace. Same options
+as below with the test pad enabled and cinematic skips scheduled at
+60 and 120. Only The Heretic listed at first. On Normal the campaign
+logged 2/15 unlocked and advanced into The Armory. Process exit 0 after
+50.25 s. campaign_h2.txt was “completed 1”, “difficulty 1”, “last 1”,
+SHA-256 efe0f0f35ce1fcd141040ad06846c9e2f32ad1f8279ca3619875fbb6ef7b81e1.
+No solo checkpoint file. Second process with the same temporary saves
+read mask 1, listed two missions and focused row 1, The Armory.
+Select Level frame 135 SHA-256
+8af34b8a6e999b28a902f97bd0535facd455f026a5f123611268221a38f26236.
+
+Used SDL test controller and mouse input only after the skips. All
+four lights green at frame 4050, Normal aiming confirmed at 4365.
+Moved from (29.52, -49.88, 3.05) to (32.65, -46.30, 3.05) on foot.
+The station prompt repeated LOOK five extra times at 8640. Hashes
+17f0cf9d8732536c8c65dc3d70888008bdb7bc3db57addc8f8ed4d2bab09d950,
+c14434afc52de4d1fb3961fb36037ad7503e22570d8a762277ebe40911ebdc4e,
+dab2d7c0a5957e73abe8c450ce02567e0091cac8d122badf388e5f18ffe81508.
+No forced win, teleport or tutorial completion. Timed exit 0 in 367.05 s,
+unchanged progress. Peak tree commits 3956.7/4500.7 MiB, desktop VRAM
+delta 1123 MiB, minimum free RAM/commit 12541/16770 MiB, workspace
+1,204,072,522 bytes before disposal. Both test processes were local solo.
+
 ## Halo 2 Preview — natural solo campaign opening on MCC
 
 Isolated copy of installed Latest/Ark/forerunner-odst.exe, SHA-256

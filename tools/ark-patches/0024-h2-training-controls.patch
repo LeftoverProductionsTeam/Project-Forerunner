@@ -1,0 +1,58 @@
+Subject: Keep the Halo 2 MCC instruction without five duplicate stick hints
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner correction to BirchWoodGod's Halo 2 script text decoder
+f8265a563fad02f6bc78d92fd7433265883630d0
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+Retain the original action and icon. Leave Xbox, subtitles, chapter
+titles, objectives and unrelated multiline instructions untouched.
+
+diff --git a/port/linux/game/halo2/h2_script_text.c b/port/linux/game/halo2/h2_script_text.c
+--- a/port/linux/game/halo2/h2_script_text.c
++++ b/port/linux/game/halo2/h2_script_text.c
+@@ -546,2 +546,35 @@
++/* MCC appends separate stick and four-key hints to some move/look
++ * prompts. The port already renders the control in the instruction,
++ * and all five extras resolve to the same icon. Only trim complete
++ * alternate-control lists. Keep additional instructions verbatim. */
++static void text_training_controls(wchar_t *text)
++{
++	static wchar_t const *const alternatives[] = {
++		L"\nPress #\nPress #, Hold #, Press # or Press #",
++		L"\nPress #\nPress #, Hold #, Press #, Press #"
++	};
++	wchar_t stick = *text, *tail = text;
++	long i;
++
++	if (stick != TOKEN_BUTTON + 16 && stick != TOKEN_BUTTON + 17)
++		return;
++	while (*tail && *tail != L'\n')
++		tail++;
++	if (!*tail || tail == text + 1)
++		return;
++	for (i = 0; i < (long)NUMBEROF(alternatives); i++)
++	{
++		wchar_t const *p = tail, *pattern = alternatives[i];
++
++		while (*pattern && *p == (*pattern == L'#' ? stick : *pattern))
++			p++, pattern++;
++		if (!*p && !*pattern)
++		{
++			*tail = 0;
++			return;
++		}
++	}
++}
++
+ /* hud_set_training_text: the string named; FALSE if none */
+ boolean h2_script_text_training(char const *name)
+@@ -556,3 +589,5 @@
+-	text_from_utf8(text, h2_text.training, TEXT_CHARACTERS);
+-	return TRUE;
++	text_from_utf8(text, h2_text.training, TEXT_CHARACTERS);
++	if (!h2_text.xbox_source)
++		text_training_controls(h2_text.training);
++	return TRUE;
+ }

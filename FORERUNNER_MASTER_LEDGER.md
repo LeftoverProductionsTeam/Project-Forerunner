@@ -1,12 +1,26 @@
 # Forerunner engineering checkpoint
 
+## Private Halo 2 MCC — The Armory → Cairo Station
+
+[Win64 ca3c1c4c](TEST_EVIDENCE.md) completed calibration, shields,
+elevator and tram through normal inputs on Normal. Direct Armory start
+with intro skips, no forced win. Cairo loaded automatically. With All
+Levels off, a fresh process listed three unlocked missions. Resume
+also reached Cairo after separate level selection. Mid-mission recovery,
+Cairo combat and full campaign continuity remain open. A rigid Marine
+appeared above ground at the elevator exit. Patch 0024 corrected four
+English instructions in native decoding. In-game display still pending.
+
 ## Installed Halo 2 Preview — new solo profile
 
 [The Heretic → The Armory](TEST_EVIDENCE.md) passed with the fresh
 MCC profile, All Levels off and no skip or forced win on c1df9d55.
-The first look-up prompt rendered on Normal. This is gameplay evidence,
-not an additional automated case. Calibration and permanent unlock
-after restart remain separate.
+A separate new profile with the intro skipped persisted completion
+across process exit. The next process selected The Armory as the
+second of two unlocked missions. All four calibration lights passed
+with controller and mouse input. The installed build repeated LOOK
+five times in the shield station hint. No Cairo unlock in that run.
+These observations do not add another automated case.
 
 ## Private Halo 2 uninterrupted opening
 
@@ -199,10 +213,13 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 849 distinct scoped cases passed across revisions.**
+**Grouped verification — 850 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-843 distinct focused cases plus six integrated Windows campaign cases.
+844 distinct focused cases plus six integrated Windows campaign cases.
+The new focused case test_campaign_mcc_training_controls checks exact
+alternate control lists and retention of other text. The private Armory
+playthrough and launches are evidence only and add no automated cases.
 The sixth, FORERUNNER_TEST_COOP_GUEST_CREDIT, verifies separate host
 and guest Normal credit and intact solo saves after the assisted B40
 ending and playable C10 landing. [Private Win64 evidence](TEST_EVIDENCE.md).
