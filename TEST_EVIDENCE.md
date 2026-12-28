@@ -1,5 +1,42 @@
 # Forerunner test evidence
 
+## Windows CE co-op guest facing and dedicated rotation — d1909f1910d
+
+* In `test_coop_checkpoint.py::test_windows_campaign_sessions`, assisted
+  Two Betrayals ending, local host and rendered guest, slot 0 guest.
+  Two separate stock flag turns replace the guest positioning workaround.
+  At ticks 360 and 390 both peers saw (0°, −90°) on 6b5b71f58a7,
+  then the requested (90°, −90°) on d1909f1910d. After scripted staging
+  and forward input both voted at 750 and at Keyes intro tick 90.
+  Both profiles credited C40 alone (byte 7 = 2), both players armed and
+  on foot at destination ticks 1620, 1650, 1680. Guest frame SHA-256
+  `01f84f3b1982dda6e0b2c701a95c22d18f4dd6d9e0af1243b9b6a9c78736666a`.
+  Session 100.89 s, staged 3,106,452,883 bytes, process peaks 2807.9
+  and 1628.6 MiB commit, desktop VRAM delta 458 MiB.
+* `test_dedicated_server.py::test_windows_empty_game` with
+  `FORERUNNER_TEST_EMPTY_SERVER=1` and `FORERUNNER_TEST_EXECUTABLE`
+  pointing at the candidate. Private headless Blood Gulch Slayer,
+  second join during play, first departure leaves play active, last
+  departure triggers empty end with five-second setting, lobby and
+  game number two with a fresh live player by tick 30. Graceful server
+  exit. 166.57 s including queue, 50.25 s server lifetime, staged
+  2,182,829,606 bytes. Minimum available RAM/commit 12915/14502 MiB.
+  These are local Windows results. No claim for WAN, mixed builds,
+  in-seat turns or an unassisted campaign playthrough.
+* Four event and five queue checks passed. Incremental Ninja -j4 16.30 s,
+  peak 251.3 MiB commit. Guarded updater 79.92 s including hidden
+  rendered load and simulation for MegaWorld c0837526/3ebc17a6 and
+  restored forest 941c55ae/10ff8461. Both installed names matched the
+  tested SHA-256 `b0d7fc53bfa406f4c61c11ef7f0c45896cb87f68525b19a4db7ed0a5e82b7358`
+  and discovery. Native authoring catalog passed. Ark 0b53ca8218,
+  Preview 65 dc6ccbcb and its notices 39308a16 verified. Both map pairs
+  and Previous executable hashes unchanged.
+* Bytes before → after: Latest 3,389,357,531 → 3,389,359,618, Previous
+  2,507,067,452 unchanged, build/windows64 470,787,567 → 470,796,114,
+  build/downloads 11,011,364 and build/bgfx 271,372,479 unchanged at
+  update. QA returned to 1,175,320,923. Observed scratch admission high
+  during update 7,547,206,537 of 34,359,738,368 bytes.
+
 ## Windows CE Keyes evacuation → The Maw, 6b5b71f58a7
 
 Installed SHA-256 fc12864da8c91d1944a8c0bcd73ae01960c9203e46bbea235ec2752b9f5b71cd.

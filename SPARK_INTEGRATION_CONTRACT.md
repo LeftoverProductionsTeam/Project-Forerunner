@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+## CE co-op campaign script facing — d1909f1910d
+
+Use the existing Halo 1 scenario script calls `object_set_facing` or
+`object_teleport` with a live player unit and a resolved cutscene flag.
+The authored flag determines world heading. Only teleport also moves the
+unit. Retain normal scenario flag and script serialization. Recompile and
+reload edited scenarios. No live property or sidecar key was added.
+
+The host runs the script. Use matching Forerunner peers for guest control.
+The numbered turn applies only to the addressed local slot and current
+unit. Validate flag resolution and a live unit before dispatch. Compare
+player aim on both peers after the cue, before new look input. Stock
+C40 was exercised on foot. Other cache families, occupied seats and mixed
+versions are outside this result.
+
 ## Halo 2 Preview 65 — single-weapon pickups
 
 For an edited single-entry itmc with a supported weap reference,

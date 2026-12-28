@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## CE installed d1909f1910d — co-op facing and empty dedicated matches
+
+The controlling guest now receives host-scripted turns. Both peers
+agreed on opposing headings and completed the assisted C40 → D20
+handoff. A private Blood Gulch server stayed in play with one client,
+returned to lobby after the last left and started a second match.
+[Windows evidence and boundaries](TEST_EVIDENCE.md).
+
 ## CE installed 6b5b71f58a7 — Keyes to The Maw
 
 Two local peers matched both Banshee drivers, credited D20 alone
@@ -492,10 +500,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 910 distinct scoped cases passed across revisions.**
+**Grouped verification — 913 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-891 distinct focused cases plus nineteen integrated Windows campaign cases.
+893 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. Two new focused cases cover co-op
+script heading and empty dedicated ticks. The stronger C40 handoff
+and existing discovery case receive no extra count.
 One pilot matching check rejects pre-boarding, missing, passenger,
 swapped and same-vehicle observations. This alone cannot qualify Keyes.
 C20 to C40, C40 to D20 and D20 to D40 add three local handoffs.

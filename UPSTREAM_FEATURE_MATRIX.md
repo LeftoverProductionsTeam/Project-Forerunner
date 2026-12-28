@@ -1,5 +1,20 @@
 # Forerunner upstream feature matrix
 
+## Development 3983044258 → e8c7453806f
+
+Stable v0.9.3 eda0408063 and Nightly 0b53ca8218 unchanged at review.
+Milenko's [#4387](https://github.com/ChupathingyCE/chupathingyce/pull/4387)
+is adapted in d1909f1910d using Forerunner's existing OpenCE server
+predicate. The zero-player window advances only on a dedicated server.
+Windows private rotation passed. [Credits](THIRD_PARTY_NOTICES.md).
+Script-driven guest facing is Forerunner work on the existing co-op channel.
+
+Milenko's [#4389](https://github.com/ChupathingyCE/chupathingyce/pull/4389)
+covers headless Halo 3 model texture preparation. Preview 65 does not
+contain it. [#4379](https://github.com/ChupathingyCE/chupathingyce/pull/4379)
+adds a separate native Halo 2 tag reader. Neither establishes native
+Halo 2 gameplay or new Ark protocol support.
+
 ## Halo 2 single weapon collections — Preview 65
 
 Development 3983044258 still keys a single item by collection name.

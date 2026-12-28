@@ -600,9 +600,15 @@ def test_empty_game_ends_and_join_in_progress(machines):
     """a game whose players leave ends after server.empty_seconds and the lobby opens again; a second client joins a
     game in progress"""
     _needs_game("bloodgulch")
+    _check_empty_game(machines, lambda machine: machine.stop())
+
+
+def _check_empty_game(machines, disconnect):
     port = _free_port()
     server = machines("server").start(["--server"], **_server_settings(
-        port, HALO_SERVER_ROTATION="bloodgulch:slayer", HALO_SERVER_EMPTY_SECONDS=5))
+        port, HALO_SERVER_ROTATION="bloodgulch:slayer", HALO_SERVER_EMPTY_SECONDS=5,
+        HALO_SERVER_WEB_BIND="127.0.0.1", HALO_SERVER_MASTER_PUBLISH="false",
+        HALO_SERVER_PUBLIC="false", HALO_SERVER_AUTO_UPDATE="off"))
     api = Api(port)
     _until(lambda: "server: ready" in server.text(), 90, "server: ready", server)
     api.login()
@@ -615,18 +621,74 @@ def test_empty_game_ends_and_join_in_progress(machines):
     _until(lambda: "local machine is loaded" in machines_by_name["second"].debug(), 60, "the second client loaded",
            machines_by_name["second"])
     time.sleep(5)
-    first.stop()
+    disconnect(first)
     _until(lambda: len(api.call("GET", "/api/players")[1]["players"]) == 1, 60, "the first client gone", server)
     assert api.status()["state"] == "playing", "the game ended with a player in it"
     # the last client gone: the game ends as empty, and the lobby opens again
-    machines_by_name["second"].stop()
+    disconnect(machines_by_name["second"])
     _until(lambda: any(event.get("event") == "game_ended" and event.get("reason") == "empty"
                        for event in api.events()), 90, "the empty game's end", server)
     _until(lambda: (api.status() or {}).get("state") == "lobby", 60, "the lobby again", server)
     # the next join starts a new game
-    _client(machines("third"), CLIENT_ADDRESSES[0], "Third")
+    third = _client(machines("third"), CLIENT_ADDRESSES[0], "Third")
     _until(lambda: (api.status() or {}).get("state") == "playing", 120, "a new game for the next player", server)
     assert api.status()["games_hosted"] == 2, api.status()
+    return server, third
+
+
+def test_windows_empty_game():
+    """Run the existing drop-to-empty case under the shared private Windows guard."""
+    if os.name != "nt" or os.environ.get("FORERUNNER_TEST_EMPTY_SERVER") != "1":
+        pytest.skip("requires Windows and FORERUNNER_TEST_EMPTY_SERVER=1")
+    import tempfile
+    import forerunner_build as build
+    import net_compare as net
+
+    exe = Path(os.environ["FORERUNNER_TEST_EXECUTABLE"]).resolve(strict=True)
+    qa = ROOT / "playtest-data"
+    assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
+    with net.qa_batch(qa, "headless multiplayer"), build.scratch_admission(ROOT, 5 * build.GIB), ExitStack() as cleanup:
+        work = Path(cleanup.enter_context(tempfile.TemporaryDirectory(dir=qa, prefix="qa-empty-")))
+        maps = work / "fixture" / "maps"
+        maps.mkdir(parents=True)
+        for name in ("ui.map", "bloodgulch.map"):
+            shutil.copyfile(ROOT / "Latest/maps" / name, maps / name)
+        digest = build.file_checksum(exe)
+
+        class PrivateMachine(Machine):
+            def __init__(self, name):
+                self.copy = net.prepare_copy(work, name, exe, maps.parent)
+                super().__init__(work, name, prepared=True)
+
+            def start(self, arguments=(), **settings):
+                options = SimpleNamespace(start=3, skip=0, seconds=300, events=False, window=False, display=None)
+                env = self.environment()
+                env.update(net.copy_environment(self.copy, settings["HALO_NET_ADDRESS"],
+                                                settings["HALO_NET_BROADCAST"], "", 0, options, ()))
+                env.pop("HALO_TEST_INPUT", None)
+                env.update(HALO_LOG_ROOT=str(self.copy["data"]), HALO_NO_AUDIO="1", HALO_VR="0")
+                env.update({k: str(v) for k, v in settings.items()})
+                output = cleanup.enter_context(self.output.open("w"))
+                self.process = net.start([*self.copy["command"], *arguments], cwd=self.folder, env=env,
+                                         stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT, text=True)
+                cleanup.callback(self.process.stdin.close)
+                cleanup.callback(self.stop)
+                return self
+
+            def stop(self):
+                if self.process is not None:
+                    net.stop(self.process)
+                    self.process = None
+
+        server, third = _check_empty_game(PrivateMachine, lambda machine: machine.stop())
+        _until(lambda: any(row["playing"] and row["players"].get(row["local"], {}).get("alive")
+                           for row in net.parse_log(third.output)[0].values()),
+               60, "the returning slot playing on Blood Gulch", third)
+        print("empty rotation", digest, "return tick", net.latest_tick(third.output),
+              "staged bytes", build.scratch_usage(work))
+        server.send("quit")
+        assert server.wait(15) == 0, server.text()[-1200:]
+        assert build.file_checksum(exe) == digest
 
 
 def test_owner_from_loopback_and_a_drain_until_empty(machines, tmp_path):
