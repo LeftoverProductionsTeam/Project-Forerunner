@@ -1,5 +1,123 @@
 # Forerunner test evidence
 
+## Installed Ark Preview level 12 — opening mission handoff
+
+Private c1df9d55, Halo 3 MCC, Normal, Vulkan 640×480 capped at 30 FPS.
+Direct 005_intro, cinematics disabled, no scripted win input or walker.
+A two-player environment request did not start split screen. The launcher
+restricts this cutscene to solo. mission_intro called game_won at tick
+17. The engine handed off to 010_jungle and recorded the solo mission
+on difficulty 1. It placed the Arbiter and four Marines at tick 11 and
+saved scripts for zone set 1, BSP 0 at ticks 55, 173 and 340.
+
+| Level | Frames | Max including entry ms | P95 / P99 / max (ms), excluding first 150 frames |
+| --- | ---: | ---: | --- |
+| 005_intro | 377 | 1123.620 | 33.337 / 33.357 / 33.386 |
+| 010_jungle | 1872 | 2225.286 | 34.504 / 44.510 / 58.971 |
+
+Exit 0 in 88.25 s, 4480.2 MiB peak commit. Workspace 901608577 bytes
+before disposal. Minimum RAM/commit available 12238/17174 MiB, desktop
+VRAM delta 916 MiB. Entry stalls remain. This covers one scripted solo
+transition with cinematics off. Combat mission completion, co-op transfer
+and uninterrupted cinematics are separate.
+
+## Installed Ark Preview level 12 — Halo 2 profile restart
+
+Pinned c1df9d55, MCC, local Vulkan 640×480 at 30 FPS, offline with a
+disposable profile. Drove the native Campaign → Select Level → Outskirts
+→ Normal flow with All Levels enabled. The menu needs the full scenario
+ID in HALO_H2_MENU_PATH. A bare map name stopped at Select Level and
+earned no campaign credit. On the correct path the menu acquired a
+profile. Issued two opening skips and game_save_no_timeout at tick 300.
+The game wrote savegame_h2.bin at ticks 3, 333 and 373 (52/37/37 ms).
+After exit, a fresh process using that same private profile offered a
+third menu entry. Campaign → Resume selected Outskirts, difficulty 1.
+The first checkpoint log was tick 373 (38 ms). Four position samples
+showed BSP 0 leaf 3318. No movement credit from the stationary samples.
+
+- Start 1021 mission frames, exit 0 in 52.25 s, peak commit 5047 MiB.
+- Resume 736 mission frames, exit 0 in 38.16 s, peak commit 4550.5 MiB.
+- 20971520-byte profile save SHA-256 before Resume
+  35c817a4cb7e0f80e91818962119fc42ab280921884f16c3c05b466a369af1a6.
+  Rewritten on resume. Workspace 918700810 bytes before disposal.
+  Minimum available RAM/commit 12424/16444 MiB, desktop VRAM delta
+  1558 MiB. This covers solo profile resume, not co-op or full progression.
+
+Halo 3 has different behavior. ChupathingyCE f901146bd0
+port/linux/game/halo2/h3_menu.c, RESUME SOLO GAME, retains the mission
+and difficulty only. See the existing Ark solo restart evidence for
+the basic menu's Restart Solo. In-process checkpoint recovery is separate.
+
+## Installed Ark Preview level 12 — campaign camera capture
+
+Same c1df9d55 companion as below, Vulkan 640×480 capped at 30.
+Native test input after the first 165 mission samples, three holds of
+fly:Backspace and fly:R after the first hold. Reviewed the actual BMPs
+before disposal. Sierra 117 first person at frame 540 (3a335d09),
+weapon and reticle hidden at 633 (a3b176f4), HUD without weapon at 711
+(d45fa445), player visible from behind at 787 (17804031). No confirmation
+of return to first person or of a clean recording without overlays.
+Outskirts frames 307/400/479/553 (e3a8953b/5c93022c/a0ca33ca/fb0d36a4)
+overlapped the scripted opening and ended in 2x zoom. No Halo 2 camera
+parity credit. Neither test demonstrates Forerunner Machinima playback.
+
+Exit 0 for both. Outskirts 40.23 s and 3829.4 MiB peak commit, Sierra
+117 69.31 s and 4056.5 MiB. Joint workspace 1783172381 bytes before
+cleanup, minimum available RAM/commit 12441/17441 MiB, peak observed
+desktop VRAM delta 1005 MiB.
+
+## Installed Ark Preview level 12 — in-session recovery
+
+Isolated copies of the installed c1df9d55 companion and matching SDL3,
+owner's MCC maps, Vulkan 640×480 capped at 30, Normal, dummy audio.
+HALO_H3_RUN=play:72 with cinematics disabled. This automated harness
+uses infinite ammo and initially prevents death. The native test hook
+turns off death protection before killing the specified player.
+
+Crow's Nest 020_base solo saved at ticks 55, 207 and 1156. At 54 s
+HALO_H3_TEST_DIE=54 killed the player. The game restored the tick 1156
+checkpoint (38.5 s, BSP 0), script clock 1156, 1,350,700 bytes of encounter
+data and 81 machines. The walker resumed command_exit_trig, targeted the
+door control and cave_a_entry_trig, and advanced to 72 s without forced
+waits or zone assists. No claim of crossing the cave trigger. Exit 0 in
+131.75 s, 5145.4 MiB peak process commit. 2698 mission frames, P95/P99/worst
+36.092/43.393/93.204 ms after the first 150 frames. This verifies a
+same-session rollback, not a cold profile restore.
+
+Sierra 117 010_jungle, two local split-screen players. Test input
+HALO_H3_TEST_DIE=12:1,32:a. Player 1 died at tick 361, and both were
+dead at tick 961. The game restored 1,509,728 bytes of encounter data
+and script clock 194. Both players had bodies at tick 194, 5.6 units
+apart. The game took a new checkpoint at tick 423 and the walker
+targeted tv_cc_08 after passing the original wipe time. No forced
+waits or zone assists. Exit 0 in 117.23 s, 4235.1 MiB peak process
+commit. 3012 level frames, P95/P99/worst 34.654/36.829/74.252 ms
+excluding 150 frames. The wipe case does not establish online recovery.
+Largest sampled workspace for these two runs 1782893093 bytes. Minimum
+available RAM/commit 12398/16491 MiB, peak observed desktop VRAM delta
+1399 MiB. Cleaned up.
+
+Outskirts 03a_oldmombasa, same companion, Vulkan 640×480 at 30 FPS.
+Bot seed 9. Requested game_save_no_timeout at tick 300. At tick 600
+game_revert rolled the mission back to 388 per the Halo 2 AI log.
+The player then moved through BSP 0 leaves 3318, 3316 and 3318 at
+ticks 630, 780 and 900. A 20 MiB savegame.bin existed in the temporary
+tree. This does not verify a selected profile's savegame_h2.bin or a
+cold restart. 1476 frames, P95/P99/worst after 150 frames
+34.471/38.963/69.719 ms. Exit 0 in 58.25 s, 4131.2 MiB peak commit.
+
+ODST Tayari Plaza sc100, local split screen, play:61, test deaths
+15:1,34:a. Player 1 died at tick 451 and regained a body at 543, 0.4
+units from player 0. No safe checkpoint before both died at tick 1021.
+The game reverted at 1112 and both players resumed at tick 0 with their
+original 2.8-unit separation. Saved checkpoints at ticks 162 and 1440,
+including the transition to enc_training02. Zero forced waits. This
+verifies the start fallback and new saves only. 2862 frames, P95/P99/worst
+after 150 frames 44.788/67.529/467.592 ms. The slow frame is unresolved.
+Exit 0 in 130.81 s, 5850.1 MiB peak commit. Joint workspace 1753564029
+bytes before disposal. Minimum RAM/commit available 12505/15894 MiB.
+Peak desktop VRAM delta 1607 MiB. No installed files changed.
+
 ## Installed Ark Preview campaign verification — level 12
 
 Private copies of Latest/Ark/forerunner-odst.exe (SHA-256

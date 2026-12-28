@@ -6,7 +6,21 @@ Private copies ran MCC Cairo Station scripts, Vulkan Outskirts movement
 and Crow's Nest early progression. With the opening cinematic disabled,
 the play harness reached the cave encounter and saved at tick 1391.
 See TEST_EVIDENCE.md for automation aids, timing and the separate
-cinematic BSP transitions. Checkpoint restoration, full campaign play
+cinematic BSP transitions. Crow's Nest solo restored the latest checkpoint
+at tick 1156 after a test death at 54 s and continued to 72 s. This covers
+an in-session, same-BSP revert. Sierra 117 split-screen restored both
+players after a wipe at tick 961 and took a new checkpoint at tick 423
+after the rollback to 194. Outskirts reverted to tick 388 and resumed
+movement. Separate Halo 2 menu run verified Campaign → Resume after
+process exit, Outskirts on Normal at tick 373. Halo 3 retains the mission
+and difficulty across restarts, with checkpoints held in memory only.
+With cinematics disabled, 005_intro called game_won and handed off to
+Sierra 117 solo. Encounter placement and three more checkpoints followed.
+Entry peaked at 2225.286 ms. No combat mission win or co-op handoff credit.
+Tayari Plaza verified local teammate respawn, a pre-checkpoint
+wipe back to the start and subsequent saves at 162 and 1440. Its worst
+frame was 467.592 ms. Sierra 117 rendered third person in a campaign
+camera check. Halo 2 ended in zoom. Full campaign play, cross-BSP recovery
 and Forerunner camera parity remain open. No release or case count change.
 
 ## Private CE batch b922c6bd5a
