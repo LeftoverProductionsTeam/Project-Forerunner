@@ -72,6 +72,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include <float.h>
 #include "real_math.h"
 #include "periodic_functions.h"
 #include "game.h"
@@ -108,6 +109,7 @@ enum
 	_shader_environment_alpha_tested_bit = 0,
 	_shader_environment_bump_map_is_specular_mask_bit = 1,
 	_shader_environment_dynamic_mirror_bit = 0,
+	_shader_environment_extra_shiny_bit = 1,
 	_shader_glass_reflection_type_mirror = 2
 };
 
@@ -226,7 +228,13 @@ struct shader_environment_definition
 	struct tag_reference lens_flare;
 	byte reserved_before_diffuse[0x2C];
 	struct shader_environment_diffuse_properties diffuse;
-	byte reserved_before_reflection[0x150];
+	byte reserved_before_specular[0xFC];
+	word specular_flags;
+	byte reserved_before_specular_brightness[0x12];
+	real specular_brightness;
+	byte reserved_before_specular_color[0x14];
+	real_rgb_color specular_color;
+	byte reserved_before_reflection[0x1C];
 	word reflection_flags;
 	byte reserved_before_reflection_brightness[0x22];
 	real view_perpendicular_brightness;
@@ -257,6 +265,12 @@ typedef char shader_environment_u_animation_period_offset[
 	offsetof(struct shader_environment_definition, diffuse.u_animation_period) == 0x154 ? 1 : -1];
 typedef char shader_environment_v_animation_period_offset[
 	offsetof(struct shader_environment_definition, diffuse.v_animation_period) == 0x160 ? 1 : -1];
+typedef char shader_environment_specular_flags_offset[
+	offsetof(struct shader_environment_definition, specular_flags) == 0x27C ? 1 : -1];
+typedef char shader_environment_specular_brightness_offset[
+	offsetof(struct shader_environment_definition, specular_brightness) == 0x290 ? 1 : -1];
+typedef char shader_environment_specular_color_offset[
+	offsetof(struct shader_environment_definition, specular_color) == 0x2A8 ? 1 : -1];
 typedef char shader_environment_reflection_flags_offset[
 	offsetof(struct shader_environment_definition, reflection_flags) == 0x2D0 ? 1 : -1];
 typedef char shader_environment_reflection_brightness_offset[
@@ -289,6 +303,28 @@ long shader_environment_base_bitmap_group(const struct shader *shader, boolean *
 	/* The native environment setup uses this bit to enable alpha testing. */
 	*alpha_tested = TEST_FLAG(environment->flags, _shader_environment_alpha_tested_bit);
 	return environment->diffuse.base_map.index;
+}
+
+real shader_environment_specular_strength(const struct shader *shader, boolean *extra_shiny)
+{
+	const struct shader_environment_definition *environment;
+	const real_rgb_color *tint;
+	real brightness, peak;
+
+	*extra_shiny = FALSE;
+	if (!shader || shader->base.type != _shader_type_environment)
+		return 0.0f;
+	environment = SHADER_GET_ENVIRONMENT(shader);
+	brightness = environment->specular_brightness;
+	tint = &environment->specular_color;
+	if (!(brightness > 0.0f && brightness <= FLT_MAX &&
+		tint->red >= 0.0f && tint->green >= 0.0f && tint->blue >= 0.0f))
+		return 0.0f;
+	peak = MAX(tint->red, MAX(tint->green, tint->blue));
+	if (!(peak > 0.0f && peak <= FLT_MAX))
+		return 0.0f;
+	*extra_shiny = TEST_FLAG(environment->specular_flags, _shader_environment_extra_shiny_bit);
+	return MIN(1.0f, peak * brightness);
 }
 
 real shader_environment_reflection_strength(const struct shader *shader)

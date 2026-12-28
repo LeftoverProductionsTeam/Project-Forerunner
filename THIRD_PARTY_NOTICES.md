@@ -81,6 +81,8 @@ These [OpenH1](https://github.com/OpenH1/goath1) credits supplement [CONTRIBUTOR
 
 | Forerunner use | Upstream source |
 | --- | --- |
+| Adapted environment GGX roughness, including extra-shiny surfaces | erin.cena [2178ca66b1](https://github.com/OpenH1/goath1/commit/2178ca66b15f9d2fd899ede43db882d84fb18fa8) [#1545](https://github.com/OpenH1/goath1/pull/1545), Paul Hontz [e2414b3175](https://github.com/OpenH1/goath1/commit/e2414b3175d1860f510b8164d712fb670eec0d70) |
+| Adapted highlights without a reflection map for Forerunner's scalar material interface | Paul Hontz [98c0cdaceb](https://github.com/OpenH1/goath1/commit/98c0cdaceb6b1f8df6a15d9408082401fdf09564) |
 | Adapted first-frame shader enumeration | Paul Hontz [57834197fa](https://github.com/OpenH1/goath1/commit/57834197faaa3b5185d4c8b5bfa8f7cc7c0074cb) |
 | Adapted particle sorting tests and stale unit handling after film seeks | erin.cena [803517613a](https://github.com/OpenH1/goath1/commit/803517613aae03c17071de68252159be76cf4604) [#685](https://github.com/OpenH1/goath1/pull/685), [f74c0587ed](https://github.com/OpenH1/goath1/commit/f74c0587ed51e753a9cfe48955be746e35749426) |
 | Adapted short controller taps and co-op placement after BSP changes | g0atbutt [0473c47745](https://github.com/OpenH1/goath1/commit/0473c4774503ed766c30c760d09d0ae56d0282d5) [#803](https://github.com/OpenH1/goath1/pull/803), [b3694d507f](https://github.com/OpenH1/goath1/commit/b3694d507f302f22ac35ccb9e26a41378de5626b) [#969](https://github.com/OpenH1/goath1/pull/969) |

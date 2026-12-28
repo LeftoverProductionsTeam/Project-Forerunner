@@ -601,12 +601,28 @@ static void native_material_finish(const struct pathtrace_material *material, fl
 	short type = shader->base.physics.material_type;
 	int metal = type == _material_hollow_metal || type == _material_thin_metal || type == _material_thick_metal;
 
-	/* The physics tag also covers painted and oxidized surfaces. Use the
-	 * authored reflection to blend into the traced metal response. */
+	boolean extra_shiny;
+	float highlight = shader_environment_specular_strength(shader, &extra_shiny);
+
+	/* Keep dry aggregate broad and preserve the base/detail masks. */
 	*metallic = metal ? 0.55f * reflection : 0.0f;
-	/* Dry aggregate has a broad highlight even at full specular coverage.
-	 * Retain the authored mask in bind_base_specular and bind_detail below. */
-	*roughness = 0.85f - (dry_terrain(material) ? 0.19f : metal ? 0.57f : 0.47f) * reflection;
+	if (dry_terrain(material))
+		*roughness = 0.85f - 0.19f * reflection;
+	else if (highlight > 0.0f)
+	{
+		/* OpenH1 LT2 GGX conversion, erin.cena and Paul Hontz (see
+		 * THIRD_PARTY_NOTICES.md). No cube map is required for a highlight.
+		 * The provider has scalar metalness, not a separate RGB F0. */
+		float alpha2 = extra_shiny ? 2.0f / 130.0f : 2.0f / 34.0f;
+		*roughness = sqrtf(sqrtf(alpha2));
+		if (reflection == 0.0f)
+		{
+			*roughness = 0.85f + (*roughness - 0.85f) * highlight;
+			*metallic = metal ? 0.55f * highlight : 0.0f;
+		}
+	}
+	else
+		*roughness = 0.85f - (metal ? 0.57f : 0.47f) * reflection;
 }
 
 static struct bitmap_data *layer_bitmap(long group_index, short permutation)
@@ -685,7 +701,7 @@ static float fixture_emission_intensity(const struct shader_radiosity_properties
 	return intensity;
 }
 
-/* Native base maps can carry their own smaller images too. Keep a view
+/* Native bitmaps can carry their own smaller images too. Keep a view
  * of the largest level that fits, without modifying the shared bitmap.
  * Baked charts never go through this selection. */
 static int select_native_level(struct preview_texture *texture)
@@ -983,6 +999,34 @@ static unsigned int find_data_bitmap(const struct bitmap_data *bitmap, enum prev
 	return i;
 }
 
+static unsigned int plan_data_bitmap(struct preview_texture *source, int baked, unsigned int budget)
+{
+	unsigned int bytes, maximum_source_mip = 0;
+	if (!baked && source->mcc_resource)
+		maximum_source_mip = rasterizer_xbox_bitmap_get_max_mipmap_count(source->bitmap);
+	/* Select the authored CE level before budgeting the generated mip chain.
+	 * Baked charts must keep their original texel grid. */
+	if (!baked && !source->mcc_resource &&
+		MAX(source->width, source->height) > maximum_preview_texture_side && !select_native_level(source))
+		return 0;
+	while (!baked && MAX(source->width, source->height) >> source->maximum_mip > 1)
+		++source->maximum_mip;
+	maximum_source_mip = MIN(maximum_source_mip, source->maximum_mip);
+	/* Dense BSPs can still retain detail and relief from a smaller authored mip
+	 * when the full-resolution layer would exceed the texture budget. */
+	for (;; ++source->mip)
+	{
+		bytes = texture_size(source);
+		if ((MAX(source->width, source->height) >> source->mip) <= maximum_preview_texture_side &&
+			bytes <= budget)
+			break;
+		if (source->mip == maximum_source_mip)
+			return 0;
+	}
+	source->maximum_mip = source->mip;
+	return bytes;
+}
+
 static short upload_data_bitmap(struct bitmap_data *bitmap, enum preview_bitmap_role role,
 	unsigned int budget)
 {
@@ -992,7 +1036,7 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, enum preview_bitmap_
 	remixapi_TextureInfo info = {0};
 	remixapi_TextureInfoGenerateMipsEXT mips = {0};
 	struct preview_detail_bitmap *detail_bitmap;
-	unsigned int i, bytes, maximum_source_mip = 0;
+	unsigned int i, bytes;
 	pixel32 *pixels;
 	int uploaded;
 
@@ -1006,24 +1050,10 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, enum preview_bitmap_
 	source.height = bitmap->height;
 #ifdef HALO_BGFX
 	source.mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
-	if (normal_map && source.mcc_resource)
-		maximum_source_mip = rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap);
 #endif
-	while (generate_mips && MAX(source.width, source.height) >> source.maximum_mip > 1)
-		++source.maximum_mip;
-	maximum_source_mip = MIN(maximum_source_mip, source.maximum_mip);
-	/* Dense BSPs can still show bump relief from a smaller authored mip
-	 * when the full-resolution normal would exceed the texture budget. */
-	for (;; ++source.mip)
-	{
-		bytes = texture_size(&source);
-		if ((MAX(source.width, source.height) >> source.mip) <= maximum_preview_texture_side &&
-			bytes <= budget - preview.texture_bytes)
-			break;
-		if (source.mip == maximum_source_mip)
-			return NONE;
-	}
-	source.maximum_mip = source.mip;
+	bytes = plan_data_bitmap(&source, !generate_mips, budget - preview.texture_bytes);
+	if (!bytes)
+		return NONE;
 	pixels = malloc(texture_size(&source));
 	if (!pixels)
 		return NONE;
@@ -1114,13 +1144,13 @@ static void upload_texture_details(struct preview_texture *texture)
 		texture->detail_bitmap[i] = NONE;
 		if (!texture->handle || !isfinite(u) || u <= 0.0f)
 			continue;
-		if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
-			bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
+		if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
 			continue;
 		if (detail->rescale)
 		{
-			u *= (float)texture->width / bitmap->width;
-			v *= (float)texture->height / bitmap->height;
+			/* Native detail repeats use authored sizes, independent of upload mip. */
+			u *= (float)texture->bitmap->width / bitmap->width;
+			v *= (float)texture->bitmap->height / bitmap->height;
 		}
 		if (u < 0.0001f || v < 0.0001f || u > 1024.0f || v > 1024.0f)
 			continue;

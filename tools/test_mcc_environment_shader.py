@@ -83,6 +83,116 @@ int main(void) {
     subprocess.run([str(binary)], check=True)
 
 
+def test_traced_native_highlights(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    shaders = (ROOT / "source/shaders/shaders.c").read_text()
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <math.h>
+#include <float.h>
+#define FALSE 0
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define TEST_FLAG(v,b) (((v)&(1u<<(b)))!=0)
+#define SHADER_GET_ENVIRONMENT(s) (&(s)->environment)
+enum { _shader_type_environment=1, _shader_environment_extra_shiny_bit=1 };
+enum { _material_dirt, _material_sand, _material_stone, _material_hollow_metal,
+       _material_thin_metal, _material_thick_metal, glass };
+typedef int boolean;
+typedef float real;
+typedef struct { float red,green,blue; } real_rgb_color;
+struct shader_environment_definition {
+    float specular_brightness,view_perpendicular_brightness,view_parallel_brightness;
+    real_rgb_color specular_color;
+    unsigned specular_flags;
+};
+struct shader { struct {int type; struct {short material_type;} physics;} base;
+    struct shader_environment_definition environment; };
+struct pathtrace_material { struct shader *shader; int alpha_tested; };
+#define shader_definition_get(x) (x)
+""" + function(shaders, "shader_environment_specular_strength") + function(
+        shaders, "shader_environment_reflection_strength") + function(provider, "dry_terrain") + function(
+        provider, "native_material_finish") + r"""
+int main(void) {
+    struct shader s={{1,{_material_thin_metal}},{1,0,0,{1,1,1},0}};
+    struct pathtrace_material m={&s,0};
+    float r,t;
+    native_material_finish(&m,&r,&t);
+    assert(fabsf(r*r*r*r - 2.f/34.f)<1e-6f && t==.55f);
+    s.environment.specular_flags=2;
+    s.environment.view_parallel_brightness=.5f;
+    native_material_finish(&m,&r,&t);
+    assert(fabsf(r*r*r*r - 2.f/130.f)<1e-6f && t==.275f);
+    s.base.physics.material_type=_material_sand;
+    native_material_finish(&m,&r,&t);
+    assert(r>.75f && r<.76f && t==0);
+    s.base.physics.material_type=glass;
+    s.environment.view_parallel_brightness=0;
+    s.environment.specular_brightness=.25f;
+    native_material_finish(&m,&r,&t);
+    assert(t==0 && r>.7f && r<.75f);
+    s.environment.specular_brightness=INFINITY;
+    native_material_finish(&m,&r,&t);
+    assert(t==0 && r==.85f);
+    s.environment.specular_brightness=1;
+    s.environment.specular_color.green=NAN;
+    native_material_finish(&m,&r,&t);
+    assert(t==0 && r==.85f);
+    s.base.type=0;
+    native_material_finish(&m,&r,&t);
+    assert(t==0 && r==.85f);
+}
+""")
+
+
+def test_trace_detail_scale_uses_authored_resolution(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <math.h>
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+enum { NONE=-1,FALSE=0,_preview_color_detail,_preview_normal,maximum_preview_texture_bytes=32 };
+struct bitmap_data {int width,height;};
+struct shader_environment_detail {float scales[3];int rescale;struct {float i,j;} bump_repeat;};
+struct preview_texture {
+    struct shader_environment_detail detail;
+    struct {struct bitmap_data *detail[3],*bump;} layers;
+    int handle,detail_bitmap[3],bump_bitmap;
+    struct bitmap_data *bitmap;
+    int width,height;
+    float detail_repeat[3][2];
+};
+static struct {int layered_textures,bump_supported,bump_textures;} preview;
+static int upload_data_bitmap(struct bitmap_data *b,int role,unsigned budget) {
+    assert(b && budget==(role==_preview_normal?16:32));
+    return role;
+}
+""" + function(provider, "upload_texture_details") + function(provider, "upload_texture_bump") + r"""
+int main(void) {
+    struct bitmap_data base={2048,1024},fine={256,256},large={4096,2048};
+    struct preview_texture t={0};
+    t.bitmap=&base;t.width=1024;t.height=512;t.handle=1;
+    t.detail.rescale=1;t.detail.scales[0]=t.detail.scales[1]=1;
+    t.layers.detail[0]=&fine;t.layers.detail[1]=t.layers.bump=&large;
+    t.detail.bump_repeat.i=t.detail.bump_repeat.j=1;
+    preview.bump_supported=1;
+    upload_texture_details(&t);
+    upload_texture_bump(&t,16);
+    assert(t.detail_repeat[0][0]==8 && t.detail_repeat[0][1]==4);
+    assert(t.detail_repeat[1][0]==.5f && t.detail_repeat[1][1]==.5f);
+    assert(t.detail_bitmap[1]==_preview_color_detail && t.detail_bitmap[2]==NONE);
+    assert(t.bump_bitmap==_preview_normal && preview.layered_textures==1 && preview.bump_textures==1);
+    t.detail.rescale=0;
+    upload_texture_details(&t);
+    assert(t.detail_repeat[0][0]==1 && t.detail_repeat[0][1]==1);
+}
+""")
+
+
 def test_base_specular_response(tmp_path):
     from harness import function
     compiler = shutil.which("clang")
@@ -225,7 +335,7 @@ static int bitmap_2d_read_color_row(struct bitmap_data *b,short y,pixel32 *pixel
 struct preview_texture_layers { int id; };
 struct preview_texture {
     struct bitmap_data *bitmap;
-    int width,height,detail_shader,detail,alpha_tested,mip,maximum_mip,group,page,native_level;
+    int width,height,detail_shader,detail,alpha_tested,mip,maximum_mip,group,page,native_level,terrain;
     void *mcc_resource;
     struct preview_texture_layers layers;
     float roughness,metallic;
@@ -240,13 +350,17 @@ static struct {
 #define emissive_radiosity(m) ((m)->shader==1)
 #define bitmap_group_try_and_get_bitmap(g,i) (&image)
 #define detail_shader(m,d) 0
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define dry_terrain(m) 0
 #define native_material_finish(m,r,t) ((void)0)
 """ + structure(scene, "pathtrace_material") + structure(provider, "preview_section") + structure(provider, "preview_mesh") + r"""
 static unsigned find_texture(const struct pathtrace_material *m, struct preview_texture_layers *layers) {
     layers->id=1;
     return m->diffuse_bitmap;
 }
-""" + function(provider, "select_native_level") + function(provider, "read_texture_pixels") + function(
+""" + function(provider, "select_native_level") + function(provider, "texture_level_texels") + function(
+        provider, "texture_size") + function(provider, "plan_data_bitmap") + function(provider, "read_texture_pixels") + function(
         provider, "plan_texture") + function(provider, "can_bind_chart") + r"""
 int main(void) {
     struct preview_mesh mesh={0};
@@ -254,6 +368,15 @@ int main(void) {
     struct bitmap_data large={4096,1,2,sizeof(data),data};
     struct preview_texture reduced={0};
     pixel32 pixels[1024]={0};
+    struct preview_texture plan={0};
+    plan.bitmap=&large; plan.width=4096; plan.height=1;
+    assert(!plan_data_bitmap(&plan,1,65536)); /* preserve baked page dimensions */
+    assert(plan_data_bitmap(&plan,0,8188)==8188 && plan.native_level==2 && plan.width==1024);
+    plan=(struct preview_texture){0};
+    plan.bitmap=&large; plan.width=4096; plan.height=1; plan.mcc_resource=data;
+    assert(plan_data_bitmap(&plan,0,8188)==8188 && plan.mip==2 && plan.maximum_mip==2);
+    plan.mip=plan.maximum_mip=0;
+    assert(!plan_data_bitmap(&plan,0,8187)); /* can't afford even the last authored level */
     data[6144]=123;
     reduced.width=4096; reduced.height=1; reduced.bitmap=&large;
     assert(select_native_level(&reduced) && reduced.native_level==2);

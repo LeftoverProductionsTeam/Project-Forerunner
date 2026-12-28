@@ -42,6 +42,7 @@ struct shader_environment_detail
 	short gloss_mode;
 };
 
+real shader_environment_specular_strength(const struct shader *shader, boolean *extra_shiny);
 real shader_environment_reflection_strength(const struct shader *shader);
 boolean shader_environment_get_detail(const struct shader *shader, struct shader_environment_detail *detail);
 boolean shader_is_mirror(
