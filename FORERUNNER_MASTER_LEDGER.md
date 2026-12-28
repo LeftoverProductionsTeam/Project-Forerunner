@@ -1,5 +1,19 @@
 # Forerunner engineering checkpoint
 
+## CE installed 6b5b71f58a7 — Two Betrayals to Keyes
+
+The host walked into the final generator after assisted staging.
+Stock ending, two votes, both profiles credited for C40 alone.
+Both players armed and on foot in Keyes after the opening cinematic.
+[Local Windows evidence](TEST_EVIDENCE.md).
+
+## CE installed 6b5b71f58a7 — The Library to Two Betrayals
+
+Stock Index ending after assisted setup on Windows. Both profiles
+recorded only C20 on Normal. Three paired armed on-foot samples after
+the C40 intro vote. The destination vote used the existing input files
+during the run. [Scope and evidence](TEST_EVIDENCE.md).
+
 ## Halo 2 Preview 65 — Lockout, installed 6b5b71f58a7
 
 Latest passed both executable identity checks, the Spark contract check,
@@ -472,10 +486,11 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 906 distinct scoped cases passed across revisions.**
+**Grouped verification — 908 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-890 distinct focused cases plus sixteen integrated Windows campaign cases.
+890 distinct focused cases plus eighteen integrated Windows campaign cases.
+C20 to C40 and C40 to D20 add two local handoffs.
 One additional isolated Halo 2 item reference case for 0065. The
 paired Spark Lockout gameplay comparison counts as supporting evidence.
 Four new cases cover traced specular response, authored layer repeats,

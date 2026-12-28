@@ -1,5 +1,49 @@
 # Forerunner test evidence
 
+## Windows CE third generator → Keyes, 6b5b71f58a7
+
+Same installed executable and process isolation as C20 below.
+FORERUNNER_TEST_COOP=1 FORERUNNER_TEST_COOP_HANDOFF=c40.
+Assisted stage selects BSP 5 and wakes the scenario's end script.
+Both players voted to skip the introduction. Host crossed pulse_3_trigger
+on foot (180.181, -47.387, 31.900). Both voted at tick 870.
+Stock game completion on Normal set only byte 7 to 2 for each profile.
+Both private savegame.bin hashes unchanged. D20 paired armed on-foot
+samples at 1620, 1650 and 1680 after the full destination intro.
+Guest BMP SHA-256 533a701372d65994cad6ad28907f46eeb2a4e55f0a325d6e49b6d111f893e688.
+101.39 s session, 107.92 s total, 2832.2 and 1629.1 MiB peak process
+tree commit. Desktop VRAM delta 475 MiB. Staged 3096171436 bytes,
+playtest-data after cleanup 1175320923 bytes.
+
+Earlier attempts exposed invalid staging in BSP 0, a test that forgot
+the map clock reset during long intros, and a guest-facing difference
+when lobby order changed. The harness now keeps the observed clock
+reset and offers the host both approach slots if necessary. The pass
+used the first approach. The fallback slot and remote facing are not
+independently qualified. No whole-mission or independent-PC claim.
+
+## Windows CE Index extraction → Two Betrayals, 6b5b71f58a7
+
+Installed forerunner.exe SHA-256
+fc12864da8c91d1944a8c0bcd73ae01960c9203e46bbea235ec2752b9f5b71cd.
+Two local processes, Vulkan guest, private copies of the Xbox maps,
+two disposable profiles. In tools/test_coop_checkpoint.py use
+FORERUNNER_TEST_COOP=1 and FORERUNNER_TEST_COOP_HANDOFF=c20.
+
+Skipped the Library intro with both players. Assisted setup switches to
+BSP 3, wakes enc7_10 and moves players to the Index approach. The stock
+extraction played through and selected C40. No win or map change command.
+Both records held only byte 6 = 2. Both private solo save hashes unchanged.
+The operator supplied A to both input files at C40 tick 90. Host logged
+2/2 for the C40 vote. Matches at 240/270/300, both alive, armed and on foot.
+Guest BMP SHA-256 ba9525bf1c80d5434a9ab437010f511ef07785ed16ccfd3ace58081bafc8f9cd.
+The vote has since been folded into the harness. That automation step
+has not been independently rerun. No claim of full mission or Internet play.
+
+103.02 s session, 114.44 s total. Peak process tree commit 2725.2 and
+1627.8 MiB. Desktop video memory delta 491 MiB. Staged 2823304990 bytes,
+post-cleanup playtest-data 1175320923 bytes. No release rebuild.
+
 ## Installed 6b5b71f58a7, Windows x64
 
 Latest/forerunner.exe and Latest/halo.exe returned matching discovery

@@ -88,9 +88,12 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
         "a50": ("b30", 2, "device_set_position hangar_door_b 1"),
         "b30": ("b40", 3, 'vehicle_load_magic extraction_pelican "p-riderrf" (unit (list_get (players) 1))'),
         "b40": ("c10", 4, "device_set_position control_door_d 1"),
+        "c20": ("c40", 6, "object_teleport (unit (list_get (players) 1)) chief_index_walk_base"),
+        "c40": ("d20", 7, "if (not (volume_test_objects pulse_3_trigger (players))) "
+                           "(object_teleport (unit (list_get (players) 1)) chief_extraction_base)"),
         "d40": ("a10", 9, "object_teleport (unit (list_get (players) 0)) flood1_hangar_base_r"),
     }[level]
-    moved = False
+    moved = approach = False
     extraction = []
     intro_vote = None
     finish = flags = None
@@ -114,8 +117,8 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                 for log in logs:
                     (log.parent / "input").write_text("hold:S " * 9)
                 moved = True
-        if finale and intro_vote is None:
-            # Do not let the escape cinematic overlap the opening cinematic.
+        if (finale or level in ("c20", "c40")) and intro_vote is None:
+            # Do not let the ending overlap the opening cinematic.
             # Otherwise the vote rewinds into the opening checkpoint.
             if min(ticks) >= 90 and debug[0].exists() and "the cutscene can be skipped" in debug[0].read_text(errors="replace"):
                 intro_vote = ticks
@@ -123,7 +126,25 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                     (log.parent / "input").write_text("a")
             continue
         if finish is None:
-            cue = re.search(r"cue at tick (\d+):\s+\(" + re.escape(last_cue) + r"\)", logs[0].read_text(errors="replace"))
+            host_log = logs[0].read_text(errors="replace")
+            cue = re.search(r"cue at tick (\d+):\s+\(" + re.escape(last_cue) + r"\)", host_log)
+            if level in ("c20", "c40") and not approach:
+                mark = "chief_index_walk_base" if level == "c20" else "chief_extraction_base"
+                first = re.search(r"cue at tick (\d+):.*?" + mark, host_log)
+                if first and min(ticks) >= int(first[1]) + 12:
+                    # The host can occupy either roster slot. Only the local
+                    # controller inherits the cutscene flag's exact heading.
+                    for log in logs if level == "c20" else logs[:1]:
+                        (log.parent / "input").write_text("hold:W " * 2)
+                    approach = True
+            if level in ("c20", "c40") and cue and not moved and min(ticks) >= int(cue[1]) + 12:
+                trace = debug[0].read_text(errors="replace")
+                assert "couldn't teleport player" not in trace, (level, ticks, trace[-500:])
+                assert "skipping the cutscene (2 of 2 voted)" in trace
+                assert approach
+                for log in logs if level == "c20" else logs[:1]:
+                    (log.parent / "input").write_text("hold:W " * 2)
+                moved = True
             if not cue or min(ticks) < int(cue[1]) + 240:
                 continue
             if finale:
@@ -136,7 +157,10 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                                    all(1055 < p["position"][0] < 1057 for p in row["players"].values())
                                for t, row in data.items()) for data in snapshots):
                     continue
-            else:
+            elif level != "c20":
+                if level == "c40":
+                    assert debug[0].read_text(errors="replace").count("the cutscene can be skipped") >= 2, (
+                        "third generator never activated", ticks, host_log[-800:])
                 for log in logs:
                     (log.parent / "input").write_text("a")
             if level == "b30":
@@ -151,6 +175,8 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
             saved = profile.read_bytes()[28:38]
             if not any(saved):
                 continue
+            if level in ("c20", "c40"):
+                assert moved and intro_vote
             flags = saved
             expected = bytearray(10)
             expected[credit] = 2
@@ -163,11 +189,26 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
         if (min(ticks) < 90 or (not resumed and max(ticks) >= min(finish)) or
                 not all(f"levels\\{following}\\{following}" in f.read_text(errors="replace").lower() for f in debug)):
             continue
+        # Remember the clock reset for every destination. A long insertion
+        # can overtake the previous mission's tick before both units appear.
+        if level == "c20":
+            _, marker, scene = debug[0].read_text(errors="replace").lower().rpartition(r"precaching map 'levels\c40\c40'")
+            if not marker:
+                continue
+        if not resumed:
+            if level == "c20":
+                # C40's safe insertion flags can look like a playable pair.
+                # Wait for this map's vote prompt, then skip on both machines.
+                if "the cutscene can be skipped" not in scene:
+                    continue
+                for log in logs:
+                    (log.parent / "input").write_text("a")
+            resumed = ticks
+        if level == "c20" and "skipping the cutscene (2 of 2 voted)" not in scene:
+            continue
         if finale:
             # A10 can start unarmed. Check actual movement on
             # both machines after input instead of requiring a starting gun.
-            if not resumed:
-                resumed = ticks
             if min(ticks) >= last_input + 90 or max(ticks) < last_input:
                 last_input = min(ticks)
                 for log in logs:
@@ -219,7 +260,9 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
             if finale:
                 result.update(intro_vote=intro_vote, escape=finish, returned=resumed, moving=sorted(moving))
             else:
-                result["vote"] = finish
+                result["index_check" if level == "c20" else "vote"] = finish
+                if level in ("c20", "c40"):
+                    result.update(intro_vote=intro_vote, destination=resumed)
             return result
     raise AssertionError((level + " handoff timed out", finish, list(profile.read_bytes()[28:38]), paired, flight[-3:],
                           [f.read_text(errors="replace")[-650:] for f in logs + debug]))
@@ -635,6 +678,26 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                                 f"|{t+10} (ai true)|{t+10} (ai_force_active {encounter} true)"
                                 f"|{t+10} (ai_magically_see_players {encounter})"
                                 f"|{t+10} (ai_attack {encounter})")
+                    elif ending and ending_level == "c20":
+                        # Approach the finale volume for the stock, unskippable
+                        # Index extraction. Separate their approaches at the walkway.
+                        env["HALO_NETWORK_TEST_CUES"] = (
+                            "1 (if (not (volume_test_objects finale (players))) (object_cannot_take_damage (players)))|"
+                            "5 (if (not (volume_test_objects finale (players))) (switch_bsp 3))|"
+                            "6 (wake enc7_10)|7 (object_teleport (unit (list_get (players) 0)) chief_index_walk_base)|"
+                            "11 (object_teleport (unit (list_get (players) 1)) chief_index_walk_base)")
+                    elif ending and ending_level == "c40":
+                        env["HALO_NETWORK_TEST_CUES"] = (
+                            "1 (if (not (volume_test_objects pulse_3_trigger (players))) (object_cannot_take_damage (players)))|"
+                            "5 (if (not (volume_test_objects pulse_3_trigger (players))) (switch_bsp 5))|"
+                            "6 (wake end)|7 (object_teleport (unit (list_get (players) 1)) player1_extract_base)|"
+                            "8 (object_teleport (unit (list_get (players) 0)) chief_extraction_base)|"
+                            # If the guest took the first mark, swap the two
+                            # approaches before the generator's ending starts.
+                            "12 (if (not (volume_test_objects pulse_3_trigger (players))) "
+                            "(object_teleport (unit (list_get (players) 0)) player0_extract_base))|"
+                            "13 (if (not (volume_test_objects pulse_3_trigger (players))) "
+                            "(object_teleport (unit (list_get (players) 1)) chief_extraction_base))")
                     elif ending and ending_level == "b30":
                         # Stock map control and objective script place the
                         # extraction Pelican. Only stage the walk and boarding.
@@ -1273,6 +1336,8 @@ def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=Fa
 def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
 
+    FORERUNNER_TEST_COOP_HANDOFF=c20 checks the Index extraction, both profiles and C40.
+    FORERUNNER_TEST_COOP_HANDOFF=c40 checks the last generator, both profiles and D20.
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
     FORERUNNER_TEST_COOP_EVAC=1 checks the B30 map room, Pelican extraction and B40.
@@ -1308,8 +1373,10 @@ def test_windows_campaign_sessions():
     finale = os.environ.get("FORERUNNER_TEST_COOP_FINALE") == "1"
     rescue = os.environ.get("FORERUNNER_TEST_COOP_RESCUE") == "1"
     evac = os.environ.get("FORERUNNER_TEST_COOP_EVAC") == "1"
-    assert sum((rescue, finale, evac)) <= 1
-    guest_credit = evac or rescue or finale or os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
+    handoff = os.environ.get("FORERUNNER_TEST_COOP_HANDOFF", "")
+    assert handoff in ("", "c20", "c40"), handoff
+    assert sum((rescue, finale, evac, bool(handoff))) <= 1
+    guest_credit = bool(handoff) or evac or rescue or finale or os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
     airborne = os.environ.get("FORERUNNER_TEST_COOP_FLIGHT") == "1"
     dropship = os.environ.get("FORERUNNER_TEST_COOP_DROPSHIP") == "1"
@@ -1348,6 +1415,8 @@ def test_windows_campaign_sessions():
                 maps = work / "fixture" / "maps"
                 maps.mkdir(parents=True)
                 names = {"rotation": ("ui", "b30", "a30"), "ending": ("ui", "b40", "c10"), "hangar": ("ui", "a50")}
+                if handoff:
+                    names["ending"] = ("ui", handoff, "c40" if handoff == "c20" else "d20")
                 if finale:
                     names["ending"] = ("ui", "d40", "a10")
                 if evac:
