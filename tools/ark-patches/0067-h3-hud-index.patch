@@ -1,0 +1,139 @@
+Subject: Reuse the active MCC level's page index for HUD and scoreboard sprites
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner integration of BirchWoodGod's Ark map reader and Milenko's
+indexed range skipping (90a63143c999fb82c8d55e06f8f9abf55849b115,
+https://github.com/ChupathingyCE/chupathingyce/pull/4388).
+Reuse the existing native reader only during the CPU bitmap batch. Keep
+the caller's own tag pointers, sprite layout, uploads and disposal.
+
+diff --git a/port/linux/game/halo2/h3_cache.h b/port/linux/game/halo2/h3_cache.h
+--- a/port/linux/game/halo2/h3_cache.h
++++ b/port/linux/game/halo2/h3_cache.h
+@@ -102,6 +102,7 @@
+ void h3_cache_close(
+ 	struct h3_cache *cache);
+ 
++boolean h3_cache_same_mcc_file(struct h3_cache const *a, struct h3_cache const *b);
+ char const *h3_cache_name(
+ 	struct h3_cache const *cache);
+ /* whether it is an Xbox 360 map (h3_x360.h): its tags read as MCC's, its
+diff --git a/port/linux/game/halo2/h3_cache.c b/port/linux/game/halo2/h3_cache.c
+--- a/port/linux/game/halo2/h3_cache.c
++++ b/port/linux/game/halo2/h3_cache.c
+@@ -105,6 +105,7 @@
+ struct h3_cache
+ {
+ 	char directory[H3_CACHE_NAME_SIZE];
++	char opened_name[H3_CACHE_NAME_SIZE];
+ 	char name[32];
+ 	char scenario[H3_CACHE_NAME_SIZE];
+ 	struct h3_file map;
+@@ -711,6 +712,8 @@
+ 		goto failed;
+ 	}
+ 	snprintf(cache->directory, sizeof(cache->directory), "%s", maps_directory);
++	if (strlen(name) < sizeof(cache->opened_name) && strlen(maps_directory) < sizeof(cache->directory))
++		strcpy(cache->opened_name, name);
+ 	snprintf(path, sizeof(path), "%s%s.map", maps_directory, name);
+ 	if (!file_open(&cache->map, path, header))
+ 	{
+@@ -995,6 +998,15 @@
+ H3_ALIGN boolean h3_cache_translation_shared(struct h3_cache const *cache, struct h3_cache const *other)
+ {
+ 	return cache && other && cache->x360 && other->x360 && cache->x_shared && other->x_shared && cache->x.data == other->x.data;
++}
++
++H3_ALIGN boolean h3_cache_same_mcc_file(struct h3_cache const *a, struct h3_cache const *b)
++{
++	return a && b && !a->x360 && !b->x360 && a->opened_name[0] && !strcmp(a->opened_name, b->opened_name) &&
++		!strcmp(a->directory, b->directory) && !strcmp(a->name, b->name) && !strcmp(a->scenario, b->scenario) &&
++		a->map.file_size == b->map.file_size && a->tag_count == b->tag_count && a->virtual_base == b->virtual_base &&
++		!memcmp(a->tag_addresses, b->tag_addresses, (size_t)a->tag_count * sizeof(*a->tag_addresses)) &&
++		!memcmp(a->tag_groups, b->tag_groups, (size_t)a->tag_count * sizeof(*a->tag_groups));
+ }
+ 
+ H3_ALIGN char const *h3_cache_name(struct h3_cache const *cache)
+diff --git a/port/linux/game/halo2/h3_level.h b/port/linux/game/halo2/h3_level.h
+--- a/port/linux/game/halo2/h3_level.h
++++ b/port/linux/game/halo2/h3_level.h
+@@ -147,6 +147,9 @@
+ void h3_level_direct_unload_named(char const *name);
+ /* whether the level loaded now is a direct Halo 3 one */
+ boolean h3_level_direct_loaded(void);
++struct h3_cache;
++void h3_level_hud_bitmaps(struct h3_cache *cache, long const *tags, long count, unsigned char **pixels,
++	unsigned long *widths, unsigned long *heights);
+ /* Halo 3's team colours, the multiplayer globals' (0..1 each; count 0: not read) */
+ extern float h3_level_team_colours[8][3];
+ extern int h3_level_team_colour_count;
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -64,6 +64,7 @@
+ #include "h3_level.h"
+ #include "h3_coop.h"
+ #include "h3_cache.h"
++#include "h3_spartan.h"
+ #include "h3_x360.h"
+ #include "h2_level.h"
+ #include "h3_sandbox.h"
+@@ -32615,6 +32616,32 @@
+ 	return direct.made;
+ }
+ 
++/* The HUD opens its own tag reader. Its first sprite sheets are often
++hundreds of MB into a page the native bitmaps have already indexed.
++Pin the direct level, then serialize the shared FILE just as a native
++worker does. Only decoded pixels escape. No texture calls under locks. */
++H3_ALIGN void h3_level_hud_bitmaps(struct h3_cache *cache, long const *tags, long count, unsigned char **pixels,
++	unsigned long *widths, unsigned long *heights)
++{
++	boolean reused = FALSE;
++
++	pthread_mutex_lock(&direct.lock);
++	if (direct.made && h3_cache_same_mcc_file(native.cache, cache))
++	{
++		pthread_mutex_lock(&native_workers.read_lock);
++		if (h3_cache_access_bytes(native.cache))
++		{
++			h3_bitmaps_read_rgba(native.cache, tags, count, pixels, widths, heights);
++			h3_cache_trim(native.cache);
++			reused = TRUE;
++		}
++		pthread_mutex_unlock(&native_workers.read_lock);
++	}
++	pthread_mutex_unlock(&direct.lock);
++	if (!reused)
++		h3_bitmaps_read_rgba(cache, tags, count, pixels, widths, heights);
++}
++
+ /* whether the direct level loaded is a Halo 3: ODST map's (its view is
+ wider than Halo 3's: field_of_view.c) */
+ boolean h3_level_direct_odst(void)
+diff --git a/port/linux/game/halo2/h3_hud.c b/port/linux/game/halo2/h3_hud.c
+--- a/port/linux/game/halo2/h3_hud.c
++++ b/port/linux/game/halo2/h3_hud.c
+@@ -947,7 +947,7 @@
+ 			}
+ 		}
+ 	}
+-	h3_bitmaps_read_rgba(cache, tags, count, pixels, widths, heights);
++	h3_level_hud_bitmaps(cache, tags, count, pixels, widths, heights);
+ 	for (d = 0; d < h3_hud.definition_count; d++)
+ 	{
+ 		for (w = h3_hud.definitions[d].first_widget; w < h3_hud.definitions[d].first_widget + h3_hud.definitions[d].widget_count; w++)
+diff --git a/port/linux/game/halo2/h3_hud_scoreboard.c b/port/linux/game/halo2/h3_hud_scoreboard.c
+--- a/port/linux/game/halo2/h3_hud_scoreboard.c
++++ b/port/linux/game/halo2/h3_hud_scoreboard.c
+@@ -803,7 +803,7 @@
+ 	memset(heights, 0, sizeof(heights));
+ 	for (k = 0; k < h3sb.texture_count; k++)
+ 		tags[k] = h3sb.textures[k].tag;
+-	h3_bitmaps_read_rgba(cache, tags, h3sb.texture_count, pixels, widths, heights);
++	h3_level_hud_bitmaps(cache, tags, h3sb.texture_count, pixels, widths, heights);
+ 	for (k = 0; k < h3sb.texture_count; k++)
+ 	{
+ 		struct h3sb_texture *texture = &h3sb.textures[k];

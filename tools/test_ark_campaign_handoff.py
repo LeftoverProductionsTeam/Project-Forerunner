@@ -988,6 +988,89 @@ int main(void){
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_hud_uses_only_matching_indexed_level(compiler, tmp_path):
+    patch = "0067-h3-hud-index.patch"
+    _, same = patched_function(patch, "H3_ALIGN boolean h3_cache_same_mcc_file(")
+    text, batch = patched_function(patch, "H3_ALIGN void h3_level_hud_bitmaps(")
+    assert text.count("h3_level_hud_bitmaps(cache, tags,") == 2
+    source, exe = tmp_path / "hud_index.c", tmp_path / "hud_index.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#define H3_ALIGN
+#define TRUE 1
+#define FALSE 0
+typedef int boolean;
+struct h3_cache {
+    char opened_name[32], directory[32], name[32], scenario[32];
+    int x360, tag_count, virtual_base;
+    struct { unsigned long file_size; } map;
+    unsigned long tag_groups[2], tag_addresses[2];
+};
+static struct { int made, lock; } direct;
+static struct { int read_lock; } native_workers;
+static struct { struct h3_cache *cache; } native;
+static int indexed, trims, reads;
+static struct h3_cache hud, level;
+static void pthread_mutex_lock(int *lock) {
+    assert(!*lock && (lock != &native_workers.read_lock || direct.lock));
+    *lock = 1;
+}
+static void pthread_mutex_unlock(int *lock) {
+    assert(*lock && (lock != &direct.lock || !native_workers.read_lock));
+    *lock = 0;
+}
+static int h3_cache_access_bytes(struct h3_cache *c) {
+    assert(c == &level && native_workers.read_lock);
+    return indexed;
+}
+static void h3_cache_trim(struct h3_cache *c) {
+    assert(c == &level && native_workers.read_lock);
+    trims++;
+}
+static void h3_bitmaps_read_rgba(struct h3_cache *c, const long *tags, long n, unsigned char **p,
+    unsigned long *w, unsigned long *h) {
+    assert(n == 1 && *tags == 42 && c == (direct.lock ? &level : &hud));
+    assert(native_workers.read_lock == direct.lock);
+    reads++;
+}
+""" + same + batch + r"""
+static void check(int reuse) {
+    int before = trims;
+    long tag = 42;
+    reads = 0;
+    h3_level_hud_bitmaps(&hud, &tag, 1, NULL, NULL, NULL);
+    assert(trims == before + reuse && reads == 1 && !direct.lock && !native_workers.read_lock);
+}
+int main(void) {
+    strcpy(hud.opened_name, "guardian");
+    hud.tag_count = 2;
+    level = hud;
+    check(0);
+    direct.made = 1;
+    check(0);
+    native.cache = &level;
+    check(0);
+    indexed = 1;
+    check(1);
+    level.tag_addresses[1]++;
+    check(0);
+    level = hud;
+    strcpy(level.directory, "other/");
+    check(0);
+    level = hud;
+    level.x360 = 1;
+    check(0);
+    level = hud;
+    direct.made = 0;
+    check(0);
+    return 0;
+}
+""")
+    subprocess.run([compiler, str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_campaign_mcc_page_gaps(compiler, tmp_path):
     """A jump must preserve partial requests and restore a wrapped deflate dictionary."""
     import zlib
