@@ -1,5 +1,12 @@
 # Forerunner engineering checkpoint
 
+## CE installed aaedfc25dc — A50 hangar through B30 landing
+
+Assisted setup. The stock ending credited only A50 on both Normal
+profiles. Both clients observed each player on a different Pelican
+through 34 paired samples. Four paired on-foot samples after landing.
+Separate saves untouched. Local session only. [Evidence](TEST_EVIDENCE.md).
+
 ## Installed Win64 aaedfc25dc — Ark Preview 63
 
 Both runtime names, notices, installed Spark discovery and protected
@@ -436,10 +443,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 898 distinct scoped cases passed across revisions.**
+**Grouped verification — 899 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-884 distinct focused cases plus fourteen integrated Windows campaign cases.
+884 distinct focused cases plus fifteen integrated Windows campaign cases.
+A50 hangar to B30 landing adds one. The earlier mid-flight Continue
+case does not include the handoff.
 One new compiled Halo 2 cache and prop lifecycle case across 61–63.
 Its extension for client recycling, the three existing credit checks,
 discovery and private LAN comparisons receive no extra count.

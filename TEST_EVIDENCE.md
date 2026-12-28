@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## A50 hangar → B30 insertion and landing, Windows aaedfc25dc
+
+Installed forerunner.exe 358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f.
+Original Xbox-format maps A50 f8ec33c0130191cf944ef7b4a3f210bb680cfd1341cdf3a6ef3447391049abe7
+and B30 a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
+Run tools/test_coop_checkpoint.py::test_windows_campaign_sessions
+with FORERUNNER_TEST_EXECUTABLE set to the installed path,
+FORERUNNER_TEST_COOP=1 and FORERUNNER_TEST_COOP_RESCUE=1.
+Isolated LAN listen host, 640×480 Vulkan guest, two profile copies,
+no public listing. Assisted hangar setup at 1261–1321 including
+waking the stock game_win_script. Set hangar_door_b at 1561.
+Both voted at 1830, 2/2 skip in host log. No forced win, playlist,
+or next-map command. Both profile masks changed only in A50 (2).
+Both original solo saves matched by SHA-256 after the run.
+
+Both processes reported the same vehicle and seat per player across
+34 paired B30 samples from tick 90 to 1080. Player 0 e6040003 seat 1,
+player 1 e6030001 seat 1. Both alive, armed and on foot at paired
+ticks 1110, 1140, 1170 and 1200. Complete post-landing guest frame
+43d4bad1da32f23be08b000975b67fc54b359a0696c0d3371f9fb86514bce312.
+Automated frame check only. No full A50 combat or independent PC claim.
+
+120.84 s session, 268.25 s including guard queue. Peak process tree
+commit 1628.2 MiB host and 2724.6 MiB guest. Desktop VRAM delta
+477 MiB. Staged 3261937258 bytes at the final sample, disposed.
+Playtest data returned to 1175320923 bytes. No installation change.
+
 ## Halo 2 Ark Preview 61–63 — map loading and prop lifetime
 
 ChupathingyCE f901146bd0, network stamp 4. See [contributor credits](CONTRIBUTORS.md)
