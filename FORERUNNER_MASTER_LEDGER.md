@@ -6,9 +6,13 @@
 requested save at tick 3633 across process exit. Position matched the
 checkpoint rather than the opening or exit location. Movement resumed.
 A second installed session confirmed the opening SMG and Battle Rifle
-pickups, weapon switching, firing and reloading. The first mission
-script reached Malta docking without a recorded firefight. No new
-automated case. Natural combat saves and co-op remain separate.
+pickups, weapon switching, firing and reloading. The next run reached the first
+boarding action. An automatic checkpoint at 2491 restored the objective
+and restarted the fight after each of two deaths to an Elite. A separate
+run credited four Grunt kills to the player with scripted aim and fire.
+Campaign → Resume restored its automatic tick 2061 save in a new process
+and combat resumed. No new automated case. Full mission and co-op
+acceptance remain open.
 
 ## Private Halo 2 MCC — The Armory → Cairo Station
 

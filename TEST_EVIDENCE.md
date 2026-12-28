@@ -1,5 +1,76 @@
 # Forerunner test evidence
 
+## Halo 2 MCC — Cairo combat credit and automatic save across processes
+
+Isolated copy of installed Ark Preview level 12, executable SHA-256
+c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766.
+Normal solo, Vulkan 640×480 capped at 30. Used Ark test aim and trigger
+inputs. The simulation handled spawns, hits, deaths and saves.
+
+* At the boarding action the game saved at tick 2061 (37 ms). The
+  boarding script ran at 2067. Player kills included three first-wave
+  Grunts and one second-wave Grunt. Elite e6aa006f lost its remaining
+  shield and its vitality fell from 0.87 to 0.40. The Elite killed the
+  player. Rendered frames 3030 and 3390 showed rifle fire with a red
+  reticle and the second attack respectively. This did not clear the room.
+* After exit the 20,971,520-byte savegame_h2.bin had SHA-256
+  efab70e789c690c8efc70020e11347fee3a88ea8ca7db8cdb91130f1824a1bdd.
+  With All Levels off, a fresh process using the same profile and
+  campaign,resume_solo_campaign restored tick 2061, BSP 0 leaf 6760,
+  position (82.53, -24.95, 3.99). The cue at 2067 and three first-wave
+  player kills replayed. After another death the cue repeated again.
+  The profile still showed difficulty 1, last 2 and completed 0.
+* Both processes exited 0 in 154.23 and 52.05 s. Peak process tree
+  commit was 4778.8 and 3830.1 MiB. Measured workspace usage reached
+  1,156,526,520 bytes before disposal. No launcher or co-op claim.
+
+For reproduction use --mode=halo2_mcc with HALO_H2_CAMPAIGN=1,
+HALO_H2_BETA_MENU=0, HALO_H2_ALL_LEVELS=1 and HALO_H2_MENU_PATH
+set to campaign,restart_solo_campaign,scenarios\solo\01b_spacestation\01b_spacestation,!.
+Use L60:@skip and L120:@skip. After the first L240:@pos write this
+approach to HALO_TEST_INPUT_FILE with HALO_TEST_GAMEPADS=1.
+
+    aim:-560:160,pad1:hold:ls_up,pad1:hold:ls_up+x,wait,aim:455:60,pad1:hold:ls_up,pad1:hold:ls_up+x,wait,aim:241:-135,pad1:hold:ls_up,pad1:hold:ls_up+x,wait,pad1:hold:ls_up+x,wait,aim:-704:50,pad1:hold:x,wait,pad1:hold:ls_up+x,pad1:hold:x,wait,aim:775:92,pad1:hold:x,wait,aim:238:73,pad1:hold:ls_up+x,pad1:hold:x,wait,aim:-927:-271,pad1:y,pad1:hold:ls_up,pad1:hold:ls_up,pad1:hold:ls_up,pad1:hold:ls_up,wait,pad1:hold:ls_right,pad1:hold:ls_up,pad1:hold:ls_up,pad1:hold:ls_up,wait,aim:560:0,pad1:hold:ls_up,pad1:hold:ls_up,pad1:hold:ls_up,wait,aim:487:12,wait,pad1:hold:ls_left,pad1:hold:ls_left,wait,aim:-370:0,pad1:hold:ls_down,pad1:hold:ls_left,wait,pad1:hold:ls_up,pad1:hold:ls_up,wait,pad1:hold:ls_left,pad1:hold:ls_up,pad1:hold:ls_up,wait,aim:217:0,pad1:hold:ls_up,pad1:hold:ls_up,wait
+
+Use @aim face visible fight every 24 ticks from 2230 to before 4400,
+then @aim pad 0 0 0 0 1 6 fight one tick after each aim. Additional
+live inputs near frames 2700 and 2880 were pad1:hold:ls_up,wait and
+pad1:hold:ls_up+a,wait,pad1:hold:x,wait. Movement timing can vary.
+On Resume omit the skips and movement and use the same aim and fire
+sequence from 2160 to before 3650.
+
+## Installed Halo 2 MCC — Cairo Station boarding and natural recovery
+
+Ark Preview level 12 c1df9d55, same private setup as the equipment
+check. Skipped the opening at ticks 60 and 120. Used SDL test controls,
+mouse aim, position and object logging. No forced save, relocation,
+AI placement, direct damage or objective overrides.
+
+Using the collision surfaces from BSP 0, approached the lit panels,
+backed away from (77.15, -20.15), passed (78.85, -17.88) and descended
+to (79.70, -21.39, 4.00), leaf 6757. The mission saved at tick 2491
+in 38 ms and continued its boarding script at 2497. At tick 2900 the
+object trace recorded three Grunts and an Elite. Six actors fought.
+Johnson killed two Grunts. The Elite killed the player. Johnson killed
+that Elite and the second wave started before rollback.
+
+The objective and 36-round rifle returned, and the boarding script
+replayed at tick 2497. The Elite killed the player a second time.
+The same script resumed again and the first wave fought again.
+No forced death or revert. The QA position commands are one-shot,
+so their last pre-death tick does not date events after rollback.
+This establishes in-session recovery, not a wave clear or player kill.
+
+Reviewed BMP SHA-256
+- 2820 descent 83d35ff0f379cf7f3fcbfdf9a844205350b70d0d707be559ce65cfb1e074af30
+- 3690 incoming fire b643e5ae811c062d41bba7f84a336f3f75d0f730aabf0244e23a3201b6dd136c
+- 3840 restored objective 4fbe0a1c68d67ec8f260a63e6f6b212c7d37c649d90c039e709239764328619d
+- 4620 second death 0f9f7d3d47d7e257e6ccd4b041e8432a3e9eaf02e1f3b90fe5b2ea8165235925
+
+Exit 0 in 194.30 s. 5298 mission frames. Peak commit 4579.7 MiB.
+Available RAM/commit minima 11785/16584 MiB, desktop VRAM delta
+1222 MiB. Workspace 1,147,086,356 bytes before disposal.
+
 ## Installed Halo 2 MCC — Cairo Station equipment and script activation
 
 Same installed executable and solo setup as the restart check. New
