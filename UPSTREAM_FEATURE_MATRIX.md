@@ -10,10 +10,15 @@ Windows private rotation passed. [Credits](THIRD_PARTY_NOTICES.md).
 Script-driven guest facing is Forerunner work on the existing co-op channel.
 
 Milenko's [#4389](https://github.com/ChupathingyCE/chupathingyce/pull/4389)
-covers headless Halo 3 model texture preparation. Preview 65 does not
-contain it. [#4379](https://github.com/ChupathingyCE/chupathingyce/pull/4379)
-adds a separate native Halo 2 tag reader. Neither establishes native
-Halo 2 gameplay or new Ark protocol support.
+is carried as [patch 0066](tools/ark-patches/0066-h3-headless-models.patch)
+on f901146bd0d3 after 0058. Compiled model reads on actual MCC
+Guardian and Sandbox matched full bitmap layouts and requested fewer
+bytes. Private component build and server/client acceptance pending.
+Installed Preview 65 does not contain it.
+[#4379](https://github.com/ChupathingyCE/chupathingyce/pull/4379)
+passed a separate native Halo 2 tag reader comparison on twelve MCC
+maps. It remains an upstream reader, outside the installed runtime.
+Neither establishes native Halo 2 gameplay or new Ark protocol support.
 
 ## Halo 2 single weapon collections — Preview 65
 

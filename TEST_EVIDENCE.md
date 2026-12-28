@@ -1,5 +1,54 @@
 # Forerunner test evidence
 
+## Halo 3 dedicated model reads, patch 0066 — component source only
+
+[Milenko, ChupathingyCE #4389](https://github.com/ChupathingyCE/chupathingyce/pull/4389),
+[original commit](https://github.com/ChupathingyCE/chupathingyce/commit/c348b08122c965695dc9cc3d2dda487e3c3d83b1).
+Compiled the patched model reader on Win64 against f901146bd0d3,
+cache changes 0033 and 0064, original image encoders and palette.
+The isolated driver supplied the headless flag directly, disabled HUD1
+and read MCC mode tags whose names contain weapons, vehicles or
+mp_masterchief. One fresh process per condition, normal first.
+No failures or skipped selected tags. Compared names, model part,
+triangle, vertex and material counts and every bitmap's name,
+dimensions, format, mip count and size. No pixel equivalence expected.
+
+| Map | Models | Bitmaps | Full requested bytes | Blank requested bytes | Full / blank process s | Full / blank peak commit MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Guardian | 116 | 697 | 147861922 | 25842702 | 5.23 / 2.06 | 77.6 / 44.2 |
+| Sandbox | 241 | 1427 | 398170478 | 109253230 | 11.06 / 4.67 | 80.3 / 47.2 |
+
+The per-model source_bytes total measures requested ranges, not disk
+traffic. Times include tool startup and may reflect warm OS data.
+This does not qualify game load times, live server parity or FPS.
+Temporary tree 2,236,081 bytes, removed. The focused request test
+covered full clients, compact encoding, explicit DXT settings and
+restoring top-only, chain-only and paired alpha-dependent requests.
+Three credits checks passed after grouping Milenko's two CE links with
+the byline. The installed CE notices already carried the name and both
+full hashes. Ark Preview 65 stays pinned pending grouped qualification.
+
+## Standalone Halo 2 MCC tag comparison, Windows x64
+
+Milenko, ChupathingyCE [#4379](https://github.com/ChupathingyCE/chupathingyce/pull/4379),
+[reader](https://github.com/ChupathingyCE/chupathingyce/commit/5e5116f3d347d0dbf3ac97077438ddf996823a1c),
+[Windows pages](https://github.com/ChupathingyCE/chupathingyce/commit/31ad9b0c18859e0890704e35ed18fdfe20f3ba80),
+[comparison](https://github.com/ChupathingyCE/chupathingyce/commit/c369f0e223cfe55eb23b5b91ab83b05e74bab72b).
+Tested in disposable QA from e8c7453806f, separate from Ark Preview.
+LLVM-MinGW x64 -O1, native 32-bit long, harness from
+`tools/test_h2_native_tags.py` with the unused POSIX RSS routine
+excluded. No changes to the readers. Synthetic stored/deflate pages
+passed. Read each original MCC map with shared.map in place.
+71,373 of 71,373 data-bearing tags equal, 270,135,248 bytes, zero
+unloaded structures. Netgame item and flag lines present in each case.
+
+Ascension 5809, Beaver Creek 5875, Burial Mounds 5758, Coagulation
+5876, Colossus 5840, Cyclotron 6068, Foundation 5863, Headlong 6242,
+Lockout 5816, Midship 5885, Waterworks 5987, Zanzibar 6354.
+Peak observed process tree commit 126.3 MiB. QA staged 1,390,873
+bytes, disposed. No Xbox comparison, simulation, protocol, live edit
+or installed runtime claim. No addition to the runtime case count.
+
 ## Windows CE co-op guest facing and dedicated rotation — d1909f1910d
 
 * In `test_coop_checkpoint.py::test_windows_campaign_sessions`, assisted

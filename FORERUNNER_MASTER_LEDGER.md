@@ -500,11 +500,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 913 distinct scoped cases passed across revisions.**
+**Grouped verification — 914 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-893 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. Two new focused cases cover co-op
+894 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. Patch 0066 adds one compiled
+server model request case. MCC asset comparisons and repeat license
+checks do not increase this count. Two new focused cases cover co-op
 script heading and empty dedicated ticks. The stronger C40 handoff
 and existing discovery case receive no extra count.
 One pilot matching check rejects pre-boarding, missing, passenger,

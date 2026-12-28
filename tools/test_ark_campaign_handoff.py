@@ -1,4 +1,5 @@
 """Host-only continuation across the Ark network campaign lobby."""
+import os
 import subprocess
 
 import pytest
@@ -865,6 +866,64 @@ int main(void) {
         if value is not None:
             env["TEST_PAGE_MB"] = value
         subprocess.run([exe], check=True, timeout=5, env=env)
+
+
+def test_halo3_dedicated_model_requests(compiler, tmp_path):
+    """A screen always reads pixels. Requiring alpha restores the original requests."""
+    patch = "0066-h3-headless-models.patch"
+    _, wanted = patched_function(patch, "H3_ALIGN static boolean blank_wanted(")
+    _, restore = patched_function(patch, "H3_ALIGN static boolean image_unblank(")
+    source, exe = tmp_path / "model_requests.c", tmp_path / "model_requests.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#define H3_ALIGN
+#define TRUE 1
+#define FALSE 0
+typedef int boolean;
+static int dedicated, h3_spartan_multipurpose_compact;
+static boolean h2_map_source_headless(void) { return dedicated; }
+struct image_wanted {
+    long request_first;
+    unsigned char blank_parts;
+    boolean blank;
+    unsigned char *top, *chain;
+    unsigned long top_size, chain_size;
+};
+struct h3_page_request { unsigned char *out; long tag; };
+""" + wanted + restore + r"""
+int main(int argc, char **argv) {
+    assert(!blank_wanted());
+    dedicated = 1;
+    assert(blank_wanted() == (argc == 1));
+    h3_spartan_multipurpose_compact = 1;
+    assert(!blank_wanted());
+    for (int parts = 1; parts <= 3; ++parts) {
+        struct image_wanted image = {1, parts, TRUE, NULL, NULL, 32, 8};
+        struct h3_page_request requests[4] = {{NULL, 99}, {NULL, -2}, {NULL, -2}, {NULL, 98}};
+        assert(image_unblank(&image, requests));
+        assert(!image.blank && !image.blank_parts);
+        assert(!!image.top == !!(parts & 1) && !!image.chain == !!(parts & 2));
+        assert(requests[1].tag == 0 && requests[1].out == (image.top ? image.top : image.chain));
+        if (parts == 3)
+            assert(requests[2].tag == 0 && requests[2].out == image.chain);
+        else
+            assert(requests[2].tag == -2 && !requests[2].out);
+        assert(requests[0].tag == 99 && requests[3].tag == 98);
+        free(image.top);
+        free(image.chain);
+    }
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    env = os.environ.copy()
+    env.pop("HALO_H3_SPARTAN_MP_DXT", None)
+    subprocess.run([exe], env=env, check=True, timeout=5)
+    for value in ("0", "1"):
+        env["HALO_H3_SPARTAN_MP_DXT"] = value
+        subprocess.run([exe, "override"], env=env, check=True, timeout=5)
 
 
 def test_halo2_single_weapon_collection(compiler, tmp_path):
