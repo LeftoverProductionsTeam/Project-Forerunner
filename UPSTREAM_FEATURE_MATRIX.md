@@ -12,6 +12,14 @@ with Forerunner companion patches 1–12, executable c1df9d55.
 | Halo 3 | Solo opening handoff with cinematics off, Crow's Nest solo rollback and local two-player cross-BSP revert after test relocation, Sierra 117 split-screen wipe recovery and third-person view | Combat mission handoff, persistent checkpoints after exit and Machinima recording |
 | ODST | Tayari Plaza local teammate respawn, restart after a wipe before the first safe save and new checkpoints | Full mission progression and cross-region recovery |
 
+**Two-process campaign co-op remains partial.** One PC only. Outskirts
+paired 33 samples with no persistent divergence. Sierra 117 failed
+position and ammo comparison. The guest retained only 384 of 512 rifle
+rounds even at rest. Neither binary log emitted prediction drift metrics.
+The local QA reader now handles Milenko's four-count log format
+([#2690](https://github.com/ChupathingyCE/chupathingyce/pull/2690)).
+No networking protocol change.
+
 ## Ark campaign and camera review — private sources only
 
 ChupathingyCE [1c83578690](https://github.com/ChupathingyCE/chupathingyce/commit/1c835786909fcfb2cd41f038f6c5ee8c0df6582c)

@@ -2,6 +2,13 @@
 
 ## Installed Ark Preview level 12
 
+[Two-process local campaign evidence](TEST_EVIDENCE.md) on c1df9d55.
+Outskirts joined and moved with no persistent divergence at 33 common
+ticks. Sierra 117 had persistent position and ammo mismatches at 35
+common ticks. With stationary players the position difference disappeared,
+but 512 host rifle rounds still became 384 on the guest. Both titles
+lack drift telemetry. Keep network co-op open.
+
 Private copies ran MCC Cairo Station scripts, Vulkan Outskirts movement
 and Crow's Nest early progression. With the opening cinematic disabled,
 the play harness reached the cave encounter and saved at tick 1391.
@@ -123,10 +130,12 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 827 distinct scoped cases passed across revisions.**
+**Grouped verification — 830 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-824 distinct focused cases plus three integrated Windows campaign cases.
+827 distinct focused cases plus three integrated Windows campaign cases.
+Three new comparator cases cover four grenade slots and rejection of
+malformed counts. Neither two-process campaign was counted as a pass.
 New focused coverage includes multiplayer queue opt-in, vehicle precedence
 and file editor routing. Three further cases cover native file cycling,
 wave waypoint progress and short pursuit. One more native case covers

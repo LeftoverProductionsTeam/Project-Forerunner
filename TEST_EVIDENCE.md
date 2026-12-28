@@ -1,5 +1,60 @@
 # Forerunner test evidence
 
+## Ark Preview c1df9d55 — two-process MCC campaign co-op
+
+Two private Win64 copies on one PC, separate profiles, SDL3 1f989693,
+loopback System Link only, Vulkan 640×480 capped at 30 FPS, dummy audio.
+HALO_NETWORK_TEST host with the full scenario path and coop, guest join,
+18 s start delay, 34 s gameplay target, bot seeds 9 and 12. Native
+campaign chooser without the lobby screen. The guard ended both clients
+at the target. No WAN, independent-computer or controller sign-in credit.
+
+**Outskirts.** Host added guest with two weapons. 35 host and 33 guest
+samples through 1050. Host observed 25 distinct positions for player 0
+and 20 for player 1. Guest observed 25 and 19. At the 33 common ticks
+there were 52 living player pairs. Maximum separation 1.164 units, two
+position mismatches, two grenade differences, one aim and one life-state
+difference. No mismatch lasted long enough to trigger a persistent
+divergence. The companion does not emit prediction drift samples.
+The drift gate remains unverified for both titles.
+
+**Sierra 117, opening cinematic disabled.** Host saved at 249, 423
+and 618. It reported a player 1 death at 1005. Both peers showed one
+death at ticks 1021 and 1051. The guest had already counted it at 991.
+The original comparator could not read four grenade counts. Rechecking
+the same 36 host and 35 guest tick lines with the corrected reader
+yielded zero parse errors. All 35 common ticks aligned without offsets.
+39 of 63 living player pairs were over one world unit apart. Maximum
+6.620 at 961, player 1. Persistent divergences under unchanged tolerances
+were 14 position and 2 ammo. No synchronization pass.
+
+**Stationary control.** Same mission with bot input off, 22 s target,
+weapon and spawn logging on. Both machines read chief_initial assault
+rifle 32 loaded of 512. All 42 paired live positions matched at 23
+common ticks. Ammo differed in 41 comparisons, persistent on both
+players. Host rifle 62a showed 512, guest 384 even at 691. This rules
+out firing and motion as prerequisites. At f901146bd0 h3_level.c
+converts 512 to 480 reserve and players.c uses the profile on spawn.
+network_objects.c clamps received reserve against the weapon definition.
+This is a candidate cause. No corrected game binary tested.
+
+| Mission and side | Frames | Worst incl. entry ms | P95 / P99 / max ms after 150 frames | Peak process commit MiB |
+| --- | ---: | ---: | --- | ---: |
+| Outskirts host | 962 | 2136.039 | 35.293 / 42.530 / 158.812 | 3952.5 |
+| Outskirts guest | 931 | 3781.558 | 33.367 / 33.617 / 85.031 | 4013.5 |
+| Sierra host | 1003 | 2689.367 | 41.768 / 44.660 / 81.091 | 4163.2 |
+| Sierra guest | 1008 | 3600.936 | 33.361 / 33.614 / 41.288 | 3914.0 |
+| Stationary host | 657 | 2675.093 | 42.797 / 49.853 / 75.153 | 4041.9 |
+| Stationary guest | 638 | 2673.815 | 33.621 / 36.710 / 39.236 | 3905.5 |
+
+Wall time Sierra 75.09 s, Outskirts 70.53 s. Workspace 3511830360 bytes
+before cleanup. Minimum available RAM/commit 10894/13583 MiB, peak
+desktop VRAM delta 2331 MiB. Stationary control 61.88 s, 1760402090
+bytes before cleanup, 11087/13944 MiB minimum, 1450 MiB VRAM delta.
+No installation changes. The three new focused comparator cases cover
+four-slot agreement and divergence and rejection of three and five slots.
+Legacy two-slot parsing and missing drift checks remain enforced.
+
 ## Installed Ark Preview level 12 — local campaign recovery boundaries
 
 Private copies of c1df9d55 and the corresponding SDL3, MCC content,

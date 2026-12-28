@@ -61,6 +61,26 @@ def test_reads_a_line():
     assert players[1] == {"alive": False, "score": 0, "kills": 0, "deaths": 2, "ff": 0, "team": 0, "machine": 0}
 
 
+def test_extended_grenade_counts(tmp_path):
+    host, client = write_logs(tmp_path)
+    for path in (host, client):
+        path.write_text(path.read_text().replace(" g2/2 ", " g2/0/1/3 "))
+    assert net_compare.parse_log(host)[0][30]["players"][0]["grenades"] == (2, 0, 1, 3)
+    result = judge(host, client)
+    assert not result["problems"] and not result["divergences"]
+    client.write_text(client.read_text().replace(" g2/0/1/3 ", " g2/0/1/2 "))
+    result = judge(host, client)
+    assert not result["problems"]
+    assert {(d["player"], d["field"]) for d in result["divergences"]} == {
+        (0, "grenades"), (1, "grenades")}
+
+
+@pytest.mark.parametrize("counts", ["2/0/1", "2/0/1/3/0"])
+def test_invalid_grenade_counts(counts):
+    with pytest.raises(ValueError, match="unreadable player"):
+        net_compare.parse_players(player(0, 1.5, grenades=counts))
+
+
 def test_in_step(tmp_path):
     result = judge(*write_logs(tmp_path, client_shift=0.1))
     assert not result["problems"] and not result["divergences"]
@@ -136,7 +156,7 @@ def test_drift_every_second_fails(tmp_path):
 def test_no_drift_figures_is_a_problem(tmp_path):
     host, client = write_logs(tmp_path)
     host.write_text(host.read_text().replace(" | drift 30 0 0.000000 0.000000", ""))
-    assert any("drift" in problem for problem in judge(host, client)["problems"])
+    assert any("prediction drift cannot be verified" in problem for problem in judge(host, client)["problems"])
 
 
 # ---------- the exit status, the tolerances, the copies' folders and processes

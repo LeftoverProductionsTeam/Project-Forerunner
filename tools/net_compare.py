@@ -116,7 +116,8 @@ PLAYER_RE = re.compile(r" player (\d+): ")
 ALIVE_RE = re.compile(
     r"\((?P<x>-?[\d.]+|-?nan|-?inf) (?P<y>-?[\d.]+|-?nan|-?inf) (?P<z>-?[\d.]+|-?nan|-?inf)\) "
     r"h(?P<body>-?[\d.]+)/(?P<shield>-?[\d.]+)(?P<riding> riding)?(?P<camo> camo)? "
-    r"g(?P<g0>\d+)/(?P<g1>\d+) w a(?P<yaw>-?\d+)/(?P<pitch>-?\d+) f(?P<facing>-?\d+) "
+    # network_test.c appends both extra counts for extended grenade sets.
+    r"g(?P<grenades>\d+/\d+(?:/\d+/\d+)?) w a(?P<yaw>-?\d+)/(?P<pitch>-?\d+) f(?P<facing>-?\d+) "
     r"l(?P<look_yaw>-?\d+)/(?P<look_pitch>-?\d+) as(?P<aim_screen>-?\d+)/(?P<look_screen>-?\d+) "
     r"st(?P<state>-?\d+) thr(?P<throttle>[\d.]+)(?P<weapons>(?: [0-9a-f]+:-?\d+)*) ")
 DEAD_RE = re.compile(r"dead ")
@@ -148,7 +149,7 @@ def parse_players(text):
             state["shield"] = float(alive["shield"])
             state["riding"] = bool(alive["riding"])
             state["camo"] = bool(alive["camo"])
-            state["grenades"] = (int(alive["g0"]), int(alive["g1"]))
+            state["grenades"] = tuple(map(int, alive["grenades"].split("/")))
             state["aim"] = (int(alive["yaw"]), int(alive["pitch"]))
             state["facing"] = int(alive["facing"])
             state["look"] = (int(alive["look_yaw"]), int(alive["look_pitch"]))
@@ -1288,7 +1289,7 @@ def judge_run(host_log, client_log, args, tolerances):
     result["divergences"].extend(divergences)
     drift = drift_summary(host, args.skip)
     if not any("drift" in sample for sample in host.values()):
-        result["problems"].append("the host's log has no drift figures (a build from before net_compare.py)")
+        result["problems"].append("the host's log has no drift figures (prediction drift cannot be verified)")
     client_players = sorted({sample["local"] for sample in client.values() if sample.get("local", -1) >= 0})
     result["divergences"].extend(judge_drift(drift, tolerances, client_players[0] if client_players else None))
     result["drift"] = {key: value for key, value in drift.items() if key != "seconds"}
