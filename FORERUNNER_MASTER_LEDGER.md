@@ -1,5 +1,18 @@
 # Forerunner engineering checkpoint
 
+## Ark Preview 63 — Halo 2 map lookup and scripted prop recycling
+
+One new focused case. Local dedicated Elongation compared Preview 62
+with 63 on MCC maps. At tick 6300 host and guest prop slot counts went
+from 39/49 to 38/38. All 11 samples agreed with 63. Scores matched at
+6450. One of 577 living weapon ID comparisons failed at tick 360,
+with the guest two host ticks behind. It matched again at tick 390.
+A 60 FPS check included the same pickup type and matched 140/140
+weapon IDs. Neither session establishes perfect synchronization.
+Original Xbox-format Lockout on PC matched all 9623 nonempty strings
+with the fallback path. Guardian entry stalls and Elongation belt
+contact remain open. [Measurements and limits](TEST_EVIDENCE.md).
+
 ## Installed Win64 13cedb6698 — dedicated Halo 2 and 3 Preview 60
 
 Guardian and Lockout MCC passed short private dedicated checks with
@@ -417,10 +430,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 897 distinct scoped cases passed across revisions.**
+**Grouped verification — 898 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-883 distinct focused cases plus fourteen integrated Windows campaign cases.
+884 distinct focused cases plus fourteen integrated Windows campaign cases.
+One new compiled Halo 2 cache and prop lifecycle case across 61–63.
+Its extension for client recycling, the three existing credit checks,
+discovery and private LAN comparisons receive no extra count.
 One new paired walking check with negative controls and one D40 finale.
 Earlier B40 credit and transition tests are not counted again.
 Preview 57 adds five upstream network stamp cases. Existing credit checks,

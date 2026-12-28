@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 61–63 — Halo 2 map loading and prop lifetime
+
+The optional Windows Preview reads the original file format's string
+table at map open when the ranges fit. It retains the individual read
+path for unavailable or oversized tables. This changes no content limits.
+For original Xbox map files on PC select Halo 2 Preview and Xbox files.
+Use MCC for MCC maps. Do not mix the files in one map directory.
+
+From patch 62, an awake prop removed by a level script returns its
+particle body to the pool only if that prop still owns it. The host
+remains authoritative. From patch 63, when a script creates objects,
+clients reclaim slots for deleted or replaced props before assigning
+new ones. No map recompile is required. This changes no placement, conveyor, collision,
+network or script format. No new editor controls or live edits. Reload
+the map with a matching Preview to use the fixes. Read the verified
+Halo 2 preview_component.patch_level and check the loaded map and tag
+fingerprint. A stuck object can still be touching the end of a belt.
+
 ## Ark Preview 58–60 — dedicated server graphics work
 
 At patch level 59, same-edition Halo 2 guests also recover small

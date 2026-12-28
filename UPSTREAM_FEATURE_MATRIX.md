@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## Halo 2 Preview 61–63 — map reads and physics
+
+ChupathingyCE development 4536851a06 through d64429e555. The two files
+at patches 61–62 match upstream. Milenko [#4382](https://github.com/ChupathingyCE/chupathingyce/pull/4382)
+batches tag-name offsets and caches bounded Xbox-format string IDs on
+PC. [#4384](https://github.com/ChupathingyCE/chupathingyce/pull/4384)
+releases a deleted prop's owned particle body. Forerunner patch 63
+shares that cleanup with clients before scripted replacements are
+assigned and protects a reused object index. A crate resting on a
+belt edge is a separate unresolved contact problem. No physics backend
+change. [Commits and credits](CONTRIBUTORS.md) and [local measurements](TEST_EVIDENCE.md).
+
 ## Ark Preview 58–60 — dedicated server memory and loading
 
 Patch 0059 extends Forerunner's guest timing correction to same-edition
@@ -59,7 +71,7 @@ still requires matching game files. See [session evidence](TEST_EVIDENCE.md).
   Milenko [0b53ca8218](https://github.com/ChupathingyCE/chupathingyce/commit/0b53ca82180a897d584881acdf241f2add0f3d03)
   [#3851](https://github.com/ChupathingyCE/chupathingyce/pull/3851).
   This is an ancestor of Preview's f901146bd0 base. Selected changes
-  through 4536851a06 are from development, outside either release.
+  through [d64429e555](https://github.com/ChupathingyCE/chupathingyce/commit/d64429e555240e58325218538736fcb462c6f858) come from development, outside either release.
 - [GoatH1 Build 2574](https://github.com/OpenH1/goath1/releases/tag/build-2574)
   matches master. Paul Hontz [af13906878](https://github.com/OpenH1/goath1/commit/af139068780e66d85a6f53fe79944521b836cf9b)
   bounds Vulkan surface synthesis batches. The tree includes
