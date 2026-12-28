@@ -1,0 +1,551 @@
+Subject: Server: Halo 2 and Halo 3 servers skip what only a screen needs
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 06:36:50 -0500
+Original-Commit: 9bddee933810dad0275c641da109860908c40b1f
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+https://github.com/ChupathingyCE/chupathingyce/pull/4367
+
+Forerunner backport. Preserve local prefetch ownership and campaign state.
+Use the existing inline sandbox budget. Keep upstream Windows trim stubs and avoid reporting unavailable resident memory as zero.
+
+diff --git a/port/linux/game/halo2/h2_host_compat.c b/port/linux/game/halo2/h2_host_compat.c
+--- a/port/linux/game/halo2/h2_host_compat.c
++++ b/port/linux/game/halo2/h2_host_compat.c
+@@ -730,6 +730,57 @@
+ 	return (unsigned int)((uintptr_t)*copy - (uintptr_t)XBOX_ADDRESS_SPACE_BASE);
+ }
+ 
++#ifndef _WIN32
++#include <unistd.h>
++/* (the C library may declare madvise only for _GNU_SOURCE or _BSD_SOURCE;
++MADV_DONTNEED is 4 on Linux, the BSDs and macOS) */
++int madvise(void *address, size_t length, int advice);
++#ifndef MADV_DONTNEED
++#define MADV_DONTNEED 4
++#endif
++
++/* (h2_heap_trim) a free block's pages given back: those wholly inside it past
++its free-list links (its first 16 bytes) and short of the next block's link
++to it (its last 8) - TLSF's own words in a free block */
++static void h2_heap_trim_block(void *pointer, size_t size, int used, void *user)
++{
++	uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE) - 1;
++	uintptr_t start = ((uintptr_t)pointer + 16 + page) & ~page;
++	uintptr_t end = ((uintptr_t)pointer + size - 8) & ~page;
++
++	if (used || size < 64 * 1024 || end <= start)
++		return;
++	if (madvise((void *)start, end - start, MADV_DONTNEED) == 0)
++		*(size_t *)user += end - start;
++}
++
++/* (a dedicated server, after a level loads: h2_map_source_headless) the heap's
++free blocks' memory given back to the system. TLSF keeps what was freed
++resident, so a level's make - a Halo 3 level's peaks past a gigabyte - kept
++its peak for as long as the server ran. A page given back reads as zeros;
++a free block's bytes are nobody's (calloc clears its own). The KB given back */
++unsigned long h2_heap_trim(void)
++{
++	size_t given = 0;
++	int k;
++
++	pthread_mutex_lock(&h2_heap_lock);
++	for (k = 0; h2_heap_tlsf && k < h2_heap_ranges_mapped; k++)
++	{
++		pool_t pool = k ? (pool_t)xbox_pointer(h2_heap_ranges[k].base) : tlsf_get_pool(h2_heap_tlsf);
++
++		tlsf_walk_pool(pool, h2_heap_trim_block, &given);
++	}
++	pthread_mutex_unlock(&h2_heap_lock);
++	return (unsigned long)(given >> 10);
++}
++#else
++unsigned long h2_heap_trim(void)
++{
++	return 0;
++}
++#endif
++
+ char *h2_heap_strdup(char const *text)
+ {
+ 	size_t length = strlen(text) + 1;
+diff --git a/port/linux/game/halo2/h2_level.c b/port/linux/game/halo2/h2_level.c
+--- a/port/linux/game/halo2/h2_level.c
++++ b/port/linux/game/halo2/h2_level.c
+@@ -31851,7 +31851,8 @@
+ 	sink.kind = _level_sink_direct;
+ 	sink.tags_base = tags;
+ 	sink.tags_room = room;
+-	sink.keep_pixels = !(pixels_setting && !strcmp(pixels_setting, "0"));
++	/* (a dedicated server draws none of them: h2_map_source_headless) */
++	sink.keep_pixels = !(pixels_setting && !strcmp(pixels_setting, "0")) && !h2_map_source_headless();
+ 	sink.header = direct.header;
+ 	memset(&result, 0, sizeof(result));
+ 	h2_build_heap_begin();
+diff --git a/port/linux/game/halo2/h2_map_source.c b/port/linux/game/halo2/h2_map_source.c
+--- a/port/linux/game/halo2/h2_map_source.c
++++ b/port/linux/game/halo2/h2_map_source.c
+@@ -257,6 +257,23 @@
+ 	}
+ 	platform_log("h2 map source: %s's map - subsystems on: %s; off: %s", h2_map_source_name(kind), on[0] ? on : "none",
+ 		off[0] ? off : "none");
++}
++
++boolean dedicated_server_active(void); /* (port/common/server/host/dedicated.c) */
++
++boolean h2_map_source_headless(void)
++{
++	static int headless = -1;
++
++	if (headless < 0)
++	{
++		char const *setting = getenv("HALO_H2_HEADLESS");
++
++		headless = dedicated_server_active() && !(setting && !atoi(setting));
++		platform_log("h2 map source: %s", headless ? "a dedicated server: levels made without what only a screen needs" :
++			"levels made in full");
++	}
++	return headless != 0;
+ }
+ 
+ /* ---------- public code: vertex buffers */
+diff --git a/port/linux/game/halo2/h2_map_source.h b/port/linux/game/halo2/h2_map_source.h
+--- a/port/linux/game/halo2/h2_map_source.h
++++ b/port/linux/game/halo2/h2_map_source.h
+@@ -225,6 +225,13 @@
+ void h2_map_source_log(
+ 	struct h2_cache const *cache);
+ 
++/* a dedicated server's levels made without what only a screen needs: no
++bitmap's pixels kept, no textures read ahead. Every tag is made as on a
++player's machine, at the same index and of the same size, so a joiner's
++objects are the server's; only bytes nobody draws are left out.
++HALO_H2_HEADLESS=0: made in full */
++boolean h2_map_source_headless(void);
++
+ /* the Xbox's P8 bump palette (format 17), 256 A8R8G8B8 normals */
+ unsigned long const *h2_map_source_p8_bump_palette(void);
+ 
+diff --git a/port/linux/game/halo2/h2_texture_source.c b/port/linux/game/halo2/h2_texture_source.c
+--- a/port/linux/game/halo2/h2_texture_source.c
++++ b/port/linux/game/halo2/h2_texture_source.c
+@@ -21,6 +21,7 @@
+ #include "h2_texture_source.h"
+ #include "h2_level.h"
+ #include "h2_cache.h"
++#include "h2_map_source.h"
+ #include <pthread.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -1171,7 +1172,8 @@
+ 	char const *setting = getenv("HALO_H2_DERIVED_CHARACTERS_AHEAD");
+ 	long i, queued = 0;
+ 
+-	if (setting && !strcmp(setting, "0"))
++	/* (a dedicated server draws none: h2_map_source_headless) */
++	if ((setting && !strcmp(setting, "0")) || h2_map_source_headless())
+ 		return;
+ 	pthread_mutex_lock(source_lock());
+ 	for (i = 0; i < h2_texture_source.count && h2_texture_source.parked_count < PARKED_MAXIMUM / 2; i++)
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -82,6 +82,7 @@
+ #include "h2_biped.h"
+ #include "h2_lighting.h"
+ #include "h2_materials.h"
++#include "h2_map_source.h"
+ #include "scene_pack.h"
+ #include "tag_schema.h"
+ #include "cache/physical_memory_map.h"
+@@ -14187,6 +14188,14 @@
+ 	s->total += size;
+ }
+ 
++/* (stream_put) a bitmap's pixels: on a dedicated server, zeros kept nowhere -
++the virtual file's layout and every tag the same as a player's machine's,
++the pixels nobody draws not held (h2_map_source_headless) */
++H3_ALIGN static void stream_put_pixels(struct stream *s, void const *data, unsigned long size)
++{
++	stream_put(s, h2_map_source_headless() ? NULL : data, size);
++}
++
+ /* size bytes of the kit pack's data (at pack_offset in h2kit.pack) at the
+ stream's end, read from the pack when asked */
+ H3_ALIGN static void stream_put_pack(struct stream *s, unsigned long pack_offset, unsigned long size)
+@@ -15201,7 +15210,7 @@
+ 	b->file_offset = stream_offset(stream);
+ 	h3t4_substitute_offset(build, b, b->file_offset);
+ 	b->file_size = got;
+-	stream_put(stream, bytes, got);
++	stream_put_pixels(stream, bytes, got);
+ 	free(made);
+ 	b->written = TRUE;
+ 	build->result->bitmap_bytes += got;
+@@ -16075,7 +16084,7 @@
+ 			stream_pad(build->stream, 0x80);
+ 			b->file_offset = stream_offset(build->stream);
+ 			b->file_size = made_size;
+-			stream_put(build->stream, made, made_size);
++			stream_put_pixels(build->stream, made, made_size);
+ 			b->written = TRUE;
+ 			build->result->bitmap_bytes += made_size;
+ 		}
+@@ -16503,7 +16512,7 @@
+ 			stream_pad(build->stream, 0x80);
+ 			b->file_offset = stream_offset(build->stream);
+ 			b->file_size = made_size;
+-			stream_put(build->stream, made, made_size);
++			stream_put_pixels(build->stream, made, made_size);
+ 			b->written = TRUE;
+ 			build->result->bitmap_bytes += made_size;
+ 		}
+@@ -16623,7 +16632,7 @@
+ 	stream_pad(build->stream, 0x80);
+ 	b->file_offset = stream_offset(build->stream);
+ 	b->file_size = 6UL * FACE * FACE * 4;
+-	stream_put(build->stream, faces, b->file_size);
++	stream_put_pixels(build->stream, faces, b->file_size);
+ 	b->written = TRUE;
+ 	build->result->bitmap_bytes += b->file_size;
+ 	free(faces);
+@@ -16783,7 +16792,7 @@
+ 	stream_pad(build->stream, 0x80);
+ 	b->file_offset = stream_offset(build->stream);
+ 	b->file_size = 6UL * FACE * FACE * 4;
+-	stream_put(build->stream, faces, b->file_size);
++	stream_put_pixels(build->stream, faces, b->file_size);
+ 	b->written = TRUE;
+ 	build->result->bitmap_bytes += b->file_size;
+ 	free(faces);
+@@ -16897,7 +16906,7 @@
+ 	stream_pad(build->stream, 0x80);
+ 	b->file_offset = stream_offset(build->stream);
+ 	b->file_size = total;
+-	stream_put(build->stream, made, total);
++	stream_put_pixels(build->stream, made, total);
+ 	b->written = TRUE;
+ 	build->result->bitmap_bytes += total;
+ 	free(bytes);
+@@ -17112,7 +17121,7 @@
+ 	stream_pad(build->stream, 0x80);
+ 	b->file_offset = stream_offset(build->stream);
+ 	b->file_size = 6UL * FACE * FACE * 4;
+-	stream_put(build->stream, faces, b->file_size);
++	stream_put_pixels(build->stream, faces, b->file_size);
+ 	b->written = TRUE;
+ 	build->result->bitmap_bytes += b->file_size;
+ 	free(bytes);
+@@ -17221,7 +17230,7 @@
+ 		stream_pad(build->stream, 0x80);
+ 		b->file_offset = stream_offset(build->stream);
+ 		b->file_size = made_size;
+-		stream_put(build->stream, made, made_size);
++		stream_put_pixels(build->stream, made, made_size);
+ 		b->written = TRUE;
+ 		build->result->bitmap_bytes += made_size;
+ 		ok = TRUE;
+@@ -17357,7 +17366,7 @@
+ 		stream_pad(build->stream, 0x80);
+ 		b->file_offset = stream_offset(build->stream);
+ 		b->file_size = made_size;
+-		stream_put(build->stream, made, made_size);
++		stream_put_pixels(build->stream, made, made_size);
+ 		b->written = TRUE;
+ 		build->result->bitmap_bytes += made_size;
+ 		platform_log("h3 level: the emblem on the lobby characters' armour: %lux%lu, %ld emblems kept", side, side, h3_menu_emblems.count);
+@@ -17578,7 +17587,7 @@
+ 	stream_pad(build->stream, 0x80);
+ 	b->file_offset = stream_offset(build->stream);
+ 	b->file_size = (unsigned long)texels * 4;
+-	stream_put(build->stream, faces, b->file_size);
++	stream_put_pixels(build->stream, faces, b->file_size);
+ 	b->written = TRUE;
+ 	build->result->bitmap_bytes += b->file_size;
+ 	free(faces);
+@@ -17711,7 +17720,7 @@
+ 		stream_pad(build->stream, 0x80);
+ 		b->file_offset = stream_offset(build->stream);
+ 		b->file_size = made_size;
+-		stream_put(build->stream, made, made_size);
++		stream_put_pixels(build->stream, made, made_size);
+ 		b->written = TRUE;
+ 		build->result->bitmap_bytes += made_size;
+ 	}
+@@ -18265,7 +18274,7 @@
+ 		stream_pad(build->stream, 0x80);
+ 		b->file_offset = stream_offset(build->stream);
+ 		b->file_size = made_size;
+-		stream_put(build->stream, made, made_size);
++		stream_put_pixels(build->stream, made, made_size);
+ 		b->written = TRUE;
+ 		build->result->bitmap_bytes += made_size;
+ 	}
+@@ -18491,7 +18500,7 @@
+ 		stream_pad(build->stream, 0x80);
+ 		b->file_offset = stream_offset(build->stream);
+ 		b->file_size = made_size;
+-		stream_put(build->stream, made, made_size);
++		stream_put_pixels(build->stream, made, made_size);
+ 		b->written = TRUE;
+ 		build->result->bitmap_bytes += made_size;
+ 		if (first == NONE)
+@@ -29278,7 +29287,7 @@
+ 
+ 	stream_pad(s, 0x80);
+ 	at = stream_offset(s);
+-	stream_put(s, pixels, size);
++	stream_put_pixels(s, pixels, size);
+ 	return at;
+ }
+ 
+@@ -30715,7 +30724,7 @@
+ 					write16(p + 2 * morton(x, y), (long)v);
+ 				}
+ 			}
+-			stream_put(stream, p, (unsigned long)LIGHTMAP_ATLAS * LIGHTMAP_ATLAS * 2);
++			stream_put_pixels(stream, p, (unsigned long)LIGHTMAP_ATLAS * LIGHTMAP_ATLAS * 2);
+ 			free(build->atlases[i].rgb);
+ 			build->atlases[i].rgb = NULL;
+ 			result->lightmap_bytes += LIGHTMAP_ATLAS * LIGHTMAP_ATLAS * 2;
+@@ -32478,7 +32487,9 @@
+ 	char const *setting = getenv("HALO_H3_NATIVE_WARM");
+ 	long i, count, asked = 0, first, copies, failed;
+ 
+-	if ((setting && !atoi(setting)) || !h3_level_direct_loaded() || !native.count || !native_workers_start())
++	/* (a dedicated server draws none of them: h2_map_source_headless) */
++	if ((setting && !atoi(setting)) || h2_map_source_headless() || !h3_level_direct_loaded() || !native.count ||
++		!native_workers_start())
+ 		return;
+ 	/* A joiner can switch parts without ever placing objects. Only the
+ 	   first part owns the initial indices. Publishing another part appends
+@@ -32565,7 +32576,8 @@
+ 	long lo, hi;
+ 	boolean parked = FALSE;
+ 
+-	if (!buffer || !completion || !size)
++	/* (a dedicated server: its native bitmaps' reads are zeros, none made - h3_level_direct_read) */
++	if (!buffer || !completion || !size || h2_map_source_headless())
+ 		return FALSE;
+ 	pthread_mutex_lock(&direct.lock);
+ 	if (direct.made && native.count && native_workers_start())
+@@ -32701,6 +32713,11 @@
+ 			if (!ok)
+ 				platform_log("h3 level: the spill's read of %lu bytes at %lu failed", end - start, start);
+ 		}
++		else if (r->kind == _direct_range_native_bitmap && h2_map_source_headless())
++		{
++			/* (a dedicated server draws none: zeros, none made from the map) */
++			memset(out + (start - offset), 0, end - start);
++		}
+ 		else if (r->kind == _direct_range_native_bitmap)
+ 		{
+ 			unsigned long long began = vita_host_time_us();
+diff --git a/port/linux/game/halo2/h3_sandbox.c b/port/linux/game/halo2/h3_sandbox.c
+--- a/port/linux/game/halo2/h3_sandbox.c
++++ b/port/linux/game/halo2/h3_sandbox.c
+@@ -19,6 +19,7 @@
+ #include "h3_grenades.h"
+ #include "h3_gren1.h"
+ #include "h3_fx_tags.h"
++#include "h2_map_source.h"
+ 
+ /* Halo 3's effects (h3_effects.inc: on h2_effects.c's maker) */
+ #include "h3_effects.inc"
+@@ -209,7 +210,7 @@
+ 	{
+ 		extern int h3_spartan_multipurpose_compact;
+ 		char const *setting = getenv("HALO_H3_SANDBOX_BUDGET_MB");
+-		unsigned long budget = (setting ? (unsigned long)atol(setting) : 84UL) * 1024UL * 1024UL, total = 0;
++		unsigned long budget = (setting ? (unsigned long)atol(setting) : h2_map_source_headless() ? 0UL : 84UL) * 1024UL * 1024UL, total = 0;
+ 
+ 		/* (Halo 3's effects' sprite sheets not counted: 6 MB on Outskirts,
+ 		which put it over and gathered it twice) */
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -712,6 +712,69 @@
+ static char h3_solo_candidate[64];
+ #endif
+ 
++#ifdef HALO_HALO2
++#include "tag_files/tag_groups.h"
++
++/* this process's resident memory in KB (0 where it is not known) */
++static unsigned long halo2_mode_resident_kb(
++	void)
++{
++	unsigned long kb = 0;
++#ifdef __linux__
++	FILE *file = fopen("/proc/self/status", "r");
++	char line[128];
++
++	while (file && fgets(line, sizeof(line), file))
++	{
++		if (!strncmp(line, "VmRSS:", 6))
++		{
++			kb = strtoul(line + 6, NULL, 10);
++			break;
++		}
++	}
++	if (file)
++		fclose(file);
++#endif
++	return kb;
++}
++
++/* (a Halo 2 or Halo 3 level loaded) its tags' list in the log as one number:
++each tag's group, index and name, in order. A joiner makes the level's
++objects as the host does, by these indices (h2_net_stamp.c), so two
++machines - or a dedicated server made without what only a screen needs
++(h2_map_source_headless) and a player's machine - agree on a level when
++this number does */
++static void halo2_mode_tags_fingerprint(
++	char const *map_name)
++{
++	void *cache_files_tag_instances(long *count);
++	unsigned long long hash = 14695981039346656037ULL;
++	long i, count = 0;
++	struct cache_file_tag_instance const *tags = cache_files_tag_instances(&count);
++
++	if (!tags || count <= 0)
++		return;
++	for (i = 0; i < count; i++)
++	{
++		struct cache_file_tag_instance const *tag = &tags[i];
++		unsigned long words[2];
++		char const *text = tag->name ? (char const *)xbox_pointer(tag->name) : NULL;
++		unsigned char const *b;
++		int k;
++
++		/* (each word's four bytes low first: the same number on every platform) */
++		words[0] = (unsigned long)tag->group_tag & 0xFFFFFFFFUL;
++		words[1] = (unsigned long)tag->tag_index & 0xFFFFFFFFUL;
++		for (k = 0; k < 8; k++)
++			hash = (hash ^ ((words[k / 4] >> (8 * (k % 4))) & 0xFF)) * 1099511628211ULL;
++		for (b = (unsigned char const *)(text ? text : ""); *b; b++)
++			hash = (hash ^ *b) * 1099511628211ULL;
++		hash = (hash ^ 0xFF) * 1099511628211ULL;
++	}
++	platform_log("halo2: %s: its tags' fingerprint %016llx (%ld tags)", map_name ? map_name : "?", hash, count);
++}
++#endif
++
+ void halo2_mode_level_loaded(
+ 	char const *map_name,
+ 	long scenario_tag_index)
+@@ -719,6 +782,28 @@
+ #ifdef HALO_HALO2
+ 	char file[64];
+ 	char const *name;
++
++	if (halo2_mode_active())
++	{
++		boolean h2_map_source_headless(void);
++
++		halo2_mode_tags_fingerprint(map_name);
++		/* (a dedicated server: what the make freed given back to the system -
++		the C heap's free blocks, the Xbox memory's free pages -, which a
++		player's machine soon takes again for its textures and sounds) */
++		if (h2_map_source_headless())
++		{
++			unsigned long h2_heap_trim(void);
++			unsigned long platform_contiguous_trim(void);
++			unsigned long before = halo2_mode_resident_kb();
++
++			h2_heap_trim();
++			platform_contiguous_trim();
++			if (before)
++				platform_log("halo2: %s: server after load: %lu KB resident, %lu KB before trim",
++					map_name ? map_name : "?", halo2_mode_resident_kb(), before);
++		}
++	}
+ 
+ 	/* (the last map's physics props' kinds forgotten, whatever this map is:
+ 	a Halo 2 level reads its own below, ragdolls_props.c) */
+@@ -888,8 +973,18 @@
+ 	boolean *read)
+ {
+ #ifdef HALO_HALO2
++	boolean h2_map_source_headless(void);
++
+ 	if (!halo2_mode_sources_open || tag_index == NONE)
+ 		return FALSE;
++	/* (a dedicated server draws nothing: its textures' reads are zeros, none
++	made again from the map - h2_map_source_headless) */
++	if (h2_map_source_headless() && (h2_texture_sidecar_owns(tag_index) || h2_texture_source_owns(tag_index, offset)))
++	{
++		memset(buffer, 0, (size_t)size);
++		*read = TRUE;
++		return TRUE;
++	}
+ 	if (h2_texture_sidecar_owns(tag_index))
+ 	{
+ 		*read = h2_texture_sidecar_read(tag_index, offset, size, buffer) ? TRUE : FALSE;
+diff --git a/port/linux/src/xbox_memory.c b/port/linux/src/xbox_memory.c
+--- a/port/linux/src/xbox_memory.c
++++ b/port/linux/src/xbox_memory.c
+@@ -752,6 +752,61 @@
+ 	pthread_mutex_unlock(&arena_lock);
+ }
+ 
++#if defined(HALO_64BIT) && !defined(_WIN32)
++/* (the C library may declare madvise only for _GNU_SOURCE or _BSD_SOURCE;
++MADV_DONTNEED is 4 on Linux, the BSDs and macOS) */
++int madvise(void *address, size_t length, int advice);
++#ifndef MADV_DONTNEED
++#define MADV_DONTNEED 4
++#endif
++
++/* (a dedicated server, after a level loads: h2_map_source_headless) the free
++pages' memory given back to the system. A freed block's pages stay resident
++on the 64-bit builds until a block takes them again - which zeroes them
++(clear_block) -, so what a level's make freed, 100-200 MB of a Halo 3
++level's, stayed the server's for as long as it ran. Their contents are
++nobody's: given back, a page reads as zeros, as a new block's would. The KB
++given back */
++unsigned long platform_contiguous_trim(void)
++{
++	uintptr_t mask = platform_host_page_size - 1;
++	unsigned long page = 0, run, given = 0;
++
++	pthread_mutex_lock(&arena_lock);
++	if (!arena_reserved)
++	{
++		pthread_mutex_unlock(&arena_lock);
++		return 0;
++	}
++	while (page < CONTIGUOUS_PAGE_COUNT)
++	{
++		if (page_protection[page])
++		{
++			page++;
++			continue;
++		}
++		for (run = page; run < CONTIGUOUS_PAGE_COUNT && !page_protection[run]; run++)
++			;
++		{
++			uintptr_t from = (uintptr_t)xbox_pointer(PLATFORM_CONTIGUOUS_BASE + page * PAGE_SIZE_BYTES);
++			uintptr_t to = (uintptr_t)xbox_pointer(PLATFORM_CONTIGUOUS_BASE + run * PAGE_SIZE_BYTES);
++			uintptr_t start = (from + mask) & ~mask, end = to & ~mask;
++
++			if (end > start && madvise((void *)start, end - start, MADV_DONTNEED) == 0)
++				given += (unsigned long)((end - start) >> 10);
++		}
++		page = run;
++	}
++	pthread_mutex_unlock(&arena_lock);
++	return given;
++}
++#else
++unsigned long platform_contiguous_trim(void)
++{
++	return 0;
++}
++#endif
++
+ /* Write into contiguous memory the way the Xbox's DVD and hard disk do:
+ by DMA, regardless of the CPU's page protection (the game guards its read
+ buffers PAGE_READONLY while the drive fills them). */
