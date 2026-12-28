@@ -1,5 +1,18 @@
 # Forerunner engineering checkpoint
 
+## Halo 3 campaign reserve — private Win64 2da97039
+
+[Patch 0026](tools/ark-patches/0026-campaign-reserve.patch) corrects
+the guest pickup clamp for authored co-op starting ammo. [Sierra 117
+on two local clients](TEST_EVIDENCE.md) matched all 37 stationary live
+inventories, including both players’ 512-round rifles. After Arrival,
+all 61 same-weapon pairs were within one round. Earlier ammo failures
+below remain baseline evidence. First snapshot equipment still differed
+in both moving runs. Direct start had persistent position drift in a
+fall (7.908 units). Transition host entry reached 20.236 s. Network
+campaign remains open. Installed patch 12 unchanged. No Halo 2 gameplay
+credit for this change, no new full campaign or release acceptance.
+
 ## Halo 3 carry and vehicle poses — private patch 0025
 
 [Win64 5701e1fb](TEST_EVIDENCE.md) rendered the carried machine gun on
@@ -243,11 +256,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 854 distinct scoped cases passed across revisions.**
+**Grouped verification — 855 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-847 distinct focused cases plus seven integrated Windows campaign cases.
-The new focused case covers dense campaign telemetry across read boundaries.
+848 distinct focused cases plus seven integrated Windows campaign cases.
+test_campaign_guest_reserve adds one compiled case for both profile slots.
+The existing credits test and MCC source data checks add no cases.
+The dense campaign telemetry case covers reads across block boundaries.
 The expanded seventh case adds a post-Continue team wipe and vehicle
 replacement. It is counted once.
 The seventh, FORERUNNER_TEST_COOP_DROPSHIP, matched the B30 host's

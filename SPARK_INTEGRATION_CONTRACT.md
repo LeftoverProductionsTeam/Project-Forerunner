@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+## Ark campaign ammunition — private patch 0026
+
+Halo 2 and Halo 3 campaign profiles in Ark’s existing map readers only.
+The source total includes loaded rounds. Ark translates it into a clip
+and a separate reserve. Use valid local weapon references and the
+existing profile fields. Do not add an extra magazine to the total.
+On co-op clients the host still determines current ammo. For magazine
+zero of a player weapon, a larger reserve is accepted up to the largest
+matching translated primary or secondary grant among the map’s first
+32 profiles. The ordinary limit still applies to pickups. No sidecar,
+live edit, network extension or new editor control. Reload a rebuilt
+map on both peers. Compare weapon IDs and round counts at matching
+live ticks. Installed Preview patch 12 lacks this adjustment. Private
+2da97039 verified on MCC Sierra 117 only, direct and after Arrival.
+For unattended Ark QA set HALO_PACK_MENUS=halo3_mcc alongside
+--mode=halo3_mcc. Use HALO_RENDERER=bgfx for Vulkan. The Forerunner
+launcher already passes the game selection and translates the backend.
+
 ## CE PC file picker, private Win64 d8f9fab524
 
 Check custom_mode.opence_file_limits for "Direct play and Create Game".

@@ -1,5 +1,26 @@
 # Forerunner upstream feature matrix
 
+## Ark campaign inventory — guest reserve limit
+
+[Patch 0026](tools/ark-patches/0026-campaign-reserve.patch) adapts
+[MrBruh’s inventory checks](https://github.com/ChupathingyCE/chupathingyce/commit/0d548798e51ef174636be8a881cf86d4a5fa0d06)
+to the starting profiles translated by [BirchWoodGod’s Ark adapter](https://github.com/ChupathingyCE/chupathingyce/pull/3017).
+Forerunner compares the host snapshot with the local scenario’s reserve
+for the same weapon. No change to pickups, AI inventory, clip capacity
+or wire format. [Evidence](TEST_EVIDENCE.md) separates source checks
+from play. Private Win64 2da97039 verified the reserve correction on
+Sierra 117 and after Arrival. Guest movement remains partial. Jonas
+Volman’s [OpenCE floor-plane change](https://github.com/OpenCommunityEdition/OpenCE/commit/d17ecdd6adc95a5059e440e63cf3df31287094a1)
+([#460](https://github.com/OpenCommunityEdition/OpenCE/pull/460), Claude
+Opus 5.5 credited upstream) is already present in Forerunner CE.
+It addresses a floor-plane teleport. No evidence confirms that cause
+in Ark’s falling-player case. No OpenCE source imported into Ark.
+
+ChupathingyCE main fda22e68ba retains the same inventory
+and magazine code as f901146bd0. The intervening matchmaking changes
+in [#4324](https://github.com/ChupathingyCE/chupathingyce/pull/4324)
+do not change this path. No new GoatH1 master changes at af13906878.
+
 ## Halo 3 carry and aim poses — private Win64, rendered on Sierra 117
 
 ChupathingyCE main 3b07f009a4 and GoatH1 master af13906878 unchanged.

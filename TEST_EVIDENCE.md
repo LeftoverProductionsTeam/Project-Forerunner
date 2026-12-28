@@ -1,5 +1,107 @@
 # Forerunner test evidence
 
+## Ark co-op campaign reserve — patch 0026
+
+Read the installed MCC map headers, tag index, starting profiles and
+weapon magazines in place. Sierra 117 and The Storm each specify 32
+loaded of 512 for the starting assault rifle. The reserve grant of
+480 exceeds the ordinary 352 by exactly the missing 128. The Ark’s
+first secondary battle rifle has 36 of 180, with 144 in reserve
+against a normal 108. Tsavo Highway’s 60 of 300 becomes 32 plus
+268 and already fits. No changes to the map files.
+
+Applied 0001 through 0026 sequentially to a disposable Git index at
+f901146bd0. The compiled guest limit and snapshot assignment passed
+test_campaign_guest_reserve. Cases include both profile slots, lower
+host reserves after consumption, excessive counts, same low tag index
+with a different salt, invalid counts, non-player recipients, empty
+scenarios, other magazines and mode-off controls. The credits check
+also passed. Two tests in 1.08 s, 37.1 MiB peak tree commit.
+
+Private Win64 2da97039f568ad761d27bce3999dd767704e7b4ed09df8bc9c40acb64c72d95d.
+Same base and 26 patches, portable --halo2 --game-browser --without-ffmpeg,
+PGO and LTO off. No movie or package acceptance. The first harness
+selected build instead of compile and stopped after configure (67.88 s).
+The corrected compile guard admitted four workers. Source prep 3.78 s,
+configure 63.53 s, compile and link 136.72 s. Existing Expat imports
+warned at link. Peak tree commit 910.2 MiB. Minimum available RAM and
+commit 13,465 and 20,242 MiB. Disposable build 1,077,269,138 bytes.
+Existing scratch 7,077,530,379 of 34,359,738,368 bytes.
+
+For unattended tests pass HALO_PACK_MENUS=halo3_mcc as well as
+--mode=halo3_mcc, as launcher.c already does. An argument alone
+left both hidden processes black with no tick samples. A diagnostic
+with CE ui.map rejected the H3 mission before hosting. No such UI map
+is needed. HALO_RENDERER=bgfx selects Vulkan. 'vulkan' alone fell
+back to OpenGL. Kept the same executable for corrected tests. Use
+two isolated roots with assets_halo/maps/bloodgulch.map and the
+installed MCC files, HALO_H3_MENUS=basic, HALO_H3_CINEMATICS=0.
+net_compare.play, host:levels\solo\010_jungle\010_jungle:coop and
+join. Private loopback, 640×480 capped at 30, dummy audio, 18 s start.
+No public, independent machine, or complete campaign claim.
+
+- Stationary, 22 s target. Host 23 and guest 19 samples, slots 0/1
+  through tick 690. Exact inventory and position in 37/37 common
+  living observations, including 19/19 player 0 and 18/18 player 1
+  with 512 on rifle 62a. One transient alive difference. Compare the
+  previous 41/42 ammo differences below. Host frame 1800 showed
+  “Get to the river for evac”, guest 1500 showed the rifle and HUD.
+- Both moving, seeds 9/12, 34 s. 35 aligned ticks through 1051.
+  Exact inventory in 41/62 living observations. The first guest
+  snapshot at tick 31 showed a different host loadout with 384 on
+  rifle 62a. Both matched at 61. Thereafter no ammo differences above
+  three with matching weapons. Final rifle counts 468/470 for player
+  0's second rifle and 504/504 for player 1. No persistent ammo
+  difference. One persistent position error for player 1 on foot
+  at 751 and 781, growing from 4.357 to 7.908 units. Host Z −1.973,
+  guest Z 4.774. Both saw the guest alive again by 1051. Inspected
+  host and guest frames 2100, firing and spectating respectively.
+  The co-op BSP check in distributed_correct_own_unit can postpone
+  movement outside the loaded BSP. The samples lack leaf IDs and
+  cannot establish why the fall diverged. No change to that guard.
+- Transition, same binary and seeds with HALO_TEST_FRONT_END=2.
+  Forced the normally solo 005_intro into co-op as in the earlier
+  Arrival → Sierra 117 fixture. Target 32 s after the handoff.
+  Both reached 010_jungle, slots 0/1, 33 paired ticks through 991,
+  zero parse errors. Of 62 live comparisons, tick 31 on the guest
+  again had a different host loadout. At 61 it matched. All 61
+  comparisons with the same weapons were within one round, 52 exact.
+  Final rifles for player 0 at 512 and 476, player 1 at 476, identical
+  on both clients. Largest position error 1.887 at tick 31, one
+  transient each for aim, grenade, position and weapons. No persistent
+  error. Both captured in first person with terrain, weapon and HUD.
+  Host frame 1800 SHA-256
+  6817f6299abc2f1a31bde6985952f57e9dff64d597d0eaf19c99fdadf961dacb,
+  guest 2400 314373b334f3e782bbdaeb5a409bf657d0b73fddc3bca40b2195fdce471d1e7c.
+  This does not supersede the direct start movement failure.
+
+All three checks stopped live processes at their targets. The samples
+are logged mission frames, with maxima including entry reported
+separately. They do not measure clean exit or uncapped performance.
+Minimum available RAM/commit across successful sessions 9,567/12,385
+MiB. The initial setup attempt sampled 2,805,839,758 logical bytes
+including its build. Workspace samples are not continuous disk peaks.
+No retained candidate or compiler cache. Installed companion remains
+c1df9d55 (patch 12).
+
+| Run | Wall s | Host/guest peak commit MiB | Desktop VRAM delta MiB | Logical workspace bytes at sample |
+| --- | ---: | --- | ---: | ---: |
+| Stationary | 70.53 | 4159.4 / 3885.7 | 1381 | 1823830946 |
+| Moving | 82.14 | 4214.5 / 3970.6 | 2213 | 1832752265 |
+| Transition | 94.34 | 4690.5 / 4140.0 | 2149 | 1845245521 |
+
+| Sierra 117 frames logged | FPS after 150 | P95 / P99 / max ms after 150 | Max incl. entry ms |
+| --- | ---: | --- | ---: |
+| Idle host 624 | 29.90 | 43.926 / 48.349 / 55.293 | 2315.981 |
+| Idle guest 509 | 30.00 | 41.731 / 43.224 / 43.417 | 5926.074 |
+| Moving host 1008 | 29.91 | 35.925 / 44.707 / 75.489 | 2829.732 |
+| Moving guest 987 | 30.00 | 38.526 / 44.424 / 57.592 | 2632.677 |
+| Transition host 909 | 29.92 | 47.524 / 50.628 / 70.958 | 20235.656 |
+| Transition guest 918 | 30.00 | 45.161 / 46.552 / 53.041 | 2256.229 |
+
+No speedup claim. Entry stalls remain. See the older measurements
+below for other builds and different sample windows.
+
 ## CE co-op — automatic wipe and vehicle home after Continue
 
 Expanded FORERUNNER_TEST_COOP_DROPSHIP, same installed f7dfe566 and

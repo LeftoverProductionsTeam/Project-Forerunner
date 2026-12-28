@@ -1,0 +1,66 @@
+Subject: Preserve authored co-op starting reserves on Ark guests
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner adjustment to MrBruh's inventory validation
+0d548798e51ef174636be8a881cf86d4a5fa0d06
+using the starting profiles decoded by BirchWoodGod's Ark adapter
+f8265a563fad02f6bc78d92fd7433265883630d0
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+Only accept host reserves up to the same weapon's authored allowance.
+No pickup, magazine size, host grant or wire format change.
+
+diff --git a/port/linux/game/network_objects.c b/port/linux/game/network_objects.c
+--- a/port/linux/game/network_objects.c
++++ b/port/linux/game/network_objects.c
+@@ -4112,6 +4112,37 @@
+ 	return TRUE;
+ }
+ 
++#ifdef HALO_HALO2
++/* A campaign profile can grant more than the pickup limit (Sierra 117).
++   player_add_equipment writes that reserve into magazine zero. Keep
++   validating the host's count against the local map, never grant ammo. */
++static short distributed_campaign_reserve_limit(
++	long player_index, long definition_index, short magazine, short maximum)
++{
++	struct scenario *scenario;
++	long i;
++
++	if (magazine != 0 || player_index == NONE || definition_index == NONE ||
++		!halo2_mode_active() || !network_coop_active())
++		return maximum;
++	scenario = global_scenario_get();
++	/* Both Ark profile loaders translate at most 32 entries. */
++	if (!scenario || scenario->starting_profiles.count > 32)
++		return maximum;
++	for (i = 0; i < scenario->starting_profiles.count; i++)
++	{
++		struct scenario_starting_profile const *profile = TAG_BLOCK_GET_ELEMENT(
++			&scenario->starting_profiles, i, struct scenario_starting_profile);
++
++		if (profile->primary_weapon.weapon.index == definition_index)
++			maximum = MAX(maximum, profile->primary_weapon.rounds_total);
++		if (profile->secondary_weapon.weapon.index == definition_index)
++			maximum = MAX(maximum, profile->secondary_weapon.rounds_total);
++	}
++	return maximum;
++}
++#endif
++
+ /* the unit carries what the host's does */
+ static void distributed_client_apply_inventory(
+ 	struct distributed_inventory const *inventory)
+@@ -4207,6 +4238,11 @@
+ 			short total = inventory->rounds_total[weapon_slot][magazine];
+ 			short loaded = inventory->rounds_loaded[weapon_slot][magazine];
+ 
++#ifdef HALO_HALO2
++			if (total > total_maximum && magazine_definition->rounds_loaded_maximum > 0)
++				total_maximum = distributed_campaign_reserve_limit(
++					unit->unit.player_index, weapon->definition_index, magazine, total_maximum);
++#endif
+ 			state->rounds_total = total < 0 ? 0 : MIN(total, total_maximum);
+ 			state->rounds_loaded = loaded < 0 ? 0 : MIN(loaded, magazine_definition->rounds_loaded_maximum);
+ 		}

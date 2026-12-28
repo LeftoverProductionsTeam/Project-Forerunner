@@ -312,3 +312,66 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_guest_reserve(compiler, tmp_path):
+    """A campaign grant survives replication, with the usual limits elsewhere."""
+    text, limit = patched_function("0026-campaign-reserve.patch",
+                                   "static short distributed_campaign_reserve_limit(")
+    start = text.index("#ifdef HALO_HALO2", text.index("short loaded = inventory->"))
+    apply_ammo = text[start:text.index("\n\t\t}", start)]
+    source, exe = tmp_path / "reserve.c", tmp_path / "reserve.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stddef.h>
+#define HALO_HALO2 1
+#define NONE (-1)
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define MAX(a,b) ((a)>(b)?(a):(b))
+struct grant { struct { long index; } weapon; short rounds_loaded, rounds_total; };
+struct scenario_starting_profile { struct grant primary_weapon, secondary_weapon; };
+struct scenario { struct { long count; struct scenario_starting_profile rows[32]; } starting_profiles; };
+static struct scenario map, *active = &map;
+static int ark=1, coop=1, reads;
+static int halo2_mode_active(void) { return ark; }
+static int network_coop_active(void) { return coop; }
+static struct scenario *global_scenario_get(void) { ++reads; return active; }
+#define TAG_BLOCK_GET_ELEMENT(block,i,type) (&(block)->rows[i])
+""" + limit + r"""
+static int receive(long player, long tag, short magazine, short total, short loaded,
+                   short total_maximum, short clip) {
+    struct { struct { long player_index; } unit; } u={{player}}, *unit=&u;
+    struct { long definition_index; } w={tag}, *weapon=&w;
+    struct { short rounds_loaded_maximum; } d={clip}, *magazine_definition=&d;
+    struct { short rounds_total, rounds_loaded; } m={0}, *state=&m;
+""" + apply_ammo + r"""
+    return state->rounds_total + state->rounds_loaded;
+}
+#define RIFLE 0x10062a
+#define AR(n) receive(1,RIFLE,0,n,32,352,32)
+int main(void) {
+    map.starting_profiles.count=2;
+    map.starting_profiles.rows[0].primary_weapon=(struct grant){{RIFLE},32,480};
+    map.starting_profiles.rows[1].secondary_weapon=(struct grant){{4},36,144};
+    assert(AR(300)==332 && AR(-1)==32);
+    assert(receive(1,RIFLE,1,480,32,352,32)==384);
+    assert(receive(NONE,RIFLE,0,480,32,352,32)==384);
+    assert(receive(1,RIFLE,0,480,32,0,0)==0);
+    ark=0; assert(AR(480)==384);
+    ark=1; coop=0; assert(AR(480)==384);
+    assert(reads==0);
+    coop=1;
+    assert(AR(480)==512 && AR(448)==480 && AR(32767)==512);
+    assert(receive(0,RIFLE,0,480,90,352,32)==512);
+    assert(receive(0,RIFLE,0,480,17,352,32)==497);
+    assert(receive(1,0x20062a,0,480,32,352,32)==384);
+    assert(receive(1,4,0,200,36,108,36)==180);
+    assert(receive(1,4,0,140,36,108,36)==176);
+    map.starting_profiles.count=33; assert(AR(480)==384);
+    map.starting_profiles.count=0; assert(AR(480)==384);
+    active=NULL; assert(AR(480)==384);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
