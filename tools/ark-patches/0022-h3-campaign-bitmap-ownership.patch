@@ -1,0 +1,65 @@
+Subject: Keep Halo 3 initial texture warming inside its installed part
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner repair of BirchWoodGod's Halo 3 level parts and warm guard
+5462ce06ac5f1d880e214940bf0f9c71ce536506
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+Network guests do not place the host's objects. Object count alone
+cannot identify the initial tag table. A different part may now own
+the very same tag index, with a different group.
+
+diff --git a/port/linux/game/halo2/h3_level_parts_state.inc b/port/linux/game/halo2/h3_level_parts_state.inc
+--- a/port/linux/game/halo2/h3_level_parts_state.inc
++++ b/port/linux/game/halo2/h3_level_parts_state.inc
+@@ -144,6 +144,7 @@
+ 	boolean objects_pending;
+ 	boolean left_since;             /* (a part left since the last put in: a switch, not a revert) */
+ 	long objects_made;
++	long initial_native_count;      /* records owned by the initial tag table */
+ 	struct h3_part part[PARTS_MAXIMUM];
+ } parts = { FALSE, 0 };
+ 
+
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -31729,6 +31729,7 @@
+ 				goto done;
+ 			}
+ 			part_keep_state(first, make_frame);
++			parts.initial_native_count = native.count;
+ 			parts_records_reserve();
+ 			first->state = PART_READY;
+ 			first->made_us = vita_host_time_us() - started;
+@@ -32454,16 +32455,22 @@
+ H3_ALIGN void h3_level_native_bitmaps_warm(void)
+ {
+ 	char const *setting = getenv("HALO_H3_NATIVE_WARM");
+-	long i, asked = 0;
++	long i, count, asked = 0;
+ 
+ 	if ((setting && !atoi(setting)) || !h3_level_direct_loaded() || !native.count || !native_workers_start())
+ 		return;
+-	/* (a structure BSP switched to in play - a mission made in parts -: not
+-	asked - the records of the parts before name tag indices the part in
+-	has now -, its textures read as they are drawn) */
+-	if (parts.on && parts.objects_made > 0)
+-		return;
+-	for (i = 0; i < native.count; i++)
++	/* A joiner can switch parts without ever placing objects. Only the
++	   first part owns the initial indices. Publishing another part appends
++	   records even before it is installed. Later parts read on demand. */
++	count = native.count;
++	if (parts.on)
++	{
++		if (parts.objects_made > 0 || parts.installed != parts.bsp_of_ce[0])
++			return;
++		if (count > parts.initial_native_count)
++			count = parts.initial_native_count;
++	}
++	for (i = 0; i < count; i++)
+ 	{
+ 		unsigned char const *group;
+ 		struct bitmap_data *data;

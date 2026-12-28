@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## Private Ark Halo 3 continuation — partial
+
+[Patch 0021](tools/ark-patches/0021-h3-campaign-handoff.patch) adapts
+[Milenko’s Halo 2 continuation](https://github.com/ChupathingyCE/chupathingyce/pull/4013)
+for [BirchWoodGod’s network campaign](https://github.com/ChupathingyCE/chupathingyce/pull/3995).
+[Two local processes](TEST_EVIDENCE.md) transferred from an assisted
+Arrival start into playable Sierra 117. Movement and ammunition still
+diverged. [Patch 0022](tools/ark-patches/0022-h3-campaign-bitmap-ownership.patch)
+corrects the guest bitmap warmup guard from [Ark #3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017).
+A two-process forced tour passed the previous Tsavo Highway BSP 2 halt
+and loaded The Storm. No installed, online or full campaign claim.
+
 ## Installed Windows Ark campaign — partial
 
 [ChupathingyCE f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca)

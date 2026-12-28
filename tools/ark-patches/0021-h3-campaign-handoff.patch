@@ -1,0 +1,105 @@
+Subject: Release the Halo 3 co-op countdown on the selected next mission
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner repair of BirchWoodGod's network campaign handoff
+ea417d7d33c90b7ff1a47492b512a9141a3f764d
+https://github.com/ChupathingyCE/chupathingyce/pull/3995
+Adapted from Milenko's Halo 2 pregame check in h2_progress.c
+ccc560f4b2870581d3b2317c308c866a54d5b3ff
+https://github.com/ChupathingyCE/chupathingyce/pull/4013
+Leave unrelated lobbies, local play and server playlists alone.
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -6772,7 +6772,9 @@
+ 	{
+ 		void network_game_server_port_cooperative_won(char const *next_map);
++		void h3_net_campaign_next(char const *level);
+ 
+ 		platform_log("h3 campaign: network co-op: %s won: the lobby with %s next", h3s.map, level);
+ 		network_game_server_port_cooperative_won(level);
++		h3_net_campaign_next(level);
+ 		return;
+ 	}
+diff --git a/port/linux/game/halo2/h3_net.c b/port/linux/game/halo2/h3_net.c
+--- a/port/linux/game/halo2/h3_net.c
++++ b/port/linux/game/halo2/h3_net.c
+@@ -52,4 +52,6 @@
+ boolean h3_net_game_get(struct h3_net_game *game) { (void)game; return FALSE; }
+ void h3_net_update(void) {}
++void h3_net_campaign_next(char const *level) { (void)level; }
++void h3_net_campaign_tick(void) {}
+ void h3_net_menu_loading(void) {}
+ void h3_net_outside_game_keep(void) {}
+@@ -239,5 +241,48 @@
+ 	unsigned long kept_at;
+ 	unsigned long said_time;
++	struct network_game_server *next_host;
++	char next_level[128];
+ } h3n = { H3_NET_NONE };
++
++/* The co-op reset selected the mission. Keep the returning lobby from
++   reapplying the previous one and release its paused countdown once.
++   Adapted from Milenko's h2_progress_coop_next_tick (ccc560f4b287). */
++void h3_net_campaign_next(char const *level)
++{
++	const char *dedicated = getenv("HALO_DEDICATED");
++	if ((dedicated && *dedicated) || !global_network_game_client_get())
++		return;
++	h3n.next_host = global_network_game_server_get();
++	snprintf(h3n.next_level, sizeof(h3n.next_level), "%s", level);
++	if (h3n.game.coop)
++		snprintf(h3n.game.map, sizeof(h3n.game.map), "%s", level);
++}
++
++void h3_net_campaign_tick(void)
++{
++	struct network_game_server *server;
++	struct network_game_client *client;
++	struct network_game *game;
++
++	if (!h3n.next_host)
++		return;
++	server = global_network_game_server_get();
++	client = global_network_game_client_get();
++	if (server != h3n.next_host || !client)
++	{
++		h3n.next_host = NULL;
++		return;
++	}
++	if ((!main_menu_is_active() && !h3_menu_scene()) || network_game_client_get_state(client, NULL) != 2)
++		return;
++	h3n.next_host = NULL;
++	game = network_game_server_get_game(server);
++	if (!game || strcmp(game->map.name, h3n.next_level) ||
++		game->variant.game_engine_index != game_engine_none)
++		return;
++	platform_log("h3 campaign: starting next co-op mission %s", h3n.next_level);
++	network_game_server_pause_countdown(server, FALSE);
++	network_game_client_request_immediate_start();
++}
+ 
+ static char const *mode_name(short mode)
+@@ -481,4 +526,5 @@
+ 		p2p_set_hosting_public(FALSE);
+ #endif
++	h3n.next_host = NULL;
+ 	h3n.mode = H3_NET_NONE;
+ 	h3n.for_list = h3n.list_public = FALSE;
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -2562,4 +2562,10 @@
+ 		h2_progress_coop_next_tick();
+ 	}
++	else if (halo2_mode_game() == 3)
++	{
++		void h3_net_campaign_tick(void);
++
++		h3_net_campaign_tick();
++	}
+ 	if (halo2_mode_game() == 2 && !testing)
+ 		h2_menu_main_menu_update();

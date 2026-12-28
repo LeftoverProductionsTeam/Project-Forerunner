@@ -1,5 +1,114 @@
 # Forerunner test evidence
 
+## Halo 3 Preview — co-op mission handoff
+
+**Installed level 12 failure.** Private copies of c1df9d55 with SDL3
+1f989693, two local Windows processes, Vulkan 640×480 capped at 30,
+dummy audio, MCC basic menus and intro cinematic disabled. Used
+tools/net_compare.py play, seeds 9/12, start 18 s, target 32 s,
+timeout 93 s. Forced the initial co-op map to 005_intro for the
+transition fixture. Arrival remains solo in the launcher. The script
+won without a test win command. The host selected 010_jungle, but
+repeated immediate start requests left the lobby paused. Only ticks
+31, 61 and 91 paired. The guard stopped both processes at 162.14 s
+without the front end and 145.14 s with HALO_TEST_FRONT_END=2.
+The returning menu clock ran in the latter test. Both players still
+saw black frames at captures 3900 and 4050, BMP SHA-256
+18f274faee63231259ac759e0234c0db60a1c3664ec30374ee053ab227c32e91.
+Guest crash output followed forced shutdown. No clean exit claim.
+
+**Private Win64 build.** ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca
+and patches 0001–0021 applied to a disposable index. The three campaign
+sources matched that index byte for byte. Portable, --halo2 --game-browser,
+LTO and PGO off. Executable SHA-256
+b628f10afee1270f5f877976e8f29d0ee831db0aa1e2f823a2d2582340093745.
+Four workers. Configure 64.70 s. Corrected the local Ninja stamp lookup
+and supplied MSVC and SDK x64 library paths after a 16.95 s media failure.
+Successful media 77.53 s and compile/link 138.42 s. Peak process-tree
+commit 120.8 / 214.4 / 911.8 MiB by phase, minimum available RAM and
+commit 13,611 / 20,253 MiB. Build tree 1,270,873,004 logical bytes.
+Player credits test passed. Corrected the fixture’s shadowed mock globals.
+tools/test_ark_campaign_handoff.py then passed in 0.20 s with both
+patched functions matching the compiled source. No release pin change.
+
+**Private handoff passed, combat synchronization failed.** Same two
+players, frontend setting 2 and paths as the failing case. At the first
+ready pregame the host started 010_jungle once. Both reached Sierra 117.
+31 pairs through host tick 990 and guest 992. Local slots stayed 0/1.
+Both moved, fired and were alive with rifles at the end. The guest
+reported eight non-player bipeds alive at 300, 600 and 900. Inspected
+host 1950 and guest 2400 captures with terrain, rifle, reticle and HUD,
+BMP SHA-256 9ee2df4848836b63a27845481e684bddaba207290e3f8e1c1366fb9aa6be18d5
+and 7eab054d91b6c487091b3a82a350a0ab1b0e38f4f9ee124f93db41cf80571046.
+
+Three of 57 live position pairs exceeded one unit. At 480/482 the host
+showed player 1 falling at Z −3.445, the guest still at 4.791. Total
+separation 9.169. Both saw the death by 510/512 and recovery by the
+end. All 57 live pairs differed on ammo. These are separate failures.
+93.83 s, both processes still running at the comparison target, stopped
+by the harness. No crash marker. Peak host/guest commit 4805.6/4145.0
+MiB, minimum available RAM/commit 9672/12468 MiB, peak desktop VRAM
+delta 2063 MiB. Temporary session 1,810,750,790 bytes, disposed.
+No online or complete mission credit.
+
+**Tsavo Highway → The Storm, two processes.** On b628f10a a host-only
+HALO_H3_TEST_TOUR=1 then =2 forced stops in 030_outskirts, input bots
+off. Both guests exited 1 after 67.83 s of wall time, before any win.
+On the two-second trace the guest installed BSP 2 after a 2479 ms wait,
+then debug.txt reported expected bitm but got coll for fac3194f.
+Private symbols resolved executable offsets 0x87eb4 → tag_get,
+0x9526a3 → h3_level_native_bitmaps_warm and 0x27ab24 →
+scenario_switch_structure_bsp. A guest may not place any objects, so
+the host’s placement counter did not identify which tag table was live.
+
+Added 0022 to the same disposable index. Win64 incremental compile/link
+7.70 s, 236.2 MiB peak tree commit. SHA-256
+227dfaaad332316184e5a9c8a8a93351c102b8e497822623dd5f69dea773fd75.
+The same two-second fixture passed the former halt. Guest reported
+030_outskirts structure BSP 2 with two live bipeds at tick 600.
+Host finished all seven forced stops and started 040_voi once. Guest
+loading screen lasted 40180 ms. Both rendered The Storm tunnel, HUD
+and rifle, host 2700 BMP SHA-256
+2c68f3544827536a7759b85e0dca048ac8cea07e70c4d5cfb9ea6732bfea6f26,
+guest 3600 a0f2a00873a1b2de214672aa0981814d28e5d9a9aa5860a7c2dc7d5e0f91bda2.
+At 721/720 both reported two armed players at (4.193, −241.347, −2.500)
+and (4.595, −241.346, −2.500). Rifle 630 still had 512 versus 384
+rounds. The test keeps moving only the host through The Storm and
+bypasses scripts. Host death six at 751 had yet to appear on guest
+750. No normal traversal, combat, continuous synchronization or online
+claim. Both processes were running when stopped at target, 153.09 s.
+Peak host/guest commit 6583.4/6451.4 MiB, minimum RAM/commit free
+7504/8583 MiB, peak desktop VRAM delta 3753 MiB. Sampled logical bytes
+1,271,178,504 build plus 1,828,089,762 session, no new retained cache.
+The 0022 initial, appended and switched bitmap bounds and the complete
+Ark player credits check passed in 0.33 s. Counted only the new case.
+
+## Halo 3 Preview — Sierra 117, one moving peer at a time
+
+Installed level 12 forerunner-odst.exe c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766
+and SDL3 1f989693, unchanged private copies. Same MCC 010_jungle,
+System Link, no front end, 18 s start delay, 34 s target, Vulkan
+640×480 capped to 30 FPS, dummy audio, opening cinematic disabled.
+tools/net_compare.py play, seeds 9 and 12, HALO_TEST_INPUT empty only
+on the stationary side. Host local 0 and guest local 1 throughout.
+Both views reported the same count of distinct positions per player.
+
+| Moving peer | Positions P0 / P1 | Paired ticks | Live pairs over 1 unit / total | Max (tick, player) | Wall s | Peak process commit MiB host / guest |
+| --- | --- | ---: | --- | --- | ---: | --- |
+| Host | 35 / 1 | 35 | 0 / 66 | 0.364 (31, 0) | 92.89 | 4163.2 / 3920.7 |
+| Guest | 1 / 31 | 33 | 2 / 64 | 1.050 (870, 1) | 80.70 | 3903.0 / 3924.9 |
+
+Stationary player positions matched exactly. No persistent movement
+divergence in either control. The guest-only excursions were at ticks
+450 and 870. No threshold or tick offset adjustment. All 130 live pairs
+disagreed on ammo, persistent on both players in both runs. At 870 the
+guest rifle read 480 host / 352 client, with the other player's two
+rifles each at 512 / 384. The previous two-moving-player failure and
+missing drift telemetry remain open. This does not isolate a cause.
+Minimum free RAM/commit 10,625/13,310 MiB, peak desktop VRAM delta
+1,764 MiB. Combined 3,601,833,387 logical bytes before disposal.
+No product or count change.
+
 ## CE installed campaign — stock B40 win, host credit and playable C10
 
 Installed 9bc47e24d0 and the unchanged caches identified in the dedicated

@@ -1,5 +1,19 @@
 # Forerunner engineering checkpoint
 
+## Private Halo 3 campaign handoff
+
+Patch 0021 on f901146bd0, Win64 b628f10a. Two local processes passed
+the [Arrival → Sierra 117 transition](TEST_EVIDENCE.md) that stalled
+on installed c1df9d55. The test forced the solo intro into co-op.
+Both players moved and fired after loading. Position drift during
+a fall and incorrect rifle ammo still block campaign synchronization.
+Patch 0022 on top, Win64 227dfaaa, fixed the guest’s fatal stale
+bitmap lookup at Tsavo Highway BSP 2. The two-second host tour then
+reached The Storm on both local processes with matching spawn
+positions and rifles. The tour bypasses mission scripts. Death and ammo
+disagreements remain. No change to the installed component or its
+solo intro restriction.
+
 ## Installed Ark Preview level 12
 
 [MCC campaign evidence](TEST_EVIDENCE.md) on c1df9d55. Halo 2 local
@@ -28,7 +42,10 @@ Outskirts joined and moved with no persistent divergence at 33 common
 ticks. Sierra 117 had persistent position and ammo mismatches at 35
 common ticks. With stationary players the position difference disappeared,
 but 512 host rifle rounds still became 384 on the guest. Both titles
-lack drift telemetry. Keep network co-op open.
+lack drift telemetry. The [one-moving-peer controls](TEST_EVIDENCE.md)
+found no persistent position errors in either direction (0.364 host
+and 1.050 guest maxima). Ammo still differed in all 130 live pairs.
+Keep network co-op open.
 
 Private copies ran MCC Cairo Station scripts, Vulkan Outskirts movement
 and Crow's Nest early progression. With the opening cinematic disabled,
@@ -155,10 +172,13 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 845 distinct scoped cases passed across revisions.**
+**Grouped verification — 847 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-840 distinct focused cases plus five integrated Windows campaign cases.
+842 distinct focused cases plus five integrated Windows campaign cases.
+Two focused cases compile the Ark 0021 continuation and 0022 prefetch
+bounds. They check readiness, cancellation and initial bitmap ownership.
+The private forced transitions remain separate gameplay evidence.
 The fifth covers the stock B40 final door, host completion mask and C10
 landing on two local processes. The dedicated variant is separate evidence.
 The fourth integrated case is the six-guest dedicated rotation, including
