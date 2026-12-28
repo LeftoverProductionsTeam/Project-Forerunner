@@ -1,5 +1,68 @@
 # Forerunner test evidence
 
+## Blood Gulch Vulkan path tracing — fixed-view comparison
+
+Win64 baseline 358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f,
+material-only 10a94b5df5e678d3c24216be3bf4d9b8fb5d6caf3741c81e81fa2671749b8203,
+plus sky compensation 9ab62139e86108950e2fbb10e856421c41640e4eda89e04bcd9a0a52abdc10fd.
+Same installed remix.dll d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959.
+First stock Slayer sessions loaded 35/35 sections but spawned at
+opposite bases. Excluded from image measurements. To reproduce, use
+a disposable copy of 50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f.
+Copy just the XYZ and facing from start index 36 to all 71 starts.
+QA cache 179fa3a1c27eca6b283708018892a825f6b8aa4407170690bf3e343a6670b9c4.
+No art changes. Original hash rechecked. Local Slayer, no input, 640×480
+Vulkan path, 30 FPS cap, 32 seconds, every 90 frames, same spawn
+(42.911, -67.765, 0.518) at tick 690 or later. All bound 35/35 textures,
+10 layered, five bump, 15 masks, four metallic and 12 coverage draws.
+Final reported 35/35 native irradiance, one bounce, one sample,
+exposure 0.711953. No change to the stored lightmaps.
+
+Median RGB of last four captures then display luma with Rec.709 weights.
+Sunlit wall x [10,168), y [215,309). Luma >=253 fell from 7.20% to
+6.92% with highlights alone and 4.63% with sky compensation. Luma
+standard deviation 43.73 to 43.62. Ground x [195,360), y [287,398)
+mean 142.60 to 128.63, standard deviation 35.94 to 36.98. Shaded panel
+x [197,232), y [231,305) mean 122.01 to 112.54. No subjective parity
+claim. Final frame 86cde5034d2d7a6e9e2ac4d4c83b301725cf2bc94b7c3b878f8e72e8cac86e6f.
+Last 300 capped frames P95/P99 33.337/33.339 ms before and
+33.337/33.340 ms after. Not a throughput benchmark. Final peak
+commit 3730.1 MiB, desktop VRAM delta 973 MiB. Largest observed
+paired staging 2227763734 bytes. Temporary files disposed.
+
+13 grouped checks passed (environment, Ark page reads, credits).
+Extended upload budget check passed separately after MCC changes.
+One additional compiled test covered baked and unbaked sky changes.
+The repeat does not increment the ledger. No dynamic model tracing,
+per-channel specular masks or cross-backend parity established here.
+
+## Ark 64 — compressed ranges and Guardian on Windows
+
+Adaptation 55f9ab5326 over f901146bd0d360575d3b602ae7c751ab5a0723ca.
+Private executable 6b340835314f5fa33d30893efe1abf756f94c77aea9ae9dd0a701c78dc38cbcd.
+Component notices d48489426c53dc8a75ff9fa53b02faffb584fa08782f0197c1ddf58d8aed530f.
+Four guarded workers. Configure 92.94 s, FFmpeg 99.98 s, compile and link
+171.67 s. Final tree 1280864589 bytes before disposal. Peak measured
+Windows compilation tree commit 910.6 MiB. The focused native page test
+restores the wrapped dictionary and checks all 2048 output bytes.
+
+Guardian MCC local dedicated server and two bots plus one Vulkan guest
+at 640×480, 30 FPS limit, build stamp 4, through tick 600. First map
+page summary reported 1560697 KiB inflated and 3304915 KiB skipped on
+host, 2462093 and 7068579 on guest. These count logical ranges across
+repeated reads, not disk savings. Each network tag table had 7583 rows,
+fingerprint 866b12e005aac8bc and row digest
+e396aaddd47ea5d4f6edf00b35d2d999b89a0ba9e0f30a12499ef1e849ffb1a4.
+All 41 paired live weapon ID comparisons matched. One ammo mismatch.
+Three position and one aim mismatch, no persistent comparison errors.
+Maximum position delta 1.9744 world units at guest tick 120.
+
+311 samples after the first 100 map frames. Mean 29.91 FPS, P95 36.506,
+P99 49.048 and max 60.126 ms. Longest including entry 3709.304 ms.
+Different cache state prevents attributing timing gains to this patch.
+Peak host process commit 2122.18 MiB, guest tree 5108.7 MiB, desktop
+VRAM delta 1474 MiB, 288796254 staged session bytes. Local only.
+
 ## Stock B30 evacuation → B40, Windows aaedfc25dc
 
 Installed forerunner.exe 358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f.

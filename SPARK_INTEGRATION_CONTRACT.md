@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 64 and traced Halo 1 materials
+
+Preview 64 skips unused ranges between MCC Halo 3 page requests when
+an existing restart point is available. Use preview_component.patch_level
+and the verified executable hash. No format, authoring or protocol change.
+Build stamp 4 and the official default runtime are unchanged.
+
+On Windows x64, Vulkan World Tracing accepts the existing native
+environment highlight intensity, perpendicular tint and extra-shiny bit.
+Forerunner approximates the highlight with scalar roughness and metalness.
+Only metal physics surfaces receive metalness. Texture rescaling uses the
+original dimensions, even when only a smaller mip fits. Oversized detail
+and normal layers need valid mip data. This does not resize a baked page.
+Classic stays selectable with tracing off. No new assets or sidecar fields.
+
 ## Ark Preview 61–63 — Halo 2 map loading and prop lifetime
 
 The optional Windows Preview reads the original file format's string

@@ -83,6 +83,32 @@ int main(void) {
     subprocess.run([str(binary)], check=True)
 
 
+def test_traced_baked_sky_exposure(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <math.h>
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define MIN(a,b) ((a)<(b)?(a):(b))
+typedef struct {float red,green,blue;} real_rgb_color;
+struct render_sky_outdoor_lighting {real_rgb_color sunlight_radiance,ambient_radiance;};
+""" + function(provider, "traced_sky_exposure") + r"""
+int main(void) {
+    struct render_sky_outdoor_lighting map={{.489f,.483f,.430f},{.052f,.051f,.045f}};
+    struct render_sky_outdoor_lighting dark={0};
+    float e=traced_sky_exposure(&map,1);
+    assert(fabsf(e*(1.f+.489f/3.14159265f+.052f)-.86f)<1e-6f);
+    assert(traced_sky_exposure(&dark,1)==.86f);
+    assert(traced_sky_exposure(&map,0)==.86f);
+    map.ambient_radiance.blue=500;
+    assert(traced_sky_exposure(&map,1)==.43f);
+    assert(traced_sky_exposure(&map,0)==.86f);
+}
+""")
+
+
 def test_traced_native_highlights(tmp_path):
     from harness import function
     from test_hud_button_style import run_c

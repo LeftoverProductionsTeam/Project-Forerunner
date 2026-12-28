@@ -1,5 +1,24 @@
 # Forerunner upstream feature matrix
 
+## Traced environments and Ark page reads
+
+OpenH1/goath1 master af139068780e. Adapted the environment GGX conversion
+from erin.cena and Paul Hontz and the highlight path for materials without
+a reflection map. Forerunner retains scalar metalness, dry terrain and
+authored mask handling. The local upload fix keeps original layer scale
+and admits smaller authored detail and normal mips under the existing
+budget. Baked charts keep their native resolution. Dedicated RGB specular
+masks, per-channel F0 and dynamic ray-traced models remain separate.
+[Original commits and license](THIRD_PARTY_NOTICES.md#openh1-and-goath1-source-credits).
+
+ChupathingyCE stable v0.9.3 eda0408063 and Nightly 0b53ca8218 unchanged.
+Development through 3983044258. Patch 0064 adapts Milenko's
+[#4388](https://github.com/ChupathingyCE/chupathingyce/pull/4388)
+to skip gaps in Halo 3 MCC reads, retaining patch 0033's bounded cache
+and stable stream addresses. The new server level serialization in
+#4385 and the native tag core in #4380 are outside this transplant.
+[Attribution](CONTRIBUTORS.md).
+
 ## Halo 2 Preview 61–63 — map reads and physics
 
 ChupathingyCE development 4536851a06 through d64429e555. The two files

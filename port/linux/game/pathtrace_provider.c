@@ -1811,6 +1811,25 @@ static int upload_bsp(const struct structure_bsp *structure)
 	return mesh != NULL;
 }
 
+/* The baked chart already pays for daylight. Leave room for the traced
+ * sun and sky at a white diffuse surface (sun / pi + dome) before the
+ * provider's tone mapper. Use one factor for RGB and no frame history.
+ * Never let an extreme modded sky take more than a stop from the chart. */
+static float traced_sky_exposure(const struct render_sky_outdoor_lighting *sky, int baked)
+{
+	const float base = 0.86f;
+	if (baked)
+	{
+		const real_rgb_color *sun = &sky->sunlight_radiance;
+		const real_rgb_color *dome = &sky->ambient_radiance;
+		float red = sun->red / 3.14159265f + dome->red;
+		float green = sun->green / 3.14159265f + dome->green;
+		float blue = sun->blue / 3.14159265f + dome->blue;
+		return base / (1.0f + MIN(1.0f, MAX(red, MAX(green, blue))));
+	}
+	return base;
+}
+
 /* The provider's direct API takes one sun and one dome per frame. Explicit
  * zero-radiance entries prevent a prior BSP's lighting carrying forward. */
 static int upload_sky(short sky)
@@ -1819,6 +1838,7 @@ static int upload_sky(short sky)
 	remixapi_LightInfo light = {0};
 	remixapi_LightInfoDistantEXT distant = {0};
 	remixapi_LightInfoDomeEXT dome = {0};
+	char exposure[24];
 
 	if (preview.sunlight) preview.api.DestroyLight(preview.sunlight);
 	if (preview.ambient) preview.api.DestroyLight(preview.ambient);
@@ -1836,6 +1856,10 @@ static int upload_sky(short sky)
 		native.ambient_radiance.green *= 0.30f;
 		native.ambient_radiance.blue *= 0.30f;
 	}
+	snprintf(exposure, sizeof(exposure), "%.6f", traced_sky_exposure(&native,
+		preview.sky_available && preview.baked_scene));
+	if (!status(preview.api.SetConfigVariable("rtx.native.pathtrace.exposure", exposure), "set BSP exposure"))
+		return FALSE;
 
 	light.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO;
 	distant.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_DISTANT_EXT;
@@ -1860,10 +1884,10 @@ static int upload_sky(short sky)
 	light.radiance = (remixapi_Float3D){native.ambient_radiance.red, native.ambient_radiance.green, native.ambient_radiance.blue};
 	if (!status(preview.api.CreateLight(&light, &preview.ambient), "upload native ambient sky"))
 		return FALSE;
-	platform_log("OpenRemix preview: sky %d sun dir (%.3f %.3f %.3f), radiance (%.3f %.3f %.3f), diameter %.2f deg; ambient (%.3f %.3f %.3f)",
+	platform_log("OpenRemix preview: sky %d sun dir (%.3f %.3f %.3f), radiance (%.3f %.3f %.3f), diameter %.2f deg; ambient (%.3f %.3f %.3f), exposure %s",
 		sky, distant.direction.x, distant.direction.y, distant.direction.z,
 		native.sunlight_radiance.red, native.sunlight_radiance.green, native.sunlight_radiance.blue,
-		distant.angularDiameterDegrees, light.radiance.x, light.radiance.y, light.radiance.z);
+		distant.angularDiameterDegrees, light.radiance.x, light.radiance.y, light.radiance.z, exposure);
 	return TRUE;
 }
 

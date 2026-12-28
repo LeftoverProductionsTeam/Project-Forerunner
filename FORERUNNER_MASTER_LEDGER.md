@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+## Windows tracing and Ark Preview 64 — private validation
+
+Blood Gulch fixed-view Vulkan comparison. Near-white pixels on a sunlit
+metal panel fell from 7.20% to 4.63%. Native lighting bound on all 35
+opaque sections. Classic rendering unchanged. No full LT2 parity claim.
+
+Guardian MCC matched 7583 network tag rows on both local peers.
+Page skips confirmed. One ammo difference and short position and
+aim mismatches. The 3709 ms entry frame remains unresolved.
+[Measurements and limits](TEST_EVIDENCE.md).
+
 ## CE installed aaedfc25dc — B30 evacuation to B40
 
 Stock script after assisted objective and boarding setup. Both peers
@@ -449,10 +460,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 901 distinct scoped cases passed across revisions.**
+**Grouped verification — 905 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-885 distinct focused cases plus sixteen integrated Windows campaign cases.
+889 distinct focused cases plus sixteen integrated Windows campaign cases.
+Four new cases cover traced specular response, authored layer repeats,
+baked outdoor exposure and compressed MCC range skips. Extended mip planning, packaging credits
+and render comparisons receive no extra count.
 B30 evacuation adds one negative control and one integrated transition.
 A50 hangar to B30 landing adds one. The earlier mid-flight Continue
 case does not include the handoff.
