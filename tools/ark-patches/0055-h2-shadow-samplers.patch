@@ -1,0 +1,70 @@
+Subject: Halo 2 Max lighting: use combined samplers directly in texture operations
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner correction for the Vulkan compiler on Milenko's shadow map shader.
+Milenko, a19f0331b938d1a48b1a8a7fb7824094d762c6c8
+https://github.com/ChupathingyCE/chupathingyce/pull/3917
+
+diff --git a/port/linux/src/h2_sun_shadows_bgfx.inl b/port/linux/src/h2_sun_shadows_bgfx.inl
+--- a/port/linux/src/h2_sun_shadows_bgfx.inl
++++ b/port/linux/src/h2_sun_shadows_bgfx.inl
+@@ -64,6 +64,9 @@
+ The objects' shadow is filtered over 4 by 4 texels (a tent over 3), the
+ level's tested only under it; a face turned from the sun takes none (its
+ light is not the sun's) */
++/* bgfx constructs combined samplers at the call site. GLSL only allows
++those constructors directly inside texture operations. The four depth
++targets share one allocation size. Keep the layer constant at each call. */
+ static const char bg_sun_shade_fragment_source[] =
+ 	"#version 450 core\n"
+ 	"in vec3 xWorldPosition;\n"
+@@ -73,9 +76,9 @@
+ 	"uniform sampler2D tex14;\n"
+ 	"uniform sampler2D tex15;\n"
+ 	"uniform vec4 h2u[9];\n"
+-	"float sun_visible(sampler2D map, vec3 at)\n"
++	"float sun_visible(int layer, vec3 at)\n"
+ 	"{\n"
+-	"\tvec2 size = vec2(textureSize(map, 0));\n"
++	"\tvec2 size = vec2(textureSize(tex12, 0));\n"
+ 	"\tvec2 t = at.xy * size - 0.5;\n"
+ 	"\tvec2 f = fract(t);\n"
+ 	"\tivec2 base = ivec2(floor(t)) - 1;\n"
+@@ -87,7 +90,10 @@
+ 	"\t\tfor (int x = 0; x < 4; x++)\n"
+ 	"\t\t{\n"
+ 	"\t\t\tfloat wx = x == 0 ? 1.0 - f.x : x == 3 ? f.x : 1.0;\n"
+-	"\t\t\tfloat d = texelFetch(map, clamp(base + ivec2(x, y), ivec2(0), top), 0).r;\n"
++	"\t\t\tivec2 pixel = clamp(base + ivec2(x, y), ivec2(0), top);\n"
++	"\t\t\tfloat d = layer == 12 ? texelFetch(tex12, pixel, 0).r :\n"
++	"\t\t\t          layer == 13 ? texelFetch(tex13, pixel, 0).r :\n"
++	"\t\t\t          layer == 14 ? texelFetch(tex14, pixel, 0).r : texelFetch(tex15, pixel, 0).r;\n"
+ 	"\t\t\tsum += (at.z <= d ? 1.0 : 0.0) * wx * wy;\n"
+ 	"\t\t}\n"
+ 	"\t}\n"
+@@ -118,11 +124,11 @@
+ 	"\tfloat lit = 1.0;\n"
+ 	"\tif (share > 0.0 && edge < 1.0 && at.z < 1.0)\n"
+ 	"\t{\n"
+-	"\t\tlit = k == 0 ? sun_visible(tex14, at) : sun_visible(tex15, at);\n"
++	"\t\tlit = k == 0 ? sun_visible(14, at) : sun_visible(15, at);\n"
+ 	"\t\tif (k == 1) lit = mix(lit, 1.0, smoothstep(0.8, 1.0, edge));\n"
+ 	"\t\tif (lit < 1.0)\n"
+ 	"\t\t{\n"
+-	"\t\t\tfloat level = k == 0 ? sun_visible(tex12, at) : sun_visible(tex13, at);\n"
++	"\t\t\tfloat level = k == 0 ? sun_visible(12, at) : sun_visible(13, at);\n"
+ 	"\t\t\tlit = mix(1.0, lit, level);\n"
+ 	"\t\t}\n"
+ 	"\t\tshade = 1.0 - h2u[6].x * share * (1.0 - lit);\n"
+@@ -431,6 +437,9 @@
+ 	bgfx_set_stencil(stencil, back_stencil);
+ 	bgfx_submit(bg.view, entry->program, 0, BGFX_DISCARD_ALL);
+ 	bg_sun.shades++;
++	if (bg_sun.shades == 1)
++		platform_log("bgfx: Halo 2 sun shadow shade submitted (%d cascades, %d pixels, %lu casts)",
++			bg_sun.cascades, bg_sun.size, bg_sun.casts);
+ }
+ 
+ static void bg_sun_install(void)

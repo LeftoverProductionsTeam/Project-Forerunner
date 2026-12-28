@@ -1,6 +1,6 @@
 # Forerunner upstream feature matrix
 
-## Ark patches 0050–0054 — Halo 2 rendering, damage and multiplayer
+## Ark patches 0050–0055 — Halo 2 rendering, damage and multiplayer
 
 Selective backports from ChupathingyCE 00e6aee375 → 4245fff279.
 [Authors, commit IDs and pull requests](CONTRIBUTORS.md).
@@ -8,7 +8,8 @@ Selective backports from ChupathingyCE 00e6aee375 → 4245fff279.
 explosive scenery damage. Compiled behavior checks, no visual parity claim.
 0053 carries network stamp 3 and the title-specific tag translation
 from #4372, with the earlier stamp transition from #4343. 0054 is
-Forerunner's clock correction for mixed Halo 2 rooms. Matching builds
+Forerunner's clock correction for mixed Halo 2 rooms. 0055 fixes Vulkan
+compilation of the Max shadow filter from #3917. Matching builds
 required. Xbox host and MCC guest verified locally on Lockout. Halo 3
 still requires matching game files. See [session evidence](TEST_EVIDENCE.md).
 
