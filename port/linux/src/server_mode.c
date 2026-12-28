@@ -287,6 +287,12 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "environment", "HALO_H2_HEADLESS");
 				server_json_boolean(&json, "default", 1);
 				server_json_boolean(&json, "live_edit", 0);
+				if (!h2 && ARK_ODST_PATCH_LEVEL >= 66)
+				{
+					/* Milenko, ChupathingyCE #4389. Alpha can determine the encoded layout. */
+					server_json_string(&json, "model_textures",
+						"Skip unused model pixels on dedicated servers. Keep full reads when pixels determine the format or multipurpose maps require encoding. Clients retain full textures.");
+				}
 				server_json_string(&json, "reload", "Restart the dedicated server. No map rebuild.");
 				server_json_string(&json, "validation", "Use 1 to skip unused texture work or 0 to load full textures. Match the map and Preview build on all peers.");
 				server_json_string(&json, "readback", "Check the server load mode and compare the level tag fingerprint with a same-edition client.");

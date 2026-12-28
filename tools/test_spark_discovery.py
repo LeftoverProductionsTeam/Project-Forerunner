@@ -285,6 +285,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert rendering["environment"] == "HALO_H2_HEADLESS"
                     assert rendering["default"] is True and rendering["live_edit"] is False
                     assert all(rendering[key] for key in ("validation", "readback", "reload"))
+                    if component["mode"] == "halo3" and preview["patch_level"] >= 66:
+                        assert "Clients retain full textures" in rendering["model_textures"]
+                    else:
+                        assert "model_textures" not in rendering
                     if component["mode"] == "halo2":
                         patch = (Path(__file__).parent / "ark-patches/0053-h2-crossset.patch").read_text(encoding="utf8")
                         allowlist = patch.split("delta_content_halo2_measured[]", 1)[1].split("};", 1)[0]

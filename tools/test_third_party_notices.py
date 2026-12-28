@@ -121,6 +121,10 @@ def test_ark_pins_and_patch_sources_reach_player_credits():
     sources = {f"{repository}/commit/{pin}" for pin in pins}
     patches = sorted((ROOT / "tools/ark-patches").glob("*.patch"))
     assert patches
+    level = int(re.search(r"(?m)^#define ARK_ODST_PATCH_LEVEL (\d+)$", header)[1])
+    # Staged source may be newer than the qualified Windows companion.
+    assert [int(p.name[:4]) for p in patches[:level]] == list(range(1, level + 1))
+    assert f"0001–{level:04d}." in credits
     for patch in patches:
         provenance, diff, _ = patch.read_text(encoding="utf-8").partition("\ndiff --git ")
         assert diff and f"Upstream: {repository}" in provenance and "Upstream-License:" in provenance, patch

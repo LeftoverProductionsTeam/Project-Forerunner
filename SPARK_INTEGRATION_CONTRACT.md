@@ -78,6 +78,13 @@ process with `HALO_H2_HEADLESS=0`. Omit it or use 1 for the default.
 Reject other values in authoring tools. No serialized asset, graphics
 setting, client option, live edit or protocol change. Restart the server
 to apply. Keep the same Preview build and the selected game's own files.
+Halo 3 Preview 66 and later also describe the dedicated model texture
+policy in `preview_component.dedicated_rendering.model_textures`.
+It applies to the server process only. The server keeps bitmap layout
+and reads pixels when necessary for format selection or multipurpose
+encoding. Rendered clients still load their textures. This uses the
+same launch setting and restart rule, with no new field on a map.
+Older components and Halo 2 omit this description.
 For a same-edition room, compare the server and client level fingerprints
 in the runtime logs. Different counts or hashes warrant checking content
 identity and Preview versions before testing. A match by itself does

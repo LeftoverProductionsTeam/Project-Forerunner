@@ -13,8 +13,9 @@ Milenko's [#4389](https://github.com/ChupathingyCE/chupathingyce/pull/4389)
 is carried as [patch 0066](tools/ark-patches/0066-h3-headless-models.patch)
 on f901146bd0d3 after 0058. Compiled model reads on actual MCC
 Guardian and Sandbox matched full bitmap layouts and requested fewer
-bytes. Private component build and server/client acceptance pending.
-Installed Preview 65 does not contain it.
+bytes. Preview 66 passed private Win64 dedicated Guardian and Sandbox
+with a rendered guest. The two local processes matched network tag
+tables. See [measurements and limits](TEST_EVIDENCE.md).
 [#4379](https://github.com/ChupathingyCE/chupathingyce/pull/4379)
 passed a separate native Halo 2 tag reader comparison on twelve MCC
 maps. It remains an upstream reader, outside the installed runtime.
