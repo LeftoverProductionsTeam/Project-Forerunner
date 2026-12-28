@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## Installed Win64 adb308fb7c — Halo CE campaign recovery
+
+Latest/forerunner.exe and Latest/halo.exe returned identical discovery,
+commit adb308fb and SHA-256
+00f628d735b64542ac9191b9aeb84f3810cc3135f85063641e3f5bd5db431903.
+The installed package had no Ark issues. Preview 49 executable
+and notice digests matched d6cf0250dc. The two-client A50 case
+below ran on the private build of the same runtime sources. The
+release relink received the installed checks, without rerunning A50.
+
+Four-worker incremental Win64 7.31 s, peak commit 205.1 MiB.
+Updater including shared queue 197.14 s. Hidden rendered startup
+and advancing simulation passed with unchanged MegaWorld c0837526
+/ 3ebc17a6 (30.98 s, 2346.6 MiB) and forest 941c55ae / 10ff8461
+(30.92 s, 1984.7 MiB). Peak desktop VRAM delta 216 MiB. Storage
+guard sampled 7,547,163,576 bytes before reserving the promotion.
+Logical bytes Latest 3,389,316,085 → 3,389,317,109. Unchanged
+Previous 2,507,067,452, Win64 build 470,768,397, downloads
+11,011,364, bgfx 271,372,479 and playtest data 1,175,320,923.
+
 ## Halo CE A50 — Continue after a lobby reorder and live squad check
 
 Two local Windows processes. On d6cf0250, after the first host

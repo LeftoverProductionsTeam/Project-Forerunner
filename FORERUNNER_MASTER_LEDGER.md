@@ -1,6 +1,6 @@
 # Forerunner engineering checkpoint
 
-## Halo CE campaign — Continue with a changed lobby order
+## Installed Win64 adb308fb7c — Halo CE Continue with a changed lobby order
 
 Stock A50, local two-process Windows. A host who returned in the
 guest's former slot and the guest both recovered in the hangar.
