@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Installed Win64 38212e0768 — Ark Preview 45
+
+Both Latest executable names report Windows x64 38212e07, identical
+Spark capabilities and SHA-256
+7a016037af73df210e0f930f8586224d3b6194c386f80dea38fa412fcd1905f1.
+Installed Ark companion matches the private candidate below, notices
+34160d99330c3d617337edf831a58cf491d8ed4808e95e67f22288a2360064a1.
+Package issues empty. Halo 2 and 3 Preview and both ODST offline
+fields advertise patch level 45. Nightly remains the default. Native
+catalog comparison passed in 0.68 s. Updater ran hidden rendering
+and simulation checks with MegaWorld c0837526 / 3ebc17a6 and the
+forest 941c55ae / 10ff8461. These do not prove mission completion.
+
+Four-worker incremental Windows build 7.91 s, peak tree commit
+206 MiB. MegaWorld 30.95 s and 2347.7 MiB, forest 30.83 s and
+1984.7 MiB. Logical bytes before promotion and after QA disposal
+were Latest 3,389,301,470 → 3,389,312,085, Previous 2,507,067,452
+unchanged, build/windows64 470,758,087, downloads 11,011,364 and
+bgfx 271,372,479 unchanged. Playtest data 2,644,357,682 →
+1,175,320,923. Removed the verified 1,469,036,759-byte staging
+folder after checking both installed hashes.
+
 ## Ark Preview 45 — private Win64 campaign comparison
 
 Source 8bb5883a1e, Ark f901146bd0 + 0001–0045, executable

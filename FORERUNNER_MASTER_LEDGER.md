@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 38212e0768 — Ark Preview 45
+
+Select Game → Halo 2 + 3 Build → Preview. Use the same selection on
+both PCs. Nightly remains the default. Cairo Station and Delta Halo
+rendered and wrote checkpoints. Delta Halo’s 2× rocket scope was
+circular at 16:9. The Storm reached tick 31 about six seconds sooner
+on each process in one local comparison. Both players were seated and
+equipped consistently from tick 60 through 990. The initial mismatch,
+long entry frames, full campaign and live online acceptance remain open.
+[Measurements, source credits and limits](TEST_EVIDENCE.md).
+
 ## Installed Win64 1680086bbc — campaign recovery and Preview 37
 
 Halo CE two-player A50 passed the assisted host checkpoint, rewind
