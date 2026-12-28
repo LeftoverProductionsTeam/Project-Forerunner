@@ -1,5 +1,14 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 249aa8b346 — Halo CE co-op passenger recovery
+
+The Silent Cartographer passed Continue after a fresh start in reversed
+lobby order on two local Windows processes. Both players returned to
+their original Pelicans and disembarked. Private gameplay, assisted
+checkpoint. The release relink passed both map checks, both executable
+names and Ark verification. Full campaign, other vehicles and separate
+PCs remain open. [Results and limits](TEST_EVIDENCE.md).
+
 ## Installed Win64 adb308fb7c — Halo CE Continue with a changed lobby order
 
 Stock A50, local two-process Windows. A host who returned in the

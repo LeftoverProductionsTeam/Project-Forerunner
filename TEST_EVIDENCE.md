@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Installed Win64 249aa8b346 — Halo CE co-op passenger recovery
+
+Latest/forerunner.exe and Latest/halo.exe reported 249aa8b3, identical
+discovery and SHA-256
+a1fb5624df78d6b0d41c1eb283e630d7e01359543f95d3f26baf0b47e2be5a61.
+Ark package checks passed, including the Preview 49 executable and
+notice hashes recorded below. The release relink used the same game
+sources as the private B30 session. No second B30 run.
+
+Incremental release link 5.77 s, peak commit 204.2 MiB. Updater
+75.42 s. Rendered startup and simulation passed for MegaWorld
+c0837526 / 3ebc17a6 (31 s, 2348.9 MiB) and forest 941c55ae /
+10ff8461 (30.88 s, 1986.2 MiB). Peak observed desktop VRAM delta
+222 MiB. Scratch guard sampled 7,547,170,800 bytes before promotion.
+Logical bytes Latest 3,389,317,109 → 3,389,318,133. Unchanged
+Previous 2,507,067,452, Win64 build 470,774,599, downloads
+11,011,364, bgfx 271,372,479 and playtest data 1,175,320,923.
+
 ## Halo CE B30 — two-player Continue during the Pelican approach
 
 Private Win64, stock The Silent Cartographer, host and guest on one PC.
