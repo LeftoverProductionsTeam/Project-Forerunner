@@ -272,8 +272,10 @@ B40 starts. The first Covenant squad had 3/6/9 actors on Normal and
 totalled 8/12/16 living actors across first contact and four in-session
 returns per setting. On B40 Normal, Save and Quit at 3x followed by
 a fresh process with Off and Campaign → Continue restored the saved
-3x rule. The two squads spawned after loading the checkpoint. Service
-intervals, legacy saves and network host rules need separate evidence.
+3x rule. The two squads spawned after loading the checkpoint. Private
+Win64 cc4623a5 also confirmed 2x on B40 Normal in local split-screen
+with two profiles (2 + 8 after the checkpoint and first recovery).
+Service intervals, legacy saves and network host rules need separate evidence.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement

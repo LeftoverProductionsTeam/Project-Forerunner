@@ -6697,6 +6697,12 @@ static void widget_instance_render_text_box(
 #endif
 		string = port_error ? (wchar_t *)port_error :
 			unicode_string_list_get_string(definition->text_label_string_list.index, string_list_index);
+#if defined(HALO_WINDOWS) && !defined(HALO_SERVER)
+		/* port: keep localized and custom save prompts from the map intact. */
+		if (!port_error && string && string[0] == L'S' &&
+			!ustrcmp(string, L"Saving last checkpoint...\r\nplease don't turn off\r\nyour Xbox console."))
+			string = L"Saving last checkpoint...\r\nPlease wait.";
+#endif
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_ONLINE_GAMES)
 		/* (ONLINE GAMES' item and description share System Link's tags) */
 		if (ui_widget_online_games_item(widget))

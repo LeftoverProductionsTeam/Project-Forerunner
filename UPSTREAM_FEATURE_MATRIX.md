@@ -364,7 +364,8 @@ checkpoint, avoiding a separate profile file. Installed Win64 f7dfe566
 confirmed fresh solo squad scaling and Legendary rounding on B40.
 [Campaign evidence](TEST_EVIDENCE.md) distinguishes cinematic and live
 AI. B40 Normal restored 3x spawning after a process restart with Off.
-Split-screen scaling and pending riders across restart remain open.
+Two-profile split-screen 2x produced 2 + 8 on B40 Normal before and
+after a checkpoint return. Pending riders across restart remain open.
 The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/OpenH1/goath1/pull/829)
 ([d6f9cc2699](https://github.com/OpenH1/goath1/commit/d6f9cc269959fe33e7fae7842359b3fd6b666229)).
 Only scaled placements awaiting campaign ground are deferred. Forerunner

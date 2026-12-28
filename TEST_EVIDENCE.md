@@ -1,5 +1,42 @@
 # Forerunner test evidence
 
+## CE campaign menus — private Win64
+
+Candidate cc4623a5f496366fae108c1af4215e2d01180b0a4ff4770fcfaa9e870418597f
+on f89d638aec with the profile footer and Windows checkpoint text edits.
+Incremental build 8 steps, 5.52 s, 951.8 MiB peak commit. Existing
+Expat import warnings. B40 and profile setup as below. Reviewed the
+640×480 Vulkan frames. Difficulty and Legendary are clear with Delta
+in the lower right. The stock English saving dialog now reads
+“Saving last checkpoint... Please wait.” No map file edits.
+3x produced 3 + 12 at tick 1065. Paused after 1140, saved and exited 0.
+47.47 s, 2663.8 MiB peak commit, desktop VRAM delta 430 MiB.
+Temporary stage 1,348,973,845 bytes disposed.
+
+- Profile 960 fb72f95337d1e6d648fb74ac318bc76e51e8abfe8fd93b00e3d9504a3881c0ac
+- Saving 3760 d8a5dee08e518da8ecd0d4d66b89d6a8c0743ed8cef057ed642cc172f156a620
+
+### Local split-screen, two profiles, 2x
+
+Same candidate, B40 Normal. First menu probe exited before play. SDL
+moved the test pad to port 2 and rejected input without window focus.
+Used the existing HALO_TEST_FOCUSED=1 and HALO_TEST_GAMEPADS=1 with
+two disposable profiles. Multiplayer → Co-op Campaign → second profile
+on pad1 → level select → Normal. No map shortcut or forced checkpoint.
+Both views showed “Checkpoint... done” and then combat with independent
+damage. Tick 15 had 6 controlled units in squad 0. Tick 1065 had 2 + 8
+in squads 1 and 2, both initially and after the first return to 1003.
+Three rewinds to 1003 recorded. Final sample 1620 showed player 0 alive
+and player 1 dead. Exit 0 in 94.44 s, 2756.8 MiB peak commit, desktop
+VRAM delta 486 MiB, temporary stage 1,526,770,751 bytes disposed.
+The fresh-profile checksum warning preceded the checkpoint. Both empty
+profile files matched SHA-256 cd52d81e… of 20 MiB of zeros, consistent
+with game_state_create_persistent_storage. No split-screen disk resume
+or mission completion credit.
+
+- Checkpoint 6000 99cd2590681c1631a4199748b2a406286deeb751e6eea0207973f04f209685ed
+- Combat 6480 b527d54371050081ff1c0e5dc70910e3516196ae9f0c3ac1cf963e8f5ccddfce
+
 ## Installed CE — Bigger Battles retained through Campaign → Continue
 
 Win64 f7dfe566 and B40 as below. Disposable profiles and maps, no
