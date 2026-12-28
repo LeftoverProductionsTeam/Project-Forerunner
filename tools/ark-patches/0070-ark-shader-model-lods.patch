@@ -1,0 +1,70 @@
+Subject: Skip identical detail geometry in hidden Ark shader warmup draws
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner change to Milenko's enumeration (24ce92cdd39768160977221f9b04fdaff5625553,
+https://github.com/ChupathingyCE/chupathingyce/pull/1012) based on goatbutt and the OpenH1 team's work.
+Preserve BirchWoodGod's point-light pass (ad6598235efe8b512f6f55278f61884d94cc4d49,
+https://github.com/ChupathingyCE/chupathingyce/pull/3474), all fog states and every distinct region combination.
+
+diff --git a/port/linux/game/render_enumerate.c b/port/linux/game/render_enumerate.c
+--- a/port/linux/game/render_enumerate.c
++++ b/port/linux/game/render_enumerate.c
+@@ -222,14 +222,47 @@
+ /* ---------- the models: every part of every model, at each level of
+ detail, in each of its regions' permutations */
+ 
++/* Converted models often reference the very same geometry at all five
++detail levels. Only skip a hidden draw if every selected region is
++identical to this permutation at a previous level. Other titles (notably
++Stubbs, which selects bump maps by LOD) still enumerate all five. */
++static boolean enumerate_distinct_level(struct model *model, char const *permutations, short level)
++{
++	short region_index;
++	unsigned int earlier = (1U << level) - 1U;
++
++	for (region_index = 0; earlier && region_index < model->regions.count && region_index < MAXIMUM_REGIONS_PER_MODEL;
++		region_index++)
++	{
++		struct model_region *region = TAG_BLOCK_GET_ELEMENT(&model->regions, region_index, struct model_region);
++		short index = permutations[region_index], k;
++		struct model_region_permutation *choice;
++
++		if (index < 0 || index >= region->permutations.count)
++			return TRUE;
++		choice = TAG_BLOCK_GET_ELEMENT(&region->permutations, index, struct model_region_permutation);
++		for (k = 0; k < level; k++)
++			if (choice->geometry_indices[k] != choice->geometry_indices[level])
++				earlier &= ~(1U << k);
++	}
++	return !earlier;
++}
++
+ void render_enumerate_models(void)
+ {
+ 	struct tag_iterator iterator;
+ 	long model_index;
+ 	short saved_lod = rasterizer_debug_options.debug_model_lod;
++	boolean converted = FALSE;
+ 
+ 	if (!render_enumerating || !enumerate.everything)
+ 		return;
++	HALO2({
++		extern boolean h2_level_direct_loaded(void);
++		extern boolean h3_level_direct_loaded(void);
++
++		converted = h2_level_direct_loaded() || h3_level_direct_loaded();
++	})
+ 	rasterizer_models_begin(FALSE);
+ 	tag_iterator_new(&iterator, MODELS_GROUP_TAG);
+ 	while ((model_index = tag_iterator_next(&iterator)) != NONE)
+@@ -263,6 +296,8 @@
+ 
+ 					permutations[region_index] = (char)(permutation < region->permutations.count ? permutation : 0);
+ 				}
++				if (converted && level && !enumerate_distinct_level(model, permutations, level))
++					continue;
+ 				memset(&lighting, 0, sizeof(lighting));
+ 				lighting.ambient_color.red = lighting.ambient_color.green = lighting.ambient_color.blue = 0.5f;
+ 				centroid = render.camera.position;

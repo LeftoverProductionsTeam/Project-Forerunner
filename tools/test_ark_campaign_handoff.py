@@ -988,6 +988,98 @@ int main(void){
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_halo2_scripted_prop_bodies(compiler, tmp_path):
+    patch = "0069-h2-jolt-scripted-props.patch"
+    text, add = patched_function(patch, "static void props_jolt_add_made(\n")
+    _, remove = patched_function(patch, "static void props_jolt_remove_freed(\n")
+    assert text.index("props_jolt_remove_freed(prop);") < text.index("memset(prop, 0")
+    assert text.index("props.count++;") < text.index("props_jolt_add_made(prop);")
+    source, exe = tmp_path / "scripted.c", tmp_path / "scripted.exe"
+    source.write_text(r"""
+#include <assert.h>
+enum { NONE = -1, _prop_free = 0, _prop_asleep = 1 };
+struct props_prop { int state, jolt_body; };
+static int on, halo_map_generation = 2, made, freed;
+static struct { int built, map_generation; } props_jolt;
+static int props_jolt_on(void) { return on; }
+static void props_jolt_add_prop(struct props_prop *p) {
+    assert(p->jolt_body == NONE);
+    p->jolt_body = ++made;
+}
+static void h2_physics_jolt_remove_body(int id) { assert(id == ++freed); }
+""" + add + remove + r"""
+int main(void) {
+    struct props_prop p = { _prop_asleep, NONE };
+    props_jolt.map_generation = 2;
+    on = 1;
+    props_jolt_add_made(&p);
+    props_jolt.built = 1;
+    on = 0;
+    props_jolt_add_made(&p);
+    on = 1;
+    props_jolt.map_generation = 1;
+    props_jolt_add_made(&p);
+    assert(!made && !freed);
+    props_jolt.map_generation = halo_map_generation;
+    for (int i = 1; i <= 256; ++i) {
+        p.state = _prop_asleep;
+        props_jolt_add_made(&p);
+        assert(p.jolt_body == i);
+        p.state = _prop_free;
+        props_jolt_remove_freed(&p);
+        props_jolt_remove_freed(&p);
+        assert(p.jolt_body == NONE && freed == i);
+    }
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_ark_shader_lod_coverage(compiler, tmp_path):
+    patch = "0070-ark-shader-model-lods.patch"
+    text, distinct = patched_function(patch, "static boolean enumerate_distinct_level(")
+    assert "converted && level && !enumerate_distinct_level" in text
+    source, exe = tmp_path / "lod.c", tmp_path / "lod.exe"
+    source.write_text(r"""
+#include <assert.h>
+#define MAXIMUM_REGIONS_PER_MODEL 2
+#define TAG_BLOCK_GET_ELEMENT(block,index,type) ((type *)(block)->data + (index))
+typedef int boolean;
+enum { TRUE = 1 };
+struct block { int count; void *data; };
+struct model_region_permutation { short geometry_indices[5]; };
+struct model_region { struct block permutations; };
+struct model { struct block regions; };
+""" + distinct + r"""
+int main(void) {
+    struct model_region_permutation choices[2][2] = {0};
+    struct model_region regions[] = { {{2, choices[0]}}, {{2, choices[1]}} };
+    struct model m = {{2, regions}};
+    char pick[] = {1, 0};
+    /* Every pair of five-level region sequences over absent, mesh 0, mesh 1.
+       Equal individual regions at different prior levels do not form a hit. */
+    for (int code = 0; code < 59049; code++) {
+        int sequence = code, seen = 0;
+        for (int i = 0; i < 5; i++) {
+            int key = sequence % 9;
+            sequence /= 9;
+            choices[0][1].geometry_indices[i] = key / 3 - 1;
+            choices[1][0].geometry_indices[i] = key % 3 - 1;
+            assert(enumerate_distinct_level(&m, pick, i) == !(seen & (1 << key)));
+            seen |= 1 << key;
+        }
+    }
+    pick[0] = 2;
+    assert(enumerate_distinct_level(&m, pick, 1));
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_hud_uses_only_matching_indexed_level(compiler, tmp_path):
     patch = "0067-h3-hud-index.patch"
     _, same = patched_function(patch, "H3_ALIGN boolean h3_cache_same_mcc_file(")
