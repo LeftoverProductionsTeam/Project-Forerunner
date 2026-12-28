@@ -549,7 +549,12 @@ int main(void) {
 
 def test_campaign_clock_recovery(compiler, tmp_path):
     text, _ = patched_function("0027-campaign-falls.patch", "long distributed_h3_campaign_ticks(long local,")
-    _, pace = patched_function("0054-h2-crossset-clock.patch", "long distributed_h3_campaign_ticks(long local,")
+    current = "0059-client-frame-clock.patch"
+    body, select = patched_function(current, "static boolean distributed_pace_client(void)")
+    _, uncovered = patched_function(current, "long distributed_uncovered_ticks(long due, long taken)")
+    _, recover = patched_function(current, "long distributed_h3_campaign_ticks(long local,")
+    pace = select + uncovered + recover
+    assert body.index("ticks_elapsed = distributed_uncovered_ticks") < body.index("game_time_client_guard.taken_this_frame = 0;")
     assert "!game_time_client_guard.engaged && game_time_client_guard.ticks_left == 0" in text
     source, exe = tmp_path / "clock.c", tmp_path / "clock.exe"
     source.write_text(r"""
@@ -587,14 +592,21 @@ int main(void) {
     now+=1800; assert(STEP(122)==1 && STEP(105)==1);
     now=5000; sync=0; assert(STEP(105)==1);
     sync=1; h3=0; assert(STEP(105)==1);
-    title=2; coop=0; assert(STEP(104)==1);
+    assert(distributed_uncovered_ticks(20,42)==20);
+    title=2; coop=0; assert(STEP(104)==2);
+    assert(distributed_uncovered_ticks(20,42)==0);
+    assert(distributed_uncovered_ticks(44,42)==2);
+    assert(distributed_uncovered_ticks(1,0)==1);
     mixed=1; assert(STEP(104)==2 && STEP(119)==1 && STEP(122)==0);
     sync=0; assert(STEP(104)==1);
     sync=1; now+=2000; assert(STEP(104)==1);
     now=5000; title=0; assert(STEP(104)==1);
     title=3; coop=1; mixed=0;
     h3=1; odst=1; assert(STEP(105)==1);
-    odst=0; coop=0; assert(STEP(105)==1);
+    assert(distributed_uncovered_ticks(20,42)==20);
+    odst=0; coop=0; assert(STEP(105)==2);
+    assert(distributed_uncovered_ticks(20,42)==0);
+    assert(STEP(122)==0 && STEP(119)==1);
     coop=1; distributed_host_time=-1; assert(STEP(122)==1);
     return 0;
 }

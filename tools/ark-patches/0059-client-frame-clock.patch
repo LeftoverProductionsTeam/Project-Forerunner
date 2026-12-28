@@ -1,0 +1,149 @@
+Subject: Account for host clock advances before running delayed Halo 2 and 3 client frames
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner extension of 0027, 0054 and 0057. A slow first frame can
+have its interval covered by a forward host clock adjustment. Count
+those ticks once. Same-edition Halo 2 clients also need bounded pacing.
+MrBruh, host tick 0d548798e51ef174636be8a881cf86d4a5fa0d06
+Milenko, slow client guard f856568f9aa219f5d555b8ab6cdd64c8784ac12f
+
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -2026,67 +2026,77 @@
+ 	}
+ 	csmemcpy(distributed_machine_players[machine_index], player_list,
+ 		sizeof(distributed_machine_players[machine_index]));
+ 	distributed_machine_ready[machine_index] = FALSE;
+ 	for (type = 0; type < NUMBER_OF_DISTRIBUTED_MESSAGES; type++)
+ 		distributed_received_times[machine_index][type] = NONE;
+ 	distributed_sender_times[machine_index] = NONE;
+ 	csmemset(&distributed_round_trips[machine_index], 0, sizeof(distributed_round_trips[machine_index]));
+ 	csmemset(distributed_viewers[machine_index], 0, sizeof(distributed_viewers[machine_index]));
+ 	csmemset(&distributed_client_clocks[machine_index], 0, sizeof(distributed_client_clocks[machine_index]));
+ 	distributed_client_clocks[machine_index].window_tick = NONE;
+ 	csmemset(&distributed_client_identities[machine_index], 0, sizeof(distributed_client_identities[machine_index]));
+ 	host_evidence_reset_machine(machine_index);
+ 	for (player_index = 0; player_index < MAXIMUM_TRACKED_PLAYERS; player_index++)
+ 		distributed_seen[machine_index][player_index] = FALSE;
+ 	return TRUE;
+ }
+ 
+ long distributed_latest_host_time(
+ 	void)
+ {
+ 	return distributed_host_time;
+ }
+ 
+ #ifdef HALO_HALO2
++static boolean distributed_pace_client(void)
++{
++	extern boolean halo3odst_mode_active(void);
++	extern int halo2_mode_game(void);
++	return (halo3_mode_active() && !halo3odst_mode_active()) || halo2_mode_game() == 2;
++}
++
++/* A host clock jump can cover part or all of this frame. Never bank
++   the excess against subsequent frames, including after late join. */
++long distributed_uncovered_ticks(long due, long taken)
++{
++	if (taken <= 0 || !distributed_pace_client())
++		return due;
++	return due > taken ? due - taken : 0;
++}
++
+ /* After a long load either clock can remain a fraction of a second
+    behind. Run at most one extra simulation step on an ordinary frame.
+    A client ahead of fresh host time waits without rewinding its clock. */
+ long distributed_h3_campaign_ticks(long local, long due, long cap, real rate)
+ {
+-	extern boolean halo3odst_mode_active(void);
+-	extern int halo2_mode_game(void);
+-	extern boolean h2_tag_map_other_set(void);
+ 	unsigned long age;
+ 	long allowance = 2;
+ 	long behind;
+ 
+ 	if (local < 0 || distributed_host_time < 0 || due <= 0 ||
+-		/* A dedicated server can finish a Halo 3 level before its
+-		 * rendered joiner, just as mixed Halo 2 builds load at different rates. */
+-		!((halo3_mode_active() && !halo3odst_mode_active()) ||
+-			(halo2_mode_game() == 2 && h2_tag_map_other_set())) ||
++		!distributed_pace_client() ||
+ 		!network_objects_client_synchronized() || !distributed_host_heard.heard ||
+ 		!(rate > 0.f && rate <= 100.f * TICKS_PER_SECOND))
+ 		return due;
+ 	age = system_milliseconds() - distributed_host_time_received;
+ 	if (age >= CLIENT_CLOCK_WINDOW_MILLISECONDS)
+ 		return due;
+ 	behind = distributed_host_time - local;
+ 	if (behind > due + 1 && behind <= TICKS_PER_SECOND && due == 1 && cap > due)
+ 		return due + 1;
+ 	if (distributed_own_round_trip > 2.f)
+ 		allowance = distributed_own_round_trip >= CLIENT_CLOCK_AHEAD_TICKS ?
+ 			CLIENT_CLOCK_AHEAD_TICKS : (long)distributed_own_round_trip + 1;
+ 	if (behind < -TICKS_PER_SECOND)
+ 		return due;
+ 	allowance += (long)((real)age * rate / 1000.f);
+ 	return MIN(due, MAX(0, behind + allowance));
+ }
+ #endif
+ 
+ real distributed_own_round_trip_ticks(
+ 	void)
+ {
+ 	return distributed_own_round_trip;
+ }
+ 
+diff --git a/source/game/game_time.c b/source/game/game_time.c
+--- a/source/game/game_time.c
++++ b/source/game/game_time.c
+@@ -84,6 +84,7 @@
+ /* port/linux/game/network_distributed.c's */
+ void network_distributed_tick(void);
+ #ifdef HALO_HALO2
++long distributed_uncovered_ticks(long due, long taken);
+ long distributed_h3_campaign_ticks(long local, long due, long cap, real rate);
+ #endif
+ /* port/linux/game/determinism_check.c's */
+@@ -144,6 +145,9 @@
+ 	boolean engaged;
+ 	/* ticks left unrun since the host's clock was last taken */
+ 	long ticks_left;
++#ifdef HALO_HALO2
++	long taken_this_frame;
++#endif
+ 	/* the few at the game's speed (GAME_TIME_CLIENT_GUARD_TICKS at 1, more
+ 	when faster: 0 until a frame has run) */
+ 	long limit;
+@@ -256,6 +260,10 @@
+ {
+ 	match_assert("c:\\halo\\SOURCE\\game\\game_time.c", 0, game_time_globals && game_time_globals->initialized);
+ 
++#ifdef HALO_HALO2
++	if (game_time_globals->local_time >= 0 && time > game_time_globals->local_time)
++		game_time_client_guard.taken_this_frame += time - game_time_globals->local_time;
++#endif
+ 	game_time_globals->local_time = time;
+ 	game_time_globals->server_time = time;
+ 	game_time_globals->leftover_dt = 0.f;
+@@ -628,6 +636,17 @@
+ 			ticks_elapsed_real = (real)floor(game_time*ticks_per_second);
+ 			ticks_elapsed = (long)(ticks_elapsed_real <= (real)SOME_LARGE_NUMBER_OF_TICKS ?
+ 				ticks_elapsed_real : (real)SOME_LARGE_NUMBER_OF_TICKS);
++#ifdef HALO_HALO2
++			if (game_time_client_guard.taken_this_frame)
++			{
++				/* Keep ticks_elapsed_real intact: the fractional remainder
++				   belongs to the wall clock, not the reduced simulation run. */
++				if (game_connection() == _game_connection_network_client)
++					ticks_elapsed = distributed_uncovered_ticks(ticks_elapsed,
++						game_time_client_guard.taken_this_frame);
++				game_time_client_guard.taken_this_frame = 0;
++			}
++#endif
+ 			/* port: a client that has fallen behind runs a few (the guard above;
+ 			not while its clock waits for the host's first update, which runs no
+ 			tick: a slow load would read as falling behind) */
