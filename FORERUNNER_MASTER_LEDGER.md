@@ -1,6 +1,11 @@
 # Forerunner engineering checkpoint
 
-## Installed Win64 38212e0768 — Ark Preview 45
+## Installed Win64 38212e0768 — Ark Preview 45 and Halo CE recovery
+
+A50 passed a third local client joining after host Continue and
+a second section rewind. Three clients agreed on surviving units,
+cleared Grunts and the scenario sniper allowance. AI decisions were
+frozen. Live combat recovery and independent PCs remain open.
 
 Select Game → Halo 2 + 3 Build → Preview. Use the same selection on
 both PCs. Nightly remains the default. Cairo Station and Delta Halo
@@ -334,10 +339,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 868 distinct scoped cases passed across revisions.**
+**Grouped verification — 869 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-860 distinct focused cases plus eight integrated Windows campaign cases.
+860 distinct focused cases plus nine integrated Windows campaign cases.
+The ninth Windows case is the new third-machine join after A50
+Continue and rewind. Recreating the save earns no additional credit.
 Preview 45 adds test_campaign_object_filters and the upstream
 test_a_halo3_load_starts_its_make_at_once in 0045. The expanded
 camera test, notices, updated discovery test and measurements do

@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## Halo CE A50 — third machine after host Continue and section rewind
+
+Installed 38212e0768, hash below. Run test_windows_campaign_sessions
+with FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_HANGAR=late and
+FORERUNNER_TEST_EXECUTABLE pointing at Latest/forerunner.exe. One PC,
+private loopback, isolated profile, rendered first guest on Continue.
+Script-assisted setup as in the earlier two-client A50 test. Enemy
+decisions frozen. Both processes ended between save and Continue.
+
+Host checkpoint tick 1501, 21,290,356 bytes. Rewinds at 1741 and
+1801 each restored BSP 2 from BSP 3. In each phase 11 paired samples
+had maximum position difference 0. A third process launched after
+tick 2130 on Continue and first reported tick 2430. Through 2640 the
+last four paired player samples showed three distinct owners, all
+three alive on all machines, 68 rounds per sniper. The late machine
+matched the host on 33 actor samples in the final window. Same four
+living Grunt handles and definitions within 0.5 world units. None of
+the six erased Grunts returned. No guest host-save file or change
+to the isolated solo save. Guest BMP SHA-256
+4f76c3f400bb3e830c02ce5803bd3d7712e5f7e2aed84d8360ca8425feaa5736.
+
+Elapsed 133.09 s, staged 3,578,050,766 bytes before disposal.
+Minimum free RAM 12,181 MiB, commit headroom 14,932 MiB, maximum
+desktop VRAM drop 317 MiB. No internet, active combat, disconnect
+or full mission completion claim.
+
 ## Installed Win64 38212e0768 — Ark Preview 45
 
 Both Latest executable names report Windows x64 38212e07, identical
