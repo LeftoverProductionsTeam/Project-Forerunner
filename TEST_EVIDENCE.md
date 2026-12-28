@@ -1,5 +1,100 @@
 # Forerunner test evidence
 
+## Halo 2 MCC — assisted Armory run on private Ark 0025
+
+Same Win64 5701e1fb as the Sierra 117 check below. Isolated profile,
+--mode=halo2_mcc, Vulkan 640×480 window, cap 60, HALO_FIXED_TICK=1.
+Start The Armory on Normal with All Levels available. Use @skip at 60
+and 120 and @h2run play 320 at 195. This is a scripted play assist.
+The training script completed the shield sequence and saved a checkpoint
+at tick 4183. Objective 3 finished, height went from 3 to 7 in the
+elevator, objective 4 finished and the tram reached (54.94, −22.80, 6.90).
+The level reported a win at 7275. No new manual, co-op or save reload
+credit. Frame output was truncated before the station could be reviewed.
+
+A shorter capture recorded objectives 0, 1 and 2 finishing and the
+shield recharge dialogue at 3151. Both game processes exited 0.
+The second screenshot reader failed after play on a cinematic filename.
+Use only frame[0-9]+.bmp for gameplay. Durations 138.77 and 75.23 s,
+peak commit 3865.8 and 3867.6 MiB, temporary logical bytes 1,063,017,616
+and 1,067,506,152. Maximum desktop VRAM delta 1069 MiB.
+
+The corrected reader excluded cinematic names. Frame 2460 showed
+the station entry objective, 2820 the interaction hint and 3060 the
+activation objective close to the switch hint. BMP SHA-256 in that order
+
+- b996b50dd9ffa515406a239cab756e98fbdfb21e7e5b4260f4636a25102fb567
+- 560cabd7191749e91c8b26c1ebd37e7459f8515bbee8f70a6f4754be3bc14efa
+- bd06c6f0d9963a70d480acc62605c6a5a83d9efecf61668bef8b736dad8c89bd
+
+The walker turned before the delayed LOOK hint. Switching to @h2run
+real with HALO_H2_RUN_PASSIVE=1 at 2100 stopped outside at
+(31.66, −45.60, 3.00). The harness can satisfy tutorial action checks
+in that mode. Discard its objective credit. Neither capture establishes
+how the delayed LOOK instruction renders. For that specific check use
+pad input inside the station and leave the view facing away from the
+instructor. Both processes exited 0. Durations 63.05 and 75.64 s, peak
+commit 3869.4 and 3848.9 MiB, temporary logical bytes 1,036,643,118
+and 1,064,923,471. Private test copies and profiles disposed.
+
+## Halo 3 MCC — carried turret on Sierra 117, private Ark 0025
+
+Forerunner 18cb56ce91, ChupathingyCE f901146bd0 and patches 0001–0025.
+Private Windows x64 SHA-256 5701e1fb8265c640e3975ae0ee95af6adfb030c503d163b03f5df62966c645af.
+Portable with --halo2 --game-browser, PGO and LTO off. Use the explicit
+build/windows64/ffmpeg/ffmpeg.stamp target. An older discovery command
+stopped after 76.64 s configure and cleaned up. Corrected batch, four
+workers, configure / FFmpeg / compile and link 79.83 / 83.80 / 138.38 s,
+peak tree commits 121.9 / 214.2 / 896.1 MiB. Minimum RAM and commit
+available 13188 and 20062 MiB. Temporary build 1,271,930,750 logical
+bytes after link. Binary 51,796,992 bytes. Build directory 7,077,528,440
+of 34,359,738,368 bytes including Windows x64 470,752,042, bgfx
+271,372,479 and toolchain 933,938,077. Latest 3,388,472,358 and
+Previous 2,507,067,452. No changes to the installed packages.
+
+Use --mode=halo3_mcc, HALO_TEST_FRONT_END=1, HALO_H3_MENUS=basic,
+HALO_H3_START_MISSION=010_jungle, HALO_H3_CINEMATICS=0. Offline solo,
+Vulkan 640×480 capped at 30. HALO_H3_ANIM_TRACE and BMPs every 30 frames.
+The first probe used original tag names and retained the rifle. Use
+Ark’s runtime names in HALO_TEST_COMMANDS. The installed c1df9d55
+control also retained the rifle with the prefixed commands. Its trace
+showed no equipment for the probe. Do not infer a retail pickup failure
+or compare performance on that basis.
+
+The matched control used 5701e1fb with HALO_H3_AIM_OWN_SCREEN=0.
+Both profiles reached checkpoints 55, 173 and 340. Give the carried
+weapon via L390:@equip gp weapon h3_machinegun_turret. Use @equip an
+screens at 460 and 600. Use @equip an press followed by 1 18 at 480,
+0 17 0 0 0 0.9 at 540, 0 26 0 0 0 -0.9 at 645, 0 9 0 0 0 0.9 at 705
+and 0 40 0.8 0 0 0 at 735. Control ended at 812. Both reported 200
+rounds at 391 and 196 at 510. Pitch +24.16° at 600 and −12.78° at
+700, combat:turret:move_right at 765, speed 1.466. Both moved from
+(-9.13, 175.69, 4.74) to (-10.63, 176.93, 4.82) in BSP 0.
+
+Only the control used the ±90° rifle pitch range for the turret. The
+candidate reported −45° to +60°. At level aim its mgt grip and gun were
+visible ahead of the hip. The control twisted the body and the gun was
+obscured. The upward view went into foliage on both. No unobstructed
+upward barrel or exact muzzle alignment claim. Frame 1380 showed the
+side step. In the extended candidate run the level did not offer a
+plasma cannon, the turret fired again at 925 (192 rounds at 965), then
+L1005:@equip gp weapon h3_gravity_hammer switched to the hammer. First
+person returned with hammer yaw ±70° and the hammer reticle. No natural
+turret detach, multiplayer, live player or mission win credit.
+
+Reviewed BMP SHA-256
+
+- Candidate 1080 5d525e6197b244e29382429c559647f88f668dfec447ac87ffe9c54b2f6549fb
+- Old grid 1080 98b089d8e53ac0882374927cdbf05ac678e34c001765c22b61971c2e0f353f8c
+- Candidate 1380 5465ea0c28f5064efe5c8525b60bb1e6b29a2f78639a3491e9dd156536a52395
+- Candidate 1740 28802f39bdc7e508d76ed225f564dde305a80992b1067463fc04c09c7a98a229
+
+All exited 0. Candidate / installed probe / old grid wall times
+65.66 / 57.33 / 52.75 s and peak commit 4142.0 / 4052.0 / 4081.0
+MiB. The first two used 1,944,842,672 temporary bytes together, old
+grid 961,915,174. Maximum observed desktop VRAM delta 1078 MiB. Data
+removed on exit. These are functional runs of different lengths.
+
 ## Ark patch 0025 — Halo 3 animation grid selection
 
 Applied patches 0001–0025 in order to the 22 affected files from

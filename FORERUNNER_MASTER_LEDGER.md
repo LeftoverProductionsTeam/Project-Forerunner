@@ -2,11 +2,14 @@
 
 ## Halo 3 carry and vehicle poses — private patch 0025
 
-Both affected Win64 objects compiled. [Native map checks](TEST_EVIDENCE.md)
-selected the matching aim grid for 16 of 246 entries across Sierra 117,
-Crow’s Nest and Guardian. The other 230 retained their selection. Rendered
-turret grip, motion and third-person framing remain open. The installed
-Ark companion stays at 12.
+[Win64 5701e1fb](TEST_EVIDENCE.md) rendered the carried machine gun on
+Sierra 117, fired two bursts, moved right in third person and returned to
+first person with the hammer. Switching only the aim grid reproduced the
+twisted standing pose. Scripted grants, offline solo. Upward view obscured
+by foliage, no stand removal, vehicle or co-op pose acceptance. Native
+map checks selected the matching grid for 16 of 246 entries across
+Sierra 117, Crow’s Nest and Guardian. No new automated case. The
+installed Ark companion stays at 12.
 
 ## Installed Halo 2 MCC — solo mid-level Resume
 
@@ -31,7 +34,10 @@ Levels off, a fresh process listed three unlocked missions. Resume
 also reached Cairo after separate level selection. That run covered
 only the opening. Full campaign continuity remains open. A rigid Marine
 appeared above ground at the elevator exit. Patch 0024 corrected four
-English instructions in native decoding. In-game display still pending.
+English instructions in native decoding. On private 5701e1fb the
+assisted Armory run reached the tram and reported a win at 7275.
+Station entry and switch prompts rendered. The delayed LOOK hint
+still needs visual confirmation. No additional automated case.
 
 ## Installed Halo 2 Preview — new solo profile
 

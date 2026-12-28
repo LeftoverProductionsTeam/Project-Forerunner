@@ -1,6 +1,6 @@
 # Forerunner upstream feature matrix
 
-## Halo 3 carry and aim poses — private source and Win64 objects
+## Halo 3 carry and aim poses — private Win64, rendered on Sierra 117
 
 ChupathingyCE main 3b07f009a4 and GoatH1 master af13906878 unchanged.
 The independent bw/birchwood-h3-fix-carry-poses branch retains a
@@ -10,8 +10,11 @@ adapts BirchWoodGod’s [turret type](https://github.com/ChupathingyCE/chupathin
 and [blend screen](https://github.com/ChupathingyCE/chupathingyce/commit/6259baa1c2592b9c9b99ac058956b4a588634e75)
 to f901146bd0. Forerunner preserves named grips on seat refill, bounds
 the grid lookup and rejects invalid dimensions during selection.
-[Native checks](TEST_EVIDENCE.md) cover map data and fallback behavior.
-No installed, rendered, Machinima recording or network parity claim.
+[Native checks](TEST_EVIDENCE.md) cover map data, fallback behavior and a
+same-binary comparison of the Spartan carrying and firing the turret on
+Sierra 117. Win64 5701e1fb, solo only. The turret uses the authored
+−45° to +60° pitch range. No installed, Machinima recording, vehicle or
+network parity claim.
 Milenko’s [exposure readback PR](https://github.com/ChupathingyCE/chupathingyce/pull/4335)
 requires coordinated bgfx and backend changes. Not integrated here.
 
@@ -22,7 +25,9 @@ control hints after [BirchWoodGod’s decoder](https://github.com/ChupathingyCE/
 ([#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017)).
 Forerunner keeps the original stick instruction and removes only a
 complete matching alternate list. Xbox input is unchanged. Four English
-MCC rows passed [native readback](TEST_EVIDENCE.md). Private Win64 only.
+MCC rows passed [native readback](TEST_EVIDENCE.md). The entry objective
+and switch prompt rendered on private Win64 5701e1fb. The delayed LOOK
+hint was absent from the reviewed frames. No installed fix claimed.
 
 ## Private Ark campaign starting equipment — verified on Crow’s Nest
 
