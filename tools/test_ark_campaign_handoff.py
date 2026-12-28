@@ -722,3 +722,52 @@ int main(void) {
         if value is not None:
             env["TEST_PAGE_MB"] = value
         subprocess.run([exe], check=True, timeout=5, env=env)
+
+
+def test_first_campaign_seat_before_view(compiler, tmp_path):
+    """The first camera attachment must not interpret a seat offset as world space."""
+    lines = (PATCHES / "0035-campaign-rider-view.patch").read_text().splitlines(True)
+    seat = "".join(line[1:] for line in lines if line.startswith("+") and not line.startswith("+++"))
+    assert "network_objects_set_seat" in seat
+    source, exe = tmp_path / "seat.c", tmp_path / "seat.exe"
+    source.write_text(r"""
+#include <assert.h>
+#define NONE (-1)
+#define HALO_HALO2 1
+#define MAXIMUM_TRACKED_PLAYERS 4
+typedef int boolean;
+static int active=1, coop=1, odst, ready, seats, attached;
+#define halo3_mode_active() active
+#define network_coop_active() coop
+boolean halo3odst_mode_active(void) { return odst; }
+#define distributed_object_index_valid(x) ((x)>0)
+#define network_objects_client_has(x) ready
+static struct { struct { long parent_object_index; } object; } unit={{NONE}};
+#define object_get(x) (&unit)
+static void network_objects_set_seat(int body,int vehicle,int seat_index) {
+    assert(!attached && body==5 && vehicle==7 && seat_index==1);
+    unit.object.parent_object_index=vehicle;
+    seats++;
+}
+static struct { int unit_index; } p={NONE}, *player=&p;
+static struct { int vehicle_index, seat_index, player_index, unit_index; } s={7,1,1,5}, *state=&s;
+static void observe(int local) {
+""" + seat + r"""
+    attached++;
+}
+int main(void) {
+    observe(1); assert(!attached && !seats);
+    ready=1; observe(0); assert(attached==1 && !seats);
+    active=0; observe(1); active=1;
+    coop=0; observe(1); coop=1;
+    odst=1; observe(1); odst=0;
+    p.unit_index=5; observe(1); p.unit_index=NONE;
+    s.vehicle_index=NONE; observe(1); s.vehicle_index=7;
+    assert(attached==6 && !seats);
+    attached=0; observe(1); assert(attached==1 && seats==1);
+    observe(1); assert(seats==1);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

@@ -1,0 +1,41 @@
+Subject: Resolve the local campaign rider before attaching the viewpoint
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner correction to MrBruh's distributed unit assignment and seat prediction
+391e83b11f195721b6c3dd919bc9be295936e68d
+8fcfe9e653b393c113e8ec353b98b5184d46e0cb
+0d548798e51ef174636be8a881cf86d4a5fa0d06
+Keep the native vehicle validation and the usual grace for an attached player.
+
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -3237,6 +3237,26 @@
+ 	{
+ 		return;
+ 	}
++#ifdef HALO_HALO2
++	/* A newly replicated rider has vehicle-relative coordinates and
++	   no predicted local seat change. Apply the host's initial seat
++	   before the camera sees those coordinates as a world position. */
++	if (local && player->unit_index == NONE && state->vehicle_index != NONE &&
++		state->seat_index >= 0 && state->player_index < MAXIMUM_TRACKED_PLAYERS &&
++		halo3_mode_active() && network_coop_active())
++	{
++		extern boolean halo3odst_mode_active(void);
++
++		if (!halo3odst_mode_active() && distributed_object_index_valid(state->vehicle_index) &&
++			state->unit_index != state->vehicle_index)
++		{
++			if (!network_objects_client_has(state->vehicle_index))
++				return;
++			if (object_get(state->unit_index)->object.parent_object_index == NONE)
++				network_objects_set_seat(state->unit_index, state->vehicle_index, state->seat_index);
++		}
++	}
++#endif
+ 	if (player->unit_index != state->unit_index)
+ 	{
+ 		if (player->unit_index != NONE)
