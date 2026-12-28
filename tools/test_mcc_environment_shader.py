@@ -167,6 +167,56 @@ int main(void) {
     subprocess.run([str(binary)], check=True)
 
 
+def test_baked_indirect_sources(tmp_path):
+    """Compile the provider patch's early exit and check both denoising paths."""
+    from test_hud_button_style import run_c
+    patch = ROOT / "tools/openremix-patches/0013-keep-outdoor-light-on-baked-receivers.patch"
+    guard = "\n".join(line[1:] for line in patch.read_text().splitlines() if line.startswith("+")
+                      and not line.startswith("+++"))
+    code = r"""
+#include <assert.h>
+#include <stdbool.h>
+typedef float rgba __attribute__((ext_vector_type(4)));
+#define vec3(x) ((float)(x))
+#define greaterThan(a,b) ((a)>(b))
+#define any(v) ((v).x || (v).y || (v).z)
+static struct { bool baked; } primary;
+static struct { struct {unsigned x,y;} config,localConfig; rgba skyRadiance,lightRadiance; } frame;
+static int cleared;
+static void clearIndirect(int pixel, int value) {
+    assert(pixel == 11 && value == 0);
+    cleared++;
+}
+"""
+    for mode in ("plain", "temporal"):
+        if mode == "temporal":
+            code += "#define TEMPORAL\n"
+        code += "static int " + mode + "(void) {\n int pixel=11, result=0;\n" + guard + "\n return 1;\n}\n"
+    run_c(tmp_path, code + r"""
+int main(void) {
+    int baked, local, bounces, dome, sky, sun;
+    for(baked=0;baked<=1;baked++) for(local=0;local<=1;local++)
+    for(bounces=0;bounces<=2;bounces++) for(dome=-1;dome<=1;dome++)
+    for(sky=-1;sky<3;sky++) for(sun=-1;sun<3;sun++) {
+        /* The dome has explicit visibility even at zero bounces. Other
+           sky and direct sun contribute to indirect via secondary rays. */
+        int trace=!baked || local || (dome && sky>=0) || (bounces && (sky>=0 || sun>=0));
+        primary.baked=baked;
+        frame.localConfig.x=local;
+        frame.config.y=bounces;
+        frame.skyRadiance=(rgba){0,0,0,dome};
+        frame.lightRadiance=(rgba){0,0,0,1};
+        if(sky>=0) frame.skyRadiance[sky]=.1f;
+        if(sun>=0) frame.lightRadiance[sun]=.1f;
+        cleared=0;
+        assert(plain()==trace && cleared==0);
+        assert(temporal()==trace && cleared==!trace);
+    }
+    return 0;
+}
+""")
+
+
 def test_traced_baked_sky_exposure(tmp_path):
     from harness import function
     from test_hud_button_style import run_c

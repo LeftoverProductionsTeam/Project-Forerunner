@@ -1,0 +1,35 @@
+Subject: Keep outdoor lighting on baked surfaces when local lights go dark
+Base: https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb
+Upstream: OpenRemix contributors, Apache-2.0
+
+Forerunner correction to our indoor optimization in bc8d77cdc461e75b869530e154d679a1461f57a0.
+Apply after 0012. Preserve empty room savings, including on a frame where
+an authored all-black dome replaces the previous BSP's outdoor lighting.
+--- a/src/native/pathtrace/shaders/pathtrace.comp
++++ b/src/native/pathtrace/shaders/pathtrace.comp
+@@ -1237,10 +1237,21 @@
+ // nearest valid one.
+ IndirectResult traceIndirect(Hit primary,ivec2 pixel,vec3 diffuseFactor,vec3 specularFactor) {
+   IndirectResult result=IndirectResult(vec3(0),rng,0);
+-  // A lightmapped room already has its static transport. With no live
+-  // emitters in the hierarchy, there is no transport left to estimate.
+-  if (primary.baked && frame.localConfig.x==0u)
+-    return result;
++  // Modified by Forerunner. A baked receiver can still see a dome at
++  // zero bounces, and secondary hits can see the sun or a sky miss.
++  // The local-light hierarchy does not include either light source.
++  if(primary.baked && frame.localConfig.x==0u) {
++    bool sky=(frame.skyRadiance.w!=0 || frame.config.y!=0u) &&
++             any(greaterThan(frame.skyRadiance.rgb,vec3(0)));
++    bool bouncedSun=frame.config.y!=0u && any(greaterThan(frame.lightRadiance.rgb,vec3(0)));
++    if(!sky && !bouncedSun) {
++#ifdef TEMPORAL
++      // The caller clears only uncovered pixels. Overwrite both lobes here.
++      clearIndirect(pixel,0);
++#endif
++      return result;
++    }
++  }
+   if(primary.t<1e30&&!primary.blended) {
+     for(uint i=0;i<frame.config.x;++i) {
+       vec3 firstDir,sampleSpecular;float pathDistance;
