@@ -279,6 +279,19 @@ static void print_spark_capabilities(void)
 				"Match Preview builds. Xbox and MCC map files can mix only on the listed Halo 2 multiplayer maps. Both peers need local files. Different gameplay digests prevent joining." :
 				"Use the same Halo 3 map edition and Preview build as the host.");
 			server_json_integer(&json, "network_build_stamp", ARK_ODST_NETWORK_STAMP);
+			if (ARK_ODST_PATCH_LEVEL >= 58)
+			{
+				/* Milenko, ChupathingyCE #4367. Process policy, never a property of a map. */
+				server_json_object_begin(&json, "dedicated_rendering");
+				server_json_string(&json, "scope", "dedicated_server");
+				server_json_string(&json, "environment", "HALO_H2_HEADLESS");
+				server_json_boolean(&json, "default", 1);
+				server_json_boolean(&json, "live_edit", 0);
+				server_json_string(&json, "reload", "Restart the dedicated server. No map rebuild.");
+				server_json_string(&json, "validation", "Use 1 to skip unused texture work or 0 to load full textures. Match the map and Preview build on all peers.");
+				server_json_string(&json, "readback", "Check the server load mode and compare the level tag fingerprint with a same-edition client.");
+				server_json_object_end(&json);
+			}
 			if (h2)
 			{
 				/* Ark 0053, Milenko #4372. Keep the host admission list authoritative. */

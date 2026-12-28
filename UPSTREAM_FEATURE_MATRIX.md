@@ -1,5 +1,24 @@
 # Forerunner upstream feature matrix
 
+## Ark Preview 58–60 — dedicated server memory and loading
+
+Patch 0059 extends Forerunner's guest timing correction to same-edition
+Halo 2, and accounts for elapsed time already covered by a forward
+host clock jump in Halo 2 and 3. Patch 0060 accounts for multiple
+ordered updates arriving on one frame. Both preserve the packet format,
+slow-client guard, host tick decisions and offline ODST behavior.
+[Contributor history](CONTRIBUTORS.md) covers the underlying host
+clock and client guard.
+
+Milenko [9bddee9338](https://github.com/ChupathingyCE/chupathingyce/commit/9bddee933810dad0275c641da109860908c40b1f)
+[#4367](https://github.com/ChupathingyCE/chupathingyce/pull/4367),
+GPL-3.0-or-later. Forerunner uses the existing Halo 3 initial-part
+prefetch bounds and the inline texture budget. Halo 2 and 3 dedicated
+servers omit unneeded bitmap work while keeping the map's tag indices.
+Windows uses the upstream no-op pool trim functions. Unavailable
+resident memory is no longer printed as zero. See the
+[server contract](SPARK_INTEGRATION_CONTRACT.md) and [scope](TEST_EVIDENCE.md).
+
 ## Ark Preview 56–57 — Halo 3 dedicated server object identity
 
 ChupathingyCE development 4245fff279 → 4536851a06. Milenko

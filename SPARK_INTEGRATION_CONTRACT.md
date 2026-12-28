@@ -1,5 +1,36 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 58–60 — dedicated server graphics work
+
+At patch level 59, same-edition Halo 2 guests also recover small
+clock differences. A forward host time adjustment during a stalled
+Halo 2 or Halo 3 client frame counts toward that frame's elapsed
+time. At level 60 the guest takes the newest ordered update within
+that frame, with any remaining simulation steps still subject to
+the elapsed frame budget. No authoring option or data change.
+Compare aligned gameplay
+ticks and current host time in paired traces, including after loading.
+
+For Halo 2 and Halo 3, read `preview_component.dedicated_rendering`
+after verifying the executable and notice hashes. The operator controls
+the dedicated process. With the default enabled, it omits unused pixel
+data and texture preparation. To compare full preparation, launch that
+process with `HALO_H2_HEADLESS=0`. Omit it or use 1 for the default.
+Reject other values in authoring tools. No serialized asset, graphics
+setting, client option, live edit or protocol change. Restart the server
+to apply. Keep the same Preview build and the selected game's own files.
+For a same-edition room, compare the server and client level fingerprints
+in the runtime logs. Different counts or hashes warrant checking content
+identity and Preview versions before testing. A match by itself does
+not prove state synchronization.
+
+For private MCC checks use the verified companion, `--mode=halo2_mcc`
+or `--mode=halo3_mcc`, and a relative `HALO_DEDICATED` playlist under
+the server's isolated data root. Set `HALO_DEDICATED_PUBLIC=0` and
+`HALO_NET_ONLINE=0` for LAN-only testing. No new public hosting or
+cross-edition claims. This setting does not apply to listen hosts,
+ODST, Halo CE or the default Nightly.
+
 ## Ark Preview 57 — multiplayer build matching
 
 Read `preview_component.network_build_stamp` for the chosen Halo 2

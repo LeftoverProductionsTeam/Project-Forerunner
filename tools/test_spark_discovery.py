@@ -273,13 +273,18 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert preview["default"] is False and not preview["live_edit"]
                     assert preview["profile"] == "Ark/preview/" + component["mode"]
                     assert preview["notices"] == "Ark/odst/THIRD-PARTY-NOTICES.txt"
-                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 57
+                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 60
                     for pin in ("path", "revision", "sha256", "notices_sha256", "patch_level"):
                         assert preview[pin] == odm[pin]
                     import re
                     stamp_patch = (Path(__file__).parent / "ark-patches/0056-h3-server-tags.patch").read_text(encoding="utf8")
                     stamp = re.search(r"(?m)^\+#define H2_NET_BUILD_STAMP (\d+)$", stamp_patch)
                     assert stamp and preview["network_build_stamp"] == int(stamp[1]) == 4
+                    rendering = preview["dedicated_rendering"]
+                    assert rendering["scope"] == "dedicated_server"
+                    assert rendering["environment"] == "HALO_H2_HEADLESS"
+                    assert rendering["default"] is True and rendering["live_edit"] is False
+                    assert all(rendering[key] for key in ("validation", "readback", "reload"))
                     if component["mode"] == "halo2":
                         patch = (Path(__file__).parent / "ark-patches/0053-h2-crossset.patch").read_text(encoding="utf8")
                         allowlist = patch.split("delta_content_halo2_measured[]", 1)[1].split("};", 1)[0]
