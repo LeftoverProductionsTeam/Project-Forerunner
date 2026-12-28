@@ -1,5 +1,17 @@
 # Forerunner engineering checkpoint
 
+## Halo 3 co-op falls — private Win64 328eacb3
+
+[Patch 0027](tools/ark-patches/0027-campaign-falls.patch) fixes the
+Sierra 117 ledge freeze on matching local clients. In [two forced falls
+and two respawns](TEST_EVIDENCE.md), maximum paired position error fell
+from 13.901 to 0.216 world units. Ordinary movement had no persistent
+differences in 33 paired samples. Forced Arrival into Sierra 117 reached
+990 on both peers with no persistent differences across 31 pairs.
+Opening snapshots, respawn timing
+and cold loading still have visible or measured differences. No full
+campaign, mixed-version or online sign-off. Installed patch 12 unchanged.
+
 ## Halo 3 campaign reserve — private Win64 2da97039
 
 [Patch 0026](tools/ark-patches/0026-campaign-reserve.patch) corrects
@@ -256,10 +268,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 855 distinct scoped cases passed across revisions.**
+**Grouped verification — 857 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-848 distinct focused cases plus seven integrated Windows campaign cases.
+850 distinct focused cases plus seven integrated Windows campaign cases.
+test_campaign_fall_marker and test_campaign_clock_recovery add two
+compiled cases. The private rendered comparisons do not add to the counter.
 test_campaign_guest_reserve adds one compiled case for both profile slots.
 The existing credits test and MCC source data checks add no cases.
 The dense campaign telemetry case covers reads across block boundaries.

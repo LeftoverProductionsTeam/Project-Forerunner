@@ -1,5 +1,79 @@
 # Forerunner test evidence
 
+## Ark Halo 3 co-op falls — private patch 0027
+
+Applied patches 0001–0027 in order to a disposable Git index at
+f901146bd0d360575d3b602ae7c751ab5a0723ca and compared the patched
+sources with those compiled. Three checks passed in 0.64 s. Two new
+compiled cases exercise the sender and recipient across 32 section IDs,
+old and wrong markers, invalid, seated and non-descending states,
+excluded modes, synchronization, rate, expiry and frame caps. The other
+checks packaged credit generation.
+
+Private Win64 SHA-256 328eacb3590442bb97a47b0c003406c6ce29fbd9418556f51fa2e04029a40135.
+Two isolated local MCC Sierra 117 processes, bgfx Vulkan, 640×480 at
+30 FPS, basic menus, cinematics off. Host and guest seeds 9 and 12.
+With test movement disabled, the host placed the other player at
+(-6.623, 168.17, 2.817) on level tick 225 and (-7.52, 168.573, -1.973)
+on 465 using the existing @goto remote command. Native gravity, death
+and respawn thereafter. Identical commands and net_compare thresholds.
+
+| Runtime | Largest paired separation | Persistent position failures |
+| --- | ---: | ---: |
+| 0026 plus temporary correction trace bdbeb6e2 | 13.901 | 2 |
+| Section marker alone 6f91571f | 2.584 | 2 |
+| Marker and client clock recovery 328eacb3 | 0.216 | 0 |
+
+The control's 136 displaced updates all found neither feet nor body
+center in a destination leaf. The client stayed at z 4.752. The final
+guest followed both falls, including z −2.347 and −7.137 at 271 and
+511. Both had one death at 301 and two at 541. No persistent differences
+in 23 paired samples through tick 691, 35 living pairs. First snapshot
+host equipment differed at 31, respawn visibility at 391, guest reserve
+at 631. Each agreed by the next sample. Host tick received was within
+one tick of guest time from 61 onward. The host frame showed the jungle,
+rifle and objective. The guest capture showed the sky and void during
+the deliberately out-of-bounds test. These are separate frames.
+
+Final controlled run took 71.06 s including startup and disposal of
+both processes. After the first 150 map frames the host/guest averaged
+29.92/29.93 FPS, P95 43.797/34.141 ms, P99 52.390/38.112 ms, max
+73.544/74.966 ms. All-frame maxima 2.670/11.022 s include loading.
+Commit peaks 4020.9/3889.7 MiB, desktop VRAM delta 1644 MiB. Build
+configuration 60.22 s, initial traced build 138.69 s, marker rebuild
+2.03 s, final incremental 6.92 s including tag generation. No fresh
+repository or persistent cache. Direct moving sample used
+2,866,893,330 bytes of temporary space.
+
+Direct moving check, seeds 9/12, 34 s target. The traced control had
+one persistent position difference. Final binary reached 1050 on both
+peers. All 33 paired samples passed the persistent-divergence check.
+First pair at 90 had a 2.157 unit host-player discrepancy (control
+1.919), so the maximum including startup was worse. Across the
+remaining 63 live comparisons mean separation went from 0.663 to 0.060
+and maximum from 1.124 to 0.206. The routes can vary with scheduling.
+Guest ammo matched all 31 living pairs. Four host-player samples were
+one round apart. Both 2100 captures show first-person terrain, rifles
+and HUD. Host/guest P99 after 150 frames was 50.645/34.750 ms versus
+43.157/33.694 in the trace control. No frame-time improvement claim.
+
+Transition regression on the final binary, same input seeds and
+HALO_TEST_FRONT_END=2 with normally solo Arrival forced into co-op.
+Both loaded 005_intro then 010_jungle. Both reached tick 990 with
+31 paired samples and no persistent divergence. The first host-player
+position differed by 2.324 at 90 and the maximum thereafter was 0.182.
+One grenade mismatch. Of 60 live inventories, 59 matched exactly, one
+rifle differed by one round at 150. Both captures show terrain, weapon
+and HUD. Host window01800 SHA-256
+f29a5903637ec0b0a52d67c649691fb52583caf845dfe3e148f30cef5c596b3d,
+guest window02400
+1380e360c79386dc303934856bd59b092a2e46d85a1bbe64afb952b51a51d475.
+Throughput after 150 Sierra frames was 29.92/30.00 FPS, P99
+45.830/34.212 ms. Entry-inclusive maximum 19.752/4.239 s. Peak sampled
+workspace 2,879,702,010 bytes, 1,095,672,712 before cleanup. No claim
+of natural mission completion, cinematics, cross-machine or mixed-peer
+play. Tests ended at bounds with isolated saves. Installed builds unchanged.
+
 ## Ark co-op campaign reserve — patch 0026
 
 Read the installed MCC map headers, tag index, starting profiles and

@@ -1,5 +1,23 @@
 # Forerunner upstream feature matrix
 
+## Ark Halo 3 campaign — co-op fall and guest clock
+
+[Patch 0027](tools/ark-patches/0027-campaign-falls.patch) retains
+[xshxdex98’s unloaded BSP hold](https://github.com/OpenCommunityEdition/OpenCE/pull/102)
+from the pinned branch. The same feet-only check remains at fda22e68ba.
+In a controlled Sierra 117 fall the feet and torso were **both** outside
+collision. Using the torso alone would still reject all 136 corrections.
+No later OpenCE correction was copied. Forerunner adds host confirmation
+using MrBruh’s optional unit flags and BirchWoodGod’s active section
+identity, plus guest pacing based on local 016dbc727a with Milenko’s
+slow-client guard. [Credits](CONTRIBUTORS.md) identify each source.
+
+The packet layout is unchanged. A fall may cause the existing optional
+camouflage block to be sent even when the low flags are clear. Older
+readers at the pin consume only the two low bits. Unmarked hosts retain
+the previous hold. Check flag ownership again before rebasing. [Private
+results](TEST_EVIDENCE.md) do not qualify mixed builds or online play.
+
 ## Ark campaign inventory — guest reserve limit
 
 [Patch 0026](tools/ark-patches/0026-campaign-reserve.patch) adapts

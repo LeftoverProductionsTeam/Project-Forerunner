@@ -1,0 +1,199 @@
+Subject: Follow same-section co-op falls and recover subsecond clock drift in Halo 3
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner changes around the pinned Ark implementations
+xshxdex98, co-op floor protection 16361bdef102e2a914c2094a34998ad7de5f8773
+https://github.com/OpenCommunityEdition/OpenCE/pull/102
+BirchWoodGod, installed BSPs 5462ce06ac5f1d880e214940bf0f9c71ce536506
+BirchWoodGod, level order f8265a563fad02f6bc78d92fd7433265883630d0
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+MrBruh, unit flags ef1c625058a5eb68607923253b3ecfab3baa5ba0
+MrBruh, host tick 0d548798e51ef174636be8a881cf86d4a5fa0d06
+Milenko, slow client guard f856568f9aa219f5d555b8ab6cdd64c8784ac12f
+Milenko, network test readback 66de92a35f8791e35902659938f9fb83fd6ce4fc
+
+Only the host marks a player falling outside its collision leaves
+with the installed section. Retain normal prediction and the BSP hold for other cases.
+Use the Forerunner client pacing approach (local 016dbc727a) with
+Ark's existing frame guard, synchronization gate and host tick.
+
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -728,6 +728,9 @@
+ static boolean distributed_handling_stream_message;
+ /* a client: the host's latest tick it has had a message of */
+ static long distributed_host_time = NONE;
++#ifdef HALO_HALO2
++static unsigned long distributed_host_time_received;
++#endif
+ /* ... and when (system_milliseconds) it last had one, for the ping meter;
+ heard is FALSE before the first of a game */
+ static struct
+@@ -2041,6 +2044,38 @@
+ 	return distributed_host_time;
+ }
+ 
++#ifdef HALO_HALO2
++/* After a long load either clock can remain a fraction of a second
++   behind. Run at most one extra simulation step on an ordinary frame.
++   A client ahead of fresh host time waits without rewinding its clock. */
++long distributed_h3_campaign_ticks(long local, long due, long cap, real rate)
++{
++	extern boolean halo3odst_mode_active(void);
++	unsigned long age;
++	long allowance = 2;
++	long behind;
++
++	if (local < 0 || distributed_host_time < 0 || due <= 0 ||
++		!halo3_mode_active() || halo3odst_mode_active() || !network_coop_active() ||
++		!network_objects_client_synchronized() || !distributed_host_heard.heard ||
++		!(rate > 0.f && rate <= 100.f * TICKS_PER_SECOND))
++		return due;
++	age = system_milliseconds() - distributed_host_time_received;
++	if (age >= CLIENT_CLOCK_WINDOW_MILLISECONDS)
++		return due;
++	behind = distributed_host_time - local;
++	if (behind > due + 1 && behind <= TICKS_PER_SECOND && due == 1 && cap > due)
++		return due + 1;
++	if (distributed_own_round_trip > 2.f)
++		allowance = distributed_own_round_trip >= CLIENT_CLOCK_AHEAD_TICKS ?
++			CLIENT_CLOCK_AHEAD_TICKS : (long)distributed_own_round_trip + 1;
++	if (behind < -TICKS_PER_SECOND)
++		return due;
++	allowance += (long)((real)age * rate / 1000.f);
++	return MIN(due, MAX(0, behind + allowance));
++}
++#endif
++
+ real distributed_own_round_trip_ticks(
+ 	void)
+ {
+@@ -2150,6 +2185,31 @@
+ }
+ 
+ /* ---------- units */
++
++#ifdef HALO_HALO2
++/* A body falling outside collision has no leaf on the host either.
++   Identify that specific state in the optional unit flags. The low two
++   bits remain camouflage. Older readers ignore the high bits and older
++   hosts never set them, retaining the original BSP protection. */
++static byte distributed_h3_fall_marker(struct distributed_unit_state const *state)
++{
++	extern boolean halo3odst_mode_active(void);
++	extern boolean h3_level_parts_on(void);
++	extern long h3_level_parts_installed(void);
++	extern long h3_level_made_bsp(void);
++	long bsp;
++
++	if (state->velocity.k >= 0 || !halo3_mode_active() || halo3odst_mode_active() ||
++		!network_coop_active() || !TEST_FLAG(state->flags, _distributed_unit_placed_bit) ||
++		!distributed_point_valid(&state->position, UNIT_WORLD_BOUND) ||
++		scenario_leaf_index_from_point(&state->position) != NONE)
++		return 0;
++	bsp = h3_level_parts_on() ? h3_level_parts_installed() : h3_level_made_bsp();
++	if (bsp < 0 || bsp >= 32)
++		return 0;
++	return (byte)(0x80 | (bsp << 2));
++}
++#endif
+ 
+ static void distributed_state_from_player(
+ 	short player_index,
+@@ -2196,6 +2256,10 @@
+ 			TEST_FLAG(unit->unit.flags, _unit_active_camouflaged_bit));
+ 		SET_FLAG(state->unit_flags, _distributed_unit_super_camouflaged_bit,
+ 			TEST_FLAG(unit->unit.flags, _unit_super_camouflaged_bit));
++#ifdef HALO_HALO2
++		if (game_connection() == _game_connection_network_server)
++			state->unit_flags |= distributed_h3_fall_marker(state);
++#endif
+ 		camouflage = camouflage > 1.0f ? 1.0f : camouflage < 0.0f ? 0.0f : camouflage;
+ 		state->active_camouflage = (byte)(long)floor(camouflage * 255.0f + 0.5f);
+ 		/* (the host) a client's player where the client had them: at which of
+@@ -2551,7 +2615,11 @@
+ 	if (network_coop_active() && scenario_leaf_index_from_point(&state->position) == NONE &&
+ 		scenario_leaf_index_from_point(&object_get(unit_index)->object.position) != NONE)
+ 	{
+-		return;
++#ifdef HALO_HALO2
++		byte marker = distributed_h3_fall_marker(state);
++		if (!marker || (state->unit_flags & 0xfc) != marker)
++#endif
++			return;
+ 	}
+ 	if (TEST_FLAG(state->flags, _distributed_unit_predicted_bit) &&
+ 		local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS)
+@@ -6612,15 +6680,17 @@
+ 	}
+ 	/* (a client: the host's latest tick, which its input messages tell it
+ 	back) */
+-	if (machine_index == NONE &&
+-		(distributed_host_time == NONE || header.game_time > distributed_host_time))
+-	{
+-		distributed_host_time = header.game_time;
+-	}
+ 	if (machine_index == NONE)
+ 	{
+ 		distributed_host_heard.heard = TRUE;
+ 		distributed_host_heard.time = system_milliseconds();
++		if (distributed_host_time == NONE || header.game_time > distributed_host_time)
++		{
++			distributed_host_time = header.game_time;
++#ifdef HALO_HALO2
++			distributed_host_time_received = distributed_host_heard.time;
++#endif
++		}
+ 	}
+ 	if ((distributed_handling_batch || header.type != _distributed_message_damage_events) &&
+ 		distributed_message_stale(machine_index, &header))
+diff --git a/source/game/game_time.c b/source/game/game_time.c
+--- a/source/game/game_time.c
++++ b/source/game/game_time.c
+@@ -83,6 +83,9 @@
+ #include "scenario/scenario.h" /* port: global_structure_bsp_try_and_get */
+ /* port/linux/game/network_distributed.c's */
+ void network_distributed_tick(void);
++#ifdef HALO_HALO2
++long distributed_h3_campaign_ticks(long local, long due, long cap, real rate);
++#endif
+ /* port/linux/game/determinism_check.c's */
+ void determinism_check_tick_end(void);
+ 
+@@ -653,6 +656,12 @@
+ 				long final_local_time;
+ 				long maximum_possible_server_time;
+ 
++#ifdef HALO_HALO2
++				if (game_connection() == _game_connection_network_client && !game_time_held() &&
++					!game_time_client_guard.engaged && game_time_client_guard.ticks_left == 0)
++					ticks_elapsed = distributed_h3_campaign_ticks(game_time_globals->local_time,
++						ticks_elapsed, connection, ticks_per_second);
++#endif
+ 				final_local_time = game_time_globals->local_time + ticks_elapsed;
+ 				switch (game_connection())
+ 				{
+diff --git a/port/linux/game/network_test.c b/port/linux/game/network_test.c
+--- a/port/linux/game/network_test.c
++++ b/port/linux/game/network_test.c
+@@ -818,7 +818,7 @@
+ 		struct observer_result const *camera = observer_get_camera(0);
+ 
+ 		platform_log("network test: tick %ld%s | items %ld (+%ld -%ld !%ld x%ld) | %s to %ld | sent %ld received %ld corrected %ld"
+-			" | hits %ld dealt %ld rejected %ld replayed %ld | local %ld camera (%.1f %.1f %.1f) respawn %ld | sight %ld",
++			" | hits %ld dealt %ld rejected %ld replayed %ld | local %ld camera (%.1f %.1f %.1f) respawn %ld | sight %ld | host_tick %ld",
+ 			game_time_get(), line, ground_items, creates, deletes, failures, removed,
+ 			game_engine_can_score() ? "playing" : "game over",
+ 			game_engine_running() ? (long)game_engine_get_variant()->universal_variant.score_to_win : 0L,
+@@ -827,7 +827,7 @@
+ 			local_player_index == NONE ? -1L : (long)DATUM_INDEX_TO_ABSOLUTE_INDEX(local_player_index),
+ 			camera ? camera->position.x : 0.0f, camera ? camera->position.y : 0.0f, camera ? camera->position.z : 0.0f,
+ 			local_player_index == NONE ? 0L : (long)player_get(local_player_index)->respawn_timer,
+-			network_damage_line_of_sight_refusals());
++			network_damage_line_of_sight_refusals(), distributed_latest_host_time());
+ 	}
+ }
+ 

@@ -375,3 +375,116 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_fall_marker(compiler, tmp_path):
+    text, marker = patched_function("0027-campaign-falls.patch", "static byte distributed_h3_fall_marker(")
+    # Exercise the sender, the actual BSP hold condition and the marker itself.
+    send = text[text.index("if (game_connection() == _game_connection_network_server)"):
+                text.index("state->unit_flags |= distributed_h3_fall_marker(state);") +
+                len("state->unit_flags |= distributed_h3_fall_marker(state);")]
+    first = text.index("if (network_coop_active() && scenario_leaf_index_from_point")
+    hold = text[first:text.index("\n\t}", first) + 3]
+    source, exe = tmp_path / "falls.c", tmp_path / "falls.exe"
+    source.write_text(r"""
+#include <assert.h>
+typedef unsigned char byte, boolean;
+#define HALO_HALO2 1
+#define NONE (-1)
+#define UNIT_WORLD_BOUND 50000
+#define _distributed_unit_placed_bit 1
+#define TEST_FLAG(value,bit) ((value) & (1 << (bit)))
+#define _game_connection_network_server 1
+static int h3=1, odst, coop=1, parts=1, installed, made, server=1, held;
+static int game_connection(void) { return server; }
+static int halo3_mode_active(void) { return h3; }
+boolean halo3odst_mode_active(void) { return odst; }
+boolean h3_level_parts_on(void) { return parts; }
+long h3_level_parts_installed(void) { return installed; }
+long h3_level_made_bsp(void) { return made; }
+static int network_coop_active(void) { return coop; }
+static int distributed_point_valid(int const *p, int bound) { return *p < bound; }
+static int scenario_leaf_index_from_point(int const *p) { return *p > 0 ? NONE : 0; }
+static struct { struct { int position; } object; } body;
+#define object_get(i) (&body)
+struct distributed_unit_state { struct { short k; } velocity; int position; byte flags, unit_flags; };
+""" + marker + r"""
+static void send_state(struct distributed_unit_state *state) {
+    """ + send + r"""
+}
+static void correct(struct distributed_unit_state *state) {
+    held=1;
+    """ + hold + r"""
+    held=0;
+}
+int main(void) {
+    struct distributed_unit_state s={{-1},1,2,3};
+    for (installed=0; installed<32; installed++) {
+        s.unit_flags=3; server=0; send_state(&s); assert(s.unit_flags==3);
+        correct(&s); assert(held);
+        server=1; send_state(&s); assert((s.unit_flags&3)==3);
+        correct(&s); assert(!held);
+        installed^=1; correct(&s); assert(held); installed^=1;
+    }
+    correct(&s); assert(held);
+    installed=-1; made=31; correct(&s); assert(held);
+    parts=0; correct(&s); assert(!held);
+    s.velocity.k=0; correct(&s); assert(held);
+    s.velocity.k=-1; s.flags=0; correct(&s); assert(held);
+    s.flags=2; h3=0; correct(&s); assert(held);
+    h3=1; odst=1; correct(&s); assert(held);
+    odst=0; s.position=UNIT_WORLD_BOUND; correct(&s); assert(held);
+    s.position=0; assert(!distributed_h3_fall_marker(&s)); correct(&s); assert(!held);
+    s.position=1; coop=0; assert(!distributed_h3_fall_marker(&s)); correct(&s); assert(!held);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_clock_recovery(compiler, tmp_path):
+    text, pace = patched_function("0027-campaign-falls.patch", "long distributed_h3_campaign_ticks(long local,")
+    assert "!game_time_client_guard.engaged && game_time_client_guard.ticks_left == 0" in text
+    source, exe = tmp_path / "clock.c", tmp_path / "clock.exe"
+    source.write_text(r"""
+#include <assert.h>
+typedef unsigned char boolean;
+typedef float real;
+#define TICKS_PER_SECOND 30
+#define CLIENT_CLOCK_WINDOW_MILLISECONDS 2000
+#define CLIENT_CLOCK_AHEAD_TICKS 15
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define MAX(a,b) ((a)>(b)?(a):(b))
+static long distributed_host_time=120;
+static unsigned long now=5000, distributed_host_time_received=5000;
+static real distributed_own_round_trip;
+static struct { int heard; } distributed_host_heard={1};
+static int h3=1, odst, coop=1, sync=1;
+static int halo3_mode_active(void) { return h3; }
+boolean halo3odst_mode_active(void) { return odst; }
+static int network_coop_active(void) { return coop; }
+static int network_objects_client_synchronized(void) { return sync; }
+static unsigned long system_milliseconds(void) { return now; }
+""" + pace + r"""
+#define STEP(t) distributed_h3_campaign_ticks(t,1,30,30.f)
+int main(void) {
+    assert(STEP(105)==2 && STEP(120)==1 && STEP(122)==0);
+    assert(distributed_h3_campaign_ticks(105,1,1,30.f)==1);
+    assert(distributed_h3_campaign_ticks(105,0,30,30.f)==0);
+    assert(distributed_h3_campaign_ticks(105,5,5,30.f)==5);
+    assert(distributed_h3_campaign_ticks(105,1,30,0.f)==1);
+    assert(STEP(40)==1 && STEP(200)==1);
+    distributed_own_round_trip=6; assert(STEP(124)==1);
+    distributed_own_round_trip=0; now+=200; assert(STEP(125)==1);
+    now+=1800; assert(STEP(122)==1 && STEP(105)==1);
+    now=5000; sync=0; assert(STEP(105)==1);
+    sync=1; h3=0; assert(STEP(105)==1);
+    h3=1; odst=1; assert(STEP(105)==1);
+    odst=0; coop=0; assert(STEP(105)==1);
+    coop=1; distributed_host_time=-1; assert(STEP(122)==1);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

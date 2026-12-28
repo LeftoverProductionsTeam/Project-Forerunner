@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+## Ark Halo 3 co-op falls — private patch 0027
+
+For matching PC Ark builds based on f901146bd0, use the existing Halo 3
+campaign launch and map formats. The exercised path is MCC Sierra 117
+on loopback. No new script, editable property, asset serialization,
+rebuild of the map or LiveLink operation is needed. Restart both peers
+on the updated runtime. Do not encode fall state in the scenario.
+
+The host marks descending, unseated players outside collision with the
+currently installed section ordinal (0–31). The guest keeps the floor
+hold for a missing or different section or an absent marker. The marker
+uses the high six bits of Ark’s optional unit flags. Preserve the low
+two camouflage flags. The existing network test log appends host_tick
+to identify the most recent host time received. It is context for
+comparing the same local ticks, not a replacement snapshot timestamp.
+Check movement through the fall, death, reappearance and inventory on
+both players. Do not infer public or mixed-version compatibility.
+
 ## Ark campaign ammunition — private patch 0026
 
 Halo 2 and Halo 3 campaign profiles in Ark’s existing map readers only.
