@@ -1,5 +1,16 @@
 # Spark–Forerunner integration contract status
 
+## Halo 2 Preview 65 — single-weapon pickups
+
+For an edited single-entry itmc with a supported weap reference,
+Preview 65 resolves the referenced tag before building the equipment
+slots. A collection named for its old weapon can keep that name.
+energy_blade maps to energy_sword. Missing, unsupported and non-weapon
+references retain the collection fallback. Multiple permutations keep
+the existing weighted behavior. Restart the level on both peers with
+the same edited cache and Preview 65. No new controls or file format.
+[Lockout acceptance](TEST_EVIDENCE.md).
+
 ## Ark Preview 64 and traced Halo 1 materials
 
 Preview 64 skips unused ranges between MCC Halo 3 page requests when

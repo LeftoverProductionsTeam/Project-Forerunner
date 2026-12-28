@@ -1,13 +1,13 @@
 # Forerunner upstream feature matrix
 
-## Halo 2 single weapon collections — source 0065, installed 0064
+## Halo 2 single weapon collections — Preview 65
 
 Development 3983044258 still keys a single item by collection name.
 The Forerunner patch extends BirchWoodGod's
 [Ark conversion](https://github.com/ChupathingyCE/chupathingyce/pull/3017)
 to resolve a single supported weapon before planning and emitting pickup
 slots and starting equipment. Weighted lists keep their normal selection.
-Full companion and Spark Lockout playtest pending.
+Private Windows companion and Spark Lockout pickup passed on two local peers.
 
 ## Traced environments and Ark page reads
 

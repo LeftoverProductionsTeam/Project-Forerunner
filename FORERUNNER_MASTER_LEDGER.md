@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+## Halo 2 Preview 65 — Lockout
+
+Two rendered local peers matched the Spark-authored weapon swap and
+the guest taking the sword. The same map failed with Preview 64.
+This closes the confirmed single-weapon pickup defect. [Evidence](TEST_EVIDENCE.md).
+
 ## Windows tracing and Ark Preview 64 — installed 8198b197e7c
 
 Both executable names, component identities, installed discovery,
@@ -467,8 +473,8 @@ Historical streaming deferrals below are superseded for the cases exercised.
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
 890 distinct focused cases plus sixteen integrated Windows campaign cases.
-One additional isolated Halo 2 item reference case for 0065. Still
-requires a grouped component build and Spark Lockout pickup verification.
+One additional isolated Halo 2 item reference case for 0065. The
+paired Spark Lockout gameplay comparison counts as supporting evidence.
 Four new cases cover traced specular response, authored layer repeats,
 baked outdoor exposure and compressed MCC range skips. Extended mip planning, packaging credits
 and render comparisons receive no extra count.

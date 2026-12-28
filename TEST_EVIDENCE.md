@@ -1,13 +1,30 @@
 # Forerunner test evidence
 
+## Preview 65 — actual Spark Lockout pickup
+
+Private 13ab96f18f component dc6ccbcbdcf1e13e419d1541d306ed132c708cae0c0cca32799bbdc601373b89,
+notices 39308a168b09fbdedf8851954b3512831a9f6143312ed871d10800a8579eae86.
+Configure 90.20 s, FFmpeg 93.03 s, Win64 147.86 s with four workers.
+892.5 MiB peak compile tree commit, 1281299379 temporary build bytes
+before cleanup. A separate build was needed after Spark confirmed
+that Preview 64 played the wrong weapons on both peers.
+
+Spark two-player rendered acceptance on edited Lockout
+e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b.
+Same first three spawns at tick 33. Preview 64 gave battle rifle,
+battle rifle, blade through the old collection labels. Preview 65
+gave blade, blade, battle rifle on both peers. Without an equipment
+grant, blade 104 (slot 103), definition aba, appeared in guest inventory
+at tick 120. Holder 99 matched on both peers at 123. Both rendered
+through 840. Evidence supplied by Spark, local only. Fixture disposed.
+
 ## Source after 8198b197 — Halo 2 single-item collections
 
 All 65 patches applied to a private index at f901146bd0. Compiled
 test_halo2_single_weapon_collection exercised the real patched lookup
 with synthetic cache responses. Energy blade and shotgun overrides,
 unknown, missing, wrong-group, weighted and vehicle fallbacks passed.
-Three source/credit checks passed. This does not demonstrate a full
-companion build or the real Lockout pickup. Installed Preview stays at 64.
+Three source/credit checks passed. Subsequent paired qualification appears above.
 
 ## Installed 8198b197e7c, Windows x64
 
