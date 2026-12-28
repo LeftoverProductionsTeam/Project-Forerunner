@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 13cedb6698 — dedicated Halo 2 and 3 Preview 60
+
+Guardian and Lockout MCC passed short private dedicated checks with
+two bots and one rendered guest. Matched tag tables and weapon IDs.
+Host clock differences within one tick from sample 107 on Guardian
+and 60 on Lockout. Guardian dedicated peak commit fell 366 MiB in
+the controlled comparison. Lockout had little memory change.
+Entry stalls, temporary ammo differences, long matches and public
+interoperability remain open. Both executable names, approved map
+startup and Spark discovery passed. [Measurements](TEST_EVIDENCE.md).
+
 ## Halo CE campaign finale — The Maw to The Pillar of Autumn
 
 Installed f5771198dc. Assisted escape triggered the stock ending.

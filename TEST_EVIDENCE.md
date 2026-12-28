@@ -1,5 +1,88 @@
 # Forerunner test evidence
 
+## Dedicated Halo 2 and Halo 3 MCC Preview 60 on Win64 13cedb6698
+
+Private Ark Preview on ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca,
+network stamp 4. Milenko [#4367](https://github.com/ChupathingyCE/chupathingyce/pull/4367)
+dedicated load work adapted in 2f5ef2e2e9. MrBruh and Milenko clock
+sources credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). Default
+Nightly and separate Stable comparison unchanged.
+
+Same Preview 58 executable, 96b617b6774fd93102092ee4998793ecc9555b3c3a8b9aef14fd064a5cd36a6a.
+One local dedicated server, two bots, one Vulkan guest with ordinary
+bot inputs, Slayer to 25, 640×480 capped at 30, through tick 570.
+One run per condition, default first then HALO_H2_HEADLESS=0.
+Peak Windows server process MiB, no guest memory included.
+
+| MCC level | Full commit | Default commit | Full working set | Default working set |
+|---|---:|---:|---:|---:|
+| Halo 3 Guardian | 2488.37 | 2122.26 | 1130.94 | 843.98 |
+| Halo 2 Lockout | 1976.23 | 1975.90 | 544.07 | 540.36 |
+
+Guardian saved 366.11 MiB peak commit (14.7%). No material Lockout
+saving or general loading speedup established. Both modes had
+Guardian aim divergence during entry and about 10–11 ticks of
+Lockout drift. Lockout default peaked at 4.617 world units apart
+during a fall. Same tag fingerprints with and without texture work.
+No thresholds changed.
+
+Preview 59 first corrected same-edition Halo 2. Guardian still had two
+position divergences at entry. The client took older clock updates at
+ticks 60 and 120 despite newer state having arrived. 0060 takes the
+latest ordered clock update in the frame, then bounds simulated steps
+by the elapsed budget and fresh synchronized host state. No time jump
+from datagrams. 60 patches applied from base, the two edited source
+files matched the private tree. Four focused compiled clock and credit
+checks passed. Preview 60 03508041cbe4137e13a96840cdb82107d47f4036a375d6930b2143c76adb9c99,
+notices 91f3b78bbc380f8236b6d1f8144e231355d3a9fe05e1a9d9a31ddc8ebde2f603.
+
+| Default Preview 60 | Guardian | Lockout |
+|---|---:|---:|
+| Tag rows identical | 7583 | 6761 |
+| Fingerprint both peers | 866b12e005aac8bc | d7965b0dd486dda2 |
+| Live matching weapon ID samples | 45/45 | 54/54 |
+| Samples with different ammunition | 7 | 3 |
+| Persistent net_compare divergences | 0 | 0 |
+| Max location difference from tick 180, world units | 0.153 | 0.262 |
+| Dedicated peak commit MiB | 2122.30 | 1976.55 |
+| Guest first reported tick, elapsed s | 107 at 53.03 | 33 at 29.95 |
+| Frames after first 100 on map | 288 | 397 |
+| FPS at 30 cap | 28.99 | 30.00 |
+| P95 / P99 ms | 40.16 / 80.39 | 33.34 / 33.37 |
+| Worst after first 100 frames, ms | 87.00 | 33.41 |
+| Worst including entry ms | 3585.60 | 1751.90 |
+
+Guardian remained within one tick of latest host time from first
+sample, Lockout from tick 60 after an initial 12 tick gap. Both ended
+with equal zero scores. A transient Lockout round-count discrepancy
+did not persist. No scoring, full-match, remote or independent hardware
+claim. Guardian entry latency and tail frames remain open. Timing
+includes capture and tag logging. Distribution and bot paths vary.
+Reviewed guest Vulkan HUD and world images before disposal, SHA-256
+Guardian ca9867e6a16921bbed732349e092e6a56e98ee1881189fde2b627255ece2c8ab,
+Lockout 2e068f5bae595ea2e32de5e296be445ca247395cf059109c2222185cece4afa2.
+
+Initial private configure 74.14 s, FFmpeg 89.08 s, first compile
+failed on a brace after 106.72 s. Corrected incremental 65.83 s,
+then 5.78 and 5.27 s on four workers. Final incremental peak tree
+commit 201.9 MiB. Final sessions 68.2 and 47.52 s. Largest observed
+working directory after sessions 1,362,557,179 bytes, largest
+temporary LAN stage 291,096,134 bytes sampled before cleanup.
+
+Installed Latest 13cedb6698. forerunner.exe and halo.exe SHA-256
+1eb9b12d0f59323bdf58e40b9e300916a6e42b5f25a82175c02a7e516e77d9b3.
+Main incremental build 8.17 s, peak tree commit 204.1 MiB. Update
+415.69 s including the Spark queue. Existing rendered hidden checks
+advanced MegaWorld c0837526 / 3ebc17a6 in 30.98 s and restored forest
+941c55ae / 10ff8461 in 30.92 s, no full mission replay. Both names
+returned the same capabilities, patch 60, network stamp 4. Installed
+component, notices, named credits and authoring catalog checks passed.
+Verified Previous halo.exe and both map/sidecar pairs unchanged.
+Bytes after cleanup, Latest 3,389,348,770 (+3,694), Previous
+2,507,067,452 (unchanged), build/windows64 470,783,377,
+build/downloads 11,011,364, build/bgfx 271,372,479 and playtest-data
+1,175,320,923 (restored). No private Ark workspace retained.
+
 ## Installed Win64 f5771198dc — two-player stock CE finale
 
 `tools/test_coop_checkpoint.py::test_windows_campaign_sessions` with
