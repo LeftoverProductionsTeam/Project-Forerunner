@@ -1,5 +1,65 @@
 # Forerunner test evidence
 
+## Ark Preview 45 — private Win64 campaign comparison
+
+Source 8bb5883a1e, Ark f901146bd0 + 0001–0045, executable
+fedb3c66ac0b8050f4dc9d2cf4b788017d716f55f3c0c4e02e93784b81c1ee42.
+The 18 changed files in the build matched a fresh application of
+the patch stack byte for byte. All 19 focused cases passed across
+two groups, including the corrected credit check. The camera test
+compiles the actual dispatch and point interpolation and checks
+title isolation, the held shot, invalid input and handoff. The new
+filters test exercises every weapon slot and gravity filtering.
+The loading test is upstream source inspection.
+
+The Storm on MCC, 040_voi, two loopback clients on one machine,
+Vulkan 640×480 at 30 FPS, seeds 9 and 12, no motion input or
+cinematics. Fresh profiles and directories. Installed 37 ran first,
+private 45 second. No OS or driver cache purge. One pair each.
+Start to sample is wall time from each process launch through
+observation of tick 31 at half-second polling resolution.
+Cover timing starts later in 45 and cannot measure actual time saved.
+
+| Build and peer | Start to sample s | Cover s | Frames after 150 | FPS | P95 / P99 / max ms | Peak commit MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| 37 host | 61.30 | 55.64 | 701 | 29.46 | 35.80 / 55.61 / 87.72 | 5640 |
+| 37 guest | 59.38 | 53.80 | 794 | 30.00 | 38.28 / 44.74 / 52.07 | 4466 |
+| 45 host | 54.94 | 32.09 | 737 | 29.53 | 37.94 / 55.05 / 87.23 | 5542 |
+| 45 guest | 53.22 | 31.94 | 775 | 30.00 | 35.05 / 40.88 / 44.75 | 4464 |
+
+Including entry, longest frames were 4031 / 3998 ms before and
+3784 / 3628 ms after. Desktop VRAM drops peaked at 2989 and 2993
+MiB. No sustained host frame pacing improvement established.
+Both runs showed the same tick 31 guest disagreement on player 0
+(6.34 world units, unseated, 384 vs 512 reserve) and player 1 not
+yet alive there. Both players matched riding, alive and inventory
+for all 32 following observations per player through tick 990.
+Maximum later positional difference 0.67. No persistent comparison
+failures. Preview 45 adjusted 11 hull points each for the Warthog
+and Mongoose. Inspected both players’ frame 2100 with convoy and HUD.
+No independent-machine, driving input or full mission claim.
+
+Halo 2 MCC Cairo Station, normal campaign menu path, scripted skips,
+Vulkan 960×540. Checkpoint tick 1 written in 50 ms. At tick 800 still
+in the unarmed opening. 970 level frames after 150, 30.00 FPS,
+P95/P99/max 33.91 / 39.49 / 52.78 ms. Peak commit 4691 MiB.
+
+Halo 2 MCC Delta Halo, 05a_deltaapproach, same 960×540 Vulkan
+settings. Scripted right stick click, swap, zoom and release.
+Frame 1080 shows a circular 2× rocket scope, reticle and checkpoint
+message. Frame 1305 shows the unzoomed launcher. BMP 1080 SHA-256
+556e42607c57c50586c65fa3116c9f09bf16ea9209667598fee04bff87dbfc0f.
+Checkpoint writes through tick 583. No restart claimed here.
+960 level frames after 150, 29.51 FPS, P95/P99/max 33.85 / 42.00 /
+219.31 ms. Peak commit 3875 MiB. No assertion about other scopes.
+
+Guarded Ark configuration 66.45 s, FFmpeg 85.62 s, Windows
+138.59 s, peak 912.6 MiB commit. Final incremental link and
+compile 12.97 s plus 0.64 s dependency check, 205.9 MiB peak.
+Build tree 1,273,240,801 bytes. Largest measured QA directory
+3,113,722,598 bytes during the new two-client session. This is
+a sample, not a continuous high-water measurement.
+
 ## Installed Win64 1680086bbc — campaign recovery and Preview 37
 
 Both Latest executables returned the same catalog, Windows x64
