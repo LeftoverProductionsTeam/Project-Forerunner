@@ -1,0 +1,29 @@
+Subject: Halo 2: a deleted crate gives its physics body back
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 09:41:18 -0500
+Original-Commit: cf0855cdb9519ce9d0439a1ffa3b67ee913d879d
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+https://github.com/ChupathingyCE/chupathingyce/pull/4384
+
+diff --git a/port/linux/game/halo2/ragdolls_props.c b/port/linux/game/halo2/ragdolls_props.c
+index 559dbfaf34..e6882be3c4 100644
+--- a/port/linux/game/halo2/ragdolls_props.c
++++ b/port/linux/game/halo2/ragdolls_props.c
+@@ -6281,6 +6281,15 @@ void ragdolls_props_tick(
+ 
+ 			if (absolute_index >= 0 && absolute_index < MAXIMUM_OBJECTS_PER_MAP)
+ 				props.slot_by_object[absolute_index] = 0;
++			/* (its body back to the pool: one deleted awake - Elongation's
++			crates, falling into the eraser's volume - kept it, and once the
++			pool's 24 were gone none woke: crates piled up asleep at the
++			belts' ends, the script making each again while it was there) */
++			if (prop->body >= 0 && prop->body < PROPS_BODIES && props_bodies[prop->body].owner == index)
++				props_bodies[prop->body].owner = NONE;
++			prop->body = NONE;
++			prop->particles = NULL;
++			prop->rest = NULL;
+ 			prop->state = _prop_free;
+ 			continue;
+ 		}

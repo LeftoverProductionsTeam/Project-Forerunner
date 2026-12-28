@@ -1055,6 +1055,96 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_halo2_map_reads_and_prop_recycling(compiler, tmp_path):
+    """Exercise Milenko's #4382 and #4384 patch bodies, including the fallback and stale-owner cases."""
+    def additions(filename):
+        lines = (PATCHES / filename).read_text(encoding="utf8").splitlines(True)
+        return "".join(line[1:] for line in lines if line.startswith("+") and not line.startswith("+++"))
+
+    cache = additions("0061-h2-string-reads.patch")
+    preload, lookup = cache.split("\t\tif (cache->xbox_strings)")
+    # The outer closing brace is unchanged context in the diff.
+    load = preload[preload.index("if (cache->xbox_string_count &&"):preload.rindex("free(cache->xbox_strings);")] + "}"
+    lookup = "if (cache->xbox_strings)" + lookup
+    release = additions("0062-h2-crate-bodies.patch")
+    source = tmp_path / "map_and_props.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#define FALSE 0
+#define NONE (-1)
+#define PROPS_BODIES 24
+enum {
+""" + cache[:cache.index("/* (the Xbox's)")] + r"""
+};
+struct cache {
+    unsigned long xbox_string_count, xbox_string_size, xbox_string_offsets, xbox_string_data;
+    unsigned char *xbox_strings, *files[1];
+    unsigned long file_sizes[1];
+};
+static int calls, fail;
+static int file_read_at(unsigned char *src, unsigned long off, unsigned char *dst, unsigned long len) {
+    if (++calls == fail) return 0;
+    memcpy(dst, src + off, len);
+    return 1;
+}
+static unsigned long read_le32(unsigned char *p) {
+    return p[0] | (p[1]<<8) | (p[2]<<16) | ((unsigned long)p[3]<<24);
+}
+static void open_table(struct cache *cache) {
+""" + load + r"""
+}
+static int lookup(struct cache *cache, unsigned long index, char *out, long out_size) {
+    unsigned long at, n;
+""" + lookup + r"""
+    return -1; /* falls through to the existing file reader */
+}
+static struct { int owner; } props_bodies[PROPS_BODIES];
+struct prop { int body; void *particles, *rest; };
+static void release(struct prop *prop, int index) {
+""" + release + r"""
+}
+int main(void) {
+    unsigned char map[12] = {0,0,0,0,4,0,0,0,'s','m','g',0};
+    struct cache c = {2,4,0,8,NULL,{map},{sizeof(map)}};
+    char out[8];
+    int i;
+    open_table(&c);
+    assert(c.xbox_strings && calls==2);
+    for (i=0; i<1000; i++) assert(lookup(&c,0,out,sizeof(out))==1 && !strcmp(out,"smg"));
+    assert(lookup(&c,0,out,3)==1 && !strcmp(out,"sm"));
+    assert(!lookup(&c,1,out,sizeof(out)) && !lookup(&c,2,out,sizeof(out)) && calls==2);
+    free(c.xbox_strings);
+    c.xbox_strings=NULL;
+    fail=4;
+    open_table(&c);
+    assert(!c.xbox_strings && calls==4 && lookup(&c,0,out,8)==-1);
+    c.file_sizes[0]--;
+    open_table(&c);
+    assert(!c.xbox_strings && calls==4);
+    for(i=0;i<PROPS_BODIES;i++) props_bodies[i].owner=NONE;
+    for(i=0;i<10*PROPS_BODIES;i++) {
+        int b=i%PROPS_BODIES;
+        struct prop p={b,out,map};
+        assert(props_bodies[b].owner==NONE);
+        props_bodies[b].owner=i;
+        release(&p,i);
+        assert(p.body==NONE && !p.particles && !p.rest && props_bodies[b].owner==NONE);
+    }
+    struct prop stale={0,out,map};
+    props_bodies[0].owner=17;
+    release(&stale,18);
+    assert(props_bodies[0].owner==17 && stale.body==NONE);
+    release(&stale,18);
+    return 0;
+}
+""", encoding="utf8")
+    exe = tmp_path / "map_and_props.exe"
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_halo2_indoor_caster_state(compiler, tmp_path):
     patch = "0050-h2-indoor-shadows.patch"
     _, sun = patched_function(patch, "boolean h2_sun_shadows_in_sun(")
