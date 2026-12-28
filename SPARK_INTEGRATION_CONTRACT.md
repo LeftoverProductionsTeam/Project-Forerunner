@@ -270,8 +270,10 @@ timing. Installed CE f7dfe566 read all three settings on fresh solo
 B40 starts. The first Covenant squad had 3/6/9 actors on Normal and
 3/5/6 on Legendary. After the cinematic, the two Legendary squads
 totalled 8/12/16 living actors across first contact and four in-session
-returns per setting. This verifies local counts. Service intervals,
-cross-process saves and network host rules need separate evidence.
+returns per setting. On B40 Normal, Save and Quit at 3x followed by
+a fresh process with Off and Campaign → Continue restored the saved
+3x rule. The two squads spawned after loading the checkpoint. Service
+intervals, legacy saves and network host rules need separate evidence.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement

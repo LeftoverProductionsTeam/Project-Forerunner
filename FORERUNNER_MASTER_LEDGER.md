@@ -440,8 +440,10 @@ Legendary's extra 1.5 rounded up to two. In [live combat](TEST_EVIDENCE.md)
 the two Legendary squads had 8/12/16 living units on first contact and
 after four in-session returns per choice. Normal 3x placed 15 after the
 checkpoint and again after each of three returns. No duplicate growth.
-Keep allied exclusions, local split-screen, old saves, mid-flight Continue,
-menu interaction and network host independence open.
+Campaign → New Game → B40 Normal, Save and Quit, then Continue after
+exit with Off restored tick 1003 and spawned the saved 3x population
+at 1065 (3 + 12). Keep allied exclusions, local split-screen, legacy
+saves, mid-flight Continue, settings interaction and host independence open.
 
 Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
 rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra

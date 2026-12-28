@@ -1,5 +1,39 @@
 # Forerunner test evidence
 
+## Installed CE — Bigger Battles retained through Campaign → Continue
+
+Win64 f7dfe566 and B40 as below. Disposable profiles and maps, no
+init.txt, console commands, forced checkpoint or scripted mission skip.
+Use HALO_NETWORK_TEST=log, 0.5 s actor samples, 640×480 window, fixed
+step, 60 cap, dummy audio, gamepad and HALO_TEST_INPUT_FILE. A copy
+of the existing test profile showed only the first level available.
+Unlock All Levels applies at profile creation. Exited that probe without
+playing (58.83 s, peak 2510.4 MiB, 1,196,838,230 stage bytes).
+
+Fresh profile through Profiles → Done with unlocks on. Selected Campaign
+→ New Game → Assault on the Control Room → Normal, config 3x. Watched
+insertion, took damage and paused at about 1395. Selected Save and Quit,
+returned to the main menu and exited. New process, same isolated save,
+new Off config, Campaign → Continue. The first actor sample was tick 1003
+on BSP 3 out of cinematic with zero controlled units. Position
+(37.586, 33.329, 47.950), full health and shields, weapon totals 360 and
+108. At 1065, encounter 16 squads 1 and 2 contained 3 and 12 controlled
+actors, matching the first process. These actors spawned after load.
+The same counts returned after another rewind. Damage continued. Save
+and Quit returned the same profile save SHA-256 on the second exit.
+No split-screen, legacy, pending passenger or mission win credit.
+
+- Profile save 0de22eba670265c3048a4680f839dcbe6c2e3875d4c8ff68bb301d303764f266
+- Level select frame 3760 1222abb3fb1fdbef4ee15debff80f8134639da3b934e79e208e8a8e518fbe1f0
+- Paused frame 6720 2878d343ddb6fbf82ce8f04dee7744f71af2aa2eaedf66fe5c4e90f0381875a3
+- Resumed frame 880 9a216e0d98bf443ad6578a84634fe32f929892c28d68f293a3e8f62d6ffdd65a
+
+Both processes exited 0 in 90.95 and 31.45 s. Peak commit 2666.5 and
+2641.0 MiB, desktop VRAM delta 435 MiB, minimum free RAM and commit
+12692/18392 MiB. Disposable stage 1,501,281,731 logical bytes removed.
+Profile frame 1920 showed Delta status overlapping difficulty. Saving
+frame 7440 referred to an Xbox on PC.
+
 ## Installed CE — Bigger Battles on Assault on the Control Room
 
 Win64 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f.
