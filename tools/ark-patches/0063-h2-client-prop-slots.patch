@@ -1,0 +1,107 @@
+Subject: Return deleted client prop slots before handling replacement names
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner extension to Milenko's prop management. Reuse the host cleanup,
+including 0062, and avoid clearing the replacement object's reverse index.
+Milenko 9ef1cbd835d2fcb7d0687c9f0f9b58b7b21a9376 https://github.com/ChupathingyCE/chupathingyce/pull/3104
+Milenko cf0855cdb9519ce9d0439a1ffa3b67ee913d879d https://github.com/ChupathingyCE/chupathingyce/pull/4384
+
+diff --git a/port/linux/game/halo2/ragdolls_props.c b/port/linux/game/halo2/ragdolls_props.c
+--- a/port/linux/game/halo2/ragdolls_props.c
++++ b/port/linux/game/halo2/ragdolls_props.c
+@@ -2905,20 +2905,65 @@
+ 	if (object_index != NONE && props.kind_count && props_made.count < PROPS_MAXIMUM_MADE)
+ 		props_made.objects[props_made.count++] = object_index;
+ }
+ 
+ static boolean props_wake(struct props_prop *prop, char const *why);
+ 
++/* A script may have reused the object's absolute index before this
++   tick. Do not clear a binding that already names its replacement. */
++static void props_forget_deleted(short index)
++{
++	struct props_prop *prop = &props.props[index];
++	long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(prop->object_index);
++
++	if (absolute_index >= 0 && absolute_index < MAXIMUM_OBJECTS_PER_MAP &&
++		props.slot_by_object[absolute_index] == index + 1)
++		props.slot_by_object[absolute_index] = 0;
++	/* (its body back to the pool: one deleted awake - Elongation's
++	crates, falling into the eraser's volume - kept it, and once the
++	pool's 24 were gone none woke: crates piled up asleep at the
++	belts' ends, the script making each again while it was there) */
++	if (prop->body >= 0 && prop->body < PROPS_BODIES && props_bodies[prop->body].owner == index)
++		props_bodies[prop->body].owner = NONE;
++	prop->body = NONE;
++	prop->particles = NULL;
++	prop->rest = NULL;
++	if (!prop->settled && props.unsettled > 0)
++		props.unsettled--;
++	prop->state = _prop_free;
++}
++
++/* Clients skip the host's physics loop. Reclaim their deleted entries
++   before allocating replacements, only on ticks with scripted spawns. */
++static void props_reclaim_client_slots(void)
++{
++	short index;
++
++	for (index = 0; index < props.count; index++)
++	{
++		struct props_prop *prop = &props.props[index];
++		struct object_datum *object;
++
++		if (prop->state == _prop_free)
++			continue;
++		object = object_try_and_get(prop->object_index);
++		if (!object || object->definition_index != prop->definition_index)
++			props_forget_deleted(index);
++	}
++}
++
+ /* the objects scripts made since the last tick, those that are loose
+ crates made props (the host wakes them: they fall where they were made,
+ onto a belt or into a pit) */
+ static void props_made_update(
+ 	void)
+ {
+ 	short index;
+ 
++	if (!props_authority())
++		props_reclaim_client_slots();
+ 	for (index = 0; index < props_made.count; index++)
+ 	{
+ 		long object_index = props_made.objects[index];
+ 		struct object_datum *object = object_try_and_get_and_verify_type(object_index, _object_mask_scenery);
+ 		struct props_prop *prop;
+ 
+@@ -6278,26 +6323,13 @@
+ 		if (prop->state == _prop_free)
+ 			continue;
+ 		object = object_try_and_get(prop->object_index);
+ 		/* (gone: a fusion coil blown up) */
+ 		if (!object || object->definition_index != prop->definition_index)
+ 		{
+-			long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(prop->object_index);
+-
+-			if (absolute_index >= 0 && absolute_index < MAXIMUM_OBJECTS_PER_MAP)
+-				props.slot_by_object[absolute_index] = 0;
+-			/* (its body back to the pool: one deleted awake - Elongation's
+-			crates, falling into the eraser's volume - kept it, and once the
+-			pool's 24 were gone none woke: crates piled up asleep at the
+-			belts' ends, the script making each again while it was there) */
+-			if (prop->body >= 0 && prop->body < PROPS_BODIES && props_bodies[prop->body].owner == index)
+-				props_bodies[prop->body].owner = NONE;
+-			prop->body = NONE;
+-			prop->particles = NULL;
+-			prop->rest = NULL;
+-			prop->state = _prop_free;
++			props_forget_deleted(index);
+ 			continue;
+ 		}
+ 		if (prop->state == _prop_asleep)
+ 		{
+ 			if (prop->rest_ticks != NONE)
+ 				prop->rest_ticks++;

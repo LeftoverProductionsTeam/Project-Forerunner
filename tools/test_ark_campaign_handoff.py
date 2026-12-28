@@ -1066,7 +1066,10 @@ def test_halo2_map_reads_and_prop_recycling(compiler, tmp_path):
     # The outer closing brace is unchanged context in the diff.
     load = preload[preload.index("if (cache->xbox_string_count &&"):preload.rindex("free(cache->xbox_strings);")] + "}"
     lookup = "if (cache->xbox_strings)" + lookup
-    release = additions("0062-h2-crate-bodies.patch")
+    current = "0063-h2-client-prop-slots.patch"
+    text, release = patched_function(current, "static void props_forget_deleted(short index)")
+    _, sweep = patched_function(current, "static void props_reclaim_client_slots(void)")
+    assert text.index("props_reclaim_client_slots();") < text.index("index < props_made.count")
     source = tmp_path / "map_and_props.c"
     source.write_text(r"""
 #include <assert.h>
@@ -1101,10 +1104,16 @@ static int lookup(struct cache *cache, unsigned long index, char *out, long out_
     return -1; /* falls through to the existing file reader */
 }
 static struct { int owner; } props_bodies[PROPS_BODIES];
-struct prop { int body; void *particles, *rest; };
-static void release(struct prop *prop, int index) {
-""" + release + r"""
+#define MAXIMUM_OBJECTS_PER_MAP 16
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(i) ((i)&0xffff)
+#define _prop_free 0
+struct props_prop { int body; void *particles, *rest; int object_index, definition_index, state, settled; };
+static struct {struct props_prop props[4]; int count, unsettled, slot_by_object[16];} props;
+static struct object_datum {int definition_index;} current_object={12};
+static struct object_datum *object_try_and_get(int id) {
+    return id==0x20003 || id==0x20004 ? &current_object : NULL;
 }
+""" + release + sweep + r"""
 int main(void) {
     unsigned char map[12] = {0,0,0,0,4,0,0,0,'s','m','g',0};
     struct cache c = {2,4,0,8,NULL,{map},{sizeof(map)}};
@@ -1124,19 +1133,27 @@ int main(void) {
     open_table(&c);
     assert(!c.xbox_strings && calls==4);
     for(i=0;i<PROPS_BODIES;i++) props_bodies[i].owner=NONE;
+    props.count=3;
+    props.props[1]=(struct props_prop){NONE,NULL,NULL,0x20003,12,1,1};
+    props.props[2]=(struct props_prop){NONE,NULL,NULL,0x20004,9,1,0};
+    props.unsettled=1;
+    props.slot_by_object[3]=2;
+    props.slot_by_object[4]=3;
     for(i=0;i<10*PROPS_BODIES;i++) {
         int b=i%PROPS_BODIES;
-        struct prop p={b,out,map};
+        props.props[0]=(struct props_prop){b,out,map,0x10003,12,1,1};
         assert(props_bodies[b].owner==NONE);
-        props_bodies[b].owner=i;
-        release(&p,i);
-        assert(p.body==NONE && !p.particles && !p.rest && props_bodies[b].owner==NONE);
+        props_bodies[b].owner=0;
+        props_reclaim_client_slots();
+        assert(props.props[0].body==NONE && !props.props[0].particles && !props.props[0].rest);
+        assert(props_bodies[b].owner==NONE && props.props[0].state==_prop_free);
+        assert(props.slot_by_object[3]==2 && props.props[1].state==1);
+        assert(!props.slot_by_object[4] && !props.unsettled && !props.props[2].state);
     }
-    struct prop stale={0,out,map};
-    props_bodies[0].owner=17;
-    release(&stale,18);
-    assert(props_bodies[0].owner==17 && stale.body==NONE);
-    release(&stale,18);
+    props.props[0]=(struct props_prop){0,out,map,0x10003,12,1,1};
+    props_bodies[0].owner=1;
+    props_reclaim_client_slots();
+    assert(props_bodies[0].owner==1 && props.props[0].body==NONE);
     return 0;
 }
 """, encoding="utf8")
