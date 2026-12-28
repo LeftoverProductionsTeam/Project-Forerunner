@@ -595,6 +595,9 @@ SAFE = dict(cpu=15, gpu=5, ram=16384, commit=16384, vram=8192, disk=65536)
 
 @pytest.fixture
 def idle_pc(tmp_path, monkeypatch):
+    # A real queued build can run this suite. The simulated occupied
+    # slot is deliberately never released during the refusal check.
+    monkeypatch.delenv("FORERUNNER_QUEUE_LATEST", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: SAFE)
     return tmp_path / "Spark-Forerunner-intensive-v1.lock"

@@ -1,0 +1,46 @@
+Subject: Keep Ark network test snapshots aligned after entry stalls
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner test instrumentation for MrBruh's distributed network test
+391e83b11f195721b6c3dd919bc9be295936e68d
+Leave test inputs, split joins, the protocol and simulation cadence unchanged.
+
+diff --git a/port/linux/game/network_test.c b/port/linux/game/network_test.c
+--- a/port/linux/game/network_test.c
++++ b/port/linux/game/network_test.c
+@@ -367,6 +367,7 @@
+ 	char pickup_weapon[64];
+ 	long score_to_win;
+ 	long logged_time;
++	long snapshot_tick;
+ 	/* download: the host's checksum, and the download started */
+ 	unsigned long download_version;
+ 	boolean download_started;
+@@ -2672,10 +2673,24 @@
+ 		network_test.elevator_ticked = game_time_get();
+ 		network_test_elevator();
+ 	}
++	/* Sample on game-second boundaries. An expensive frame during entry
++	   must not shift every comparison that follows it. Record only real
++	   ticks, never backfill missed observations or move timed actions. */
++	if (game_in_progress() && !main_menu_loaded)
++	{
++		long now = game_time_get();
++
++		if (now < network_test.snapshot_tick)
++			network_test.snapshot_tick = 0;
++		if (now / TICKS_PER_SECOND > network_test.snapshot_tick / TICKS_PER_SECOND)
++		{
++			network_test.snapshot_tick = now;
++			network_test_log_players();
++		}
++	}
+ 	if (game_in_progress() && !main_menu_loaded && game_time_get() - network_test.logged_time >= TICKS_PER_SECOND)
+ 	{
+ 		network_test.logged_time = game_time_get();
+-		network_test_log_players();
+ 		if ((network_test.mode == _network_test_host || network_test.mode == _network_test_join) &&
+ 			network_test.split_leave_seconds > 0.0f)
+ 		{

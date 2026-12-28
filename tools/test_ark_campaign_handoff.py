@@ -539,3 +539,186 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_scripted_guest_first_spawn(compiler, tmp_path):
+    """Opening script request only. Never respawn an existing or dead player."""
+    _, spawn = patched_function("0030-campaign-guest-boarding.patch",
+                                "void players_coop_spawn_scripted_rider(long player_index)")
+    source, exe = tmp_path / "rider.c", tmp_path / "rider.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stddef.h>
+#define NONE (-1)
+#define _game_connection_network_server 1
+#define COOP_LEVEL_START_TICKS 60
+static struct player_datum {
+    int quit_out_of_game;
+    struct { int deaths; } statistics;
+    long unit_index;
+} guest;
+static int server=1, coop=1, engine=0, tick=9, spawns;
+#define game_connection() server
+#define network_coop_active() coop
+#define game_engine_running() engine
+#define game_time_get() tick
+static struct player_datum *player_try_and_get(long index) { return index==1 ? &guest : NULL; }
+static void player_spawn(long index) { assert(index==1); ++spawns; guest.unit_index=51; }
+""" + spawn + r"""
+int main(void) {
+    guest.unit_index=NONE;
+    players_coop_spawn_scripted_rider(NONE);
+    players_coop_spawn_scripted_rider(8);
+    server=0; players_coop_spawn_scripted_rider(1);
+    server=1; coop=0; players_coop_spawn_scripted_rider(1);
+    coop=1; engine=1; players_coop_spawn_scripted_rider(1);
+    engine=0; tick=60; players_coop_spawn_scripted_rider(1);
+    tick=9; guest.quit_out_of_game=1; players_coop_spawn_scripted_rider(1);
+    guest.quit_out_of_game=0; guest.statistics.deaths=1; players_coop_spawn_scripted_rider(1);
+    assert(!spawns);
+    guest.statistics.deaths=0; players_coop_spawn_scripted_rider(1);
+    players_coop_spawn_scripted_rider(1);
+    assert(spawns==1 && guest.unit_index==51);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_section_recovery_and_queue(compiler, tmp_path):
+    """A refused switch cannot reuse another BSP's floor or cancel an active make."""
+    def body(name):
+        lines = (PATCHES / name).read_text().splitlines(True)
+        return "".join(line[1:] for line in lines if line.startswith(("+", " ")))
+    floor = body("0031-campaign-floor-recovery.patch")
+    guard = next(row for row in floor.splitlines() if "if (check && !floor_after" in row)
+    queue = body("0032-campaign-zone-priority.patch")
+    trim = queue[queue.index("void h3_level_parts_trim"):queue.index("for (bsp = 0; bsp < PARTS_MAXIMUM; bsp++)")]
+    urgent = queue[queue.index("parts_worker_urgent = TRUE;"):]
+    source, exe = tmp_path / "sections.c", tmp_path / "sections.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#define NONE (-1)
+#define TRUE 1
+#define FALSE 0
+#define PART_NONE 0
+#define PART_MAKING 1
+#define platform_log(...) ((void)0)
+#define __atomic_load_n(p, order) (*(p))
+static struct { int inside_valid, inside_bsp; } h3s;
+static struct { long queue[8], queued; int lock; } parts_worker;
+static struct { long on, installed, window_slots; unsigned long window_used;
+    struct h3_part { int state, window_plus1; } part[8]; } parts;
+static int parts_worker_urgent;
+static void pthread_mutex_lock(int *l) { assert(!*l); *l=1; }
+static void pthread_mutex_unlock(int *l) { assert(*l); *l=0; }
+static int h3_level_part_request(long bsp) { assert(parts_worker_urgent); return parts.part[bsp].state; }
+static int recover(int check,int floor_before,int floor_after,int installed) {
+""" + guard + r"""
+    return 1;
+    return 0;
+}
+""" + trim + r"""
+}
+static int urgent(long bsp) {
+    int state;
+""" + urgent + r"""
+int main(void) {
+    h3s.inside_valid=1; h3s.inside_bsp=0;
+    assert(!recover(1,0,0,4));
+    h3s.inside_bsp=4;
+    assert(recover(1,0,0,4));
+    assert(!recover(1,1,0,4) && !recover(1,0,1,4));
+    h3s.inside_valid=0; assert(!recover(1,0,0,4));
+    parts.on=1; parts.installed=2; parts.window_slots=5; parts.window_used=31;
+    for(int i=0;i<5;i++) {
+        parts.part[i].state=PART_MAKING;
+        parts.part[i].window_plus1=i+1;
+        if(i<4) parts_worker.queue[parts_worker.queued++]=i;
+    }
+    h3_level_parts_trim((1u<<0)|(1u<<3));
+    assert(parts_worker.queued==3 && parts.window_used==29);
+    assert(!parts.part[1].state && !parts.part[1].window_plus1);
+    assert(parts.part[4].state==PART_MAKING && parts.part[2].state==PART_MAKING);
+    assert(urgent(3)==PART_MAKING && urgent(3)==PART_MAKING);
+    assert(urgent(4)==PART_MAKING && !urgent(1));
+    assert(parts_worker.queue[0]==3 && parts_worker.queue[1]==0 && parts_worker.queue[2]==2);
+    assert(!parts_worker.lock && !parts_worker_urgent);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_cache_eviction(compiler, tmp_path):
+    """A stream stays at its original address when an older page is released."""
+    patch = "0033-campaign-page-reuse.patch"
+    text, drop = patched_function(patch, "H3_ALIGN static void kept_let_go(")
+    _, clear = patched_function(patch, "H3_ALIGN static void kept_let_go_all(struct h3_cache *cache)\n{")
+    _, budget = patched_function(patch, "H3_ALIGN static unsigned long long kept_budget(")
+    _, acquire = patched_function(patch, "H3_ALIGN static struct h3_kept *kept_for(")
+    fields = text[text.index("struct h3_kept\n"):text.index("/* (the log) bytes given")]
+    source, exe = tmp_path / "pages.c", tmp_path / "pages.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+#define H3_ALIGN
+#define H3_KEPT_MAXIMUM 3
+#define H3_ACCESS_PAGE_LEAST 2
+#define H3_WINDOW 64
+#define Z_OK 0
+#define TRUE 1
+#define kept_bytes_alloc malloc
+#define kept_bytes_free free
+#define platform_log(...) ((void)0)
+typedef int boolean;
+typedef struct stream { struct stream *self; } z_stream;
+static int streams;
+static int inflateInit2(z_stream *s,int bits) { assert(bits==-15); s->self=s; streams++; return 0; }
+static void inflateEnd(z_stream *s) { assert(s==s->self); streams--; }
+static const char *setting_value;
+#define getenv(key) setting_value
+#define kept_budget get_test_budget
+""" + budget + r"""
+#undef kept_budget
+#undef getenv
+static unsigned long long kept_budget(void) { return 20; }
+struct h3_page_request { int done, size; };
+struct h3_cache {
+""" + fields + "\n};\n" + drop + clear + acquire + r"""
+int main(void) {
+    setting_value = getenv("TEST_PAGE_MB");
+    assert(get_test_budget() == strtoull(getenv("TEST_EXPECT_BYTES"), NULL, 10));
+    struct h3_cache c={0};
+    struct h3_page_request r={0,1}, *items[]={&r};
+    #define PAGE(id,size) kept_for(&c,id,size,items,1)
+    assert(!PAGE(8,2) && !PAGE(8,21));
+    r.done=1; assert(!PAGE(8,3)); r.done=0;
+    struct h3_kept *a=PAGE(1,9), *b=PAGE(2,9);
+    assert(a && b && streams==2);
+    b->made=5;
+    assert(PAGE(3,9)==a);
+    assert(PAGE(2,9)==b && b->made==5);
+    assert(c.kept_bytes==18 && streams==2);
+    assert(PAGE(4,20) && streams==1);
+    assert(PAGE(5,3) && PAGE(6,3) && PAGE(7,3));
+    assert(PAGE(5,3) && PAGE(8,3));
+    assert(c.kept_count==3 && c.kept_bytes==9 && streams==3);
+    kept_let_go_all(&c);
+    assert(!c.kept_count && !c.kept_bytes && !streams);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    import os
+    for value, expected in [(None, 0), ("0", 0), ("1", 1 << 20), ("1024", 1 << 30),
+                            ("1025", 0), ("-5", 0), ("4mb", 0), ("9999999999999999999999", 0)]:
+        env = dict(os.environ, TEST_EXPECT_BYTES=str(expected))
+        env.pop("TEST_PAGE_MB", None)
+        if value is not None:
+            env["TEST_PAGE_MB"] = value
+        subprocess.run([exe], check=True, timeout=5, env=env)

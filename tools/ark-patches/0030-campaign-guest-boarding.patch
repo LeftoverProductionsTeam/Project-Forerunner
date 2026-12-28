@@ -1,0 +1,69 @@
+Subject: Allow a scripted co-op rider to board before the normal join delay
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner integration of xshxdex98's server-side co-op spawn gate
+8194c5a00b719eb470787cd00ab2496048a76e4d
+https://github.com/OpenCommunityEdition/OpenCE/pull/89
+and BirchWoodGod's roster and scripted seat paths
+74ff192479dfd80e631136c44d083650d35a3bbe
+https://github.com/ChupathingyCE/chupathingyce/pull/3995
+3aefc4c4018f392c266d8db492e081e23bb4e358
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+Preserve the delay for general starts, deaths and late joiners.
+
+diff --git a/source/game/players.c b/source/game/players.c
+--- a/source/game/players.c
++++ b/source/game/players.c
+@@ -2702,6 +2702,24 @@
+ 	return game_time_get() < COOP_LEVEL_START_TICKS || cinematic_in_progress() || !players_coop_room_to_spawn();
+ }
+ 
++#ifdef HALO_HALO2
++/* An opening vehicle_load_magic names its rider before the general
++   co-op join delay expires. Spawning beside the leader cannot work
++   once the leader boards. Only the server can grant this first body. */
++void players_coop_spawn_scripted_rider(long player_index)
++{
++	struct player_datum *player;
++
++	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
++		game_engine_running() || game_time_get() >= COOP_LEVEL_START_TICKS || player_index == NONE)
++		return;
++	player = player_try_and_get(player_index);
++	if (!player || player->quit_out_of_game || player->statistics.deaths != 0 || player->unit_index != NONE)
++		return;
++	player_spawn(player_index);
++}
++#endif
++
+ /* Co-op host: TRUE if a player who hasn't spawned on this level yet may
+ spawn now. The first player spawns at once (the level's script places them).
+ The others spawn beside a teammate (player_place_beside_teammate) once nothing
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -6078,6 +6078,22 @@
+ 				   convoy may name a different player for each vehicle. */
+ 				long unit = expression_player_unit(loaded);
+ 
++				if (unit == NONE && expression_player_number(loaded) > 0 && h3_coop_active() &&
++					game_connection() == _game_connection_network_server)
++				{
++					extern void players_coop_spawn_scripted_rider(long);
++					extern void h3_campaign_join_equipment(long);
++					long rider = h3_coop_player_index(expression_player_number(loaded));
++
++					if (rider != NONE)
++					{
++						players_coop_spawn_scripted_rider(rider);
++						unit = expression_player_unit(loaded);
++						if (unit != NONE)
++							h3_campaign_join_equipment(rider);
++					}
++				}
++
+ 				if (unit != NONE && object_try_and_get(unit) && object_get(unit)->object.parent_object_index == NONE)
+ 				{
+ 					/* (the made vehicle's seat of that kind - Halo 3's warthog_p is the kit Warthog's W-passenger:

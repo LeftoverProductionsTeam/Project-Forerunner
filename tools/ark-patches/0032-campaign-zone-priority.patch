@@ -1,0 +1,96 @@
+Subject: Halo 3 campaign: a part waited on is made next, and makes the zone set no longer needs are dropped
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Original-Author: BirchWoodGod <122767749+BirchWoodGod@users.noreply.github.com>
+Original-Date: Sat, 26 Dec 2026 09:48:50 -0600
+Original-Commit: be68ef8a792c76d8fefe8d985cebbcbca92d104d
+https://github.com/ChupathingyCE/chupathingyce/pull/4274
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+index e280278250..ef0863ee76 100644
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -7948,6 +7948,7 @@ static boolean teleport_switch(long bsp)
+ 	unsigned long long began = vita_host_time_us() / 1000ULL;
+ 	int state;
+ 
++	h3_level_part_request_urgent(bsp);
+ 	while ((state = h3_level_part_request(bsp)) != PART_READY_STATE && state != PART_FAILED_STATE && vita_host_time_us() / 1000ULL - began < 120000)
+ 		Sleep(5);
+ 	if (state != PART_READY_STATE)
+@@ -8277,7 +8278,9 @@ static void parts_switch_check(real_point3d const *point)
+ 	state = h3_level_part_request(bsp);
+ 	if (state != PART_READY_STATE && state != PART_FAILED_STATE)
+ 	{
+-		/* (not made yet: the worker's finish waited for - the game stops for it) */
++		/* (not made yet: made next - before the zone set's others still queued -, the worker's finish waited for -
++		the game stops for it) */
++		state = h3_level_part_request_urgent(bsp);
+ 		unsigned long long began = vita_host_time_us() / 1000ULL;
+ 
+ 		platform_log("h3 parts: the player at %.2f %.2f %.2f is in structure BSP %ld, its part not made yet: waited for", point->x, point->y,
+diff --git a/port/linux/game/halo2/h3_level_parts.inc b/port/linux/game/halo2/h3_level_parts.inc
+index 42a45a8ee6..3761afc7f5 100644
+--- a/port/linux/game/halo2/h3_level_parts.inc
++++ b/port/linux/game/halo2/h3_level_parts.inc
+@@ -748,11 +748,33 @@ held at once are some 400 MB. Not the part in, nor the first part (its
+ image is the level's own range), nor one being made */
+ void h3_level_parts_trim(unsigned long keep_mask)
+ {
+-	long bsp, freed = 0;
++	long bsp, freed = 0, k, n;
+ 	unsigned long bytes = 0;
+ 
+ 	if (!parts.on)
+ 		return;
++	/* (the worker's queued makes no BSP of the zone set needs, not begun yet, dropped: they were made one after
++	another before the zone set's own - The Covenant's (120) BSP 5 waited 9 s behind BSP 10 of the zone set before) */
++	pthread_mutex_lock(&parts_worker.lock);
++	for (k = n = 0; k < parts_worker.queued; k++)
++	{
++		struct h3_part *p;
++
++		bsp = parts_worker.queue[k];
++		p = &parts.part[bsp];
++		if ((keep_mask & (1UL << bsp)) || bsp == parts.installed || __atomic_load_n(&p->state, __ATOMIC_ACQUIRE) != PART_MAKING)
++		{
++			parts_worker.queue[n++] = bsp;
++			continue;
++		}
++		if (parts.window_slots && p->window_plus1 > 0)
++			parts.window_used &= ~(1UL << (p->window_plus1 - 1));
++		p->window_plus1 = 0;
++		p->state = PART_NONE;
++		platform_log("h3 parts: structure BSP %ld's make dropped before it began: no BSP of the zone set's", bsp);
++	}
++	parts_worker.queued = n;
++	pthread_mutex_unlock(&parts_worker.lock);
+ 	for (bsp = 0; bsp < PARTS_MAXIMUM; bsp++)
+ 	{
+ 		struct h3_part *p = &parts.part[bsp];
+@@ -828,6 +850,22 @@ int h3_level_part_request_urgent(long bsp)
+ 	parts_worker_urgent = TRUE;
+ 	state = h3_level_part_request(bsp);
+ 	parts_worker_urgent = FALSE;
++	/* (asked for before and still queued behind others: to the queue's front, the next the worker makes) */
++	if (state == PART_MAKING)
++	{
++		long k;
++
++		pthread_mutex_lock(&parts_worker.lock);
++		for (k = 1; k < parts_worker.queued && parts_worker.queue[k] != bsp; k++)
++			;
++		if (k < parts_worker.queued)
++		{
++			memmove(parts_worker.queue + 1, parts_worker.queue, (size_t)k * sizeof(long));
++			parts_worker.queue[0] = bsp;
++			platform_log("h3 parts: structure BSP %ld's make moved to the worker's front (waited on)", bsp);
++		}
++		pthread_mutex_unlock(&parts_worker.lock);
++	}
+ 	return state;
+ }
+ 
