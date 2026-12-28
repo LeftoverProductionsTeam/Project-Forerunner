@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## CE campaign — native checkpoint and AI fixture reconciliation
+
+On c29b50a2c5 (runtime sources as 8f6263c887), 50 distinct selected
+pytest cases passed. This reconciles deferred fixture notes with earlier
+grouped evidence, without adding them to the 852 total a second time.
+The first run passed 38 and could not find assert.h for two MSVC-target
+cases. With the project MSVC and SDK environment the two and ten
+additional cases passed. No ignored or skipped cases. Pytest 6.54 and
+4.73 seconds. Owned tree peak commit 64.6 and 123.6 MiB. Temporary
+directories disposed. No new game build.
+
+- test_coop_monitor.py all 18 including the seven negative controls.
+- test_coop_vehicles.py 12 dropship cases and both negative controls,
+  host-continue, initial scripted appearance, local campaign menu and
+  campaign timeslices. The native tests include repeated restores of a
+  partly unloaded dropship, queued extras, invalid profiles and capacity.
+- test_coop_nav_points.py four checkpoint guidance cases.
+- test_coop_checkpoint.py offline host record including FRCOOP01/02.
+- test_coop_wipe.py save and failure. test_campaign_combat.py.
+- test_coop_bsp_switch.py option, vehicle rescue, gather, rollback,
+  blocked and exclusions. These are isolated fixtures, not live crossings.
+
 ## CE campaign — The Silent Cartographer allied insertion
 
 Latest f7dfe566, stock B30 a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.

@@ -360,36 +360,18 @@ test_script_stale_objects.py in the same post-stream group. During
 campaign acceptance verify a30 retreat orders without partner teleport
 and a10 tunnel gate with a blocked partner. Check native opt-out.
 
-CE campaign Keep Vehicles after 8828379327. Source and menu checks only.
-In the next grouped post-stream run include coop_bsp_switch, Spark
-discovery and host option save/reopen. Check driver and passenger on
-both peers after a fall and a loading-zone gather, no duplicate move
-or return trigger, safe on-foot fallback when blocked, and default-off
-behavior. Combine with the pending host checkpoint session below.
-
-Host Continue after 1c225b681d. Capture homes only after successful
-native saves. Validate vehicle rows and tick before publishing the
-profile and before applying either FRCOOP image. Parsed the two save
-paths and five vehicle functions, generated the wipe, offline restore
-and vehicle fixtures. Include test_coop_checkpoint.py, test_coop_wipe.py,
-test_coop_nav_points.py and test_coop_vehicles.py in grouped checks.
-Exercise a failed save followed by revert, then Continue with both a
-spent vehicle copy and queued passengers. Native execution pending.
-
-CE combat after f3358b533e. Include tools/test_campaign_combat.py in
-the grouped native pass. Check large encounters, swarm counts, ally
-proximity and missing trigger/projectile fallback. Include speech, look
-and particle state in the next paired campaign replay comparison.
-Matched two function bodies and four cherry-picked changes against
-upstream. Fixture parsed only. No replay or native result yet.
-
-Campaign AI scheduling after 5a275e48b8. Generated the co-op vehicle,
-timing and regional fixtures. Compared scheduler bodies with OpenH1,
-parsed the timing fixture and checked 5,670 modeled ticks and 22,704
-player/percentage cases. After streaming include test_coop_vehicles.py
-and test_encounter_follow.py in the existing grouped native run. During
-the scaled campaign run compare unscaled and 3x actor service intervals,
-host tick cost and regional exclusions. No native or speed claim yet.
+[CE campaign fixture results](TEST_EVIDENCE.md) supersede streaming
+deferrals for Keep Vehicles, host recovery, combat and service timing.
+Native tests passed for rescue and gather, blocked exits and rollback,
+checkpoint guidance, failed saves, restored homes, FRCOOP01/02,
+combat fallback and AI service slots. Keep live checks separate.
+Verify occupied rescue after falls and loading-zone gathers on both
+peers, fallback and default-off behavior. Check Spark discovery and
+host option save/reopen, no duplicate move or return trigger and a
+failed save followed by revert. Check saved vehicle budgets and queued
+passengers together. Compare service intervals and host tick cost under
+load, including regional exclusions and encounter follow behavior. Campaign replay speech, look and particles remain
+open.
 
 Private B30 FHJ1 Warthog guest takeover passed through tick 1530
 (TEST_EVIDENCE.md, b07bd01f). The follow-up verified ejection without
@@ -417,21 +399,13 @@ and `direct:127.0.0.1:<port>` with public listing off. Still open: other forks,
 mid-vault connection loss and
 independent online qualification.
 
-Deferred campaign placements after d4a9055a29. Generated source fixtures
-and checked 7,737 independent queue cases and 4,096 row encodings.
-Include monitor wait, spacing, combat, idle and vehicle appearance,
-waiting/capacity and
-local restore in the same suite. After 56073a4f9f, campaign extras use
-biped dimensions and reserved starts. Exercise mixed heights under low
-ceilings, airborne starts, occupied firing positions and a packed room
-with no valid fallback in that pass. Include a late join, return from
-turn and an unscaled control. Check scripted actors and passenger counts.
-Source checks only during streaming. After 096ea07185 parsed generated
-idle/appearance helpers, compared wire fields with the prior revision and
-checked slot arithmetic for 8,192 combinations. Native tests pending.
-In the next scaled campaign pass use a50 with a late switch_bsp, save
-before the switch, then check guest counts, no stacked arrivals and no
-reinforcements from a cleared squad after Continue. Native checks pending.
+Deferred campaign placements. The native monitor, script wait, idle,
+firing-position spacing, appearance, queue capacity and local restore
+cases passed including negative controls. Still open in gameplay:
+mixed heights under low ceilings, airborne and occupied starts,
+a packed room, unscaled control, turn and return, and a50 late
+BSP switch after saving. Verify no stacked arrivals or revived cleared
+squads on Continue and late join.
 
 Local campaign Bigger Battles after 2e7d116454. Installed Win64 f7dfe566,
 stock B40, fresh solo profiles. At tick 15 the opening Covenant squad
@@ -454,23 +428,13 @@ Latest continued Previous 20b7a857 B40 at tick 1003 with the five
 existing enemies intact despite 3x. Later legacy spawns, mid-flight
 Continue and extended network combat remain open.
 
-Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
-rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra
-encodings in a model. Run test_coop_monitor.py alongside the passenger
-suite. Check an authored command-list wait in a scaled campaign with
-an extra still moving, then confirm a combat clear still requires its death.
-Native execution and gameplay remain pending.
-
-Host campaign passenger recovery. Production fixture extraction and clock
-ordering checked. Queue test_coop_vehicles.py and test_coop_nav_points.py
-with the next guarded suite. In the next two-peer campaign session, save
-between extra dropship passengers, revert twice and verify one remaining
-release per restored timeline on both peers. After ab21f0d942 include
-tools/test_coop_checkpoint.py and the profile/capacity rider cases.
-The host record codec and fixtures passed source parsing and load-order
-checks only. In the same session close and Continue between passengers,
-check remaining release, subsequent wipe, vehicle homes, guest visibility
-and unchanged solo saves. Retain an old FRCOOP01 read case.
+Host Extra Enemies. Native script wait and monitor tests passed.
+Verify live authored command completion with a moving extra and
+require its death for the combat clear. Native passenger profiles,
+capacity, retry timing, repeated reverts and old host records passed.
+In gameplay save between disembarkations, revert twice, close and
+Continue. Verify one remaining release per timeline on both peers,
+a subsequent wipe, vehicle homes and unchanged solo saves.
 
 CE page batching on top of 8e87b58057. Source fixture extracted. Independent
 planner model matched 500 mixed cases and 9,000 budget cases. Native batch
