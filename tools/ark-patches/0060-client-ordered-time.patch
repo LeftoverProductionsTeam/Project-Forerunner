@@ -1,0 +1,166 @@
+Subject: Keep the newest ordered host time in a delayed frame
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner follow-up to 0059. Multiple reliable clock updates can arrive
+in the same receive pass. Keep the latest, then simulate only the fresh
+remaining gap within the existing frame budget. No datagram clock jumps.
+Milenko, variable speed client guard adf781813f3b54cc26ebce6df1027fcc41e2a937
+MrBruh, host tick 0d548798e51ef174636be8a881cf86d4a5fa0d06
+Milenko, slow client guard f856568f9aa219f5d555b8ab6cdd64c8784ac12f
+
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -2017,81 +2017,89 @@
+ 	short player_index;
+ 
+ 	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+ 		return FALSE;
+ 	player_list = machine_get_player_list(machine_index);
+ 	if (!csmemcmp(distributed_machine_players[machine_index], player_list,
+ 		sizeof(distributed_machine_players[machine_index])))
+ 	{
+ 		return FALSE;
+ 	}
+ 	csmemcpy(distributed_machine_players[machine_index], player_list,
+ 		sizeof(distributed_machine_players[machine_index]));
+ 	distributed_machine_ready[machine_index] = FALSE;
+ 	for (type = 0; type < NUMBER_OF_DISTRIBUTED_MESSAGES; type++)
+ 		distributed_received_times[machine_index][type] = NONE;
+ 	distributed_sender_times[machine_index] = NONE;
+ 	csmemset(&distributed_round_trips[machine_index], 0, sizeof(distributed_round_trips[machine_index]));
+ 	csmemset(distributed_viewers[machine_index], 0, sizeof(distributed_viewers[machine_index]));
+ 	csmemset(&distributed_client_clocks[machine_index], 0, sizeof(distributed_client_clocks[machine_index]));
+ 	distributed_client_clocks[machine_index].window_tick = NONE;
+ 	csmemset(&distributed_client_identities[machine_index], 0, sizeof(distributed_client_identities[machine_index]));
+ 	host_evidence_reset_machine(machine_index);
+ 	for (player_index = 0; player_index < MAXIMUM_TRACKED_PLAYERS; player_index++)
+ 		distributed_seen[machine_index][player_index] = FALSE;
+ 	return TRUE;
+ }
+ 
+ long distributed_latest_host_time(
+ 	void)
+ {
+ 	return distributed_host_time;
+ }
+ 
+ #ifdef HALO_HALO2
+-static boolean distributed_pace_client(void)
++boolean distributed_pace_client(void)
+ {
+ 	extern boolean halo3odst_mode_active(void);
+ 	extern int halo2_mode_game(void);
+ 	return (halo3_mode_active() && !halo3odst_mode_active()) || halo2_mode_game() == 2;
+ }
+ 
+ /* A host clock jump can cover part or all of this frame. Never bank
+    the excess against subsequent frames, including after late join. */
+-long distributed_uncovered_ticks(long due, long taken)
++long distributed_uncovered_ticks(long due, long taken, long local)
+ {
+ 	if (taken <= 0 || !distributed_pace_client())
+ 		return due;
++	/* A reliable time update is sent once a second. Received snapshots
++	   may already be newer. Run only elapsed steps, never set the clock
++	   from a datagram or infer steps from stale or unsynchronized state. */
++	if (local >= 0 && distributed_host_time > local &&
++		distributed_host_time - local <= TICKS_PER_SECOND &&
++		network_objects_client_synchronized() && distributed_host_heard.heard &&
++		system_milliseconds() - distributed_host_time_received < CLIENT_CLOCK_WINDOW_MILLISECONDS)
++		return MIN(due, distributed_host_time - local);
+ 	return due > taken ? due - taken : 0;
+ }
+ 
+ /* After a long load either clock can remain a fraction of a second
+    behind. Run at most one extra simulation step on an ordinary frame.
+    A client ahead of fresh host time waits without rewinding its clock. */
+ long distributed_h3_campaign_ticks(long local, long due, long cap, real rate)
+ {
+ 	unsigned long age;
+ 	long allowance = 2;
+ 	long behind;
+ 
+ 	if (local < 0 || distributed_host_time < 0 || due <= 0 ||
+ 		!distributed_pace_client() ||
+ 		!network_objects_client_synchronized() || !distributed_host_heard.heard ||
+ 		!(rate > 0.f && rate <= 100.f * TICKS_PER_SECOND))
+ 		return due;
+ 	age = system_milliseconds() - distributed_host_time_received;
+ 	if (age >= CLIENT_CLOCK_WINDOW_MILLISECONDS)
+ 		return due;
+ 	behind = distributed_host_time - local;
+ 	if (behind > due + 1 && behind <= TICKS_PER_SECOND && due == 1 && cap > due)
+ 		return due + 1;
+ 	if (distributed_own_round_trip > 2.f)
+ 		allowance = distributed_own_round_trip >= CLIENT_CLOCK_AHEAD_TICKS ?
+ 			CLIENT_CLOCK_AHEAD_TICKS : (long)distributed_own_round_trip + 1;
+ 	if (behind < -TICKS_PER_SECOND)
+ 		return due;
+ 	allowance += (long)((real)age * rate / 1000.f);
+ 	return MIN(due, MAX(0, behind + allowance));
+ }
+ #endif
+ 
+ real distributed_own_round_trip_ticks(
+diff --git a/source/game/game_time.c b/source/game/game_time.c
+--- a/source/game/game_time.c
++++ b/source/game/game_time.c
+@@ -80,15 +80,16 @@
+ #include "halo_perf_log.h" /* port: console.perf_log */
+ #include "mcc_game_speed.h" /* port: port/common/mcc/game/mcc_game_speed.c */
+ #include "ragdolls.h" /* port: display.ragdolls (port/common/modes/ragdolls/game/ragdolls.c) */
+ #include "scenario/scenario.h" /* port: global_structure_bsp_try_and_get */
+ /* port/linux/game/network_distributed.c's */
+ void network_distributed_tick(void);
+ #ifdef HALO_HALO2
+-long distributed_uncovered_ticks(long due, long taken);
++boolean distributed_pace_client(void);
++long distributed_uncovered_ticks(long due, long taken, long local);
+ long distributed_h3_campaign_ticks(long local, long due, long cap, real rate);
+ #endif
+ /* port/linux/game/determinism_check.c's */
+ void determinism_check_tick_end(void);
+ 
+ /* ---------- constants */
+ 
+@@ -540,14 +541,20 @@
+ 
+ /* port: how many ticks the host's clock may be ahead of a client's before
+ the client takes it (network_client_manager.c): a second, or once the
+ spiral guard has left ticks unrun, the guard's few */
+ long game_time_client_catch_up_ticks(
+ 	void)
+ {
++#ifdef HALO_HALO2
++	/* Once this frame has taken a reliable update, use the newest
++	   ordered time in the same receive pass, still only forward. */
++	if (game_time_client_guard.taken_this_frame && distributed_pace_client())
++		return 0;
++#endif
+ 	if (game_time_client_guard.ticks_left <= 0)
+ 		return TICKS_PER_SECOND;
+ 	return game_time_client_guard.limit > 0 ? game_time_client_guard.limit : GAME_TIME_CLIENT_GUARD_TICKS;
+ }
+ 
+ void game_time_update(
+ 	real time_delta_sec)
+@@ -639,15 +646,15 @@
+ #ifdef HALO_HALO2
+ 			if (game_time_client_guard.taken_this_frame)
+ 			{
+ 				/* Keep ticks_elapsed_real intact: the fractional remainder
+ 				   belongs to the wall clock, not the reduced simulation run. */
+ 				if (game_connection() == _game_connection_network_client)
+ 					ticks_elapsed = distributed_uncovered_ticks(ticks_elapsed,
+-						game_time_client_guard.taken_this_frame);
++						game_time_client_guard.taken_this_frame, game_time_globals->local_time);
+ 				game_time_client_guard.taken_this_frame = 0;
+ 			}
+ #endif
+ 			/* port: a client that has fallen behind runs a few (the guard above;
+ 			not while its clock waits for the host's first update, which runs no
+ 			tick: a slow load would read as falling behind) */
+ 			if (game_connection() == _game_connection_network_client && !game_time_held())

@@ -549,11 +549,12 @@ int main(void) {
 
 def test_campaign_clock_recovery(compiler, tmp_path):
     text, _ = patched_function("0027-campaign-falls.patch", "long distributed_h3_campaign_ticks(long local,")
-    current = "0059-client-frame-clock.patch"
-    body, select = patched_function(current, "static boolean distributed_pace_client(void)")
-    _, uncovered = patched_function(current, "long distributed_uncovered_ticks(long due, long taken)")
+    current = "0060-client-ordered-time.patch"
+    body, select = patched_function(current, "boolean distributed_pace_client(void)")
+    _, uncovered = patched_function(current, "long distributed_uncovered_ticks(long due, long taken, long local)")
     _, recover = patched_function(current, "long distributed_h3_campaign_ticks(long local,")
-    pace = select + uncovered + recover
+    _, threshold = patched_function(current, "long game_time_client_catch_up_ticks(")
+    pace = select + uncovered + recover + threshold
     assert body.index("ticks_elapsed = distributed_uncovered_ticks") < body.index("game_time_client_guard.taken_this_frame = 0;")
     assert "!game_time_client_guard.engaged && game_time_client_guard.ticks_left == 0" in text
     source, exe = tmp_path / "clock.c", tmp_path / "clock.exe"
@@ -570,6 +571,9 @@ static long distributed_host_time=120;
 static unsigned long now=5000, distributed_host_time_received=5000;
 static real distributed_own_round_trip;
 static struct { int heard; } distributed_host_heard={1};
+#define HALO_HALO2 1
+#define GAME_TIME_CLIENT_GUARD_TICKS 4
+static struct {long taken_this_frame, ticks_left, limit;} game_time_client_guard;
 static int h3=1, odst, coop=1, sync=1, mixed, title;
 int halo2_mode_game(void) { return title; }
 boolean h2_tag_map_other_set(void) { return mixed; }
@@ -592,20 +596,34 @@ int main(void) {
     now+=1800; assert(STEP(122)==1 && STEP(105)==1);
     now=5000; sync=0; assert(STEP(105)==1);
     sync=1; h3=0; assert(STEP(105)==1);
-    assert(distributed_uncovered_ticks(20,42)==20);
+    assert(distributed_uncovered_ticks(20,42,120)==20);
+    game_time_client_guard.taken_this_frame=57;
+    assert(game_time_client_catch_up_ticks()==30);
     title=2; coop=0; assert(STEP(104)==2);
-    assert(distributed_uncovered_ticks(20,42)==0);
-    assert(distributed_uncovered_ticks(44,42)==2);
-    assert(distributed_uncovered_ticks(1,0)==1);
+    assert(game_time_client_catch_up_ticks()==0);
+    game_time_client_guard.taken_this_frame=0;
+    game_time_client_guard.ticks_left=1; game_time_client_guard.limit=6;
+    assert(game_time_client_catch_up_ticks()==6);
+    game_time_client_guard.ticks_left=0;
+    assert(game_time_client_catch_up_ticks()==30);
+    assert(distributed_uncovered_ticks(30,87,102)==18);
+    assert(distributed_uncovered_ticks(3,87,102)==3);
+    assert(distributed_uncovered_ticks(30,57,60)==0);
+    sync=0; assert(distributed_uncovered_ticks(30,87,102)==0);
+    sync=1; now+=2000; assert(distributed_uncovered_ticks(30,87,102)==0);
+    now=5000;
+    assert(distributed_uncovered_ticks(20,42,120)==0);
+    assert(distributed_uncovered_ticks(44,42,120)==2);
+    assert(distributed_uncovered_ticks(1,0,120)==1);
     mixed=1; assert(STEP(104)==2 && STEP(119)==1 && STEP(122)==0);
     sync=0; assert(STEP(104)==1);
     sync=1; now+=2000; assert(STEP(104)==1);
     now=5000; title=0; assert(STEP(104)==1);
     title=3; coop=1; mixed=0;
     h3=1; odst=1; assert(STEP(105)==1);
-    assert(distributed_uncovered_ticks(20,42)==20);
+    assert(distributed_uncovered_ticks(20,42,120)==20);
     odst=0; coop=0; assert(STEP(105)==2);
-    assert(distributed_uncovered_ticks(20,42)==0);
+    assert(distributed_uncovered_ticks(20,42,120)==0);
     assert(STEP(122)==0 && STEP(119)==1);
     coop=1; distributed_host_time=-1; assert(STEP(122)==1);
     return 0;
