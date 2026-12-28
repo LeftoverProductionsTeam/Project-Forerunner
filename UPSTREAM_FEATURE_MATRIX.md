@@ -13,7 +13,11 @@ with Forerunner companion patches 1–12, executable c1df9d55.
 | ODST | Tayari Plaza local teammate respawn, restart after a wipe before the first safe save and new checkpoints | Full mission progression and cross-region recovery |
 
 **Two-process campaign co-op remains partial.** One PC only. Outskirts
-paired 33 samples with no persistent divergence. Sierra 117 failed
+paired 33 samples with no persistent divergence. Its forced wipe
+restored both armed players with the opening skipped. The idle opening
+did not establish guest spawn. Crow's Nest restored both positions,
+but only the host was armed. Both local split views showed rifles.
+Sierra 117 failed
 position and ammo comparison. The guest retained only 384 of 512 rifle
 rounds even at rest. Neither binary log emitted prediction drift metrics.
 The local QA reader now handles Milenko's four-count log format

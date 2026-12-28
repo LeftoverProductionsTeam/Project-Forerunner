@@ -81,6 +81,30 @@ def test_invalid_grenade_counts(counts):
         net_compare.parse_players(player(0, 1.5, grenades=counts))
 
 
+@pytest.mark.parametrize("alive_seconds,local,expected", [
+    ((), 1, 0),                   # registered but never spawned
+    ((1, 2), 1, 0),               # alive only before the measured interval
+    (range(20, 41), 1, 21),       # late spawn
+    (range(1, 41), 0, 0),         # two host logs cannot prove a guest spawn
+])
+def test_guest_spawn_required(tmp_path, alive_seconds, local, expected):
+    host, client = tmp_path / "host.log", tmp_path / "client.log"
+    for path, slot in ((host, 0), (client, local)):
+        path.write_text("".join(
+            line(second * net_compare.TICKS_PER_SECOND,
+                 [player(0, second), player(1, -second, dead=second not in alive_seconds, machine=1)],
+                 local=slot)
+            for second in range(1, 41)))
+    result = judge(host, client)
+    assert not result["divergences"]
+    assert result["figures"]["client_alive_samples"] == expected
+    if expected:
+        assert not result["problems"]
+    else:
+        assert len(result["problems"]) == 1
+        assert "alive on both peers" in result["problems"][0]
+
+
 def test_in_step(tmp_path):
     result = judge(*write_logs(tmp_path, client_shift=0.1))
     assert not result["problems"] and not result["divergences"]

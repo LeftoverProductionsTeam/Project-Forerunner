@@ -1,5 +1,64 @@
 # Forerunner test evidence
 
+## Ark Preview c1df9d55 — MCC checkpoint and starting weapons
+
+Private copies of installed level 12 on one PC, same Vulkan and loopback
+setup as below. Idle players, 44 s gameplay target. The host scheduled a
+save at 555, moved the guest at 665 and killed both units at 730. This
+isolates restoration from combat. Death, return and loadout are separate
+checks. Neither Ark network run supplied prediction drift telemetry.
+
+**Outskirts (03a_oldmombasa).** With no input through the opening, both
+logs showed a dead guest for all 45 samples through 1351. No wipe credit.
+With @skip scheduled at 60 and 120 on both machines, the host logged
+two weapons copied to player 1. Both peers saw the guest move from
+(-592.160, -630.937, 1.596) at 631 to (-588.355, -630.979, 1.803)
+at 691. Both players were dead at 751 and 781. The host reverted 234
+ticks at 822. Both were alive for 14/14 matched samples at 901–1291.
+At 1351 both peers showed weapons f5d:144 and f72:180 on both players.
+The guest returned to (-592.160, -630.936, 1.596). Across 45 paired
+samples the maximum positional difference was 0.080 units. One aim
+mismatch. This verifies checkpoint recovery after skipping the opening.
+
+**Crow's Nest (020_base), cinematics off.** Host saved at 588. At 630
+both peers saw positions (-23.635, 43.007, -6.001) and (-24.037,
+43.007, -6.001). Test relocation produced a transient 13.959 unit
+mismatch at 690, resolved by 750. Both players dead at 780 and 810.
+The host restored AI tasks and clock 588 at 822, then saved again at
+1021 with script clock 787. Both players were alive at 15/15 paired
+samples at 900–1320. Their positions matched the save at 900, 1050
+and 1290. No persistent difference in 41 common samples, yet player 1
+had no weapon before or after the wipe on either peer. Host carried
+62d:64 and 642:108. A synchronized empty loadout is still a gameplay defect.
+
+**Split-screen control.** Two local bodies at tick zero. Both Vulkan
+views showed rifles with 32 loaded at 165 and 365. Both showed the
+objective “Secure perimeter defenses” at 365. BMP SHA-256 before cleanup
+1f4dc55955a39f37003c45eaa5571d41d261f5b0068f408ee32fb8c963bd278d and
+23b6158e33c27b06fa81ca2033e80f693a813fbf8ba4c4bf2682c93157700ae8.
+The network guest gained a body only at 121. In ChupathingyCE f901146bd0
+and 1c83578690, port/linux/game/halo2/h3_campaign.c checks the spawn
+profile at script clock 2. h3_campaign_devices.inc selects an armed
+chief profile once per mission when profile zero is empty. Late arrival
+is a plausible cause. No runtime fix tested.
+
+| Case | Host / guest peak process commit MiB | P95 / P99 / worst ms after first 150 frames, host then guest | Worst incl. entry ms |
+| --- | --- | --- | --- |
+| H2 idle control | 4941 / 5101 | 33.917 / 40.190 / 189.528 and 33.707 / 37.064 / 204.336 | 3454.372 |
+| H2 skipped opening | 3824 / 3798 | 34.918 / 36.171 / 75.594 and 34.027 / 37.196 / 59.083 | 2286.154 |
+| H3 network | 4303 / 4104 | 35.561 / 38.323 / 70.024 and 34.942 / 41.675 / 90.994 | 6192.738 |
+| H3 split | 4917 | 35.754 / 38.951 / 51.442 | 1196.785 |
+
+H3 network and H2 idle took 102.86 and 83.67 s. Combined workspace
+3511299383 bytes before disposal, peak desktop VRAM delta 2649 MiB.
+H2 skipped opening and H3 split took 80.67 and 50.25 s with separate
+workspaces of 1750089561 and 882496994 bytes before disposal, VRAM
+deltas 1881 and 961 MiB. No performance comparison across different scenes.
+
+**Comparator.** 12 focused checks passed including four new spawn cases.
+Replaying the previous Sierra 117 logs found 28/35 samples where both
+peers saw the guest alive. Existing position and ammo failures stand.
+
 ## Ark Preview c1df9d55 — two-process MCC campaign co-op
 
 Two private Win64 copies on one PC, separate profiles, SDL3 1f989693,

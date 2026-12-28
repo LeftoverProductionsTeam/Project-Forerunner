@@ -3,6 +3,11 @@
 ## Installed Ark Preview level 12
 
 [Two-process local campaign evidence](TEST_EVIDENCE.md) on c1df9d55.
+Outskirts restored both armed players after a forced wipe with the
+opening skipped. Without input during the opening, the guest stayed
+dead for 45 samples. Crow's Nest restored both positions and script
+state, but the network guest was unarmed throughout. Both local split
+views showed rifles and the objective. These are scoped checks only.
 Outskirts joined and moved with no persistent divergence at 33 common
 ticks. Sierra 117 had persistent position and ammo mismatches at 35
 common ticks. With stationary players the position difference disappeared,
@@ -130,10 +135,13 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 830 distinct scoped cases passed across revisions.**
+**Grouped verification — 834 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-827 distinct focused cases plus three integrated Windows campaign cases.
+831 distinct focused cases plus three integrated Windows campaign cases.
+Four network comparator cases cover an unspawned guest, an early-only
+spawn, a late spawn and paired host logs. An active guest is necessary
+for acceptance even when both machines agree about an empty slot.
 Three new comparator cases cover four grenade slots and rejection of
 malformed counts. Neither two-process campaign was counted as a pass.
 New focused coverage includes multiplayer queue opt-in, vehicle precedence

@@ -276,7 +276,7 @@ def compare_pair(host, client, tolerances, skip_seconds):
     of how far apart they were"""
     divergences = []
     figures = {"seconds": 0, "position_max": 0.0, "position_sum": 0.0, "position_count": 0,
-               "aim_max": 0.0, "mismatches": {}}
+               "aim_max": 0.0, "mismatches": {}, "client_alive_samples": 0}
     streaks = Streaks()
     pairs = pair_ticks(host, client)
     figures["tick_offsets"] = sorted({c - h for h, c in pairs})
@@ -306,6 +306,9 @@ def compare_pair(host, client, tolerances, skip_seconds):
                 for key in ("score", "kills", "deaths", "ff", "team"):
                     checks.append((key, h[key] != c[key], f"host {h[key]} client {c[key]}", tolerances["persist"]))
                 if h["alive"] and c["alive"]:
+                    # A guest can occupy a roster slot but never receive a body.
+                    if index == client_sample.get("local") and index != host_sample.get("local"):
+                        figures["client_alive_samples"] += 1
                     apart = distance(h["position"], c["position"])
                     finite = all(math.isfinite(v) for v in h["position"] + c["position"])
                     figures["position_max"] = max(figures["position_max"], apart if finite else math.inf)
@@ -1283,6 +1286,8 @@ def judge_run(host_log, client_log, args, tolerances):
         result["problems"].append("the client's player never joined the host's game")
     divergences, figures = compare_pair(host, client, tolerances, args.skip)
     result["figures"] = figures
+    if not figures["client_alive_samples"]:
+        result["problems"].append("no matched gameplay sample shows the client's own player alive on both peers")
     required = max(1, args.seconds * 3 // 4)
     if figures["seconds"] < required:
         result["problems"].append(f"only {figures['seconds']} seconds matched between peers (fewer than {required})")
