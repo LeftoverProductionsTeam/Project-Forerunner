@@ -867,6 +867,89 @@ int main(void) {
         subprocess.run([exe], check=True, timeout=5, env=env)
 
 
+def test_campaign_mcc_page_gaps(compiler, tmp_path):
+    """A jump must preserve partial requests and restore a wrapped deflate dictionary."""
+    import zlib
+
+    patch = "0064-h3-stream-page-gaps.patch"
+    text, before = patched_function(patch, "H3_ALIGN static struct h3_access_point const *point_before(")
+    _, needed = patched_function(patch, "H3_ALIGN static boolean next_needed(")
+    _, begin = patched_function(patch, "H3_ALIGN static boolean stream_begin(")
+    gap = text[text.index("unsigned long needed;"):text.index("if (stream.avail_in == 0)")]
+    # A sync flush starts a byte-aligned block without clearing the compressor's history.
+    prefix = bytes(range(251)) * 137
+    tail = prefix[-2048:]
+    stream = zlib.compressobj(wbits=-15)
+    block = stream.compress(prefix) + stream.flush(zlib.Z_SYNC_FLUSH)
+    final = stream.compress(tail) + stream.flush()
+    (tmp_path / "page.bin").write_bytes(b"header" + block + final)
+    source, exe = tmp_path / "gaps.c", tmp_path / "gaps.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "zlib.h"
+#define H3_ALIGN
+#define H3_ACCESS_WINDOW 32768
+#define NONE (-1)
+#define TRUE 1
+#define FALSE 0
+typedef int boolean;
+struct h3_file { FILE *file; };
+struct h3_access_point { unsigned long out, in; int bits; unsigned long window_size; unsigned char *window; };
+struct h3_access { long count; struct h3_access_point *points; };
+struct h3_page_request { unsigned long offset, size; int got; };
+""" + before + needed + begin + r"""
+int main(void) {
+    unsigned char in[4096], circle[H3_ACCESS_WINDOW], out[4096], window[H3_ACCESS_WINDOW];
+    unsigned long at, read, offset=6, i, want;
+    struct h3_file page={fopen("page.bin","rb")}, *file=&page;
+    struct h3_access_point points[]={{40}, {START, BLOCK, 0, sizeof window, window}, {START+100}};
+    struct h3_access access={3,points}, *a=&access;
+    struct h3_page_request r[]={{0,64,0},{100,10,1},{START+3,32,0}};
+    struct h3_page_request *sorted[]={r,r+1,r+2};
+    struct counts { unsigned long pages_skipped; } counters={0}, *cache=&counters;
+    long last=3, next=0;
+    int ok=1, status=Z_BUF_ERROR;
+    z_stream stream={0};
+    assert(file->file && inflateInit2(&stream,-15)==Z_OK);
+    assert(!point_before(a,39) && point_before(a,START)==points+1);
+    assert(next_needed(sorted,last,next,32,&want) && want==32);
+    assert(!next_needed(sorted,last,next,START+35,&want));
+    for (i=0;i<sizeof window;i++) window[i]=(START-sizeof window+i)%251;
+    assert(stream_begin(&stream,file,offset,NULL,circle,&at,&read));
+    assert(at==0 && read==0 && ftell(file->file)==6);
+    stream.next_in=in;
+    stream.avail_in=(uInt)fread(in,1,sizeof in,file->file);
+    stream.next_out=out;
+    stream.avail_out=64;
+    assert(inflate(&stream,Z_NO_FLUSH)==Z_OK && !stream.avail_out && stream.avail_in);
+    at=64;
+    do {
+""" + gap + r"""
+    } while (0);
+    assert(ok && status==Z_OK && at==START && read==BLOCK && !stream.avail_in);
+    assert(cache->pages_skipped==START-64);
+    for (i=0;i<sizeof window;i++) assert(circle[(START+i)%sizeof window]==window[i]);
+    stream.next_in=in;
+    stream.avail_in=(uInt)fread(in,1,sizeof in,file->file);
+    stream.next_out=out;
+    stream.avail_out=sizeof out;
+    assert(inflate(&stream,Z_FINISH)==Z_STREAM_END && stream.total_out==2048);
+    assert(!memcmp(out,window+sizeof window-2048,2048));
+    inflateEnd(&stream);
+    fclose(file->file);
+    return 0;
+}
+""", encoding="utf8")
+    lib = PATCHES.parents[1] / "port/third_party/zlib"
+    units = ["adler32", "crc32", "inffast", "inflate", "inftrees", "zutil"]
+    subprocess.run([compiler, "-std=c99", f"-DSTART={len(prefix)}", f"-DBLOCK={len(block)}",
+                    f"-I{lib}", str(source), *(str(lib / f"{name}.c") for name in units),
+                    "-o", str(exe)], cwd=tmp_path, check=True, timeout=30)
+    subprocess.run([exe], cwd=tmp_path, check=True, timeout=5)
+
+
 def test_first_campaign_seat_before_view(compiler, tmp_path):
     """The first camera attachment must not interpret a seat offset as world space."""
     lines = (PATCHES / "0035-campaign-rider-view.patch").read_text().splitlines(True)

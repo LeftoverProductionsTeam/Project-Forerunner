@@ -68,7 +68,7 @@ CE intake and tests compatibility with its own vehicle marker.
 ## Windows Ark companion changes
 
 Milenko’s ChupathingyCE merge [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) with Forerunner patches
-0001–0063. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
+0001–0064. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
 determine which changes are available. Matchmaking server fixes require a
 matching server and do not establish live service or player count support.
 
@@ -262,6 +262,7 @@ The preview network layout and ballot tests reference two OpenCE snapshots. ches
 | Ark patch 0061 reads Halo 2 name offsets in one pass and caches bounded Xbox-format string tables on PC, retaining the per-string fallback. | Milenko [e12ec0de99](https://github.com/ChupathingyCE/chupathingyce/commit/e12ec0de99007df216c369bac74b3fe971c47ea3) [#4382](https://github.com/ChupathingyCE/chupathingyce/pull/4382), GPL-3.0-or-later. |
 | Ark patch 0062 returns physics bodies when awake props are deleted, including Elongation conveyor crates. | Milenko [cf0855cdb9](https://github.com/ChupathingyCE/chupathingyce/commit/cf0855cdb9519ce9d0439a1ffa3b67ee913d879d) [#4384](https://github.com/ChupathingyCE/chupathingyce/pull/4384), GPL-3.0-or-later. |
 | Ark patch 0063 extends client prop slot reuse and guards object index recycling in Forerunner. | Milenko [9ef1cbd835](https://github.com/ChupathingyCE/chupathingyce/commit/9ef1cbd835d2fcb7d0687c9f0f9b58b7b21a9376) [#3104](https://github.com/ChupathingyCE/chupathingyce/pull/3104), Milenko [cf0855cdb9](https://github.com/ChupathingyCE/chupathingyce/commit/cf0855cdb9519ce9d0439a1ffa3b67ee913d879d) [#4384](https://github.com/ChupathingyCE/chupathingyce/pull/4384), GPL-3.0-or-later. |
+| Ark patch 0064 skips unused compressed Halo 3 page ranges while preserving Forerunner's existing cache policy. | Milenko [90a63143c9](https://github.com/ChupathingyCE/chupathingyce/commit/90a63143c999fb82c8d55e06f8f9abf55849b115) [#4388](https://github.com/ChupathingyCE/chupathingyce/pull/4388), GPL-3.0-or-later. |
 | CE co-op starting reserves reuse Forerunner’s Ark 0026 validation with the CE profile limit and existing client prediction. | MrBruh [8fcfe9e653](https://github.com/ChupathingyCE/chupathingyce/commit/8fcfe9e653b393c113e8ec353b98b5184d46e0cb), [0d548798e5](https://github.com/ChupathingyCE/chupathingyce/commit/0d548798e51ef174636be8a881cf86d4a5fa0d06) |
 | Forerunner’s network comparison tool reads both counts or all four from the ChupathingyCE player log. The parser and regression tests are local. | Log format by Milenko [1fd892105d](https://github.com/ChupathingyCE/chupathingyce/commit/1fd892105d3781f47e10733734acd3f14a8697ee) [#2690](https://github.com/ChupathingyCE/chupathingyce/pull/2690) |
 | Ark patch 0014 retries rejected ODST Firefight routes through guard selection. Private build, wave clear pending. | BirchWoodGod [05c00995e4](https://github.com/ChupathingyCE/chupathingyce/commit/05c00995e44462d80a34b5bb652b207df6486c39), Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728) |
