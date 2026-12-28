@@ -40,6 +40,7 @@ without a display to wait for, and its exits.
 #include "ark_component.h"
 #include "mcc_manifest.h"
 extern int ui_map_list_validate_spark_pair(char const *path);
+extern int pathtrace_provider_has_mask_binding(void);
 #endif
 #include "../game/mcc_cache_format.h"
 #if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
@@ -837,6 +838,23 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "readback", "Video Setup > Extra Effects > Shield Look. Host Rules or sv_set network.allow_shield_look. Inspect a depleted and recharging shield.");
 	server_json_string(&json, "reload", "In-game setting or host sv_set. No rebuild. No LiveLink map property.");
 	server_json_object_end(&json);
+#ifdef SPARK_PAIR_CHECK
+	server_json_object_begin(&json, "world_tracing");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "formats", "Native shader_environment (senv) on supported BSP surfaces. Win64 Vulkan preview with OpenRemix.");
+	server_json_string(&json, "setting", "display.world_tracing");
+	server_json_string(&json, "environment", "HALO_WORLD_TRACING");
+	server_json_string(&json, "default", "off");
+	server_json_string(&json, "values", "off|ray|path");
+	server_json_boolean(&json, "rgb_mask_binding_compiled", pathtrace_provider_has_mask_binding());
+	server_json_string(&json, "validation", "Bump map is specular mask requires a bitmap with RGB weights and finite U/V repeats from 0.0001 to 1024. Do not supply a normal in that slot.");
+	server_json_string(&json, "serialization", "Use the existing environment flags, bump map reference and scale. Keep cutout alpha, native lightmap and detail textures.");
+	server_json_string(&json, "authority", "Local display only. No change to simulation or multiplayer.");
+	server_json_boolean(&json, "live_edit", FALSE);
+	server_json_string(&json, "reload", "Rebuild the map after tag edits. Select Lighting > World Tracing before private Play.");
+	server_json_string(&json, "readback", "A compiled binding still requires provider support. Compare native RGB reflection masks uploaded/requested with the BSP and check for traced composition before the HUD or raster fallback.");
+	server_json_object_end(&json);
+#endif
 	server_json_object_begin(&json, "desktop_picture");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "All supported CE maps on desktop Vulkan, D3D11 and OpenGL.");

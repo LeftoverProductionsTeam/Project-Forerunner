@@ -1,0 +1,340 @@
+Subject: Preserve repeated CE reflection masks in ray and path shading
+Base: https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb
+Upstream: The OpenRemix contributors, Apache-2.0
+
+Forerunner adaptation after 0001-0011. Match the CE environment reflection
+combiner without a new G-buffer surface or modifying authored lightmaps.
+Keep the RGB slot separate from normal decoding and coverage alpha.
+--- a/public/include/remix/remix_native_ext.h
++++ b/public/include/remix/remix_native_ext.h
+@@ -1263,6 +1263,12 @@
+   float repeat[2];
+ } remixapi_MaterialNormalRepeatEXT;
+
++// Forerunner: the same repeat structure and normalTexture data slot,
++// but the texels are linear RGB specular weights instead of directions.
++// Only for opaque materials, mutually exclusive with a tangent normal.
++#define REMIXAPI_BACKEND_SPECULAR_MASK_BIT_EXT 0x80000u
++#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT ((remixapi_StructType)0x7fff1043)
++
+ #define REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_SCROLL_EXT ((remixapi_StructType)0x7fff101b)
+ typedef struct remixapi_MaterialNormalScrollEXT {
+   remixapi_StructType sType;
+--- a/src/native/api/diagnostics.cpp
++++ b/src/native/api/diagnostics.cpp
+@@ -104,7 +104,9 @@
+     *out = g_runtime.backendCapabilities();
+     out->supportedBackends |= REMIXAPI_BACKEND_BAKED_IRRADIANCE_BIT_EXT |
+                                REMIXAPI_BACKEND_REPEATED_NORMAL_BIT_EXT |
+-                               REMIXAPI_BACKEND_LAYER_GLOSS_BIT_EXT;
++                               // Modified by Forerunner for Halo CE RGB specular masks.
++                               REMIXAPI_BACKEND_LAYER_GLOSS_BIT_EXT |
++                               REMIXAPI_BACKEND_SPECULAR_MASK_BIT_EXT;
+     return REMIXAPI_ERROR_CODE_SUCCESS;
+   } catch (...) {
+     return REMIXAPI_ERROR_CODE_GENERAL_FAILURE;
+--- a/src/native/scene/types.h
++++ b/src/native/scene/types.h
+@@ -124,6 +124,8 @@
+       std::shared_ptr<Texture> bakedIrradiance;
+       bool hasDetail = false;
+       bool hasRepeatedNormal = false;
++      // Modified by Forerunner for Halo CE RGB specular masks.
++      bool specularMask = false;
+       float normalRepeat[2] = {1.f, 1.f};
+       uint32_t detailFlags = 0;
+       std::shared_ptr<Texture> detailTextures[3];
+--- a/src/native/scene/materials.cpp
++++ b/src/native/scene/materials.cpp
+@@ -136,8 +136,13 @@
+       material->sourceHash = material->texture->getHash();
+     }
+     material->normalTexture = dataTexturePath(info.normalTexture);
+-    if (const auto *normal = static_cast<const remixapi_MaterialNormalRepeatEXT *>(
+-            extension(info.pNext, REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT))) {
++    // Modified by Forerunner for Halo CE RGB specular masks.
++    const auto *mask = extension(info.pNext, REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT);
++    const auto *repeat = extension(info.pNext, REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT);
++    if (mask && repeat)
++      throw invalid;
++    if (const auto *normal = static_cast<const remixapi_MaterialNormalRepeatEXT *>(mask ? mask : repeat)) {
++      material->specularMask = mask != nullptr;
+       if (!opaque || !material->normalTexture)
+         throw invalid;
+       finite(normal->repeat, 2);
+@@ -238,7 +243,11 @@
+              a.suppressEmissionLight == b.suppressEmissionLight && a.selfIllumination == b.selfIllumination &&
+              a.selfIlluminationScale == b.selfIlluminationScale && a.roughnessTexture == b.roughnessTexture &&
+              a.metallicTexture == b.metallicTexture && a.normalTexture == b.normalTexture &&
+-             a.hasRepeatedNormal == b.hasRepeatedNormal &&
++             a.hasRepeatedNormal == b.hasRepeatedNormal && a.specularMask == b.specularMask &&
++             a.bakedIrradiance == b.bakedIrradiance && a.detailFlags == b.detailFlags &&
++             std::equal(a.detailTextures, a.detailTextures + 3, b.detailTextures) &&
++             std::equal(a.detailRepeat, a.detailRepeat + 3, b.detailRepeat,
++                        [](const auto &x, const auto &y) { return x[0] == y[0] && x[1] == y[1]; }) &&
+              std::equal(a.normalRepeat, a.normalRepeat + 2, b.normalRepeat) &&
+              a.normalEncoding == b.normalEncoding && a.roughness == b.roughness && a.metallic == b.metallic &&
+              a.remap[0] == b.remap[0] && a.remap[1] == b.remap[1] && a.scrollLayers == b.scrollLayers &&
+--- a/src/native/pathtrace/frame_tables.h
++++ b/src/native/pathtrace/frame_tables.h
+@@ -649,6 +649,11 @@
+         value.pbrTextures[i] = mapSlot(textures[i]);
+       if (material.hasRepeatedNormal) {
+         value.textureState[1] = mapSlot(&material.normalTexture);
++        // Modified by Forerunner for Halo CE RGB specular masks.
++        // One repeated data map per surface. Its high bit selects a
++        // specular multiplier and must never reach descriptor indexing.
++        if (material.specularMask)
++          value.textureState[1] |= 0x80000000u;
+         const uint32_t repeat = detail::halfBits(material.normalRepeat[0]) |
+                                 (detail::halfBits(material.normalRepeat[1]) << 16);
+         std::memcpy(&value.pbr[3], &repeat, sizeof(repeat));
+--- a/src/native/pathtrace/shaders/scene.glsl
++++ b/src/native/pathtrace/shaders/scene.glsl
+@@ -234,9 +234,32 @@
+   if(abs(det)>1e-10&&dot(b,(e2*u1.x-e1*u2.x)/det)<0)b=-b;
+   return mat3(t,b,n);
+ }
++// Modified by Forerunner for Halo CE RGB specular masks.
++// Halo shader_environment uses either a tangent normal or a repeated RGB
++// specular map, in addition to the independent diffuse gloss combiner.
++vec3 materialSpecularMask(Surface s,vec2 uv) {
++  uint slot=s.textureState.y;
++  if((slot&0x80000000u)==0u)return vec3(1);
++  vec2 repeat=unpackHalf2x16(floatBitsToUint(s.pbr.w));
++  return clamp(textureGrad(textures[nonuniformEXT((slot&0x7fffffffu)-1u)],
++                           uv*repeat,uvGradX*repeat,uvGradY*repeat).rgb,0.,1.);
++}
++// primaryPrevious is RGBA32F. White retains the original 0/1 history bit.
++// Other RGB8 values fit exactly in 2..2^24, with sign carrying validity.
++float packMaskHistory(vec3 mask,bool valid) {
++  if(mask==vec3(1))return valid?1.:0.;
++  uint rgb=packUnorm4x8(vec4(mask,0));
++  if(rgb==0xffffffu)return valid?1.:0.;
++  float code=float(rgb+2u);
++  return valid?code:-code;
++}
++vec3 unpackMaskHistory(float value) {
++  return abs(value)>1.?unpackUnorm4x8(uint(abs(value))-2u).rgb:vec3(1);
++}
+ // A material's normal map at uv in tangent space, before normalizing (z at
+ // least .001); zero without a map or where it holds no direction.
+ vec3 materialLocalNormal(Surface s,vec2 uv) {
++  if((s.textureState.y&0x80000000u)!=0u)return vec3(0);
+   if(s.textureState.y!=0) {
+     vec2 repeat=unpackHalf2x16(floatBitsToUint(s.pbr.w));
+     vec3 local=textureGrad(textures[nonuniformEXT(s.textureState.y-1)],
+--- a/src/native/pathtrace/shaders/gbuffer.frag
++++ b/src/native/pathtrace/shaders/gbuffer.frag
+@@ -95,7 +95,8 @@
+   vec2 rm=materialParameters(s,uv,albedo.rgb,gloss);
+   outPbr=vec4(s.pbr.z!=0?rm.x:-1,rm.y,encodeGeometricNormal(n));
+   outAlbedo=vec4(albedo.rgb+self,albedo.a);
+-  outPrevious=vec4(previousPosition,s.previousVertices!=0?1:0);
++  // Modified by Forerunner for Halo CE RGB specular masks.
++  outPrevious=vec4(previousPosition,packMaskHistory(materialSpecularMask(s,uv),s.previousVertices!=0));
+   outEmission=vec4(emission,triangleIdentity>0?triangleIdentity:-selfShare(albedo.rgb,self));
+ #endif
+ }
+--- a/src/native/pathtrace/shaders/pathtrace.comp
++++ b/src/native/pathtrace/shaders/pathtrace.comp
+@@ -139,7 +139,8 @@
+ }
+ // color: what the surface reflects. self: the part of its colour that emits
+ // instead (remixapi_MaterialInfoSelfIlluminationEXT), set with the emission.
+-struct Hit { float t; vec3 p; vec3 n; vec4 color; bool blended; bool blendedDraw; bool decal; uint decalMode; bool tinted; bool cacheable; vec3 previousPosition; vec3 previousNormal; bool historyValid; vec3 emission; float identity; vec3 ng; vec3 wo; vec2 rm; bool pbr; vec3 self; vec2 thick; bool baked; };
++// Modified by Forerunner for Halo CE RGB specular masks.
++struct Hit { float t; vec3 p; vec3 n; vec4 color; bool blended; bool blendedDraw; bool decal; uint decalMode; bool tinted; bool cacheable; vec3 previousPosition; vec3 previousNormal; bool historyValid; vec3 emission; float identity; vec3 ng; vec3 wo; vec2 rm; bool pbr; vec3 self; vec2 thick; bool baked; vec3 specularMask; };
+ // Every query rejects back faces of one-sided surfaces ((state.w&4)==0 below).
+ // With hardware face culling (target.z bit 2) one-sided instances enable
+ // facing culling in the TLAS and this flag culls exactly those back faces in
+@@ -260,6 +261,7 @@
+   {
+     vec3 w=vec3(1-bary.x-bary.y,bary);
+     vec2 uv=s.vertices.v[s.indices.i[tri]].uv.xy*w.x+s.vertices.v[s.indices.i[tri+1]].uv.xy*w.y+s.vertices.v[s.indices.i[tri+2]].uv.xy*w.z;
++    hit.specularMask=materialSpecularMask(s,uv);
+     hit.ng=hit.n;hit.wo=-direction;hit.rm=materialParameters(s,uv,hit.color.rgb,gloss);hit.pbr=s.pbr.z!=0;
+     vec2 ua=s.vertices.v[s.indices.i[tri]].uv.xy;
+     vec2 ub=s.vertices.v[s.indices.i[tri+1]].uv.xy;
+@@ -290,7 +292,7 @@
+ Hit closestGeometry(vec3 origin,vec3 direction,float maximum,bool motion,float minimum) {
+   Hit hit; hit.t=maximum; hit.p=vec3(0);hit.n=vec3(0);hit.color=vec4(0);hit.blended=false;hit.blendedDraw=false;hit.decal=false;hit.decalMode=0u;hit.cacheable=false;hit.previousPosition=vec3(0);hit.previousNormal=vec3(0);hit.historyValid=false;
+   hit.emission=vec3(0);hit.self=vec3(0);hit.tinted=false;hit.thick=vec2(0);hit.baked=false;
+-  hit.identity=0;hit.ng=vec3(0);hit.wo=-direction;hit.rm=vec2(1,0);hit.pbr=false;
++  hit.identity=0;hit.ng=vec3(0);hit.wo=-direction;hit.rm=vec2(1,0);hit.pbr=false;hit.specularMask=vec3(1);
+   if ((frame.target.z&1)!=0) queryScene(staticScene,origin,direction,hit,motion,minimum);
+   if ((frame.target.z&2)!=0) queryScene(dynamicScene,origin,direction,hit,motion,minimum);
+   if(hit.t==maximum)hit.t=1e30;
+@@ -314,7 +316,7 @@
+ Hit closest(vec3 origin,vec3 direction,float maximum,bool motion) {
+   Hit first,hit,receiver;
+   vec3 color=vec3(0),normal=vec3(0),emission=vec3(0),self=vec3(0);
+-  vec2 parameters=vec2(0);
++  vec2 parameters=vec2(0);vec3 maskSum=vec3(0);
+   // `through` carries color into the layers below: alpha paint covers them,
+   // multiplicative paint (D3D DESTCOLOR*SRCCOLOR, mod2x) tints them and keeps
+   // the receiver's normal and roughness.
+@@ -349,6 +351,7 @@
+       color+=through*hit.color.a*hit.color.rgb;normal+=weight*hit.n;emission+=through*hit.color.a*hit.emission;
+       self+=through*hit.color.a*hit.self;
+       parameters+=weight*vec2(hit.rm.x*hit.rm.x,hit.rm.y);
++      maskSum+=weight*hit.specularMask;
+       remaining*=1-hit.color.a;through*=1-hit.color.a;
+     }
+     lastDecal=hit.t;
+@@ -382,6 +385,7 @@
+   normal+=remaining*hit.n;
+   hit.n=dot(normal,normal)>1e-12?shadingNormal(normal,hit.ng,hit.wo):hit.n;
+   parameters+=remaining*vec2(hit.rm.x*hit.rm.x,hit.rm.y);
++  hit.specularMask=maskSum+remaining*hit.specularMask;
+   hit.rm=vec2(sqrt(max(parameters.x,0)),parameters.y);
+   return hit;
+ }
+@@ -419,7 +423,8 @@
+   hit.t=normal.w==0?1e30:length(position.xyz-origin);
+   hit.p=position.xyz;hit.n=normal.w==0?vec3(0):normalize(normal.xyz);
+   hit.color=imageLoad(primaryAlbedo,pixel);hit.blended=normal.w>=2;hit.blendedDraw=hit.blended;hit.decal=normal.w==4;hit.decalMode=0u;hit.tinted=normal.w==3;hit.cacheable=false;hit.thick=vec2(0);hit.baked=false;
+-  hit.previousPosition=previous.xyz;hit.previousNormal=hit.n;hit.historyValid=previous.w!=0;
++  hit.previousPosition=previous.xyz;hit.previousNormal=hit.n;hit.historyValid=previous.w>0;
++  hit.specularMask=unpackMaskHistory(previous.w);
+   hit.emission=imageLoad(primaryEmission,pixel).rgb;
+   // Alpha: a debug identity, or minus the self-illuminated share of the colour.
+   float identity=imageLoad(primaryEmission,pixel).a;
+@@ -728,7 +733,7 @@
+   data.materialDemodulation=max(hit.color.rgb,vec3(.001));
+   if(hit.pbr) {
+     vec3 diffuseFactor,specularFactor;
+-    NRD_MaterialFactors(hit.n,hit.wo,hit.color.rgb*(1-hit.rm.y),mix(vec3(.04),hit.color.rgb,hit.rm.y),cacheRoughness(hit),diffuseFactor,specularFactor);
++    NRD_MaterialFactors(hit.n,hit.wo,hit.color.rgb*(1-hit.rm.y),hit.specularMask*mix(vec3(.04),hit.color.rgb,hit.rm.y),cacheRoughness(hit),diffuseFactor,specularFactor);
+     data.materialDemodulation=max(diffuseFactor+specularFactor,vec3(.001));
+   }
+   return data;
+@@ -1444,7 +1449,7 @@
+         imageStore(primaryPosition,pixel,vec4(hit.p,imageLoad(primaryPosition,pixel).w));
+         imageStore(primaryNormal,pixel,vec4(hit.n,1));
+         imageStore(primaryAlbedo,pixel,vec4(hit.color.rgb+hit.self,1));
+-        imageStore(primaryPrevious,pixel,vec4(hit.previousPosition,hit.historyValid?1:0));
++        imageStore(primaryPrevious,pixel,vec4(hit.previousPosition,packMaskHistory(hit.specularMask,hit.historyValid)));
+         imageStore(primaryEmission,pixel,vec4(hit.emission,hit.identity>0?hit.identity:-selfShare(hit.color.rgb,hit.self)));
+         imageStore(primaryPbr,pixel,vec4(hit.pbr?hit.rm.x:-1,hit.rm.y,encodeGeometricNormal(hit.ng)));
+       }
+@@ -1581,7 +1586,7 @@
+   bool front=abs(signedCount)==1||(abs(signedCount)>1&&multiSheetFallback);
+   vec3 origin,direction;
+   ray((vec2(pixel)+.5+frame.jitter.xy)/vec2(frame.target.xy)*2-1,frame.inverseCameraRelative,frame.eye.xyz,origin,direction);
+-  Hit hit;hit.t=1e30;hit.p=vec3(0);hit.n=vec3(0);hit.blended=false;hit.pbr=false;hit.thick=vec2(0);
++  Hit hit;hit.t=1e30;hit.p=vec3(0);hit.n=vec3(0);hit.blended=false;hit.pbr=false;hit.specularMask=vec3(1);hit.thick=vec2(0);
+   uint passed;
+   if(front)hit=primarySurface(pixel,origin,direction,false,passed);
+   hit.wo=-direction;
+@@ -1625,7 +1630,7 @@
+ #ifdef TEMPORAL
+   if(primary.t<1e30&&primary.pbr)
+     NRD_MaterialFactors(primary.n,primary.wo,primary.color.rgb*(1-primary.rm.y),
+-      mix(vec3(.04),primary.color.rgb,primary.rm.y),primary.rm.x,diffuseFactor,specularFactor);
++      primary.specularMask*mix(vec3(.04),primary.color.rgb,primary.rm.y),primary.rm.x,diffuseFactor,specularFactor);
+ #endif
+   IndirectResult result=traceIndirect(primary,pixel,diffuseFactor,specularFactor);
+   IndirectResults(frame.indirectResults).pixels[uint(pixel.x)+uint(pixel.y)*frame.target.x]=
+@@ -1822,7 +1827,7 @@
+   float specularDistance=0;
+   if(primary.t<1e30&&primary.pbr)
+     NRD_MaterialFactors(primary.n,primary.wo,primary.color.rgb*(1-primary.rm.y),
+-      mix(vec3(.04),primary.color.rgb,primary.rm.y),primary.rm.x,diffuseFactor,specularFactor);
++      primary.specularMask*mix(vec3(.04),primary.color.rgb,primary.rm.y),primary.rm.x,diffuseFactor,specularFactor);
+ #endif
+   vec3 sunTransmittance=vec3(1),unshadowedDirect=vec3(0);float blockerDistance=65504;
+   if(primary.t<1e30&&!primary.blended&&sparseLaunch!=2u) {
+@@ -1920,7 +1925,7 @@
+   }
+   if(temporal.hitDistance.w!=0) {
+     vec3 diffuse=opaque?(primary.color.rgb+primary.self)*(primary.pbr?1-primary.rm.y:1):vec3(.5);
+-    vec3 specular=opaque&&primary.pbr?rrSpecularAlbedo(mix(vec3(.04),primary.color.rgb,primary.rm.y),primary.rm.x,dot(primary.n,primary.wo)):vec3(0);
++    vec3 specular=opaque&&primary.pbr?rrSpecularAlbedo(primary.specularMask*mix(vec3(.04),primary.color.rgb,primary.rm.y),primary.rm.x,dot(primary.n,primary.wo)):vec3(0);
+     if(mirror.replaced){diffuse*=mirror.reflectance;specular*=mirror.reflectance;}
+     imageStore(rrDiffuse,pixel,vec4(diffuse,0));
+     imageStore(rrSpecular,pixel,vec4(specular,0));
+@@ -2009,7 +2014,7 @@
+ #ifndef SINGLE_SHEET_PASS
+   if(sheetCount<=1)return;
+ #endif
+-  Hit primary;primary.p=vec3(0);primary.n=vec3(0);primary.blended=false;primary.pbr=false;primary.thick=vec2(0);
++  Hit primary;primary.p=vec3(0);primary.n=vec3(0);primary.blended=false;primary.pbr=false;primary.specularMask=vec3(1);primary.thick=vec2(0);
+   if(sheetCount!=0
+ #ifdef SINGLE_SHEET_PASS
+       &&(sheetCount==1||multiSheetFallback)
+@@ -2094,7 +2099,7 @@
+         // Deterministic material guides follow the same transparent composition
+         // as radiance. Geometry guides remain consistently on the background.
+         transparentDiffuse+=tint*hit.color.a*(hit.color.rgb+hit.self)*(hit.pbr?1-hit.rm.y:1);
+-        if(hit.pbr)transparentSpecular+=tint*hit.color.a*rrSpecularAlbedo(mix(vec3(.04),hit.color.rgb,hit.rm.y),hit.rm.x,dot(hit.n,hit.wo));
++        if(hit.pbr)transparentSpecular+=tint*hit.color.a*rrSpecularAlbedo(hit.specularMask*mix(vec3(.04),hit.color.rgb,hit.rm.y),hit.rm.x,dot(hit.n,hit.wo));
+       }
+ #endif
+       if(frame.firefly.z!=0)transparentMaterial+=tint*hit.color.a*(hit.color.rgb+hit.self);
+--- a/src/native/pathtrace/shaders/brdf.glsl
++++ b/src/native/pathtrace/shaders/brdf.glsl
+@@ -22,7 +22,8 @@
+   vec3 h=normalize(wi+hit.wo);
+   vec3 f=fresnel(mix(vec3(.04),hit.color.rgb,hit.rm.y),max(0,dot(hit.wo,h)));
+   float alpha=max(.001,hit.rm.x*hit.rm.x);
+-  specular=f*(ggxD(max(0,dot(hit.n,h)),alpha)*ggxG1(ni,alpha)*ggxG1(no,alpha)/(4*ni*no));
++  // Modified by Forerunner for Halo CE RGB specular masks.
++  specular=hit.specularMask*f*(ggxD(max(0,dot(hit.n,h)),alpha)*ggxG1(ni,alpha)*ggxG1(no,alpha)/(4*ni*no));
+   diffuse*=(1-hit.rm.y)*(1-f);
+ }
+ vec3 materialBrdf(Hit hit,vec3 wi) {
+@@ -50,7 +51,7 @@
+ float diffuseShare(Hit hit) {
+   if(!hit.pbr)return 1;
+   vec3 f0=mix(vec3(.04),hit.color.rgb,hit.rm.y);
+-  float specular=dot(fresnel(f0,max(0,dot(hit.n,hit.wo))),vec3(.2126,.7152,.0722));
++  float specular=dot(hit.specularMask*fresnel(f0,max(0,dot(hit.n,hit.wo))),vec3(.2126,.7152,.0722));
+   float diffuse=dot(hit.color.rgb,vec3(.2126,.7152,.0722))*(1-hit.rm.y)*(1-specular);
+   float share=diffuse/max(diffuse+specular,1e-6);
+   return share<.005?0:share>.995?1:share;
+--- a/src/native/pathtrace/shaders/pbr_reuse.glsl
++++ b/src/native/pathtrace/shaders/pbr_reuse.glsl
+@@ -11,7 +11,8 @@
+   if(!enablePbrReuse||frame.reuseWrite==0)return;
+   ReuseEntry entry;
+   entry.position=entry.normal=entry.albedo=entry.radiance=vec4(0);
+-  if(hit.t<1e30&&hit.pbr&&!hit.blended&&hit.rm.x>=.6&&hit.rm.y<=.05) {
++  // Modified by Forerunner for Halo CE RGB specular masks.
++  if(hit.t<1e30&&hit.pbr&&!hit.blended&&hit.rm.x>=.6&&hit.rm.y<=.05&&hit.specularMask==vec3(1)) {
+     entry.position=vec4(hit.p,hit.rm.x);
+     entry.normal=vec4(hit.n,hit.rm.y);
+     entry.albedo=vec4(hit.color.rgb,1);
+@@ -22,7 +23,7 @@
+ }
+ bool reuseLocal(Hit hit,out vec3 local) {
+ #if defined(TEMPORAL) && !defined(CONFIDENCE_PASS) && !defined(TRANSPARENCY_PASS) && !defined(SPLIT_LIGHTING_PASS)
+-  if(!enablePbrReuse||frame.reuseWrite==0||!hit.pbr||hit.blended||hit.rm.x<.6||hit.rm.y>.05)return false;
++  if(!enablePbrReuse||frame.reuseWrite==0||!hit.pbr||hit.blended||hit.rm.x<.6||hit.rm.y>.05||hit.specularMask!=vec3(1))return false;
+   if(frame.reuseConfig.y!=0)atomicAdd(ReuseBuffer(frame.reuseWrite).counts.x,1u);
+   if(frame.reuseConfig.x==0)return false;
+   vec4 clip=temporal.previousCamera*vec4(hit.p,1);
+--- a/src/native/pathtrace/shaders/translucency.glsl
++++ b/src/native/pathtrace/shaders/translucency.glsl
+@@ -15,7 +15,8 @@
+   vec3 diffuseFactor=valid?max(hit.color.rgb,vec3(.001)):vec3(1),specularFactor=vec3(1);
+   if(valid&&hit.pbr)
+     NRD_MaterialFactors(hit.n,hit.wo,hit.color.rgb*(1-hit.rm.y),
+-      mix(vec3(.04),hit.color.rgb,hit.rm.y),hit.rm.x,diffuseFactor,specularFactor);
++      // Modified by Forerunner for Halo CE RGB specular masks.
++      hit.specularMask*mix(vec3(.04),hit.color.rgb,hit.rm.y),hit.rm.x,diffuseFactor,specularFactor);
+   imageStore(frontDepth,pixel,vec4(z));
+   imageStore(frontNormal,pixel,NRD_FrontEnd_PackNormalAndRoughness(valid?hit.n:vec3(0,0,1),
+     valid&&hit.pbr?hit.rm.x:1,valid&&hit.pbr?(hit.rm.y>.5?2:1):0));
+--- a/src/native/pathtrace/shaders/translucent_reuse.glsl
++++ b/src/native/pathtrace/shaders/translucent_reuse.glsl
+@@ -26,7 +26,8 @@
+     // EON and GGX are view-dependent even at high roughness.
+     if(dot(-direction,hit.wo)<.995)return false;
+     NRD_MaterialFactors(hit.n,-direction,hit.color.rgb*(1-hit.rm.y),
+-      mix(vec3(.04),hit.color.rgb,hit.rm.y),hit.rm.x,diffuseFactor,specularFactor);
++      // Modified by Forerunner for Halo CE RGB specular masks.
++      hit.specularMask*mix(vec3(.04),hit.color.rgb,hit.rm.y),hit.rm.x,diffuseFactor,specularFactor);
+     if(any(greaterThan(abs(imageLoad(pbrSpecularFactor,pixel).rgb-specularFactor),vec3(.005))))return false;
+   }
+   vec4 albedo=imageLoad(guideAlbedo,pixel);

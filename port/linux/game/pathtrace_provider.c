@@ -73,7 +73,8 @@ enum preview_bitmap_role
 {
 	_preview_baked_chart,
 	_preview_color_detail,
-	_preview_normal
+	_preview_normal,
+	_preview_specular_mask
 };
 
 struct preview_detail_bitmap
@@ -162,7 +163,8 @@ static struct
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	int bump_supported;
 	int layer_gloss_supported;
-	unsigned int bump_textures;
+	int specular_mask_supported;
+	unsigned int bump_textures, specular_mask_textures;
 #endif
 	char samples_setting[8];
 	remixapi_MeshHandle mesh;
@@ -328,7 +330,7 @@ static void retire_bsp(void)
 	preview.generated_base_mips = 0;
 	preview.fixture_triangles = 0;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
-	preview.bump_textures = 0;
+	preview.bump_textures = preview.specular_mask_textures = 0;
 #endif
 	preview.fixture_weight = 0.0f;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
@@ -426,6 +428,9 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 #endif
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	preview.bump_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_REPEATED_NORMAL_BIT_EXT) != 0;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT
+	preview.specular_mask_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_SPECULAR_MASK_BIT_EXT) != 0;
+#endif
 #endif
 #endif
 	preview.temporal_statistics = (PFN_remixapi_GetDenoisingStatisticsEXT)GetProcAddress(preview.module,
@@ -1175,6 +1180,17 @@ static void upload_texture_bump(struct preview_texture *texture, unsigned int bu
 		return;
 	if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
 		return;
+	if (detail->bump_is_specular_mask)
+	{
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT
+		if (preview.specular_mask_supported)
+		{
+			texture->bump_bitmap = upload_data_bitmap(bitmap, _preview_specular_mask, budget);
+			preview.specular_mask_textures += texture->bump_bitmap != NONE;
+		}
+#endif
+		return;
+	}
 	texture->bump_bitmap = upload_data_bitmap(bitmap, _preview_normal, budget);
 	preview.bump_textures += texture->bump_bitmap != NONE;
 }
@@ -1185,10 +1201,21 @@ static void bind_texture_bump(const struct preview_texture *texture,
 {
 	if (!preview.bump_supported || !texture || !texture->handle || texture->bump_bitmap == NONE)
 		return;
+	if (texture->detail.bump_is_specular_mask)
+	{
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT
+		if (!preview.specular_mask_supported)
+			return;
+		normal->sType = REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT;
+#else
+		return;
+#endif
+	}
+	else
+		normal->sType = REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT;
 	_snwprintf(path, 24, L"0x%016llx",
 		(unsigned long long)preview.detail_bitmaps[texture->bump_bitmap].hash);
 	info->normalTexture = path;
-	normal->sType = REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT;
 	normal->repeat[0] = texture->detail.bump_repeat.i;
 	normal->repeat[1] = texture->detail.bump_repeat.j;
 	normal->pNext = opaque->pNext;
@@ -1273,7 +1300,8 @@ static void upload_planned_textures(void)
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		has_detail |= texture->layers.detail[0] || texture->layers.detail[1] || texture->layers.detail[2];
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
-		has_bumps |= preview.bump_supported && texture->layers.bump;
+		has_bumps |= preview.bump_supported && texture->layers.bump &&
+			(!texture->detail.bump_is_specular_mask || preview.specular_mask_supported);
 #endif
 #endif
 	}
@@ -1718,7 +1746,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 		preview.texture_count = 0;
 		preview.layered_textures = preview.masked_materials = 0;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
-		preview.bump_textures = 0;
+		preview.bump_textures = preview.specular_mask_textures = 0;
 #endif
 		free(upload);
 		platform_log("OpenRemix preview: map %s BSP %d, keeping native baked lighting (no traceable lights)",
@@ -1758,7 +1786,17 @@ static int upload_bsp(const struct structure_bsp *structure)
 		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u texture bytes, %u coarser textures, %u uploaded mip levels, %u generated base mip chains, %u layered textures, %u radiosity materials)",
 			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.generated_base_mips, preview.layered_textures, preview.emitter_count);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	if (mesh)
+	{
+		unsigned int masks = 0;
+		for (i = 0; i < preview.texture_count; ++i)
+			masks += preview.textures[i].detail.bump_is_specular_mask != 0;
 		platform_log("OpenRemix preview: native environment bump maps on %u material textures", preview.bump_textures);
+		if (masks)
+			platform_log("OpenRemix preview: native RGB reflection masks %u/%u uploaded for %s BSP %d (%s)",
+				preview.specular_mask_textures, masks, preview.map, preview.bsp,
+				preview.specular_mask_supported ? "repeated mask" : "provider lacks RGB masks, using gloss only");
+	}
 #endif
 	if (mesh)
 	{
@@ -2189,4 +2227,14 @@ void pathtrace_provider_close(void)
 {
 }
 #endif
+
+/* Discovery must not initialize Vulkan or load a provider DLL. */
+int pathtrace_provider_has_mask_binding(void)
+{
+#if defined(HALO_OPENREMIX_SDK) && defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT)
+	return 1;
+#else
+	return 0;
+#endif
+}
 #endif

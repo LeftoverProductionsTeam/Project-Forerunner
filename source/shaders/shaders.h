@@ -36,6 +36,7 @@ struct shader_environment_detail
 	long groups[3];
 	real scales[3];
 	long bump_group;
+	boolean bump_is_specular_mask;
 	real_vector2d bump_repeat;
 	short function, micro_function;
 	boolean blended, rescale;

@@ -1124,7 +1124,8 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                 incomplete = True
             if "OpenRemix preview:" in line and len(trace_events) < 32:
                 message = line.split("OpenRemix preview:", 1)[1].strip()
-                if any(term in message for term in ("native irradiance", "composited before the HUD",
+                if any(term in message for term in ("native irradiance", "native RGB reflection masks",
+                                                    "composited before the HUD",
                                                     "keeping native", "continuing with the native raster")):
                     trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):

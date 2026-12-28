@@ -40,7 +40,7 @@ struct shader_environment_diffuse_properties {
 struct shader_environment_definition { int flags,type; struct shader_environment_diffuse_properties diffuse; };
 struct shader { struct {int type;} base; struct shader_environment_definition environment; };
 ''' + roles + r'''
-static struct { unsigned detail_bitmap_count; struct preview_detail_bitmap detail_bitmaps[3]; } preview;
+static struct { unsigned detail_bitmap_count; struct preview_detail_bitmap detail_bitmaps[4]; } preview;
 ''' + detail + "\n" + function(shaders, "shader_environment_get_detail") + function(provider, "find_data_bitmap") + r'''
 int main(void) {
     struct shader s={0};
@@ -50,30 +50,40 @@ int main(void) {
     s.environment.diffuse.primary.index=s.environment.diffuse.secondary.index=s.environment.diffuse.micro.index=NONE;
     s.environment.diffuse.bump_map.index=7;
     s.environment.diffuse.bump_scale=2;
-    s.environment.flags=2;
-    assert(!shader_environment_get_detail(&s,&d) && d.bump_group==NONE && !d.gloss_mode);
-    s.environment.flags=0;
-    s.environment.type=1;
-    assert(shader_environment_get_detail(&s,&d) && d.gloss_mode==2);
-    s.environment.type=2;
-    assert(shader_environment_get_detail(&s,&d) && d.gloss_mode==3);
+    for(int mask=0;mask<=1;++mask) {
+        s.environment.flags=mask<<1;
+        for(int type=-1;type<=3;++type) {
+            s.environment.type=type;
+            assert(shader_environment_get_detail(&s,&d));
+            assert(d.bump_group==7 && !!d.bump_is_specular_mask==mask);
+            assert(d.gloss_mode==(type>=0 && type<=2 ? type+1 : 0));
+            assert(d.bump_repeat.i==2 && d.bump_repeat.j==2);
+        }
+    }
     s.environment.type=0;
-    assert(shader_environment_get_detail(&s,&d) && d.gloss_mode==1);
     s.environment.flags=2;
+    s.environment.diffuse.bump_map.index=NONE;
+    assert(!shader_environment_get_detail(&s,&d) && d.bump_group==NONE && !d.bump_is_specular_mask && d.gloss_mode==1);
     s.environment.diffuse.primary.index=3;
-    assert(shader_environment_get_detail(&s,&d) && d.groups[0]==3 && d.bump_group==NONE);
+    assert(shader_environment_get_detail(&s,&d) && d.groups[0]==3 && d.bump_group==NONE && d.gloss_mode==1);
+    s.environment.diffuse.bump_map.index=7;
+    assert(shader_environment_get_detail(&s,&d) && d.groups[0]==3 && d.bump_is_specular_mask && d.bump_group==7);
     s.environment.flags=8;
-    assert(shader_environment_get_detail(&s,&d) && d.bump_group==7 && d.bump_repeat.i==2);
+    assert(shader_environment_get_detail(&s,&d) && !d.bump_is_specular_mask && d.bump_group==7);
     preview.detail_bitmaps[0]=(struct preview_detail_bitmap){&page,_preview_color_detail};
     preview.detail_bitmaps[1]=(struct preview_detail_bitmap){&page,_preview_normal};
     preview.detail_bitmap_count=2;
     assert(find_data_bitmap(&page,_preview_baked_chart)==2);
     preview.detail_bitmaps[2]=(struct preview_detail_bitmap){&page,_preview_baked_chart};
     preview.detail_bitmap_count=3;
+    assert(find_data_bitmap(&page,_preview_specular_mask)==3);
+    preview.detail_bitmaps[3]=(struct preview_detail_bitmap){&page,_preview_specular_mask};
+    preview.detail_bitmap_count=4;
     assert(find_data_bitmap(&page,_preview_color_detail)==0);
     assert(find_data_bitmap(&page,_preview_normal)==1);
     assert(find_data_bitmap(&page,_preview_baked_chart)==2);
-    assert(find_data_bitmap(&other,_preview_baked_chart)==3);
+    assert(find_data_bitmap(&page,_preview_specular_mask)==3);
+    assert(find_data_bitmap(&other,_preview_baked_chart)==4);
 }
 '''
     source = tmp_path / "roles.c"
@@ -181,40 +191,112 @@ def test_trace_detail_scale_uses_authored_resolution(tmp_path):
 #include <assert.h>
 #include <math.h>
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
-enum { NONE=-1,FALSE=0,_preview_color_detail,_preview_normal,maximum_preview_texture_bytes=32 };
+enum { NONE=-1,FALSE=0,_preview_color_detail,maximum_preview_texture_bytes=32 };
 struct bitmap_data {int width,height;};
-struct shader_environment_detail {float scales[3];int rescale;struct {float i,j;} bump_repeat;};
+struct shader_environment_detail {float scales[3];int rescale;};
 struct preview_texture {
     struct shader_environment_detail detail;
-    struct {struct bitmap_data *detail[3],*bump;} layers;
-    int handle,detail_bitmap[3],bump_bitmap;
+    struct {struct bitmap_data *detail[3];} layers;
+    int handle,detail_bitmap[3];
     struct bitmap_data *bitmap;
     int width,height;
     float detail_repeat[3][2];
 };
-static struct {int layered_textures,bump_supported,bump_textures;} preview;
+static struct {int layered_textures;} preview;
 static int upload_data_bitmap(struct bitmap_data *b,int role,unsigned budget) {
-    assert(b && budget==(role==_preview_normal?16:32));
+    assert(b && role==_preview_color_detail && budget==32);
     return role;
 }
-""" + function(provider, "upload_texture_details") + function(provider, "upload_texture_bump") + r"""
+""" + function(provider, "upload_texture_details") + r"""
 int main(void) {
     struct bitmap_data base={2048,1024},fine={256,256},large={4096,2048};
     struct preview_texture t={0};
     t.bitmap=&base;t.width=1024;t.height=512;t.handle=1;
     t.detail.rescale=1;t.detail.scales[0]=t.detail.scales[1]=1;
-    t.layers.detail[0]=&fine;t.layers.detail[1]=t.layers.bump=&large;
-    t.detail.bump_repeat.i=t.detail.bump_repeat.j=1;
-    preview.bump_supported=1;
+    t.layers.detail[0]=&fine;t.layers.detail[1]=&large;
     upload_texture_details(&t);
-    upload_texture_bump(&t,16);
     assert(t.detail_repeat[0][0]==8 && t.detail_repeat[0][1]==4);
     assert(t.detail_repeat[1][0]==.5f && t.detail_repeat[1][1]==.5f);
     assert(t.detail_bitmap[1]==_preview_color_detail && t.detail_bitmap[2]==NONE);
-    assert(t.bump_bitmap==_preview_normal && preview.layered_textures==1 && preview.bump_textures==1);
+    assert(preview.layered_textures==1);
     t.detail.rescale=0;
     upload_texture_details(&t);
     assert(t.detail_repeat[0][0]==1 && t.detail_repeat[0][1]==1);
+}
+""")
+
+
+@pytest.mark.parametrize("mask_sdk", [False, True])
+def test_trace_specular_mask_binding(tmp_path, mask_sdk):
+    from harness import function
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    sdk = "#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT 12\n" if mask_sdk else ""
+    run_c(tmp_path, sdk + r"""
+#include <assert.h>
+#include <math.h>
+#include <wchar.h>
+#ifndef _WIN32
+#define _snwprintf swprintf
+#endif
+#define REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT 11
+enum { NONE=-1,_preview_normal,_preview_specular_mask };
+struct bitmap_data {int width,height;};
+struct shader_environment_detail {struct {float i,j;} bump_repeat;int bump_is_specular_mask;};
+struct preview_texture {
+    struct shader_environment_detail detail;
+    struct {struct bitmap_data *bump;} layers;
+    int handle,bump_bitmap;
+};
+typedef struct {const wchar_t *normalTexture;} remixapi_MaterialInfo;
+typedef struct {void *pNext;int alphaTestType,alphaReferenceValue;} remixapi_MaterialInfoOpaqueEXT;
+typedef struct {int sType;float repeat[2];void *pNext;} remixapi_MaterialNormalRepeatEXT;
+static struct {
+    int bump_supported,specular_mask_supported,bump_textures,specular_mask_textures;
+    struct {unsigned long long hash;} detail_bitmaps[2];
+} preview;
+static int upload_data_bitmap(struct bitmap_data *b,int role,unsigned budget) {
+    assert(b && budget==16);
+    return role;
+}
+""" + function(provider, "upload_texture_bump") + function(provider, "bind_texture_bump") + r"""
+int main(void) {
+    struct bitmap_data large={4096,2048};
+    struct preview_texture t={0};
+    int mask,flags;
+    t.layers.bump=&large;t.handle=1;
+    t.detail.bump_repeat.i=2;t.detail.bump_repeat.j=3;
+    preview.detail_bitmaps[_preview_normal].hash=42;
+    preview.detail_bitmaps[_preview_specular_mask].hash=43;
+    for(mask=0;mask<=1;++mask) for(flags=0;flags<4;++flags) {
+        remixapi_MaterialInfo info={0};
+        remixapi_MaterialInfoOpaqueEXT opaque={&t,4,127};
+        remixapi_MaterialNormalRepeatEXT repeat={0};
+        wchar_t path[24];
+        int role=mask?_preview_specular_mask:_preview_normal;
+        int supported=(flags&1) && (!mask || (flags&2));
+#ifndef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT
+        if(mask) supported=0;
+#endif
+        preview.bump_supported=flags&1;
+        preview.specular_mask_supported=(flags&2)!=0;
+        preview.bump_textures=preview.specular_mask_textures=0;
+        t.detail.bump_is_specular_mask=mask;
+        t.bump_bitmap=role;
+        upload_texture_bump(&t,16);
+        assert(t.bump_bitmap==(supported?role:NONE));
+        assert(preview.bump_textures==(supported && !mask));
+        assert(preview.specular_mask_textures==(supported && mask));
+        /* Even a resident page must not bypass the provider capability check. */
+        t.bump_bitmap=role;
+        bind_texture_bump(&t,&info,&opaque,&repeat,path);
+        assert(opaque.alphaTestType==4 && opaque.alphaReferenceValue==127);
+        if(supported) {
+            assert(info.normalTexture==path && !wcscmp(path,mask?L"0x000000000000002b":L"0x000000000000002a"));
+            assert(repeat.sType==(mask?12:11) && repeat.repeat[0]==2 && repeat.repeat[1]==3);
+            assert(opaque.pNext==&repeat && repeat.pNext==&t);
+        } else assert(!info.normalTexture && !repeat.sType && opaque.pNext==&t);
+    }
 }
 """)
 

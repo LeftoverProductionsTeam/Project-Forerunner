@@ -452,6 +452,12 @@ def test_authoring_catalog_matches_native_contract(runtime):
 
     settings = indexed("runtime_settings")
     if os.name == "nt" and features["build"]["architecture"] == "x64":
+        tracing = catalog["world_tracing"]
+        assert (tracing["game"], tracing["setting"], tracing["environment"]) == (
+            "halo1", "display.world_tracing", "HALO_WORLD_TRACING")
+        assert tracing["default"] == "off" and tracing["values"] == "off|ray|path"
+        assert isinstance(tracing["rgb_mask_binding_compiled"], bool) and tracing["live_edit"] is False
+        assert "senv" in tracing["formats"] and "provider support" in tracing["readback"]
         link = catalog["live_link"]
         camera = catalog["camera_recording"]
         for key in ("local_forge", "private_lan_forge", "campaign"):
@@ -1132,6 +1138,8 @@ def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
 def test_vulkan_receipt_distinguishes_trace_from_native_fallback(tmp_path):
     import forerunner_playtest as p
     events = ["native irradiance in 9 of 9 opaque BSP sections",
+              "native RGB reflection masks 3/3 uploaded for trial BSP 0 (repeated mask)",
+              "native RGB reflection masks 0/3 uploaded for trial BSP 1 (provider lacks RGB masks, using gloss only)",
               "live BSP composited before the HUD at 640x480",
               "trial BSP 1 section 0 lightmap page 1 unavailable; keeping native rendering"]
     (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + "".join(

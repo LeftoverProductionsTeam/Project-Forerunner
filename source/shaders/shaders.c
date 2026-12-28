@@ -361,16 +361,13 @@ boolean shader_environment_get_detail(const struct shader *shader, struct shader
 	detail->function = diffuse->detail_function;
 	detail->micro_function = diffuse->micro_function;
 	detail->blended = environment->type != 0;
-	/* Match the native combiner. Zero reserves dedicated bump masks and
-	 * unknown types. Modes 1..3 follow the environment tag order. */
-	detail->gloss_mode = environment->type >= 0 && environment->type <= 2 &&
-		!TEST_FLAG(environment->flags, _shader_environment_bump_map_is_specular_mask_bit)
-		? environment->type + 1 : 0;
+	/* The reflection pass multiplies the RGB mask by the earlier gloss
+	 * combiner. A mask replaces the tangent normal, not the gloss alpha. */
+	detail->gloss_mode = environment->type >= 0 && environment->type <= 2 ? environment->type + 1 : 0;
 	detail->rescale = TEST_FLAG(diffuse->flags, 0);
-	/* Match rasterizer_xbox_environment's lightmap pass. A specular
-	 * mask carries no tangent-space normal for the traced material. */
-	detail->bump_group = TEST_FLAG(environment->flags, _shader_environment_bump_map_is_specular_mask_bit)
-		? NONE : diffuse->bump_map.index;
+	detail->bump_group = diffuse->bump_map.index;
+	detail->bump_is_specular_mask = detail->bump_group != NONE &&
+		TEST_FLAG(environment->flags, _shader_environment_bump_map_is_specular_mask_bit);
 	detail->bump_repeat = diffuse->runtime_bump_scale;
 	if (!(detail->bump_repeat.i > 0.f && detail->bump_repeat.j > 0.f))
 		detail->bump_repeat = (real_vector2d){diffuse->bump_scale, diffuse->bump_scale};
