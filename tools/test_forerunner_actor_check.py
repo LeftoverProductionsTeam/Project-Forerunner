@@ -21,6 +21,22 @@ def records(role="host", *, moving=True, damage=False, cinematic=False):
     return "\n".join(lines) + "\n"
 
 
+def test_bounded_actor_capture_requires_complete_window(tmp_path):
+    path = tmp_path / "host.log"
+    truncated = records().rsplit("native: network test: actors 180", 1)[0]
+    path.write_text(truncated, encoding="utf8")
+    assert list(check.parse_log(path, "host", through_tick=150)) == list(range(0, 151, 30))
+    for end in (None, 180):
+        with pytest.raises(ValueError, match="unterminated"):
+            check.parse_log(path, "host", through_tick=end)
+    path.write_text(records(), encoding="utf8")
+    with pytest.raises(ValueError, match="ended before"):
+        check.parse_log(path, "host", through_tick=210)
+    path.write_text(truncated + "EXCEPTION halt\n", encoding="utf8")
+    with pytest.raises(ValueError, match="engine exception"):
+        check.parse_log(path, "host", through_tick=150)
+
+
 def logs(tmp_path, host=None, client=None):
     paths = tmp_path / "host.log", tmp_path / "client.log"
     paths[0].write_text(records() if host is None else host, encoding="utf-8")

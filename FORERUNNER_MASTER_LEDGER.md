@@ -1,6 +1,16 @@
 # Forerunner engineering checkpoint
 
-## Halo 3 campaign — Ark Preview 49
+## Halo CE campaign — Continue with a changed lobby order
+
+Stock A50, local two-process Windows. A host who returned in the
+guest's former slot and the guest both recovered in the hangar.
+Verified section rollback, both players' ammunition, four moving
+Grunts and six cleared enemies. Assisted campaign staging, native
+encounter orders. Full mission, independent hardware, live combat
+damage and restores while aboard vehicles remain separate checks.
+[Exact scope and results](TEST_EVIDENCE.md).
+
+## Installed Win64 d6cf0250dc — Halo 3 campaign, Ark Preview 49
 
 Select Game → Halo 2 + 3 Build → Preview, then Halo 3 on both
 machines. Nightly remains the default. In The Storm on one PC,
@@ -349,10 +359,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 872 distinct scoped cases passed across revisions.**
+**Grouped verification — 875 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-863 distinct focused cases plus nine integrated Windows campaign cases.
+865 distinct focused cases plus ten integrated Windows campaign cases.
+Added the swapped-start and bounded actor capture checks and one
+Windows A50 live case including changed lobby order. Its unchanged
+order comparison earns no second credit.
 Preview 49 adds test_campaign_entry_clock, test_campaign_mcc_cube_faces
 and the upstream test_every_halo2_hook_reviewed. The same two-peer
 opening and the attribution checks earn no additional credit.

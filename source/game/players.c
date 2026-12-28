@@ -3270,6 +3270,86 @@ static boolean players_coop_unit_grounded(
 	}
 }
 
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+/* A different lobby order can retire every saved player. Then the usual
+ * first spawn falls back to the mission start, which can be outside the
+ * restored BSP. Preserve only on-foot start points across roster repair.
+ * Never transfer a saved body, inventory or score to a replacement. */
+void players_coop_continue_starts(boolean capture)
+{
+	static struct
+	{
+		long slot, machine, controller, team;
+		struct player_starting_location start;
+	} starts[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	static short count, bsp;
+	struct data_iterator it;
+	struct player_datum *player;
+	short i, available;
+
+	if (capture)
+	{
+		count = 0;
+		bsp = global_structure_bsp_index_get();
+		if (bsp == NONE || cinematic_in_progress())
+			return;
+		data_iterator_new(&it, player_data);
+		while ((player = data_iterator_next(&it)) != NULL && count < NUMBEROF(starts))
+		{
+			struct object_datum *body;
+			if (player->quit_out_of_game || player->unit_index == NONE)
+				continue;
+			body = object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
+			if (!body || body->object.parent_object_index != NONE ||
+				TEST_FLAG(body->object.damage_flags, _object_dead_bit) ||
+				!players_coop_unit_grounded(player->unit_index))
+				continue;
+			starts[count].slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(it.datum_index);
+			starts[count].machine = player->network_player_data.machine_index;
+			starts[count].controller = player->network_player_data.controller_index;
+			starts[count].team = player->team_index;
+			csmemset(&starts[count].start, 0, sizeof(starts[count].start));
+			starts[count].start.position = body->object.position;
+			starts[count].start.facing = arctangent(body->object.forward.j, body->object.forward.i);
+			count++;
+		}
+		return;
+	}
+
+	available = count;
+	count = 0;
+	if (!available || bsp != global_structure_bsp_index_get() || cinematic_in_progress())
+		return;
+	/* With a surviving teammate, keep the normal safe-join policy. */
+	data_iterator_new(&it, player_data);
+	while ((player = data_iterator_next(&it)) != NULL)
+		if (!player->quit_out_of_game && player->unit_index != NONE)
+			return;
+	data_iterator_new(&it, player_data);
+	while ((player = data_iterator_next(&it)) != NULL)
+	{
+		if (player->quit_out_of_game || player->statistics.deaths)
+			continue;
+		for (i = 0; i < available; i++)
+		{
+			struct player_starting_location const *start = &starts[i].start;
+			if (starts[i].slot == DATUM_INDEX_TO_ABSOLUTE_INDEX(it.datum_index) ||
+				starts[i].machine != player->network_player_data.machine_index ||
+				starts[i].controller != player->network_player_data.controller_index ||
+				starts[i].team != player->team_index ||
+				scenario_leaf_index_from_point(&start->position) == NONE ||
+				player_position_switches_bsp(&start->position))
+				continue;
+			player_spawn_at_location(it.datum_index, start);
+			if (player->unit_index != NONE)
+				error(_error_silent, "co-op: Continue restored start from slot %ld to %ld in BSP %d",
+					starts[i].slot, (long)DATUM_INDEX_TO_ABSOLUTE_INDEX(it.datum_index), bsp);
+			break;
+		}
+	}
+}
+#endif
+
 /* TRUE if it is safe to respawn beside a living player's unit: grounded,
 not under attack, and no enemy projectile nearby */
 static boolean players_coop_unit_safe(

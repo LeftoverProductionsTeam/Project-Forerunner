@@ -1,5 +1,83 @@
 # Forerunner test evidence
 
+## Halo CE A50 — Continue after a lobby reorder and live squad check
+
+Two local Windows processes. On d6cf0250, after the first host
+occupied slot 1 and the returning host occupied 0, both reported a
+dead guest after Continue. The host appeared at the level start
+(37.007, −30.665, 87.419) in the restored hangar section. The save
+had loaded at tick 1501, but both clocks passed 4770 with no second
+player for the test to begin. The restored roster had rejected
+old bodies correctly. Without a survivor, the normal first spawn
+could select a start outside the restored BSP.
+
+Forerunner now remembers on-foot start points across a host disk
+load only. If no teammate survived roster repair, a new player who
+changed slots can spawn with native starting gear at the matching
+machine, controller and team position in the restored BSP. The new
+player does not inherit the old body, gear or score. No change to
+save format, network protocol or ordinary in-session rewinds.
+
+Private candidate SHA-256
+f294a84ab692a5464d1b6e78791185c0bfa5726467a4cd098d2351e88d0d926b.
+In test_windows_campaign_sessions set FORERUNNER_TEST_COOP=1,
+FORERUNNER_TEST_COOP_HANGAR=live and FORERUNNER_TEST_EXECUTABLE.
+The same assisted two-process save and return as the earlier A50
+test. AI remained still when simply enabled. At 1951 the host
+enabled decisions, activated the encounter, made it aware of the
+players and ordered an attack. No actor position writes. All four
+original Grunts moved more than 0.5 horizontal units on both peers.
+42 paired samples through tick 2076, maximum error 0.04991 world
+units. All six removed Grunts stayed gone. Both players retained
+68 sniper rounds. No ownership change in this first passing run.
+115.58 s, staging 2,512,606,019 bytes, largest client job 2491.7
+MiB commit, VRAM delta 314 MiB. No kill, online or full mission
+claim. The live test requires a complete capture through the chosen
+end tick, and checks for native exceptions even beyond that point.
+An unrelated partial sample at teardown no longer aborts this case.
+Unbounded actor comparisons retain strict end-of-file validation.
+
+With the guest starting immediately for Save and four seconds later
+for Continue, the host changed 1 → 0 and the guest 0 → 1. Both
+replacements used saved positions in BSP 2. Checkpoint 1501, host
+file 21,290,356 bytes. Rewinds at 1741 and 1801. Eleven paired player
+observations per phase, zero position difference, 68 rounds each.
+42 live actor comparisons, four moved, maximum difference 0.04796.
+Rendered guest frame SHA-256
+4953126897df765c14f7ce699f11e3864283734d50dbc5b555d286cf9c8241ef.
+Elapsed 116.02 s, staged 2,498,864,838 bytes, largest client job
+2490.1 MiB, peak desktop VRAM delta 314 MiB. No guest host-save
+or modified solo file. Private incremental build 18.92 s, peak
+215.9 MiB. Eleven focused tests passed including the corrected
+section test whose first test double shadowed the saved BSP.
+
+## Installed Win64 d6cf0250dc — Preview 49
+
+Both Latest executable names reported Windows x64 d6cf0250 with
+SHA-256 c6cbbb83dfd4b12176a9b842e5b1901ef3435f50146cdd26b7e8d49218f50d62
+and identical Spark discovery. The native authoring catalog check
+passed in 0.69 s. Nightly stays default. Both previews and ODST
+offline campaign and Firefight report level 49. Package check had
+no issues and matched the tested Ark executable below. Notices
+SHA-256 3b8b5cf16892ddc149c7ae1bd4b0d2da5f049cdd3f582c5a01f6b6bcebfb6022.
+The updater declined a changed source revision before build, then
+promoted the clean checkout. Total 92.47 s, four-worker incremental
+19.52 s at 204.5 MiB peak commit. Both maps rendered and
+simulation advanced in the hidden tests for MegaWorld c0837526 /
+3ebc17a6 (31.00 s, 2347.3 MiB) and original forest 941c55ae /
+10ff8461 (30.91 s, 1983.1 MiB). No full mission claim.
+
+Logical bytes before and after install. Latest 3,389,312,085 →
+3,389,316,085, Previous 2,507,067,452 unchanged, Windows build
+470,758,087, downloads 11,011,364 and bgfx 271,372,479 unchanged.
+Playtest data 2,527,306,647 → 1,175,320,923 bytes after matching
+the installed digest and disposing the 1,351,985,724-byte Ark
+workspace. The post-restore host and guest captures showed the
+convoy and HUD. Frame 2100 SHA-256 host
+f20e6fdd28007127f05417873712b2ff5a44fe10353a6111b52e21b0c0830175
+and guest
+ed2d0b2fb531efcc103f5b9150670c8038e0768a850d68ff8186ac02086116c9.
+
 ## Halo 3 Preview 49 — host checkpoint with both passengers
 
 Win64 private candidate below, same 040_voi setup. Separate run

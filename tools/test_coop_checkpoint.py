@@ -264,7 +264,7 @@ def _check_hangar_active(host, guest, wake, saved, net):
             assert distance < .5, (a, b, unit, distance)
             if min(net.distance(pos[:2], state["position"][:2]) for pos, state in zip(start, (x, y))) > .5:
                 moved.add(unit)
-    assert moved, (wake, pairs[-1], origins)
+    assert moved, (wake, pairs[-1], origins, {unit: host[pairs[-1][0]].actors[unit]["position"] for unit in origins})
     return dict(wake=wake, last=pairs[-1], samples=len(pairs), moved=len(moved), max_error=peak)
 
 
@@ -384,7 +384,12 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             f"{t+1} (object_teleport (unit (list_get (players) 1)) prison_player1_teleport)|"
                             f"{t+2} (ai_place control_prison_hall_cov/jackals_s)|{t+5} (game_revert)")
                         if live_hangar and continuing:
-                            env["HALO_NETWORK_TEST_CUES"] += f"|{t+10} (ai true)"
+                            # This stock squad waits for an encounter order. Drive the
+                            # native encounter, never the individual unit transforms.
+                            env["HALO_NETWORK_TEST_CUES"] += (
+                                f"|{t+10} (ai true)|{t+10} (ai_force_active hangar_lefthall_cov true)"
+                                f"|{t+10} (ai_magically_see_players hangar_lefthall_cov)"
+                                f"|{t+10} (ai_attack hangar_lefthall_cov)")
                     elif ending:
                         # Cues count from both players having units, after the insertion.
                         env["HALO_NETWORK_TEST_CUES"] = (
@@ -427,7 +432,9 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 cleanup.callback(net.stop, process)
                 processes.append(process)
                 if copy is host:
-                    time.sleep(1)
+                    # Give the returning host time to register first. At save
+                    # the guest can enter while the host profile is loading.
+                    time.sleep((4 if continuing else 0) if live_hangar else 1)
 
             if ending:
                 result = _control_room_handoff(net, logs, debug, processes, profile_file, frames, startup_frames)
@@ -437,6 +444,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
             marker = r"co-op: " + ("continued" if continuing else "saved") + r" host checkpoint at tick (\d+)"
             baseline = None
             deadline = time.monotonic() + 120
+            ticks = []
             while time.monotonic() < deadline and all(p.poll() is None for p in processes):
                 time.sleep(.5)
                 ticks = [net.latest_tick(log) for log in logs]
@@ -472,8 +480,14 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 if min(ticks) >= baseline + seconds * net.TICKS_PER_SECOND:
                     break
             else:
-                details = "\n".join(f"{path}\n{text(path)[-1300:]}" for path in logs + debug)
-                raise AssertionError(f"Co-op {phase} did not reach paired gameplay with {marker}\n{details}")
+                # Dense actor traces push the checkpoint events well outside the tail.
+                events = [line[:220] for path in (logs[0], debug[0]) for line in text(path).splitlines()
+                          if any(term in line for term in ("network test: cue", "co-op: reverted",
+                                 "host checkpoint", "co-op: session checkpoints only"))]
+                details = "\n".join(f"{path}\n{text(path)[-300:]}" for path in logs + debug)
+                raise AssertionError(f"Co-op {phase} did not reach paired gameplay with {marker}\n"
+                                     f"checkpoint={checkpoint.is_file()} baseline={baseline} ticks={ticks}\n"
+                                     + "\n".join(events[-18:]) + "\n" + details)
 
             if continuing and late:
                 # Admit a new machine only after the section rewind has settled.
@@ -535,7 +549,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                   "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
         if scaled:
             import forerunner_actor_check as actors
-            traces = [actors.parse_log(log, role, controls=(dropship or hangar) and role == "host")
+            # Leave headroom beyond the requested actor window before stopping.
+            through = baseline + 9 * net.TICKS_PER_SECOND + 3 if live_hangar else None
+            traces = [actors.parse_log(log, role, controls=(dropship or hangar) and role == "host",
+                                       through_tick=through)
                       for log, role in zip(logs, ("host", "client"))]
             if hangar:
                 # The stock A50 issue is 64 reserve plus four loaded, above pickup capacity.
@@ -547,6 +564,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 change = re.search(r"network test: cue at tick (\d+):\s+\(switch_bsp 3\)", text(logs[0]))
                 assert change, phase
                 result["sniper_rounds"] = 68
+                result["host_slot"] = next(iter(roles[0]))
                 result["hangar"] = _check_hangar_return(*traces, result["tick"], int(change[1]),
                                                         baseline, hangar_saved, net)
                 if late_log:
@@ -584,7 +602,11 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 if live_hangar and continuing:
                     wake = re.search(r"network test: cue at tick (\d+):\s+\(ai true\)", text(logs[0]))
                     assert wake and int(wake[1]) >= baseline + 120, (baseline, wake)
+                    for command in ("ai_force_active", "ai_magically_see_players", "ai_attack"):
+                        assert re.search(rf"cue at tick {wake[1]}:\s+\({command} hangar_lefthall_cov", text(logs[0]))
                     result["active"] = _check_hangar_active(*traces, int(wake[1]), hangar_saved, net)
+                    result["start_moves"] = re.findall(r"Continue restored start from slot (\d+) to (\d+) in BSP (\d+)",
+                                                       text(debug[0]))
                 return result
             if dropship:
                 if not continuing:
@@ -610,6 +632,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
         return {"ending": saved, "guest_frame": str(frame), "work": str(root)}
     resumed = launch(True)
     assert resumed["tick"] == saved["tick"], (saved, resumed)
+    if live_hangar and saved["host_slot"] != resumed["host_slot"]:
+        assert sorted(resumed["start_moves"]) == [("0", "1", "2"), ("1", "0", "2")], resumed
     if scaled and not hangar:
         for phase in (saved, resumed):
             comparison = phase["actors"]
@@ -1376,6 +1400,69 @@ int main(void){
 ''')
 
 
+def test_continue_swapped_starts_scoped_to_saved_section(tmp_path):
+    source = (ROOT / "source/game/players.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+#define NONE (-1)
+#define NUMBEROF(a) (sizeof(a)/sizeof(*a))
+#define NETWORK_GAME_MAXIMUM_PLAYER_COUNT 4
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(i) ((i)&65535)
+#define csmemset memset
+#define _object_mask_biped 1
+#define _object_dead_bit 0
+#define TEST_FLAG(v,b) ((v)&(1<<(b)))
+#define arctangent(y,x) (x)
+#define error(...) ((void)0)
+typedef int boolean;
+struct point {float x;};
+struct player_starting_location {struct point position; float facing;};
+struct object_datum {struct {int parent_object_index,damage_flags;struct point position; struct {float i,j;} forward;} object;};
+struct player_datum {int quit_out_of_game,unit_index,team_index;struct {int deaths;} statistics;
+ struct {int machine_index,controller_index;} network_player_data;};
+struct data_iterator {int datum_index;};
+static struct player_datum p[2];
+static struct object_datum saved[2];
+static int current_bsp=2,movie,spawns;
+static struct player_datum *data_iterator_next(struct data_iterator *it){
+ return ++it->datum_index<2 ? &p[it->datum_index] : 0;
+}
+#define data_iterator_new(it,data) ((it)->datum_index=-1)
+#define global_structure_bsp_index_get() current_bsp
+#define cinematic_in_progress() movie
+#define object_try_and_get_and_verify_type(i,mask) (&saved[i])
+#define players_coop_unit_grounded(i) 1
+#define scenario_leaf_index_from_point(p) 1
+#define player_position_switches_bsp(p) 0
+static void player_spawn_at_location(long i,struct player_starting_location const *s){
+ assert(p[i].unit_index==NONE && s->position.x==11-i && s->facing==3-i);
+ p[i].unit_index=100+i;spawns++;
+}
+''' + function(source,"players_coop_continue_starts") + r'''
+static void swap(void){
+ int i;
+ for(i=0;i<2;i++){
+  saved[i].object.position.x=10+i;saved[i].object.forward.i=2+i;
+  saved[i].object.parent_object_index=NONE;
+  p[i].network_player_data.machine_index=i;p[i].team_index=1;p[i].unit_index=i;
+ }
+ players_coop_continue_starts(1);
+ for(i=0;i<2;i++){p[i].network_player_data.machine_index=1-i;p[i].unit_index=NONE;}
+}
+int main(void){
+ swap();players_coop_continue_starts(0);assert(spawns==2);
+ p[0].unit_index=p[1].unit_index=NONE;players_coop_continue_starts(0);assert(spawns==2);
+ swap();current_bsp=3;players_coop_continue_starts(0);current_bsp=2;
+ swap();p[0].unit_index=1;players_coop_continue_starts(0);
+ swap();p[0].team_index=2;p[1].network_player_data.machine_index=3;players_coop_continue_starts(0);
+ swap();p[0].network_player_data.controller_index=1;p[1].statistics.deaths=1;players_coop_continue_starts(0);
+ assert(spawns==2);
+ return 0;
+}
+''')
+
+
 def test_continue_is_scoped_to_this_listen_host(tmp_path):
     source = (ROOT / "port/linux/game/network_coop.c").read_text()
     run_c(tmp_path, r'''
@@ -1385,7 +1472,7 @@ def test_continue_is_scoped_to_this_listen_host(tmp_path):
 #define HALO_HOST_CAMPAIGN_SAVE
 typedef int boolean;
 enum {NONE=-1,TRUE=1,FALSE=0,_error_silent=2};
-static int coop_continue_requested,coop_allow_profile_save;
+static int coop_continue_requested,coop_allow_profile_save,coop_reading_profile;
 static long coop_continue_profile=NONE;
 static int profile=1,host=1,dedicated,stubbs,extraction,firefight,authored,forge,local;
 static int reading=1,loads,restores,notes,writes,errors;
@@ -1402,7 +1489,8 @@ static int network_game_forge_hosting(void){return forge;}
 static struct network_game *network_game_get_game(void){return &game;}
 static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
 static int player_ui_get_active_player_profile_index(int slot){return profile;}
-static int game_state_port_coop_load(void){loads++;return reading;}
+static int game_state_port_coop_load(void){assert(coop_reading_profile);loads++;return reading;}
+static void players_coop_continue_starts(int capture){assert(!capture&&!coop_reading_profile&&restores==1&&!notes);}
 static int game_time_get(void){return 132;}
 static void network_coop_reverted(long tick){assert(tick==132);restores++;}
 static void players_coop_restore_progress(boolean fresh){assert(fresh&&restores==1&&!notes);}

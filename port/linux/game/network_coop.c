@@ -2556,7 +2556,9 @@ void network_coop_new_game(
  * 470bb1f7b71409318a3ec0b94d68165582139aba and ba8beadf5fcc81f0febff5a54811088afe229704
  * (AGPL-3.0-or-later). A request belongs only to this lobby's next game. */
 #ifdef HALO_HOST_CAMPAIGN_SAVE
+void players_coop_continue_starts(boolean capture);
 static boolean coop_continue_requested;
+static boolean coop_reading_profile;
 static long coop_continue_profile = NONE;
 static boolean coop_allow_profile_save;
 
@@ -2630,7 +2632,11 @@ void network_coop_game_started(void)
 	}
 	if (resume)
 	{
-		if (selected != profile || !game_state_port_coop_load())
+		boolean loaded;
+		coop_reading_profile = selected == profile;
+		loaded = coop_reading_profile && game_state_port_coop_load();
+		coop_reading_profile = FALSE;
+		if (!loaded)
 		{
 			error(_error_silent, "co-op: checkpoint unavailable or incompatible with this map, difficulty or profile. Saved copy retained.");
 			hud_print_message(0, L"Can't resume this checkpoint. Starting fresh. Saved copy retained.");
@@ -2638,6 +2644,7 @@ void network_coop_game_started(void)
 		}
 		network_coop_reverted(game_time_get());
 		players_coop_restore_progress(TRUE);
+		players_coop_continue_starts(FALSE);
 		players_note_checkpoint();
 		game_state_save();
 		error(_error_silent, "co-op: continued host checkpoint at tick %ld", game_time_get());
@@ -4228,6 +4235,10 @@ void network_coop_restore_players(void)
 		return;
 	for (local = 0; local < MAXIMUM_LOCAL_PLAYERS; local++)
 		local_player_set_player_index(local, NONE);
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	if (coop_reading_profile)
+		players_coop_continue_starts(TRUE);
+#endif
 	/* The live table holds full datum handles, including the generation.
 	 * machine_add_player uses the first free position, not controller order.
 	 * Preserve that order for the checkpoint membership comparison. */

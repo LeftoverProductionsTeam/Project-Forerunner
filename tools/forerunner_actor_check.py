@@ -26,13 +26,15 @@ class Snapshot:
     squads: dict = field(default_factory=dict)
 
 
-def parse_log(path, role, *, controls=False):
+def parse_log(path, role, *, controls=False, through_tick=None):
     """Peer comparisons require a single timeline, even after a checkpoint."""
     snapshots = {}
-    for snapshot in _snapshots(path, role, controls=controls):
+    for snapshot in _snapshots(path, role, controls=controls, through_tick=through_tick):
         if snapshot.tick in snapshots:
             raise ValueError(f"{path}: repeated tick {snapshot.tick}")
         snapshots[snapshot.tick] = snapshot
+    if through_tick is not None and max(snapshots, default=-1) < through_tick:
+        raise ValueError(f"{path}: actor capture ended before tick {through_tick}")
     return snapshots
 
 
@@ -50,16 +52,21 @@ def local_campaign_snapshots(path):
         yield attempt, snapshot
 
 
-def _snapshots(path, role, *, controls=False):
+def _snapshots(path, role, *, controls=False, through_tick=None):
     with Path(path).open(encoding="utf-8", errors="replace") as stream:
-        yield from _read_snapshots(stream, path, role, controls)
+        yield from _read_snapshots(stream, path, role, controls, through_tick)
 
 
-def _read_snapshots(stream, path, role, controls):
+def _read_snapshots(stream, path, role, controls, through_tick=None):
     pending = {}
+    complete = False
     for number, line in enumerate(stream, 1):
         if "EXCEPTION halt" in line or "EXCEPTION_ACCESS_VIOLATION" in line:
             raise ValueError(f"{path}:{number}: native engine exception")
+        # A managed stop may split a later sample. Only bound a requested
+        # window after its closing summary, still rejecting engine exceptions.
+        if complete:
+            continue
         actor = "network test: actor " in line
         summary = "network test: actors " in line
         control = controls and "network test: ai control " in line
@@ -106,6 +113,7 @@ def _read_snapshots(stream, path, role, controls):
                     raise ValueError("snapshot count differs from actual records")
                 snapshot.cinematic, snapshot.bsp = parts[4] == "1", int(parts[6])
                 del pending[tick]
+                complete = through_tick is not None and tick >= through_tick
                 yield snapshot
         except (ValueError, IndexError) as error:
             raise ValueError(f"{path}:{number}: {error}") from error
