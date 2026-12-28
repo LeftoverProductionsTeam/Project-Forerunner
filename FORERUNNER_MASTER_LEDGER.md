@@ -1,5 +1,17 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 1680086bbc — campaign recovery and Preview 37
+
+Halo CE two-player A50 passed the assisted host checkpoint, rewind
+and fresh Continue case below. Campaign starting ammunition and
+subsequent troop scaling survived the restore.
+
+Select Game → Halo 2 + 3 Build → Preview → Halo 3. MCC Arrival
+followed its shot cameras and advanced to Sierra 117 with checkpoints.
+Scene actors, animation and dialogue remain incomplete. No full
+campaign, independent machines or new Halo 2 gameplay acceptance.
+Nightly remains the default. [Test scopes and hashes](TEST_EVIDENCE.md).
+
 ## Installed Win64 da63c6c612 — Ark campaign Preview 35
 
 Select Game → Halo 2 + 3 Build → Preview, then Halo 3. Use the
@@ -311,10 +323,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 862 distinct scoped cases passed across revisions.**
+**Grouped verification — 866 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-855 distinct focused cases plus seven integrated Windows campaign cases.
+858 distinct focused cases plus eight integrated Windows campaign cases.
+Added the CE branch of test_campaign_guest_reserve, scripted shot camera
+dispatch and host campaign scaling restore. FORERUNNER_TEST_COOP_HANGAR
+adds the eighth Windows case. The reruns and MCC footage earn no extra credit.
 The scripted first spawn, section recovery with queue ordering and
 page eviction tests add three compiled cases in test_ark_campaign_handoff.
 The first rider camera attachment test in the same file adds one more.
@@ -488,9 +503,14 @@ Deferred campaign placements. The native monitor, script wait, idle,
 firing-position spacing, appearance, queue capacity and local restore
 cases passed including negative controls. Still open in gameplay:
 mixed heights under low ceilings, airborne and occupied starts,
-a packed room, unscaled control, turn and return, and a50 late
-BSP switch after saving. Verify no stacked arrivals or revived cleared
-squads on Continue and late join.
+a packed room, unscaled control, natural turn and return, clearance
+under movement and a guest joining after the return.
+[A50 after saving](TEST_EVIDENCE.md) passed on two local clients with
+assisted 2 → 3 → 2 switches and fresh host Continue. The surviving
+Grunts had distinct locations and unchanged handles. The six erased
+Grunts stayed gone. Two-times scaling applied to new Jackals even
+when the fresh lobby had scaling off. Both peers retained 68 sniper
+rounds. This is a controlled placement test with AI decisions frozen.
 
 Local campaign Bigger Battles after 2e7d116454. Installed Win64 f7dfe566,
 stock B40, fresh solo profiles. At tick 15 the opening Covenant squad

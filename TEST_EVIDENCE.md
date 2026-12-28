@@ -1,5 +1,137 @@
 # Forerunner test evidence
 
+## Installed Win64 1680086bbc — campaign recovery and Preview 37
+
+Both Latest executables returned the same catalog, Windows x64
+1680086b, SHA-256
+7e7a72c2c553d8dd8af7d924aeb168515bbe968914d044465441c617fe2ed64a.
+The Ark package verifier returned no issues. All four Preview and
+offline capability fields report patch level 37. The installed Preview
+matched the tested 32073047 binary below and its notices SHA-256
+eb665c6f29f99bebad0ed6581bceec785753ea57739314647f1789327c162a09.
+Source 4473d7a131. Default Nightly unchanged. Installed native Spark
+catalog comparison passed in 0.77 s. Campaign checks below used private
+builds. The installed CE build includes the updated companion pins.
+
+One guarded promotion. Four-worker Win64 compilation 7.48 s,
+203.6 MiB peak commit. The updater accepted the original packages
+MegaWorld c0837526 / 3ebc17a6 and forest 941c55ae / 10ff8461 through
+rendered load and simulation checks. No new mode completion credit.
+
+Directory bytes before update → after campaign workspace disposal.
+Latest 3,389,297,894 → 3,389,301,470. Previous 2,507,067,452 unchanged.
+Windows build 470,758,087, downloads 11,011,364, bgfx 271,372,479
+unchanged. Playtest data 2,597,658,374 → 1,175,320,923. Disposable
+campaign folder 1,422,337,451 at promotion, removed after comparing
+the installed companion hash. The largest measured single CE fixture
+was 2,512,654,031 bytes. No continuous disk high-water sample.
+
+## Truth and Reconciliation — scaled host Continue and section recovery
+
+Win64 5ec5cae7a2d1de56bd9588f174e391fb0e223d3582000a1a97fc65d9b76f67f5,
+stock Xbox A50 same hash as below. In tools/test_coop_checkpoint.py
+select test_windows_campaign_sessions with FORERUNNER_TEST_COOP=1,
+FORERUNNER_TEST_COOP_HANGAR=1 and FORERUNNER_TEST_EXECUTABLE pointing
+to the private binary. Two Windows clients on one PC, public listing
+disabled, isolated profiles, Vulkan on the returning guest. Assisted
+section switches, teleports, placements, erase, save and reverts.
+AI decisions frozen to isolate the placement and restore checks.
+This does not establish combat, unaided playthrough or late join.
+
+Host saved BSP 2 at tick 1501 with four left-hall Grunts after clearing
+six right-hall Grunts. On BSP 3, four Jackals appeared. World revert
+at 1741 restored the same four original Grunt handles on both clients,
+without the erased group or the new Jackals. After both processes
+exited, the host continued the same 21,290,356-byte checkpoint with
+the lobby multiplier disabled. Four Jackals again arrived in BSP 3
+and the rewind at 1801 again restored only the expected tracked group.
+Tested actors had distinct positions, shared identities and definitions,
+and less than 0.5 world units of disagreement. Both peers reported
+68 sniper rounds for both players on the last three paired ticks of
+each run. Eleven paired playing samples each, last ticks 2070 and 2130,
+maximum player position difference zero. Original solo save unchanged,
+guest had no host save. Complete guest frame SHA-256
+1c1a788d3edae2c29d1b60414d280e708f5b9ecc17d94445c771cca54efe39b7.
+
+The ammunition-only candidate 1d10c0ca first restored four then spawned
+only two Jackals on Continue. Saving the session settings fixed that.
+A diagnostic trace caught guest teardown at tick 1800 for a rewind at
+1801. Both clients showed the restored section at 1803. The test now
+compares a full second clear of the two-tick pairing boundary, checks
+the first shared section within six ticks and the settled population
+again. This does not establish simultaneous teardown on every frame.
+
+Two reserve variants, one scripted camera test, one host settings
+test and nine existing checkpoint storage cases passed. Private CE
+incremental 6.84 s, 197.0 MiB peak commit. Final pair 115.77 s,
+2,512,654,031 staged bytes. Largest monitored client tree 2492.8 MiB
+commit, minimum system RAM/commit available 12,533/16,692 MiB,
+desktop VRAM delta 317 MiB.
+
+## Arrival → Sierra 117 with the native shot camera
+
+Private Preview 37 SHA-256
+3207304710ec047df8a211af08b753e7ef4c5b94cfe66e920388817f9933ee8e.
+Same settings and assets as the Preview 35 comparison below. Scripted
+mission completion at tick 6056 after both full tracks. No skip, death
+command, level command or forced win. The camera now moved between
+sky, trees, ground and water on the native shots. The player rifle no
+longer obscured frames 3240 and 4860. Shot 2160 BMP fed3155111a7,
+4680 30dc567e5883. Several views still show empty scenery. Ark does
+not play the scene's staged actors, their animation or dialogue and
+music. Audio was disabled here. Start skips a playing cutscene in
+the source. No skip test in this run.
+
+Sierra 117 took 20,812 ms to release the loading screen. Normal
+difficulty saved to the disposable profile. Checkpoints at 55, 173
+and 340. Frame 9720 f28a3dce7e03 showed the weapon, ammo, shield bar,
+motion sensor and reticle. Exit 0 after 331.38 s. This verifies the
+opening transition only. No claim of mission completion for Sierra 117.
+
+Timing with the same 150-frame exclusion, 30 FPS cap and 640×480
+Vulkan settings. Arrival 29.97 FPS, P95/P99 36.29/37.70 ms, max
+173.10 ms. Sierra 117 29.97 FPS, 42.19/43.63 ms, max 67.76 ms.
+Including entry 1161.39/2192.59 ms maxima. No performance gain
+inferred. Peak commit 4555.5 MiB, VRAM delta 834 MiB, working
+set on disk 973,365,730 bytes at collection.
+
+The dispatch-only candidate exited on the first BSP hold. The trace
+showed a camera looking one frame before its allocated array. Sampling
+frame zero during that hold preserves script timing. First camera samples
+also had 61.928 and 6.867 degree lenses, consistent with 36 mm aperture
+and 30 and 300 mm focal lengths. The reader now converts these angles.
+The two patched sources matched the disposable index applied to
+f901146bd0. Focused compiled test covered both title readers and idle
+script commands. Initial configure 67.27 s, decoder 84.91 s, Win64
+136.94 s on four workers, peak commit 909.6 MiB. Final incremental
+decoder/Win64 0.30/5.80 s, peak commit 206.5 MiB. Tree 1,272,293,282
+bytes. No diagnostic probe in that build.
+
+## Campaign comparison on installed Preview 35
+
+Installed Ark companion 7b816a85, MCC Halo 3 Arrival on Normal,
+Vulkan 640×480 capped at 30, private blank profile and dummy audio.
+No test commands, skip, tour or forced victory. Both sequences ran
+to the recorded end (5010 and 982 frames). The mission script called
+game_won at tick 6056 and Sierra 117 loaded in 19,863 ms, saved at
+tick 55 and showed its playable HUD. But frames 3240 and 4860 showed
+the same view behind leaves with a rifle in frame, despite different
+authored shots. The mission handoff passed. Cinematic presentation failed.
+
+Excluding the first 150 frames per level, Arrival averaged 29.97 FPS,
+P95/P99 35.81/36.72 ms, max 156.48 ms. Sierra 117 averaged 29.97 FPS,
+33.74/41.95 ms, max 66.93 ms. Including entry the maxima were
+1143.71 and 2055.87 ms. Process tree peak commit 4570.1 MiB,
+desktop VRAM delta 834 MiB, staged 970,987,801 bytes in 331.38 s.
+These timings describe the comparison run, not uncapped performance.
+
+Installed CE c7af86f6, same PC, stock Xbox A50
+f8ec33c0130191cf944ef7b4a3f210bb680cfd1341cdf3a6ef3447391049abe7.
+The host saved at 1501, switched to BSP 3 at 1591 and rewound at 1741.
+Both players' sniper totals differed for six consecutive comparisons
+starting at 1770. Host 68, guest 28. The receiver enforced pickup
+capacity after the map granted a larger starting reserve.
+
 ## Latest da63c6c612 — installed Win64, Preview 35
 
 forerunner.exe and halo.exe SHA-256
