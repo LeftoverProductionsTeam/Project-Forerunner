@@ -1,5 +1,54 @@
 # Forerunner test evidence
 
+## CE co-op — B30 Spirit passenger recovery across two rewinds and Continue
+
+Installed Win64 SHA-256 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f
+for both Latest names. Used an isolated copy of forerunner.exe and stock
+B30/UI maps. Two local loopback processes, host Extra Enemies 2x, no
+player bot. See tools/test_coop_checkpoint.py::test_windows_campaign_sessions
+with FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_DROPSHIP=1 and
+FORERUNNER_TEST_EXECUTABLE set to the installed executable. This is a
+Forerunner QA case using stock scenario cues and the existing profile
+fixture. No cache edits or runtime rebuild.
+
+Same controlled Spirit sequence as the partial solo test below. Host
+saved FRCOOP02 at 1471, 21,290,708 bytes. The manifest contained one
+releasing vehicle, eight original seats, 16 released, 16 pending and
+three ticks to next release. Host kept the clock at 1621 and 1771
+when reverting 150 and 300 ticks respectively. Fresh processes restored
+1471 without replaying the cues. All four timelines delivered exactly
+the saved pending encounter and squad counts. Every new host handle
+appeared on the guest. No guest host-save file. The copied solo save
+remained unchanged. First pair headless, guest rendered Vulkan 640×480
+after Continue. The guard stopped and cleaned up each process pair.
+
+| Window | Paired player samples | AI samples | Unit comparisons | Shared moving / damaged / dead | Max AI position difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| After rewind 2 through 2160 | 10 | 100 | 5474 | 45 / 6 / 2 | 0.9731 |
+| After Continue through 1920 | 10 | 100 | 5392 | 38 / 8 / 4 | 0.6188 |
+
+Both comparisons passed with the existing damage requirement, corpse
+normalization and persistence limits. No attachment mismatches or
+sampled player position difference. In the earlier no-rewind control
+the guest observed all 41 Covenant across Continue, with exact actor
+sets in 170 of 173 common ticks. This is bounded agreement, not
+frame-perfect sync. That control also logged a missing intro movie
+in the minimal stage and a client endpoint removal warning at shutdown.
+No independent machines, Internet, spontaneous wipe or vehicle-home
+recovery claim.
+
+The initial test reader unpacked nine words instead of eight before
+the seat table. Corrected and ran the complete case. Separate in-memory
+controls rejected lost, duplicated, wrong-squad and guest-missing
+releases and a legacy signature. Only the integrated case counts.
+Elapsed 112.62 s. Peak single process tree commit 2500.9 MiB, minimum
+free RAM 12839 MiB and commit 16798 MiB, desktop VRAM delta 335 MiB.
+Stage 2,599,183,916 bytes at final sample, disposed.
+
+- Preserved test solo save bbbdc64f9fb78662951f921d557e7f91d4904c4ed7d4803264827067e2f510d1
+- Guest Continue frame 1f118f2d9c92882325477e1a16f4ac2db675ed3ae236965c3d10e5b78ae7a347
+
+
 ## CE solo campaign — Spirit reserves through Save and Quit
 
 Installed f7dfe566, stock B30 Normal, 640×480 Vulkan, fixed step, 60 cap.

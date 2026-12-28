@@ -243,10 +243,14 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 852 distinct scoped cases passed across revisions.**
+**Grouped verification — 853 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-846 distinct focused cases plus six integrated Windows campaign cases.
+846 distinct focused cases plus seven integrated Windows campaign cases.
+The seventh, FORERUNNER_TEST_COOP_DROPSHIP, matched the B30 host's
+remaining squad manifest on the original timeline, two rewinds and
+a fresh Continue. All new handles reached the guest. [Evidence](TEST_EVIDENCE.md).
+The solo control and overlapping renderer group add no cases.
 One new actor reader case separates local checkpoint attempts. It retains
 strict duplicate rejection for peer logs. B40 sessions are supporting
 gameplay evidence and do not increment this counter.
@@ -430,16 +434,16 @@ restored a controlled 2x Spirit transport in a fresh process with Off.
 Eight passengers exited and 32 reserves deployed, 41 unique Covenant
 including the pilot. A partial drop restored 24 identical actors and
 the same 16 remaining releases on one rewind and a fresh Continue.
-Later legacy spawns, natural flight, partial unload across peer
-recovery and extended network combat remain open.
+Later legacy spawns, natural flight and extended network combat remain open.
 
 Host Extra Enemies. Native script wait and monitor tests passed.
 Verify live authored command completion with a moving extra and
 require its death for the combat clear. Native passenger profiles,
 capacity, retry timing, repeated reverts and old host records passed.
-In gameplay save between disembarkations, revert twice, close and
-Continue. Verify one remaining release per timeline on both peers,
-a subsequent wipe, vehicle homes and unchanged solo saves.
+Installed f7dfe566 B30 2x saved during disembarkation. Each timeline
+delivered all 16 pending units on both peers, including two scripted
+rewinds and a fresh Continue. The solo save was unchanged. Verify a
+subsequent party wipe and vehicle homes separately.
 
 CE page batching on top of 8e87b58057. The native page, cut, glow,
 depth and sprite fixtures passed in the [75-case group](TEST_EVIDENCE.md)

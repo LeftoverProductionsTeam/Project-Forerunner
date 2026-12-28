@@ -68,7 +68,48 @@ def _control_room_handoff(net, logs, debug, processes, profile, frames, startup_
                           [f.read_text(errors="replace")[-650:] for f in logs + debug]))
 
 
-def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False, guest_credit=False):
+def _check_spirit_drop(checkpoint, host, guest, tick, rewinds, initial):
+    """Match B30's saved Spirit manifest to new live unit handles on each timeline."""
+    from collections import Counter
+    import struct
+
+    with checkpoint.open("rb") as stream:
+        signature, _, _, extra, saved_tick = struct.unpack("<8s4i", stream.read(24))
+        assert signature == b"FRCOOP02" and tick == saved_tick and 0 < extra <= 65536
+        stream.seek(-extra, 2)
+        data = stream.read(extra)
+    words, vehicles, pending, ship, releasing, released, delay, seats = struct.unpack_from("<8I", data)
+    assert vehicles == releasing == 1 and seats == 8 and released and pending
+    offset = 8 + seats * 2
+    assert words == offset + pending * 4 and words * 4 <= extra
+    expected = Counter()
+    for i in range(pending):
+        vehicle, _, encounter, squad = struct.unpack_from("<4I", data, 4 * (offset + i * 4))
+        assert vehicle == ship
+        expected[encounter & 0xffff, squad & 0x7fff] += 1
+
+    # Network clocks continue across rewinds. Count handles afresh each time.
+    # A casualty during deployment must not hide a missing or duplicate actor.
+    starts = [tick, *rewinds]
+    for start, end in zip(starts, starts[1:] + [min(max(host), max(guest))]):
+        assert start < end and initial
+        arrived = {}
+        seen = set()
+        for now, sample in host.items():
+            if start < now <= end:
+                for unit, (team, encounter, squad) in sample.squads.items():
+                    if team == 3 and unit not in initial:
+                        arrived.setdefault(unit, (encounter, squad))
+        for now, sample in guest.items():
+            if start < now <= end:
+                seen.update(sample.actors)
+        assert Counter(arrived.values()) == expected, (start, end, expected, Counter(arrived.values()))
+        assert not arrived.keys() - seen, (start, arrived.keys() - seen)
+    return dict(starts=starts, released=released, pending=pending, delay=delay)
+
+
+def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
+                      guest_credit=False, dropship=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -124,6 +165,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
         assert not guest_file.samefile(profile_file)
         assert guest_file.read_bytes() == profile_file.read_bytes()
 
+    initial = set()
+
     def launch(continuing):
         phase = "continue" if continuing else "save"
         host_ip, guest_ip = "127.0.0.215", "127.0.0.216"
@@ -145,10 +188,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env["HALO_TEST_INPUT_FILE"] = str(folder / "input")
                     env["HALO_EXIT_AFTER"] = "240"
                 if scaled:
-                    env["HALO_NETWORK_TEST_ACTORS"] = "1"
+                    env["HALO_NETWORK_TEST_ACTORS"] = "0.1" if dropship else "1"
                 if copy is host:
                     if scaled:
-                        env.update(HALO_NET_COOP_ENEMIES_MODE="multiplier", HALO_NET_COOP_ENEMIES_MULTIPLIER="3")
+                        env.update(HALO_NET_COOP_ENEMIES_MODE="multiplier", HALO_NET_COOP_ENEMIES_MULTIPLIER="2" if dropship else "3")
                     env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
                     if ending:
                         # Cues count from both players having units, after the insertion.
@@ -158,6 +201,12 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             "13 (device_set_power control_door_d 1)|14 (device_set_position control_door_d 1)")
                     elif continuing:
                         env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
+                    elif dropship:
+                        env["HALO_NETWORK_TEST_CUES"] = (
+                            '39 (object_create_anew lid_cship)|40 (vehicle_load_magic lid_cship "cd-passenger" '
+                            '(ai_actors beach_lz))|43 (object_teleport lid_cship beach_lz_banshee_flag)|'
+                            '44 (unit_open lid_cship)|46 (vehicle_unload lid_cship "cd-passenger")|'
+                            '49 (game_save_totally_unsafe)|54 (game_revert)|59 (game_revert)')
                     else:
                         # The stock intro may be holding its skippable checkpoint. Respect
                         # that lock and require a later actual write after the two-player cue.
@@ -202,13 +251,19 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     if not writes or not checkpoint.is_file() or not checkpoint.stat().st_size:
                         continue
                     if not continuing:
-                        cue = re.search(r"network test: cue at tick (\d+):\s+\(game_save_no_timeout\)", text(logs[0]))
+                        command = "game_save_totally_unsafe" if dropship else "game_save_no_timeout"
+                        cue = re.search(rf"network test: cue at tick (\d+):\s+\({command}\)", text(logs[0]))
                         if not cue or int(writes[-1]) < int(cue[1]):
                             continue
                     else:
                         # Periodic screenshots also run in the lobby and loading screens.
                         # Only consider frames submitted after both peers reached gameplay.
                         startup_frames.update(frames.glob("*.bmp"))
+                    if dropship and not continuing:
+                        rewinds = re.findall(r"co-op: reverted (\d+) ticks, clock kept at (\d+)", host_log)
+                        if len(rewinds) < 2:
+                            continue
+                        assert all(int(now) - int(delta) == int(writes[-1]) for delta, now in rewinds)
                     baseline = max(ticks)
                 if min(ticks) >= baseline + (10 if scaled else 5) * net.TICKS_PER_SECOND:
                     break
@@ -248,10 +303,16 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                   "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
         if scaled:
             import forerunner_actor_check as actors
-            windows = []
-            for log, role in zip(logs, ("host", "client")):
-                rows = actors.parse_log(log, role)
-                windows.append({k: v for k, v in rows.items() if baseline < k <= paired[-1][0] + 2})
+            traces = [actors.parse_log(log, role, controls=dropship and role == "host")
+                      for log, role in zip(logs, ("host", "client"))]
+            if dropship:
+                if not continuing:
+                    before = max(k for k in traces[0] if k <= result["tick"])
+                    initial.update(traces[0][before].actors)
+                    assert len(rewinds) == 2, rewinds
+                clocks = [] if continuing else [int(now) for _, now in rewinds]
+                result["drop"] = _check_spirit_drop(checkpoint, *traces, result["tick"], clocks, initial)
+            windows = [{k: v for k, v in rows.items() if baseline < k <= paired[-1][0] + 2} for rows in traces]
             result["actors"] = actors.compare(*windows, require_damage=True)
         return result
 
@@ -578,6 +639,7 @@ def test_windows_campaign_sessions():
 
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
+    FORERUNNER_TEST_COOP_DROPSHIP=1 checks B30 mid-drop rewinds and host Continue with a guest.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
     """
     import os
@@ -600,9 +662,10 @@ def test_windows_campaign_sessions():
     six = os.environ.get("FORERUNNER_TEST_COOP_SIX") == "1"
     guest_credit = os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
+    dropship = os.environ.get("FORERUNNER_TEST_COOP_DROPSHIP") == "1"
     reserve = 12 if six else 8 if boarding in ("late", "historical") else 6 if hijack or ending else 5
-    with net.qa_batch(qa, "multiplayer" if hijack or six or ending else "gameplay"), build.scratch_admission(
-            ROOT, reserve * build.GIB):
+    operation = "multiplayer" if hijack or six or ending or dropship else "gameplay"
+    with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
         if os.environ.get("FORERUNNER_TEST_COOP_PROFILES") == "1":
@@ -615,6 +678,9 @@ def test_windows_campaign_sessions():
         if ending:
             assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
             phases = ("ending",)
+        if dropship:
+            assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
+            phases = ("dropship",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -636,7 +702,8 @@ def test_windows_campaign_sessions():
                                                     revert=phase in ("restore", "restore-loss"),
                                                     lossy=phase == "restore-loss")
                     else:
-                        result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled",
+                        result = run_host_continue(work, exe, maps.parent, net, scaled=phase in ("scaled", "dropship"),
+                                                   dropship=dropship,
                                                    multiple=phase == "profiles", ending=ending, guest_credit=guest_credit)
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")

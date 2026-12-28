@@ -346,8 +346,9 @@ excluded. Native timing and gameplay qualification pending.
 ### Co-op campaign dropship passengers
 
 Partial adaptation of erin.cena's [OpenH1/goath1 91ee2090d7](https://github.com/OpenH1/goath1/commit/91ee2090d7e40c8456dd149202e3cbc4668a7afa).
-In-session queue recovery, host Continue and scripted command-list
-status filtering are integrated in source pending native verification.
+Installed f7dfe566 verified the queue on B30 in two local processes.
+All 16 remaining units appeared on both peers on two rewinds and
+host Continue. Scripted command-list filtering still needs a live clear.
 Forerunner tracks each placed unit separately so a scaled swarm member
 cannot hide an authored member sharing its actor.
 Forerunner rebases release delays on each rewind and keeps host rules.
@@ -372,7 +373,7 @@ Marine squads through landing. Latest continued the older 20b7a857
 B40 save. B30 solo recovered eight seated passengers and deployed
 32 reserves after a restart with Off using a scripted Spirit drop.
 Solo mid-drop rewind and Continue each delivered the same remaining
-16. Peer recovery during partial unloading remains open.
+16. Network recovery is covered by the separate host rule above.
 The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/OpenH1/goath1/pull/829)
 ([d6f9cc2699](https://github.com/OpenH1/goath1/commit/d6f9cc269959fe33e7fae7842359b3fd6b666229)).
 Only scaled placements awaiting campaign ground are deferred. Forerunner

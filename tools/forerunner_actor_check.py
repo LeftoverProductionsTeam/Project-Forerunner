@@ -26,10 +26,10 @@ class Snapshot:
     squads: dict = field(default_factory=dict)
 
 
-def parse_log(path, role):
+def parse_log(path, role, *, controls=False):
     """Peer comparisons require a single timeline, even after a checkpoint."""
     snapshots = {}
-    for snapshot in _snapshots(path, role):
+    for snapshot in _snapshots(path, role, controls=controls):
         if snapshot.tick in snapshots:
             raise ValueError(f"{path}: repeated tick {snapshot.tick}")
         snapshots[snapshot.tick] = snapshot

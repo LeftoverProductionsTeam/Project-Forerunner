@@ -287,8 +287,7 @@ scripted drop, check the craft is at the destination, open it and
 confirm disembarkation. An unload request alone did not trigger
 deployment on the distant ship. A solo mid-drop checkpoint restored
 the same remaining 16 releases on rewind and Continue. Later legacy
-spawns, peer recovery
-mid-drop, live AI service intervals and Internet sessions remain unverified.
+spawns, live AI service intervals and Internet sessions remain unverified.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement
@@ -330,7 +329,7 @@ can miss commands issued before its arrival. Verify the original squad
 before the switch and the scaled members on both peers afterward.
 Independently occupied MCC multiplayer regions use their own admission.
 
-### Network campaign checkpoint riders (source only)
+### Network campaign checkpoint riders (CE loopback verified on f7dfe566)
 
 Halo 1 PC network campaign. In-session recovery starts at ab21f0d942.
 Host Continue requires the subsequent FRCOOP02 reader and the matching
@@ -361,6 +360,10 @@ The host validates the tag group and scenario rows before accepting the
 image. If the restored clock or encounter handles disagree, the host logs
 a queue discard. Verify the host Continue tick and actual disembarkation
 on both peers. The Continue tick alone cannot confirm the queue.
+On stock B30 with 2x, two scripted rewinds and fresh host Continue
+each delivered the 16 pending units to the guest. This verifies a
+controlled drop on one PC. Vehicle homes and a subsequent party
+wipe still require separate checks.
 
 ### Custom Edition multi-page particle effects (source only)
 
