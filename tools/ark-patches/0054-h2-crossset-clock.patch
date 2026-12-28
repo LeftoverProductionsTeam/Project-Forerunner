@@ -1,0 +1,75 @@
+Subject: Recover the guest clock after loading a mixed Xbox and MCC Halo 2 room
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner extension of the local 0027 pacing policy.
+MrBruh, host tick 0d548798e51ef174636be8a881cf86d4a5fa0d06
+Milenko, slow client guard f856568f9aa219f5d555b8ab6cdd64c8784ac12f
+Milenko, Halo 2 cross-set admission 0fb146b10133a7b4a9f01bc3401872b6bf3d4c41
+https://github.com/ChupathingyCE/chupathingyce/pull/4372
+
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -2033,54 +2033,59 @@
+ 	csmemset(&distributed_round_trips[machine_index], 0, sizeof(distributed_round_trips[machine_index]));
+ 	csmemset(distributed_viewers[machine_index], 0, sizeof(distributed_viewers[machine_index]));
+ 	csmemset(&distributed_client_clocks[machine_index], 0, sizeof(distributed_client_clocks[machine_index]));
+ 	distributed_client_clocks[machine_index].window_tick = NONE;
+ 	csmemset(&distributed_client_identities[machine_index], 0, sizeof(distributed_client_identities[machine_index]));
+ 	host_evidence_reset_machine(machine_index);
+ 	for (player_index = 0; player_index < MAXIMUM_TRACKED_PLAYERS; player_index++)
+ 		distributed_seen[machine_index][player_index] = FALSE;
+ 	return TRUE;
+ }
+ 
+ long distributed_latest_host_time(
+ 	void)
+ {
+ 	return distributed_host_time;
+ }
+ 
+ #ifdef HALO_HALO2
+ /* After a long load either clock can remain a fraction of a second
+    behind. Run at most one extra simulation step on an ordinary frame.
+    A client ahead of fresh host time waits without rewinding its clock. */
+ long distributed_h3_campaign_ticks(long local, long due, long cap, real rate)
+ {
+ 	extern boolean halo3odst_mode_active(void);
++	extern int halo2_mode_game(void);
++	extern boolean h2_tag_map_other_set(void);
+ 	unsigned long age;
+ 	long allowance = 2;
+ 	long behind;
+ 
+ 	if (local < 0 || distributed_host_time < 0 || due <= 0 ||
+-		!halo3_mode_active() || halo3odst_mode_active() || !network_coop_active() ||
++		/* The Xbox and MCC level builders can finish half a second
++		 * apart. Use the same bounded catch-up for a mixed Halo 2 room. */
++		!((halo3_mode_active() && !halo3odst_mode_active() && network_coop_active()) ||
++			(halo2_mode_game() == 2 && h2_tag_map_other_set())) ||
+ 		!network_objects_client_synchronized() || !distributed_host_heard.heard ||
+ 		!(rate > 0.f && rate <= 100.f * TICKS_PER_SECOND))
+ 		return due;
+ 	age = system_milliseconds() - distributed_host_time_received;
+ 	if (age >= CLIENT_CLOCK_WINDOW_MILLISECONDS)
+ 		return due;
+ 	behind = distributed_host_time - local;
+ 	if (behind > due + 1 && behind <= TICKS_PER_SECOND && due == 1 && cap > due)
+ 		return due + 1;
+ 	if (distributed_own_round_trip > 2.f)
+ 		allowance = distributed_own_round_trip >= CLIENT_CLOCK_AHEAD_TICKS ?
+ 			CLIENT_CLOCK_AHEAD_TICKS : (long)distributed_own_round_trip + 1;
+ 	if (behind < -TICKS_PER_SECOND)
+ 		return due;
+ 	allowance += (long)((real)age * rate / 1000.f);
+ 	return MIN(due, MAX(0, behind + allowance));
+ }
+ #endif
+ 
+ real distributed_own_round_trip_ticks(
+ 	void)
+ {
+ 	return distributed_own_round_trip;
+ }

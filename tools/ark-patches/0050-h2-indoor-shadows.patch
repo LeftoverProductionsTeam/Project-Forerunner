@@ -1,0 +1,241 @@
+Subject: Halo 2: Max lighting keeps indoor objects out of the sun's shadow map
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 05:35:43 -0500
+Original-Commit: 814b5d792cd599a367c237daa8e77fd79aa746bb
+https://github.com/ChupathingyCE/chupathingyce/pull/4363
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 08:02:17 -0500
+Original-Commit: 3097c102906753d5d0a26e52ea5846769100c7f4
+https://github.com/ChupathingyCE/chupathingyce/pull/4363
+
+diff --git a/port/linux/game/halo2/h2_shadows.c b/port/linux/game/halo2/h2_shadows.c
+index 6780176232..8ca7b78c42 100644
+--- a/port/linux/game/halo2/h2_shadows.c
++++ b/port/linux/game/halo2/h2_shadows.c
+@@ -575,9 +575,10 @@ static float h2_shadows_view_alpha_kept(
+ /* (display.lighting "max": an object the sun's shadow map covers casts
+ none of these, h2_sun_shadows.h) */
+ float h2_shadows_view_alpha(
+-	long object_index)
++	long object_index,
++	struct render_lighting const *lighting)
+ {
+-	float share = h2_sun_shadows_projected_share(h2_shadows_root(object_index));
++	float share = h2_sun_shadows_projected_share(h2_shadows_root(object_index), lighting);
+ 
+ 	return share > 0.0f ? share * h2_shadows_view_alpha_kept(object_index) : 0.0f;
+ }
+diff --git a/port/linux/game/halo2/h2_shadows.h b/port/linux/game/halo2/h2_shadows.h
+index d5747f965e..8531aeebc0 100644
+--- a/port/linux/game/halo2/h2_shadows.h
++++ b/port/linux/game/halo2/h2_shadows.h
+@@ -36,6 +36,8 @@ The Vita, its null build and Android default to off.
+ 
+ #include "cseries.h"
+ 
++struct render_lighting;
++
+ enum
+ {
+ 	_h2_shadows_off,
+@@ -59,7 +61,7 @@ object's share of its shadow, 0 none to 1 whole - its place among the four
+ and its distance's fade; in split screen too (HALO_H2_SPLIT_SCREEN_SHADOWS=0: none, as the Xbox) */
+ void h2_shadows_view_begin(long const *object_indices, short object_count, float (*object_pixels)(long object_index),
+ 	unsigned char (*object_is_first_person)(long object_index));
+-float h2_shadows_view_alpha(long object_index);
++float h2_shadows_view_alpha(long object_index, struct render_lighting const *lighting);
+ 
+ /* (h2_weapons.c, as a level loads) the distance a loaded definition's
+ shadow begins to fade at, from its Halo 2 model's tag; none below 0 */
+diff --git a/port/linux/game/halo2/h2_sun_shadows.c b/port/linux/game/halo2/h2_sun_shadows.c
+index 41891c8463..f9b87734bc 100644
+--- a/port/linux/game/halo2/h2_sun_shadows.c
++++ b/port/linux/game/halo2/h2_sun_shadows.c
+@@ -215,6 +215,48 @@ void h2_sun_shadows_cast(
+ 	halo_sun_shadow_casting = h2_sun_shadows_globals.on && halo_sun_shadow_drawn ? kind : 0;
+ }
+ 
++/* whether the level's sun is what lights the object: its own lighting's
++shadow (the lightmap's incident direction under it, turned to fall away
++from its light: h2_shadows_retail_direction, from Halo 2's
++object_surface_lighting) falls within 60 degrees of the sun's across the
++ground. Indoors, under a lamp, the two can be opposite: Lockout's sun is
++found from its lightmap (its sky has none), and an object in a room lit
++from the other side cast its shadow toward its lamp (#4350). Either
++nearly straight down: lit from above, it agrees */
++boolean h2_sun_shadows_in_sun(
++	struct render_lighting const *lighting)
++{
++	real shadow_length, sun_length;
++
++	if (!lighting)
++		return TRUE;
++	shadow_length = sqrtf(lighting->shadow_vector.i * lighting->shadow_vector.i +
++		lighting->shadow_vector.j * lighting->shadow_vector.j);
++	sun_length = sqrtf(h2_sun_shadows_globals.sun.i * h2_sun_shadows_globals.sun.i +
++		h2_sun_shadows_globals.sun.j * h2_sun_shadows_globals.sun.j);
++	if (shadow_length < 0.1f || sun_length < 0.1f)
++		return TRUE;
++	/* (the sun's shadow falls away from it: -sun) */
++	return -(lighting->shadow_vector.i * h2_sun_shadows_globals.sun.i +
++		lighting->shadow_vector.j * h2_sun_shadows_globals.sun.j) >= 0.5f * shadow_length * sun_length;
++}
++
++int h2_sun_shadows_object_begin(
++	struct render_lighting const *lighting)
++{
++	int casting = halo_sun_shadow_casting;
++
++	if (casting == _h2_sun_shadows_objects && !h2_sun_shadows_in_sun(lighting))
++		halo_sun_shadow_casting = _h2_sun_shadows_none;
++	return casting;
++}
++
++void h2_sun_shadows_object_end(
++	int casting)
++{
++	halo_sun_shadow_casting = casting;
++}
++
+ /* the shade's values (h2_sun_shadows_bgfx.inl's bg_sun_shade_fragment_source) */
+ static void h2_sun_shadows_uniforms(
+ 	float uniforms[H2_SUN_SHADOWS_UNIFORMS][4])
+@@ -255,12 +297,13 @@ static void h2_sun_shadows_uniforms(
+ }
+ 
+ float h2_sun_shadows_projected_share(
+-	long object_index)
++	long object_index,
++	struct render_lighting const *lighting)
+ {
+ 	struct object_datum *object;
+ 	real distance, start;
+ 
+-	if (!h2_sun_shadows_globals.on || !halo_sun_shadow_drawn)
++	if (!h2_sun_shadows_globals.on || !halo_sun_shadow_drawn || !h2_sun_shadows_in_sun(lighting))
+ 		return 1.0f;
+ 	object = object_get(object_index);
+ 	distance = distance3d(&h2_sun_shadows_globals.camera, &object->object.bounding_sphere_center);
+diff --git a/port/linux/game/halo2/h2_sun_shadows.h b/port/linux/game/halo2/h2_sun_shadows.h
+index 6b70aeb8aa..f57e20e66b 100644
+--- a/port/linux/game/halo2/h2_sun_shadows.h
++++ b/port/linux/game/halo2/h2_sun_shadows.h
+@@ -14,7 +14,10 @@ and level draw is then shaded where an object's shadow falls and the
+ level's does not: the level's own shade from the sun is the lightmap's
+ already, so it is not darkened twice; a face turned from the sun takes
+ none. Halo 2's projected object shadows stay at the default; at Max an
+-object the map covers casts none (faded at its edge). In a network game
++object the map covers casts none (faded at its edge). An object the sun
++does not light (its own lighting's shadow more than 60 degrees from the
++sun's: indoors, under a lamp) stays out of the map and keeps its
++projected shadow, in its own direction. In a network game
+ no object is shaded below display.lighting_unit_floor. Not in split
+ screen, on a Halo 3 level or with OpenGL. Drawing only: nothing the game
+ keeps or sends changes.
+@@ -36,6 +39,7 @@ shade's terms in color.
+ #include "cseries.h"
+ 
+ struct render_camera;
++struct render_lighting;
+ 
+ /* (render.c, a view begun, before its objects) the frame's cascades set up
+ for the primary view of one window, if they are wanted */
+@@ -55,8 +59,17 @@ enum
+ };
+ void h2_sun_shadows_cast(int kind);
+ 
++/* (render_objects.c, around an object's draw in the objects' pass, its
++lighting) an object the level's sun does not light (its own lighting's shadow falls
++another way: a room lit by a lamp) neither casts into the map nor takes
++its shade; begin hands back the pass's kind for end. Its projected shadow,
++in its own direction, is drawn instead */
++boolean h2_sun_shadows_in_sun(struct render_lighting const *lighting);
++int h2_sun_shadows_object_begin(struct render_lighting const *lighting);
++void h2_sun_shadows_object_end(int casting);
++
+ /* (h2_shadows.c) an object's projected shadow's share, 0 where the map
+-covers it to 1 past it */
+-float h2_sun_shadows_projected_share(long object_index);
++covers it to 1 past it (1 for an object the sun does not light) */
++float h2_sun_shadows_projected_share(long object_index, struct render_lighting const *lighting);
+ 
+ #endif
+diff --git a/port/linux/include/halo2_hooks.h b/port/linux/include/halo2_hooks.h
+index e0929c7149..40dae25edd 100644
+--- a/port/linux/include/halo2_hooks.h
++++ b/port/linux/include/halo2_hooks.h
+@@ -401,6 +401,11 @@ and the opaque passes of the objects and the level cast into it (port/linux/game
+ 	{ struct render_camera; void h2_sun_shadows_begin(struct render_camera const *, int); \
+ 	h2_sun_shadows_begin((camera), (primary) ? 1 : 0); }
+ #define HALO2_HOOK_SUN_SHADOWS_CAST(kind) { void h2_sun_shadows_cast(int); h2_sun_shadows_cast(kind); }
++/* (render_objects.c, a root object's draw) one the sun does not light kept out of the map (h2_sun_shadows.h) */
++#define HALO2_HOOK_SUN_SHADOWS_OBJECT_BEGIN(casting, lighting) \
++	{ struct render_lighting; int h2_sun_shadows_object_begin(struct render_lighting const *); \
++	(casting) = h2_sun_shadows_object_begin(lighting); }
++#define HALO2_HOOK_SUN_SHADOWS_OBJECT_END(casting) { void h2_sun_shadows_object_end(int); h2_sun_shadows_object_end(casting); }
+ 
+ #define HALO2_HOOK_BLOOM(primary) \
+ 	{ boolean halo2_mode_active(void); boolean halo3_mode_active(void); void h2_bloom_render(void); void h3_frame_render(void); \
+@@ -608,6 +613,8 @@ void platform_log(const char *format, ...);
+ #define HALO2_HOOK_TOOL_MAXIMUMS(header)
+ #define HALO2_HOOK_SUN_SHADOWS_BEGIN(camera, primary)
+ #define HALO2_HOOK_SUN_SHADOWS_CAST(kind)
++#define HALO2_HOOK_SUN_SHADOWS_OBJECT_BEGIN(casting, lighting)
++#define HALO2_HOOK_SUN_SHADOWS_OBJECT_END(casting)
+ #define HALO2_HOOK_BLOOM(primary)
+ #define HALO2_HOOK_EFFECTS_BEGIN(primary)
+ #define HALO2_HOOK_PARTICLES_END(primary)
+diff --git a/source/render/render_objects.c b/source/render/render_objects.c
+index 822976ba43..5f012800c2 100644
+--- a/source/render/render_objects.c
++++ b/source/render/render_objects.c
+@@ -1366,7 +1366,7 @@ static void render_object(
+ 				size_fraction = PIN(size_fraction, 0.f, 1.f);
+ 				darkness_fraction = PIN(darkness_fraction, 0.f, 1.f);
+ 
+-				HALO2({ /* port: its place among a Halo 2 view's four shadows and its distance's fade (h2_shadows.h) */ extern float h2_shadows_view_alpha(long object_index); size_fraction *= h2_shadows_view_alpha(data->object_index); if (size_fraction <= 0.0f) return; })
++				HALO2({ /* port: its place among a Halo 2 view's four shadows and its distance's fade (h2_shadows.h) */ extern float h2_shadows_view_alpha(long object_index, struct render_lighting const *lighting); size_fraction *= h2_shadows_view_alpha(data->object_index, data->lighting); if (size_fraction <= 0.0f) return; })
+ 				if (render_object_shadow_begin(data, darkness_fraction * size_fraction))
+ 				{
+ 					render_object_list(data, NULL, data->object_index);
+@@ -1410,6 +1410,7 @@ static void render_object(
+ 			if (editor_preprocess_rendered_object(data->object_index, data->lighting))
+ 			{
+ 				struct render_model_effect model_effect;
++				int sun_casting = 0;
+ 
+ 				model_effect.type = _render_model_effect_type_none;
+ 				model_effect.modifier_shader = NULL;
+@@ -1423,7 +1424,10 @@ static void render_object(
+ 						&object->object.bounding_sphere_center) >
+ 						definition->object.bounding_radius;
+ 
++				(void)sun_casting;
++				HALO2_HOOK_SUN_SHADOWS_OBJECT_BEGIN(sun_casting, data->lighting)
+ 				render_object_list(data, &model_effect, data->object_index);
++				HALO2_HOOK_SUN_SHADOWS_OBJECT_END(sun_casting)
+ 			}
+ 		}
+ 	}
+diff --git a/tools/halo2_hooks_reviewed.txt b/tools/halo2_hooks_reviewed.txt
+index 623c93e390..a3ec3e3499 100644
+--- a/tools/halo2_hooks_reviewed.txt
++++ b/tools/halo2_hooks_reviewed.txt
+@@ -706,11 +706,11 @@ source/render/render.c d3acc263d53c904a
+ source/render/render.c d3fdba5782b8781a
+ source/render/render.c e4afb8b7ef324d29
+ source/render/render_cameras.c d10b310a38e690df
+-source/render/render_objects.c 0f8dcb26400c87e9
+ source/render/render_objects.c 59842f5d3e78df3a
+ source/render/render_objects.c 71e299270478108e
+ source/render/render_objects.c 841630c563e7d8ff
+ source/render/render_objects.c a3e6b6c356c73e4a
++source/render/render_objects.c b266c9a5e4d5b9ae
+ source/render/render_objects.c b4e1f3eba0b5d079
+ source/render/render_objects.c cc5b3200b9a5f54d
+ source/render/render_objects.c cec9b5633363b81c

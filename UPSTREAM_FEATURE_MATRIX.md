@@ -1,5 +1,41 @@
 # Forerunner upstream feature matrix
 
+## Ark patches 0050–0054 — Halo 2 rendering, damage and multiplayer
+
+Selective backports from ChupathingyCE 00e6aee375 → 4245fff279.
+[Authors, commit IDs and pull requests](CONTRIBUTORS.md).
+0050–0052 cover indoor Max sun casters, shield-aware hit flashes and
+explosive scenery damage. Compiled behavior checks, no visual parity claim.
+0053 carries network stamp 3 and the title-specific tag translation
+from #4372, with the earlier stamp transition from #4343. 0054 is
+Forerunner's clock correction for mixed Halo 2 rooms. Matching builds
+required. Xbox host and MCC guest verified locally on Lockout. Halo 3
+still requires matching game files. See [session evidence](TEST_EVIDENCE.md).
+
+## Release channels — ChupathingyCE and OpenH1
+
+- [Chupathingy Stable v0.9.3](https://github.com/ChupathingyCE/chupathingyce/releases/tag/v0.9.3),
+  [eda0408063](https://github.com/ChupathingyCE/chupathingyce/commit/eda04080632c17419182b03c2bf9c475c4c02fd0),
+  Milenko [#3817](https://github.com/ChupathingyCE/chupathingyce/pull/3817).
+  Separate release history. Git patch comparison against Nightly left
+  27 single-parent subjects on Stable, all recorded merge picks.
+  This does not prove identical trees or gameplay. No second installed copy.
+- [Chupathingy Nightly](https://github.com/ChupathingyCE/chupathingyce/releases/tag/nightly)
+  0.9.3a-nightly.202612250619 remains the installed Ark default,
+  Milenko [0b53ca8218](https://github.com/ChupathingyCE/chupathingyce/commit/0b53ca82180a897d584881acdf241f2add0f3d03)
+  [#3851](https://github.com/ChupathingyCE/chupathingyce/pull/3851).
+  This is an ancestor of Preview's f901146bd0 base. Selected changes
+  through 4245fff279 are from development, outside either release.
+- [GoatH1 Build 2574](https://github.com/OpenH1/goath1/releases/tag/build-2574)
+  matches master. Paul Hontz [af13906878](https://github.com/OpenH1/goath1/commit/af139068780e66d85a6f53fe79944521b836cf9b)
+  bounds Vulkan surface synthesis batches. The tree includes
+  g0atbutt [35c361ffe4](https://github.com/OpenH1/goath1/commit/35c361ffe4d4c43c5c8339a1bcd5df727f1144a3)
+  [#1783](https://github.com/OpenH1/goath1/pull/1783), LT2 moving-object
+  lighting. Reference only. Neither the xgpu bake queue nor the LT2
+  mover shaders run in Forerunner’s OpenRemix backend. The adapted
+  emitter, wall clearance and structure culling work is credited
+  [separately](THIRD_PARTY_NOTICES.md).
+
 ## Ark Preview 49 — MCC bitmap readiness and reflection lighting
 
 On f901146bd0, BirchWoodGod's #4268 counts copies served by the

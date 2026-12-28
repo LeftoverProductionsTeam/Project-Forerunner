@@ -1,0 +1,1704 @@
+Subject: Halo 2: Xbox and MCC files play together
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 04:07:56 -0500
+Original-Commit: e5a2733cb7695892a2e498059ba3ea795687687c
+https://github.com/ChupathingyCE/chupathingyce/pull/4343
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 06:42:51 -0500
+Original-Commit: 0fb146b10133a7b4a9f01bc3401872b6bf3d4c41
+https://github.com/ChupathingyCE/chupathingyce/pull/4372
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 06:45:25 -0500
+Original-Commit: 736b957bd7265dbd7c1b3d6d59944b91987517b9
+https://github.com/ChupathingyCE/chupathingyce/pull/4372
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 07:03:22 -0500
+Original-Commit: af9301bf5371c3622f71cfca217ac12c6a0d27f5
+https://github.com/ChupathingyCE/chupathingyce/pull/4372
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 07:23:41 -0500
+Original-Commit: 12d80504ebf07a488efecc42bdb6b3b80024ada5
+https://github.com/ChupathingyCE/chupathingyce/pull/4372
+
+diff --git a/port/linux/game/halo2/h2_cache.c b/port/linux/game/halo2/h2_cache.c
+index ffb83a2a59..c5528bb77b 100644
+--- a/port/linux/game/halo2/h2_cache.c
++++ b/port/linux/game/halo2/h2_cache.c
+@@ -1364,6 +1364,7 @@ H2_ALIGN static boolean mcc_load(struct h2_cache *cache, boolean shared_maps, ch
+ 	/* (HALO_H2_GAMEPLAY=disc: the Xbox disc's gameplay values where MCC's
+ 	tags have the title update's: h2_xbox_tags.c) */
+ 	h2_xbox_values_apply(cache);
++	h2_xbox_flags_apply(cache);
+ 
+ 	return TRUE;
+ }
+@@ -1539,6 +1540,7 @@ H2_ALIGN static struct h2_cache *cache_open_fresh(
+ 	/* (a multiplayer map's tags as the Xbox's last title update set them:
+ 	h2_xbox_tags.c) */
+ 	h2_xbox_values_apply(cache);
++	h2_xbox_flags_apply(cache);
+ 
+ 	return cache;
+ 
+diff --git a/port/linux/game/halo2/h2_cache.h b/port/linux/game/halo2/h2_cache.h
+index 2947f9972e..58eb57dd1e 100644
+--- a/port/linux/game/halo2/h2_cache.h
++++ b/port/linux/game/halo2/h2_cache.h
+@@ -393,6 +393,10 @@ boolean h2_cache_value_set(
+ title update set them (HALO_H2_GAMEPLAY=disc: as the Xbox disc shipped) */
+ void h2_xbox_values_apply(
+ 	struct h2_cache *cache);
++/* (h2_xbox_tags.c) an MCC multiplayer map's words that change play set to
++the Xbox's, which every Halo 2 game plays by */
++void h2_xbox_flags_apply(
++	struct h2_cache *cache);
+ 
+ void h2_cache_io_read_noted(
+ 	unsigned long bytes,
+diff --git a/port/linux/game/halo2/h2_level.c b/port/linux/game/halo2/h2_level.c
+index bac65f81e4..2b28f0fd97 100644
+--- a/port/linux/game/halo2/h2_level.c
++++ b/port/linux/game/halo2/h2_level.c
+@@ -30911,7 +30911,9 @@ unsigned long h2_level_build_switches(void)
+ 		(getenv("HALO_H2_XBOX_CONSTANTS_OLD") ? 8UL : 0UL) |
+ 		(getenv("HALO_H2_XBOX_SKY_TINT_OLD") ? 16UL : 0UL) |
+ 		(!h2_bugfix1_switch("ADDITIVE_PREMULTIPLY") ? 32UL : 0UL) |
+-		(!h2_bugfix1_switch("GLASS_PASS") ? 64UL : 0UL);
++		(!h2_bugfix1_switch("GLASS_PASS") ? 64UL : 0UL) |
++		/* (MCC's own words where the Xbox's change play: h2_xbox_tags.c) */
++		(getenv("HALO_H2_MCC_FLAGS") && atoi(getenv("HALO_H2_MCC_FLAGS")) ? 128UL : 0UL);
+ }
+ 
+ /* this build's Halo 2 compatibility, as a join and a listing say it
+diff --git a/port/linux/game/halo2/h2_net_stamp.c b/port/linux/game/halo2/h2_net_stamp.c
+index b41a6866e1..abd74a944c 100644
+--- a/port/linux/game/halo2/h2_net_stamp.c
++++ b/port/linux/game/halo2/h2_net_stamp.c
+@@ -20,8 +20,12 @@ The host sends it to a machine when that machine has loaded
+ (_distributed_message_h2_build_stamp, reliably: a version byte, the title,
+ the stamp as 16 bits little endian, a byte of the host's physics - bit 0:
+ its vehicles' hulls on Rukus, halo2.physics_engine "rukus", which the
+-joiner then plays with too (h2_jolt_hull.c) - and three bytes of 0; a
+-build before the byte sent 0 there, classic). A joiner whose stamp
++joiner then plays with too (h2_jolt_hull.c) - and three bytes of the
++digest of what the host's level plays by, little endian (h2_tag_map_digest;
++0 none: a build before it sent 0 there, as it did the physics byte, classic).
++A joiner on the other set of the map's files (an Xbox one on MCC's, let in
++for a map measured to play the same: halo2_mode.c's join check) whose own
++digest is another leaves and says so. A joiner whose stamp
+ is another leaves the game and says why. A build before this one drops the
+ message as a kind it does not know and plays on as it did. A host before
+ this one sends none: its joiner, H2_NET_STAMP_WAIT after its game has
+@@ -47,8 +51,11 @@ refusal with one build.
+ #include <string.h>
+ #include <stdio.h>
+ 
+-/* raise with the level builders' output and the modes' message layouts */
+-#define H2_NET_BUILD_STAMP 1
++/* raise with the level builders' output and the modes' message layouts
++(2: 0.9.3a, 12-28 - a 0.9.3 server and a 0.9.3a joiner disagreed on
++Halo 2's level objects and the joiner never spawned, with stamp 1 on both;
++3: 0.9.4 - the tags a message names go as their keys, h2_tag_map.c) */
++#define H2_NET_BUILD_STAMP 3
+ 
+ enum
+ {
+@@ -72,6 +79,8 @@ unsigned long system_milliseconds(void);
+ void platform_show_message(char const *title, char const *text);
+ boolean h2_net_kinds_on(void);
+ void h2_menu_join_refused(char const *text);
++unsigned long h2_tag_map_digest(void);
++boolean h2_tag_map_other_set(void);
+ 
+ extern unsigned long halo_map_generation;
+ 
+@@ -131,10 +140,19 @@ void h2_net_stamp_send(long machine_index)
+ 	message.entry[2] = (unsigned char)(stamp & 0xFF);
+ 	message.entry[3] = (unsigned char)(stamp >> 8);
+ 	message.entry[4] = h2_jolt_hull_engine_rukus() ? H2_NET_STAMP_PHYSICS_RUKUS : 0;
++	{
++		unsigned long digest = h2_tag_map_digest();
++
++		message.entry[5] = (unsigned char)digest;
++		message.entry[6] = (unsigned char)(digest >> 8);
++		message.entry[7] = (unsigned char)(digest >> 16);
++	}
+ 	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_h2_build_stamp, 1,
+ 		(word)sizeof(message));
+ }
+ 
++static void h2_net_stamp_say_text(char const *text);
++
+ /* (a joiner) why it leaves: the host's build newer than this one, or older
+ (or one from before the stamp) */
+ static void h2_net_stamp_say(boolean newer)
+@@ -146,6 +164,12 @@ static void h2_net_stamp_say(boolean newer)
+ 		snprintf(text, sizeof(text), "This server runs a newer version of %s for Chupathingy. Update the game to join it.", title);
+ 	else
+ 		snprintf(text, sizeof(text), "This server runs an older version of %s for Chupathingy. Pick another game.", title);
++	h2_net_stamp_say_text(text);
++}
++
++/* (the line said as the game is left) */
++static void h2_net_stamp_say_text(char const *text)
++{
+ 	if (halo2_mode_game() == 2)
+ 	{
+ 		platform_log("%s: %s", JOIN_FAILED_TITLE, text);
+@@ -172,6 +196,30 @@ void h2_net_stamp_handle(void const *entries, short count, long machine_index)
+ 	if (h2_net_stamp.host_physics != (int)entry[4])
+ 		platform_log("halo2: the host plays its vehicles on %s", (entry[4] & H2_NET_STAMP_PHYSICS_RUKUS) ? "Rukus" : "the classic physics");
+ 	h2_net_stamp.host_physics = (int)entry[4];
++	/* (a joiner on the other set of the map's files: the host's level must
++	play as this one does) */
++	if (theirs == mine && h2_tag_map_other_set())
++	{
++		unsigned long host_digest = (unsigned long)entry[5] | (unsigned long)entry[6] << 8 | (unsigned long)entry[7] << 16;
++		unsigned long digest = h2_tag_map_digest();
++
++		if (host_digest && digest && host_digest != digest)
++		{
++			char text[160];
++
++			if (h2_net_stamp.refused)
++				return;
++			h2_net_stamp.refused = TRUE;
++			h2_net_stamp.said = 0;
++			platform_log("halo2: leaving the game: the host's level plays by %06lx, ours by %06lx (the other set of files)",
++				host_digest, digest);
++			snprintf(text, sizeof(text), "This server's map plays differently from your files. Pick another game.");
++			h2_net_stamp_say_text(text);
++			return;
++		}
++		if (h2_net_stamp.said != (long)theirs)
++			platform_log("halo2: the host's level plays by %06lx, as ours does (the other set of files)", host_digest);
++	}
+ 	if (theirs == mine)
+ 	{
+ 		if (h2_net_stamp.said != (long)theirs)
+diff --git a/port/linux/game/halo2/h2_tag_map.c b/port/linux/game/halo2/h2_tag_map.c
+new file mode 100644
+index 0000000000..4870802f34
+--- /dev/null
++++ b/port/linux/game/halo2/h2_tag_map.c
+@@ -0,0 +1,913 @@
++/*
++H2_TAG_MAP.C
++
++(Halo 2 and Halo 3 modes) The tags a game's messages name, by name instead
++of by index, so that machines on other sets of a map's files play together:
++a Halo 2 player on the Xbox's files with one on MCC's.
++
++Each machine makes a level's tags from its own map (h2_level.c, h3_level.c),
++and the two sets of files differ in what they hold besides what the game
++plays by: MCC's carry more bitmaps, shaders and sounds, and no tag keeps its
++index (Halo 2 MCC numbers its tags in one index for the whole game). So the
++same weapon is one tag index on one machine and another on the next. A
++message that names a tag (the kinds and their fields: network_distributed.h,
++H2_TAG_MAP_*) carries the tag's key on the wire: 32 bits of its group and its
++name (FNV-1a, the name in lower case), which every machine makes alike for
++the tags it shares. A message goes out with each index made its key
++(h2_tag_map_out, network_distributed.c's sends) and comes in with each key
++made this machine's index (h2_tag_map_in, its handler): a key this machine
++has no tag of is NONE, which the kind's own checks refuse (an object the
++host made of a tag only its files have is not made here). Two tags of a
++group with one name are told apart by their order (logged).
++
++An animation a message names is an index in a graph, and the two sets'
++graphs of one tag differ too (the multiplayer Spartan's: 570 animations on
++the Xbox, 605 on MCC). A damage animation (its unit's graph) and an actor's
++custom animation (the graph the entry names) go as their names' 16-bit keys,
++made the same way on every machine and all different in a graph
++(h2_tag_map_animation_keys).
++
++The same files make the same tags, so a game on one set plays as before,
++the keys turned back into the indices they came from. A build before this
++one sends indices, so the change raised the build stamp (h2_net_stamp.c).
++
++A join across sets is let through only on a map measured to play the same on
++both (delta_content_other_set_playable, delta_content.c), and after the level
++is loaded the host's digest of what it plays by comes with its stamp: the
++joiner's must be the same or it leaves and says so (h2_tag_map_digest). It
++covers the level's collision, its start points, netgame flags and netgame
++items (places rounded to 1/64), and the multiplayer weapons' numbers.
++
++HALO_H2_TAG_MAP_DUMP=<folder>: each level's keys written to
++<folder>/<map>.txt (index, group, key, name; a graph's animations' count and
++names; the netgame flags), for a test's comparison of two sets.
++HALO_H2_TAG_MAP_LOG=1: a line every ten seconds of the keys this copy turned
++and those it had no tag for.
++
++SPDX-FileCopyrightText: 2026 The Chupathingy contributors
++SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
++SPDX-License-Identifier: GPL-3.0-or-later
++*/
++
++/* (plain stdio for the dump: a host folder, as h2_tag_dump.c's) */
++#define HALO_LINUX_PLATFORM_LAYER 1
++
++#include "cseries.h"
++#include "math/real_math.h"
++#include "tag_files/tag_groups.h"
++#include "tag_files/tag_files.h"
++#include "cache/cache_files.h"
++#include "game/game_globals.h"
++#include "scenario/scenario.h"
++#include "scenario/scenario_definitions.h"
++#include "structures/structure_bsp_definitions.h"
++#include "physics/collision_bsp_definitions.h"
++#include "items/weapon_definitions.h"
++#include "items/projectile_definitions.h"
++#include "objects/damage_effect_definitions.h"
++#include "models/model_animation_definitions.h"
++#include "objects/objects.h"
++#include "units/units.h"
++#include "units/unit_definitions.h"
++
++#include "network_distributed.h"
++#include "halo2_mode.h"
++#include "content_sha256.h"
++
++#include <stdlib.h>
++#include <string.h>
++#include <stdio.h>
++#include <ctype.h>
++#include <math.h>
++
++#undef fopen
++
++void platform_log(char const *format, ...);
++unsigned long system_milliseconds(void);
++boolean h2_net_kinds_on(void);
++char const *cache_file_loaded_map_name(void);
++unsigned long tag_get_group_tag(long tag_index);
++boolean tag_index_is_group(long tag_index, long group_tag);
++
++extern unsigned long halo_map_generation;
++
++enum
++{
++	H2_TAG_MAP_LOG_MS = 10000,
++	/* (the most fields of a kind's entry that name tags) */
++	H2_TAG_MAP_MAXIMUM_FIELDS = 2,
++	/* (the most animations of a graph whose animations go by name: a graph
++	block's limit) */
++	H2_TAG_MAP_MAXIMUM_ANIMATIONS = 4096,
++};
++
++/* the kinds whose entries name tags, and where (network_distributed.h's
++offsets, checked against each kind's structure in its own module) */
++static struct
++{
++	byte type;
++	byte field_count;
++	byte fields[H2_TAG_MAP_MAXIMUM_FIELDS];
++} const h2_tag_map_kinds[] =
++{
++	{ _distributed_message_object_changes, 1, { H2_TAG_MAP_OBJECT_CHANGE_DEFINITION } },
++	{ _distributed_message_damage_events, 1, { H2_TAG_MAP_DAMAGE_EVENT_DEFINITION } },
++	{ _distributed_message_hit_reports, 1, { H2_TAG_MAP_HIT_REPORT_DEFINITION } },
++	{ _distributed_message_pickups, 1, { H2_TAG_MAP_PICKUP_DEFINITION } },
++	{ _distributed_message_props_states, 1, { H2_TAG_MAP_PROPS_STATE_DEFINITION } },
++	{ _distributed_message_actor_states, 2, { H2_TAG_MAP_ACTOR_STATE_SPEECH, H2_TAG_MAP_ACTOR_STATE_GRAPH } },
++	{ _distributed_message_damage_animations, 0, { 0 } },
++};
++
++/* the kinds whose entries name an animation of a graph, by its index in it:
++the graph is the unit's (unit, an object index) or a tag field of the entry
++(graph, turned after the animation going out and before it coming in).
++The two sets' graphs of one tag can differ (MCC's dervish has 141
++animations, the Xbox's 139), so the animation goes as its name's key */
++enum
++{
++	H2_TAG_MAP_NO_FIELD = 0xFF,
++};
++static struct
++{
++	byte type;
++	byte unit;
++	byte graph;
++	byte animation;
++} const h2_tag_map_animations[] =
++{
++	{ _distributed_message_damage_animations, H2_TAG_MAP_DAMAGE_ANIMATION_UNIT, H2_TAG_MAP_NO_FIELD, H2_TAG_MAP_DAMAGE_ANIMATION },
++	{ _distributed_message_actor_states, H2_TAG_MAP_NO_FIELD, H2_TAG_MAP_ACTOR_STATE_GRAPH, H2_TAG_MAP_ACTOR_STATE_ANIMATION },
++};
++
++static struct
++{
++	/* the level the keys are of (halo_map_generation, the tags' count) */
++	unsigned long generation;
++	long count;
++	boolean made;
++	/* each tag's key by its absolute index, and its index (whole) */
++	unsigned long *keys;
++	long *indices;
++	/* the keys' table: an absolute index + 1 a slot (0: empty) */
++	long *slots;
++	unsigned long slot_mask;
++	long duplicates;
++	/* (the log's) */
++	unsigned long turned, unknown, logged_at;
++	/* (a joiner) the join's sets are another's: the host's word of its
++	digest is checked */
++	boolean other_set;
++	/* the digest of this level's play, 24 bits, 0 not made yet */
++	unsigned long digest;
++	unsigned long digest_generation;
++	long digest_weapons;
++	unsigned long digest_part[5];
++	long digest_parts;
++} h2_tag_map;
++
++static unsigned long h2_tag_map_hash(
++	unsigned long group,
++	char const *name)
++{
++	unsigned long hash = 2166136261UL;
++	int i;
++
++	for (i = 3; i >= 0; i--)
++		hash = ((hash ^ ((group >> (8 * i)) & 0xFF)) * 16777619UL) & 0xFFFFFFFFUL;
++	for (; name && *name; name++)
++		hash = ((hash ^ (unsigned long)(unsigned char)tolower((unsigned char)*name)) * 16777619UL) & 0xFFFFFFFFUL;
++	/* (never NONE's bits, nor 0) */
++	if (hash == 0xFFFFFFFFUL || !hash)
++		hash = 1;
++	return hash;
++}
++
++static void h2_tag_map_free(void)
++{
++	/* (the mode's free takes no NULL) */
++	if (h2_tag_map.keys)
++		free(h2_tag_map.keys);
++	if (h2_tag_map.indices)
++		free(h2_tag_map.indices);
++	if (h2_tag_map.slots)
++		free(h2_tag_map.slots);
++	h2_tag_map.keys = NULL;
++	h2_tag_map.indices = NULL;
++	h2_tag_map.slots = NULL;
++	h2_tag_map.made = FALSE;
++	h2_tag_map.count = 0;
++}
++
++static void h2_tag_map_dump(void)
++{
++	char const *folder = getenv("HALO_H2_TAG_MAP_DUMP");
++	char const *map = cache_file_loaded_map_name();
++	char path[400];
++	FILE *file;
++	long i;
++
++	if (!folder || !folder[0])
++		return;
++	snprintf(path, sizeof(path), "%s/%s.txt", folder, map && map[0] ? map : "level");
++	for (i = (long)strlen(folder) + 1; path[i]; i++)
++	{
++		if (path[i] == '\\' || path[i] == '/' || path[i] == ':')
++			path[i] = '_';
++	}
++	if (!(file = fopen(path, "w")))
++		return;
++	for (i = 0; i < h2_tag_map.count; i++)
++	{
++		unsigned long group = h2_tag_map.indices[i] != NONE ? tag_get_group_tag(h2_tag_map.indices[i]) : 0;
++
++		fprintf(file, "%ld\t%c%c%c%c\t%08lx\t%s", i, (char)(group >> 24), (char)(group >> 16), (char)(group >> 8),
++			(char)group, h2_tag_map.keys[i], h2_tag_map.indices[i] != NONE ? tag_get_name(h2_tag_map.indices[i]) : "");
++		/* (a graph: its animations' count and their names' key, in order) */
++		if (group == ANIMATION_GRAPH_TAG && tag_index_is_group(h2_tag_map.indices[i], ANIMATION_GRAPH_TAG))
++		{
++			struct animation_graph const *graph = animation_graph_definition_get(h2_tag_map.indices[i]);
++			unsigned long names = 0;
++			long k;
++
++			for (k = 0; k < graph->animations.count; k++)
++			{
++				struct animation const *animation = TAG_BLOCK_GET_ELEMENT(&graph->animations, k, struct animation);
++
++				names = h2_tag_map_hash(names, animation->name);
++			}
++			fprintf(file, "\t%ld animations %08lx", (long)graph->animations.count, names);
++		}
++		fprintf(file, "\n");
++	}
++	/* (the netgame flags, which the digest holds) */
++	if (global_scenario_get())
++	{
++		struct scenario *scenario = global_scenario_get();
++
++		for (i = 0; i < scenario->netgame_flags.count; i++)
++		{
++			struct scenario_netgame_flag const *flag =
++				TAG_BLOCK_GET_ELEMENT(&scenario->netgame_flags, i, struct scenario_netgame_flag);
++
++			fprintf(file, "flag %ld\ttype %d team %d\t(%.6f %.6f %.6f) facing %.6f\n", i, (int)flag->type,
++				(int)flag->team_index, (double)flag->position.x, (double)flag->position.y, (double)flag->position.z,
++				(double)flag->facing);
++		}
++	}
++	fclose(file);
++	platform_log("halo2: the level's tag keys written to %s", path);
++}
++
++/* this level's keys, made once a level (FALSE: no tags loaded) */
++static boolean h2_tag_map_make(void)
++{
++	struct tag_iterator iterator;
++	long tag_index, count, absolute, slot_count, occurrence;
++
++	{
++		long instances_count = 0;
++		void *cache_files_tag_instances(long *count);
++
++		if (!cache_files_tag_instances(&instances_count) || instances_count <= 0)
++			return FALSE;
++		count = instances_count;
++	}
++	if (h2_tag_map.made && h2_tag_map.generation == halo_map_generation && h2_tag_map.count == count)
++		return TRUE;
++	h2_tag_map_free();
++	for (slot_count = 64; slot_count < 2 * count; slot_count *= 2)
++		;
++	/* (malloc, not calloc: the game's free takes back only its malloc's
++	blocks, tools/test_h2_allocators.py) */
++	h2_tag_map.keys = malloc((size_t)count * sizeof(*h2_tag_map.keys));
++	h2_tag_map.indices = malloc((size_t)count * sizeof(*h2_tag_map.indices));
++	h2_tag_map.slots = malloc((size_t)slot_count * sizeof(*h2_tag_map.slots));
++	if (!h2_tag_map.keys || !h2_tag_map.indices || !h2_tag_map.slots)
++	{
++		h2_tag_map_free();
++		return FALSE;
++	}
++	memset(h2_tag_map.keys, 0, (size_t)count * sizeof(*h2_tag_map.keys));
++	memset(h2_tag_map.slots, 0, (size_t)slot_count * sizeof(*h2_tag_map.slots));
++	for (absolute = 0; absolute < count; absolute++)
++		h2_tag_map.indices[absolute] = NONE;
++	h2_tag_map.slot_mask = (unsigned long)slot_count - 1;
++	h2_tag_map.count = count;
++	h2_tag_map.duplicates = 0;
++	tag_iterator_new(&iterator, NONE);
++	while ((tag_index = tag_iterator_next(&iterator)) != NONE)
++	{
++		unsigned long key, slot;
++
++		absolute = (long)(short)tag_index;
++		if (absolute < 0 || absolute >= count)
++			continue;
++		key = h2_tag_map_hash(tag_get_group_tag(tag_index), tag_get_name(tag_index));
++		/* (two tags of one key - one group's two of one name -: the second
++		is keyed by its name again with its count, and so on, so that each
++		tag has its own key and a game on one set gets back the tag it sent;
++		the other set, built in the same order, numbers them alike) */
++		for (occurrence = 0;; occurrence++)
++		{
++			for (slot = key & h2_tag_map.slot_mask; h2_tag_map.slots[slot];
++				slot = (slot + 1) & h2_tag_map.slot_mask)
++			{
++				if (h2_tag_map.keys[h2_tag_map.slots[slot] - 1] == key)
++					break;
++			}
++			if (!h2_tag_map.slots[slot])
++				break;
++			if (!occurrence && h2_tag_map.duplicates++ < 8)
++			{
++				platform_log("halo2: tags %ld and %ld share a name (%s): the second keyed by its count", (long)h2_tag_map.slots[slot] - 1,
++					absolute, tag_get_name(tag_index));
++			}
++			{
++				char number[12];
++
++				snprintf(number, sizeof(number), "#%ld", occurrence + 1);
++				key = h2_tag_map_hash(key, number);
++			}
++		}
++		h2_tag_map.keys[absolute] = key;
++		h2_tag_map.indices[absolute] = tag_index;
++		h2_tag_map.slots[slot] = absolute + 1;
++	}
++	h2_tag_map.generation = halo_map_generation;
++	h2_tag_map.made = TRUE;
++	platform_log("halo2: %ld tags keyed by name for the network (%ld names shared)", count, h2_tag_map.duplicates);
++	h2_tag_map_dump();
++	return TRUE;
++}
++
++unsigned long h2_tag_map_key(
++	long tag_index)
++{
++	long absolute = (long)(short)tag_index;
++
++	if (tag_index == NONE || !h2_tag_map_make() || absolute < 0 || absolute >= h2_tag_map.count ||
++		h2_tag_map.indices[absolute] != tag_index)
++	{
++		return 0xFFFFFFFFUL;
++	}
++	return h2_tag_map.keys[absolute];
++}
++
++long h2_tag_map_index(
++	unsigned long key)
++{
++	unsigned long slot;
++
++	if (key == 0xFFFFFFFFUL || !h2_tag_map_make())
++		return NONE;
++	for (slot = key & h2_tag_map.slot_mask; h2_tag_map.slots[slot]; slot = (slot + 1) & h2_tag_map.slot_mask)
++	{
++		long absolute = h2_tag_map.slots[slot] - 1;
++
++		if (h2_tag_map.keys[absolute] == key)
++			return h2_tag_map.indices[absolute];
++	}
++	return NONE;
++}
++
++static void h2_tag_map_log(void)
++{
++	static int on = -1;
++	unsigned long now;
++
++	if (on < 0)
++		on = getenv("HALO_H2_TAG_MAP_LOG") != NULL && atoi(getenv("HALO_H2_TAG_MAP_LOG")) != 0;
++	now = system_milliseconds();
++	if (!on || (h2_tag_map.logged_at && now - h2_tag_map.logged_at < H2_TAG_MAP_LOG_MS))
++		return;
++	h2_tag_map.logged_at = now;
++	platform_log("halo2: tag keys turned so far %lu, %lu with no tag here", h2_tag_map.turned, h2_tag_map.unknown);
++}
++
++/* an animation's key: 16 bits of its name, never NONE's. Two of a graph's
++animations with one name (or one name's 16 bits) are told apart by their
++order: the second's key is its name's again with its count, and so on - so
++the graph's keys are all different and each machine makes the same ones from
++the same names, and a game on one set gets back exactly the animation it
++sent (h2_tag_map_animation_keys) */
++static unsigned short h2_tag_map_fold(
++	unsigned long hash)
++{
++	unsigned short key = (unsigned short)((hash ^ (hash >> 16)) & 0xFFFF);
++
++	return key == 0xFFFF ? 0xFFFE : key;
++}
++
++/* each of a graph's animations' keys, in keys (count of them; FALSE when it
++has more than the table holds) */
++static boolean h2_tag_map_animation_keys(
++	struct animation_graph const *graph,
++	unsigned short *keys,
++	long maximum)
++{
++	/* (how many of the graph's animations so far had each 16 bits) */
++	static byte seen[0x10000];
++	long index;
++
++	if (graph->animations.count > maximum)
++		return FALSE;
++	for (index = 0; index < graph->animations.count; index++)
++	{
++		struct animation const *animation = TAG_BLOCK_GET_ELEMENT(&graph->animations, index, struct animation);
++		unsigned long hash = h2_tag_map_hash(2166136261UL, animation->name);
++		unsigned short key = h2_tag_map_fold(hash);
++		byte *count = &seen[key];
++
++		if (*count)
++		{
++			char number[4];
++
++			number[0] = '#';
++			number[1] = (char)('0' + *count / 10 % 10);
++			number[2] = (char)('0' + *count % 10);
++			number[3] = 0;
++			key = h2_tag_map_fold(h2_tag_map_hash(hash, number));
++		}
++		if (*count < 0xFF)
++			(*count)++;
++		keys[index] = key;
++	}
++	/* (cleared for the next graph) */
++	for (index = 0; index < graph->animations.count; index++)
++	{
++		struct animation const *animation = TAG_BLOCK_GET_ELEMENT(&graph->animations, index, struct animation);
++
++		seen[h2_tag_map_fold(h2_tag_map_hash(2166136261UL, animation->name))] = 0;
++	}
++	return TRUE;
++}
++
++/* the graph an entry's animation is of: its unit's, or its graph field's
++(this machine's index), or NONE */
++static struct animation_graph const *h2_tag_map_entry_graph(
++	byte const *entry,
++	long entry_size,
++	short kind)
++{
++	long graph_index = NONE;
++
++	if (h2_tag_map_animations[kind].unit != H2_TAG_MAP_NO_FIELD)
++	{
++		int unit_index;
++		struct object_datum *object;
++
++		if (h2_tag_map_animations[kind].unit + 4 > entry_size)
++			return NULL;
++		csmemcpy(&unit_index, entry + h2_tag_map_animations[kind].unit, 4);
++		/* (its definition's graph, as the kind's own check: network_objects.c's distributed_unit_has_animation) */
++		object = distributed_object_index_valid((long)unit_index) ?
++			object_try_and_get_and_verify_type((long)unit_index, _object_mask_unit) : NULL;
++		if (!object)
++			return NULL;
++		graph_index = unit_definition_get(object->definition_index)->object.animation_graph.index;
++	}
++	else
++	{
++		int value;
++
++		if (h2_tag_map_animations[kind].graph + 4 > entry_size)
++			return NULL;
++		csmemcpy(&value, entry + h2_tag_map_animations[kind].graph, 4);
++		graph_index = value;
++	}
++	if (graph_index == NONE || !tag_index_is_group(graph_index, ANIMATION_GRAPH_TAG))
++		return NULL;
++	return animation_graph_definition_get(graph_index);
++}
++
++/* an entry's animation turned: out (its index made its name's key) or in
++(the key made the index of the animation of that name) */
++static void h2_tag_map_turn_animation(
++	byte *entry,
++	long entry_size,
++	short kind,
++	boolean out)
++{
++	static unsigned short keys[H2_TAG_MAP_MAXIMUM_ANIMATIONS];
++	struct animation_graph const *graph;
++	short value, index;
++
++	if (h2_tag_map_animations[kind].animation + 2 > entry_size)
++		return;
++	csmemcpy(&value, entry + h2_tag_map_animations[kind].animation, 2);
++	if (value == NONE)
++		return;
++	graph = h2_tag_map_entry_graph(entry, entry_size, kind);
++	if (!graph || !h2_tag_map_animation_keys(graph, keys, NUMBEROF(keys)))
++		value = NONE;
++	else if (out)
++		value = value >= 0 && value < graph->animations.count ? (short)keys[value] : NONE;
++	else
++	{
++		short found = NONE;
++
++		for (index = 0; index < graph->animations.count && found == NONE; index++)
++		{
++			if (keys[index] == (unsigned short)value)
++				found = index;
++		}
++		value = found;
++	}
++	if (value == NONE)
++		h2_tag_map.unknown++;
++	h2_tag_map.turned++;
++	csmemcpy(entry + h2_tag_map_animations[kind].animation, &value, 2);
++}
++
++/* a message's tag fields turned: out (an index made its key) or in */
++static void const *h2_tag_map_turn(
++	void const *message,
++	word size,
++	boolean out)
++{
++	static union
++	{
++		struct distributed_message_header header;
++		byte bytes[sizeof(message_header) + MAXIMUM_MESSAGE_SIZE];
++	} buffers[2];
++	struct distributed_message_header header;
++	byte *copy, *entries;
++	long entries_size, entry_size;
++	short kind, entry, field, animation_kind;
++
++	if (!message || size < sizeof(header) || size > sizeof(buffers[0].bytes) || !h2_net_kinds_on())
++		return message;
++	csmemcpy(&header, message, sizeof(header));
++	for (kind = 0; kind < (short)NUMBEROF(h2_tag_map_kinds) && h2_tag_map_kinds[kind].type != header.type; kind++)
++		;
++	entries_size = (long)size - (long)sizeof(header);
++	if (kind == (short)NUMBEROF(h2_tag_map_kinds) || header.count <= 0 || entries_size <= 0 ||
++		entries_size % header.count || !h2_tag_map_make())
++	{
++		return message;
++	}
++	entry_size = entries_size / header.count;
++	copy = buffers[out ? 0 : 1].bytes;
++	csmemcpy(copy, message, size);
++	entries = copy + sizeof(header);
++	for (animation_kind = 0; animation_kind < (short)NUMBEROF(h2_tag_map_animations) &&
++		h2_tag_map_animations[animation_kind].type != header.type; animation_kind++)
++		;
++	if (animation_kind == (short)NUMBEROF(h2_tag_map_animations))
++		animation_kind = NONE;
++	for (entry = 0; entry < header.count; entry++)
++	{
++		if (out && animation_kind != NONE)
++			h2_tag_map_turn_animation(entries + entry * entry_size, entry_size, animation_kind, TRUE);
++		for (field = 0; field < h2_tag_map_kinds[kind].field_count; field++)
++		{
++			long offset = h2_tag_map_kinds[kind].fields[field];
++			unsigned long value;
++
++			if (offset + 4 > entry_size)
++				continue;
++			csmemcpy(&value, entries + entry * entry_size + offset, 4);
++			value &= 0xFFFFFFFFUL;
++			if (value == 0xFFFFFFFFUL)
++				continue;
++			if (out)
++				value = h2_tag_map_key((long)(int)value);
++			else
++			{
++				long index = h2_tag_map_index(value);
++
++				if (index == NONE)
++					h2_tag_map.unknown++;
++				value = (unsigned long)index & 0xFFFFFFFFUL;
++			}
++			h2_tag_map.turned++;
++			{
++				unsigned int word32 = (unsigned int)value;
++
++				csmemcpy(entries + entry * entry_size + offset, &word32, 4);
++			}
++		}
++		if (!out && animation_kind != NONE)
++			h2_tag_map_turn_animation(entries + entry * entry_size, entry_size, animation_kind, FALSE);
++	}
++	h2_tag_map_log();
++	return copy;
++}
++
++void *h2_tag_map_out(
++	void *message,
++	word size)
++{
++	return (void *)h2_tag_map_turn(message, size, TRUE);
++}
++
++void const *h2_tag_map_in(
++	void const *message,
++	word size)
++{
++	return h2_tag_map_turn(message, size, FALSE);
++}
++
++/* ---------- the digest of what a level plays by */
++
++/* the digest so far, kept for the log line (which part of two machines'
++digests differs) */
++static void h2_tag_map_digest_part(
++	struct content_sha256 const *context)
++{
++	struct content_sha256 copy = *context;
++	unsigned char digest[CONTENT_SHA256_SIZE];
++
++	content_sha256_end(&copy, digest);
++	if (h2_tag_map.digest_parts < (long)NUMBEROF(h2_tag_map.digest_part))
++	{
++		h2_tag_map.digest_part[h2_tag_map.digest_parts++] =
++			((unsigned long)digest[0] << 16 | (unsigned long)digest[1] << 8 | digest[2]) & 0xFFFFFF;
++	}
++}
++
++static void h2_tag_map_digest_block(
++	struct content_sha256 *context,
++	struct tag_block const *block,
++	long element_size)
++{
++	byte count_bytes[4];
++	long count = block ? block->count : 0;
++	void const *first;
++
++	count_bytes[0] = (byte)count;
++	count_bytes[1] = (byte)(count >> 8);
++	count_bytes[2] = (byte)(count >> 16);
++	count_bytes[3] = (byte)(count >> 24);
++	content_sha256_add(context, count_bytes, sizeof(count_bytes));
++	if (count <= 0 || !(first = tag_block_get_element_with_size(block, 0, element_size)))
++		return;
++	content_sha256_add(context, first, (unsigned long)count * (unsigned long)element_size);
++}
++
++/* a place's numbers (a point, a facing) to 1/64 of a unit or radian: MCC's
++files keep a few of the Xbox's in another rounding (Beaver Creek's
++teleporter exit faces 3.110316, the Xbox's 3.110311), which plays the same */
++static void h2_tag_map_digest_place(
++	struct content_sha256 *context,
++	real const *values,
++	int count)
++{
++	int i;
++
++	for (i = 0; i < count; i++)
++	{
++		long step = (long)floor((double)values[i] * 64.0 + 0.5);
++
++		content_sha256_add(context, &step, sizeof(step));
++	}
++}
++
++static void h2_tag_map_digest_reals(
++	struct content_sha256 *context,
++	real const *values,
++	int count)
++{
++	content_sha256_add(context, values, (unsigned long)count * sizeof(real));
++}
++
++static void h2_tag_map_digest_key(
++	struct content_sha256 *context,
++	long tag_index)
++{
++	unsigned int key = (unsigned int)h2_tag_map_key(tag_index);
++
++	content_sha256_add(context, &key, sizeof(key));
++}
++
++/* a damage effect's numbers (its reach and how much it deals) */
++static void h2_tag_map_digest_damage(
++	struct content_sha256 *context,
++	long tag_index)
++{
++	struct damage_effect_definition const *damage;
++	real values[7];
++
++	h2_tag_map_digest_key(context, tag_index);
++	if (!tag_index_is_group(tag_index, DAMAGE_EFFECT_DEFINITION_TAG))
++		return;
++	damage = damage_effect_definition_get(tag_index);
++	values[0] = damage->falloff_radius;
++	values[1] = damage->cutoff_radius;
++	values[2] = damage->damage.area_of_effect_core_radius;
++	values[3] = damage->damage.damage_minimum;
++	values[4] = damage->damage.damage_lower_bound;
++	values[5] = damage->damage.damage_upper_bound;
++	values[6] = damage->damage.vehicle_passthrough_penalty;
++	h2_tag_map_digest_reals(context, values, NUMBEROF(values));
++}
++
++/* a projectile's flight and what it deals */
++static void h2_tag_map_digest_projectile(
++	struct content_sha256 *context,
++	long tag_index)
++{
++	struct projectile_definition const *projectile;
++	real values[8];
++
++	h2_tag_map_digest_key(context, tag_index);
++	if (!tag_index_is_group(tag_index, PROJECTILE_DEFINITION_TAG))
++		return;
++	projectile = projectile_definition_get(tag_index);
++	values[0] = projectile->projectile.initial_velocity;
++	values[1] = projectile->projectile.final_velocity;
++	values[2] = projectile->projectile.air_gravity_scale;
++	values[3] = projectile->projectile.arming_time;
++	values[4] = projectile->projectile.timer_lower_bound;
++	values[5] = projectile->projectile.timer_upper_bound;
++	values[6] = projectile->projectile.maximum_range;
++	values[7] = projectile->projectile.guided_angular_velocity;
++	h2_tag_map_digest_reals(context, values, NUMBEROF(values));
++	h2_tag_map_digest_damage(context, projectile->projectile.impact_damage.index);
++	h2_tag_map_digest_damage(context, projectile->projectile.attached_detonation_damage.index);
++}
++
++/* a weapon's triggers: how fast and how true each fires, and what */
++static void h2_tag_map_digest_weapon(
++	struct content_sha256 *context,
++	long tag_index)
++{
++	struct weapon_definition const *weapon;
++	long trigger_index;
++
++	h2_tag_map_digest_key(context, tag_index);
++	if (!tag_index_is_group(tag_index, WEAPON_DEFINITION_TAG))
++		return;
++	weapon = weapon_definition_get(tag_index);
++	for (trigger_index = 0; trigger_index < weapon->weapon.triggers.count; trigger_index++)
++	{
++		struct weapon_trigger_definition const *trigger =
++			TAG_BLOCK_GET_ELEMENT(&weapon->weapon.triggers, trigger_index, struct weapon_trigger_definition);
++		real values[6];
++
++		values[0] = trigger->initial_rate_of_fire;
++		values[1] = trigger->final_rate_of_fire;
++		values[2] = trigger->initial_error;
++		values[3] = trigger->final_error;
++		values[4] = trigger->projectile_error_angle_lower_bound;
++		values[5] = trigger->projectile_error_angle_upper_bound;
++		h2_tag_map_digest_reals(context, values, NUMBEROF(values));
++		h2_tag_map_digest_projectile(context, trigger->projectile.index);
++	}
++}
++
++/* the multiplayer weapons whose play the digest takes: those the Xbox's
++multiplayer globals hand out (multiplayer\\multiplayer_globals, its runtime
++weapons), which MCC's hand out too, as the level's makers name them
++(h2_weapons.c: "h2\\weapons\\" and the Halo 2 tag's last part) */
++static char const *const h2_tag_map_digest_weapons[] =
++{
++	"battle_rifle", "beam_rifle", "brute_plasma_rifle", "brute_shot", "covenant_carbine", "energy_blade",
++	"magnum", "needler", "plasma_pistol", "plasma_rifle", "rocket_launcher", "sentinel_aggressor_beam",
++	"shotgun", "smg", "sniper_rifle", "ball", "assault_bomb",
++};
++
++static boolean h2_tag_map_digest_weapon_named(
++	char const *name)
++{
++	static char const prefix[] = "h2\\weapons\\";
++	int i;
++
++	if (!name || strncmp(name, prefix, sizeof(prefix) - 1))
++		return FALSE;
++	for (i = 0; i < (int)NUMBEROF(h2_tag_map_digest_weapons); i++)
++	{
++		if (!strcmp(name + sizeof(prefix) - 1, h2_tag_map_digest_weapons[i]))
++			return TRUE;
++	}
++	return FALSE;
++}
++
++/* (the net stamp's three bytes) the digest of this level's play: its
++structure's collision, its netgame placements, and for each of the weapons
++the multiplayer game places its triggers, projectiles and damage, each tag by
++its key. 0: none (not a level of the modes, or not loaded yet) */
++unsigned long h2_tag_map_digest(void)
++{
++	struct scenario *scenario;
++	struct structure_bsp *structure_bsp;
++	struct content_sha256 context;
++	unsigned char digest[CONTENT_SHA256_SIZE];
++	long index;
++
++	if (!h2_net_kinds_on() || !h2_tag_map_make())
++		return 0;
++	if (h2_tag_map.digest && h2_tag_map.digest_generation == halo_map_generation)
++		return h2_tag_map.digest;
++	scenario = global_scenario_get();
++	structure_bsp = global_structure_bsp_get();
++	if (!scenario || !structure_bsp)
++		return 0;
++	content_sha256_begin(&context);
++	h2_tag_map.digest_parts = 0;
++	for (index = 0; index < structure_bsp->collision_bsp.count; index++)
++	{
++		struct collision_bsp const *bsp = TAG_BLOCK_GET_ELEMENT(&structure_bsp->collision_bsp, index, struct collision_bsp);
++
++		h2_tag_map_digest_block(&context, &bsp->bsp3d.nodes, sizeof(struct bsp3d_node));
++		h2_tag_map_digest_block(&context, &bsp->bsp3d.planes, sizeof(real_plane3d));
++		h2_tag_map_digest_block(&context, &bsp->leaves, 8);
++		h2_tag_map_digest_block(&context, &bsp->bsp2d_references, 8);
++		h2_tag_map_digest_block(&context, &bsp->bsp2d.nodes, sizeof(struct bsp2d_node));
++		h2_tag_map_digest_block(&context, &bsp->surfaces, sizeof(struct collision_surface));
++		h2_tag_map_digest_block(&context, &bsp->edges, sizeof(struct collision_edge));
++		h2_tag_map_digest_block(&context, &bsp->vertices, sizeof(struct collision_vertex));
++	}
++	h2_tag_map_digest_part(&context);
++	for (index = 0; index < scenario->players.count; index++)
++	{
++		struct encounter_player_starting_location const *start =
++			TAG_BLOCK_GET_ELEMENT(&scenario->players, index, struct encounter_player_starting_location);
++
++		h2_tag_map_digest_place(&context, &start->position.x, 3);
++		h2_tag_map_digest_place(&context, &start->facing, 1);
++		content_sha256_add(&context, &start->team_index, sizeof(start->team_index));
++		content_sha256_add(&context, start->game_types, sizeof(start->game_types));
++	}
++	h2_tag_map_digest_part(&context);
++	for (index = 0; index < scenario->netgame_flags.count; index++)
++	{
++		struct scenario_netgame_flag const *flag =
++			TAG_BLOCK_GET_ELEMENT(&scenario->netgame_flags, index, struct scenario_netgame_flag);
++
++		h2_tag_map_digest_place(&context, &flag->position.x, 3);
++		h2_tag_map_digest_place(&context, &flag->facing, 1);
++		content_sha256_add(&context, &flag->type, sizeof(flag->type));
++		content_sha256_add(&context, &flag->team_index, sizeof(flag->team_index));
++	}
++	h2_tag_map_digest_part(&context);
++	for (index = 0; index < scenario->netgame_equipment.count; index++)
++	{
++		struct scenario_netgame_equipment const *equipment =
++			TAG_BLOCK_GET_ELEMENT(&scenario->netgame_equipment, index, struct scenario_netgame_equipment);
++
++		content_sha256_add(&context, &equipment->flags, sizeof(equipment->flags));
++		content_sha256_add(&context, equipment->game_type, sizeof(equipment->game_type));
++		content_sha256_add(&context, &equipment->team_index, sizeof(equipment->team_index));
++		content_sha256_add(&context, &equipment->spawn_time, sizeof(equipment->spawn_time));
++		h2_tag_map_digest_place(&context, &equipment->position.x, 3);
++		h2_tag_map_digest_place(&context, &equipment->facing, 1);
++		h2_tag_map_digest_key(&context, equipment->item_collection.index);
++	}
++	h2_tag_map_digest_part(&context);
++	/* (the multiplayer weapons, in their keys' order: an index differs
++	between the sets, and a tag one set alone has - MCC's hidden ones - is
++	left out by the list) */
++	{
++		struct tag_iterator iterator;
++		long tag_index, weapons[64];
++		unsigned long weapon_count = 0, i, j;
++
++		tag_iterator_new(&iterator, WEAPON_DEFINITION_TAG);
++		while ((tag_index = tag_iterator_next(&iterator)) != NONE && weapon_count < NUMBEROF(weapons))
++		{
++			if (h2_tag_map_digest_weapon_named(tag_get_name(tag_index)))
++				weapons[weapon_count++] = tag_index;
++		}
++		for (i = 1; i < weapon_count; i++)
++		{
++			for (j = i; j > 0 && h2_tag_map_key(weapons[j - 1]) > h2_tag_map_key(weapons[j]); j--)
++			{
++				long swapped = weapons[j];
++
++				weapons[j] = weapons[j - 1];
++				weapons[j - 1] = swapped;
++			}
++		}
++		for (i = 0; i < weapon_count; i++)
++			h2_tag_map_digest_weapon(&context, weapons[i]);
++		content_sha256_add(&context, &weapon_count, sizeof(weapon_count));
++		h2_tag_map.digest_weapons = (long)weapon_count;
++	}
++	h2_tag_map_digest_part(&context);
++	content_sha256_end(&context, digest);
++	h2_tag_map.digest = ((unsigned long)digest[0] << 16 | (unsigned long)digest[1] << 8 | digest[2]) & 0xFFFFFF;
++	if (!h2_tag_map.digest)
++		h2_tag_map.digest = 1;
++	h2_tag_map.digest_generation = halo_map_generation;
++	platform_log("halo2: this level's play digest %06lx (its collision, %ld start points, %ld flags, %ld netgame items, %ld weapons;"
++		" so far after each: %06lx %06lx %06lx %06lx %06lx)",
++		h2_tag_map.digest, (long)scenario->players.count, (long)scenario->netgame_flags.count,
++		(long)scenario->netgame_equipment.count, h2_tag_map.digest_weapons, h2_tag_map.digest_part[0],
++		h2_tag_map.digest_part[1], h2_tag_map.digest_part[2], h2_tag_map.digest_part[3], h2_tag_map.digest_part[4]);
++	return h2_tag_map.digest;
++}
++
++/* (a joiner, halo2_mode.c's join check) the host's files are the other set
++of a map measured to play the same: its digest is checked when it comes */
++void h2_tag_map_set_other_set(
++	boolean other_set)
++{
++	h2_tag_map.other_set = other_set;
++}
++
++boolean h2_tag_map_other_set(void)
++{
++	return h2_tag_map.other_set;
++}
+diff --git a/port/linux/game/halo2/h2_weapons.c b/port/linux/game/halo2/h2_weapons.c
+index c5f5e4aec0..178861f6bc 100644
+--- a/port/linux/game/halo2/h2_weapons.c
++++ b/port/linux/game/halo2/h2_weapons.c
+@@ -145,7 +145,7 @@ enum
+ {
+ 	/* (the made levels' files are made again when it changes: their
+ 	header's builder version is h2_level.h's plus a thousand times it) */
+-	H2_WEAPONS_BUILDER_VERSION = 150,   /* (150: the level's explosive objects' blasts, Halo 2's own damage effects, h2_vehicles.c) (149: a vehicle on its own rig with no animation of Halo 2's has a graph of its own, empty, h2_vehicles.c) (148: a model's markers up to 256, the engine's limit - Halo 3's Warthog's chaingun's "primary trigger" past the hull's 128) (147: a vehicle whose gun's barrel staggers its fire across its markers flagged, h2_vehicles.c) (146: a weapon's first-person sway its Halo 2 rates - the rocket launcher's, brute shot's and flak cannon's -, h2_dual_fp.c) (145: a vehicle's gun's projectile its Halo 2 maximum range, h2_vehicles.c) (144: a vehicle's gun its barrel's error rise and fall times and least error, h2_vehicles.c) (143: a glass shader keeps whether its pass draws both sides - two_alpha_env_illum's -, and two_alpha_env_illum and the road signs' glass take Halo 2's pass too) (142: a pitch_and_turn without a blend screen kept as the set's own, the Elite's two SMGs) (141: Halo 3's ammunition animation made - the needler's needles) (139: the Elite's first-person arms on a multiplayer level, objects\\characters\\elite\\fp_arms) (138: a glass shader keeps the rest of Halo 2's pass - its tint colours, maps' scales, illumination - for the pass drawn as Halo 2's, h2_bugfix1.c) (137: Assault's bomb made, Halo 2's assault_bomb on the stand-in's ball) (136: the sword's battery, its age a strike - a tenth where it has no barrel) (135 (h2-bugfix1): an explosion's damage flash pure red 0.59 over 23 updates, spec render.md DF-1/DF-2) (134 (h2-build3): the campaign mounted machine gun fires the AP turret's weapon, a vehicle gun's round draws from Halo 2's upper pair - spec h2/combat-damage.md D-9) (133: glass reflection colours the tint times the environment colour, at its brightnesses - h2w_glass_fill) (132 (h2/logic-accuracy r7): an animation's Halo 2 effect event kept (its effect and frame, the made animation's unused words), the animations' effects' damage effects made - the hammer's blow) (131 (h2/logic-accuracy r6): the gravity hammer made an AI's held weapon (Tartarus's), Halo 2's lighten flashes an opacity of alpha x fade) (130 (h2/logic-accuracy): the needler's ammunition overlay frame f Halo 2's frame f - min(rounds, last) -, not the rounds spread over every frame) (129 (fix/h2-campaign-2): a campaign level's scripts' damage effects made - damage_new, damage_players: h2\\<name>) (128 (fix/h2-outskirts-9): a campaign level's ammunition boxes made - its equipment palette's) (127: merge of 126 and the Vita full-detail 125) (125b (perf/h2-vita-textures-full: the Vita's vehicles and weapons their finest level, as the PC's)) (126: merge of 124 and 125) (125 (fix/h2-weapons-audit-2): the strikes' self damage Halo 2's (two more tags a weapon, " melee response", " lunge response"), a melee's damage the weapon's own 0x190 where its strike has none; the bipeds' head materials by Halo 2's headshotable sections) (124 (feat/vita-renderer-parity): the damage flashes' fade functions Halo 2's) (123 (fix/h2-vehicle-fx): a model's markers on every permutation) (122 (fix/h2-rocket-hunter): the armor classes' multipliers in a damage effect; 121 (fix/h2-rocket-hunter): character material types in a damage effect's modifiers; 120 (h2cine): the Scarab's main gun; 119 (fix/h2-vehicle-fx): grenade flashes, marker copies; 118 (feat/h2-campaign-11): skull weapons; 116 (fix/h2-weapons-11): grenades' damage categories Halo 2's, the stuck one flagged; 115 (fix/h2-weapons-11): a damage effect's "lethal to the unsuspecting" kept, melee from behind; 114 (fix/h2-weapons-11): a graph's melee_strike_3 and 4 kept, Halo 2 picks among all four (g_4407f4); 113 (fix/h2-mapfx-11): a weapon's overheated effect Halo 2's (a 19th tag a weapon, " overheated"); 112 (h2bugs): a damage effect's table on Halo 2's thick and thin metal, slots 33, 34 of its material modifiers; 111: fix/h2-weapons-11 - the ready effect's Halo 2 sound parts (the sword's sword_ready), 192 weapon sounds; 110: fix/h2-weapons-11 - a weapon's ready effect Halo 2's (an 18th tag a weapon, " ready"), a burst's sounding firing effect second; 109: fix/h2-weapons-11 - each trigger's rounds between tracers Halo 2's barrel's; 108: fix/h2-weapons-11 - the stand-in's muzzle light taken away where Halo 2's weapon has none (carbine, Brute Shot, beam rifle); 107: fix/h2-hud-11 - a grenade's attached detonation damage flagged (bit 20) for Halo 2's stuck kills; 106: fix/h2-hud-11 - each damage effect keeps Halo 2's damage category (the sniper rifle's and beam rifle's the sniper's), the kill's kind in Halo 2's kill lines; 105: fix/h2-anim-fx - Halo 2's shake radius kept in each damage effect (players past the damage radius shaken), the grenades' camera impulse and shaking Halo 2's; 104: fix/h2-vehicle-deaths - each vehicle's damage definition kept in the level, the second string of its "<name> physics" list (a level read back from its cached file has Halo 2's damage sections), its pieces' markers, speeds, cones and spins, its effects' markers; 103: fix/h2-weapon-look - Halo 2's muzzle lights (radius, colour, marker, illumination recovery) in place of the stand-ins', a detonation damage part where the stand-in's detonation has none (the needler), damage effects' camera impulse and shaking Halo 2's; 102: fix/h2-mp-core2 - the rate of fire's rise and fall times Halo 2's (the plasma rifles' spin), its movement penalties Halo 2's (none); 101: h2ai a5b0c978 - the gravity throne boarding seats in the vehicle table, merged on h2engine/play; 100: h2/characters 59a8df3d - Sentinels' built-in guns, merged on h2engine/play; 99 (r03a r7): the meters' maps their colour, outside black; 98 (r03a r6): the meters' maps their DXT alpha; 97 (r03a r5): the meters made shader_transparent_meter, filled live; 96: play 95 + r03a 95 merged - r03a: the plasma current in bands; 95: fix/h2-vehicle-damage 4d0f35bc 6c420e0b - the Hunter's assault cannon, long bursts, merged on h2engine/play; 94: play 91 + r03a 93 merged - r03a: the plasma currents their noise in their colour, h2cc's plasma noise cards undrawn; 91: fix/h2-vehicle-damage d14065e9 - extra seat cameras, merged on h2engine/play; 90: fix/h2-vehicle-damage 8fc03ccd e47aa1d2 - only the weapons a level starts with, no dead collision copies, merged on h2engine/play; 89: fix/h2-vehicle-damage 7e5b38ea - a campaign level's weapon palette made Halo 2's, Shadow seats, merged on h2engine/play; 88: h2ai/squad-vehicles ae8ac2b9 - the Phantom's turret, merged on h2engine/play; 87: fix/h2-vehicle-damage - the Shadow and the insertion pod, nearest-door seats, merged on h2engine/play; 86: h2ai/squad-vehicles - the Phantom and Pelican rigs and seats, merged on h2engine/play; 85: fix/h2-vehicle-damage b8359040 - the Covenant and gun tower turrets, 12 vehicle kinds, merged on h2engine/play; 84: r03a merged - 83 (r03a): damage effects' screen flashes from Halo 2's player responses; 83: fix/h2-vehicle-damage 2f9fcb27 799a9d9d - h_turret_mp, one burst a pull, merged on h2engine/play; 82: h2mcc/03a-fixes - a campaign starting profile's unloaded rounds Halo 2's total minus loaded; 81: fix/h2-vehicle-damage 0b44cdb6 - the plasma cannon gunner seat c_turret_mp_d, merged on h2engine/play; 80: fix/h2-vehicle-damage - armor, damage sections, collision spheres, death blasts, merged on h2engine/play; 79: fix/h2-props-weapon-physics e0076c82 - first-person animation node flags, merged on h2engine/play; 78: T5 - a campaign level's starting profile Halo 2's weapons, merged on h2engine/play; 77: S2 merged; 74: S2 - the tanks' hull boarding seats, the boarding melee damage (S2); 76: S2 merged; 73: S2 - the Banshee bomb's own damage (S2); 75: S2 merged; 72 (S2): the vehicles' hatches and canopies; 74: T1 merged; 73 (T1): no zoom where Halo 2 has none; 72 (T1): the carbine, beam rifle and Brute plasma rifle made, a trigger's own barrel; 72: S8 - the Pelican and the gravity thrones on campaign levels, merged on h2engine/play; 71: S2 - seat rules, the Banshee bomb tag, boarding seats, merged on h2engine/play; 70: S2 - the vehicles' own rigs and graphs, merged on h2engine/play; 69: S7 - the powerups' plasma orbs and glass shells; 68: S7 - Halo 2's powerups' models; 67: S7 - the Sentinel Beam, battery ages, the random powerup; 62: pitch_and_turn, the first-person sway; 63: the oddball Halo 2's; 64: the weapons' animation labels Halo 2's types; 65: merged with projectiles + scope lens; 66: the vehicles' force model tags, h2_vehicle_physics.h) */
++	H2_WEAPONS_BUILDER_VERSION = 151,   /* (151: MCC's multiplayer tags take the Xbox's words that change play before the level is made - the ball's pickup, the scopes' night vision, active camouflage's collision, a stationary gun's damage response; h2_xbox_tags.c h2_xbox_flags_apply) (150: the level's explosive objects' blasts, Halo 2's own damage effects, h2_vehicles.c) (149: a vehicle on its own rig with no animation of Halo 2's has a graph of its own, empty, h2_vehicles.c) (148: a model's markers up to 256, the engine's limit - Halo 3's Warthog's chaingun's "primary trigger" past the hull's 128) (147: a vehicle whose gun's barrel staggers its fire across its markers flagged, h2_vehicles.c) (146: a weapon's first-person sway its Halo 2 rates - the rocket launcher's, brute shot's and flak cannon's -, h2_dual_fp.c) (145: a vehicle's gun's projectile its Halo 2 maximum range, h2_vehicles.c) (144: a vehicle's gun its barrel's error rise and fall times and least error, h2_vehicles.c) (143: a glass shader keeps whether its pass draws both sides - two_alpha_env_illum's -, and two_alpha_env_illum and the road signs' glass take Halo 2's pass too) (142: a pitch_and_turn without a blend screen kept as the set's own, the Elite's two SMGs) (141: Halo 3's ammunition animation made - the needler's needles) (139: the Elite's first-person arms on a multiplayer level, objects\\characters\\elite\\fp_arms) (138: a glass shader keeps the rest of Halo 2's pass - its tint colours, maps' scales, illumination - for the pass drawn as Halo 2's, h2_bugfix1.c) (137: Assault's bomb made, Halo 2's assault_bomb on the stand-in's ball) (136: the sword's battery, its age a strike - a tenth where it has no barrel) (135 (h2-bugfix1): an explosion's damage flash pure red 0.59 over 23 updates, spec render.md DF-1/DF-2) (134 (h2-build3): the campaign mounted machine gun fires the AP turret's weapon, a vehicle gun's round draws from Halo 2's upper pair - spec h2/combat-damage.md D-9) (133: glass reflection colours the tint times the environment colour, at its brightnesses - h2w_glass_fill) (132 (h2/logic-accuracy r7): an animation's Halo 2 effect event kept (its effect and frame, the made animation's unused words), the animations' effects' damage effects made - the hammer's blow) (131 (h2/logic-accuracy r6): the gravity hammer made an AI's held weapon (Tartarus's), Halo 2's lighten flashes an opacity of alpha x fade) (130 (h2/logic-accuracy): the needler's ammunition overlay frame f Halo 2's frame f - min(rounds, last) -, not the rounds spread over every frame) (129 (fix/h2-campaign-2): a campaign level's scripts' damage effects made - damage_new, damage_players: h2\\<name>) (128 (fix/h2-outskirts-9): a campaign level's ammunition boxes made - its equipment palette's) (127: merge of 126 and the Vita full-detail 125) (125b (perf/h2-vita-textures-full: the Vita's vehicles and weapons their finest level, as the PC's)) (126: merge of 124 and 125) (125 (fix/h2-weapons-audit-2): the strikes' self damage Halo 2's (two more tags a weapon, " melee response", " lunge response"), a melee's damage the weapon's own 0x190 where its strike has none; the bipeds' head materials by Halo 2's headshotable sections) (124 (feat/vita-renderer-parity): the damage flashes' fade functions Halo 2's) (123 (fix/h2-vehicle-fx): a model's markers on every permutation) (122 (fix/h2-rocket-hunter): the armor classes' multipliers in a damage effect; 121 (fix/h2-rocket-hunter): character material types in a damage effect's modifiers; 120 (h2cine): the Scarab's main gun; 119 (fix/h2-vehicle-fx): grenade flashes, marker copies; 118 (feat/h2-campaign-11): skull weapons; 116 (fix/h2-weapons-11): grenades' damage categories Halo 2's, the stuck one flagged; 115 (fix/h2-weapons-11): a damage effect's "lethal to the unsuspecting" kept, melee from behind; 114 (fix/h2-weapons-11): a graph's melee_strike_3 and 4 kept, Halo 2 picks among all four (g_4407f4); 113 (fix/h2-mapfx-11): a weapon's overheated effect Halo 2's (a 19th tag a weapon, " overheated"); 112 (h2bugs): a damage effect's table on Halo 2's thick and thin metal, slots 33, 34 of its material modifiers; 111: fix/h2-weapons-11 - the ready effect's Halo 2 sound parts (the sword's sword_ready), 192 weapon sounds; 110: fix/h2-weapons-11 - a weapon's ready effect Halo 2's (an 18th tag a weapon, " ready"), a burst's sounding firing effect second; 109: fix/h2-weapons-11 - each trigger's rounds between tracers Halo 2's barrel's; 108: fix/h2-weapons-11 - the stand-in's muzzle light taken away where Halo 2's weapon has none (carbine, Brute Shot, beam rifle); 107: fix/h2-hud-11 - a grenade's attached detonation damage flagged (bit 20) for Halo 2's stuck kills; 106: fix/h2-hud-11 - each damage effect keeps Halo 2's damage category (the sniper rifle's and beam rifle's the sniper's), the kill's kind in Halo 2's kill lines; 105: fix/h2-anim-fx - Halo 2's shake radius kept in each damage effect (players past the damage radius shaken), the grenades' camera impulse and shaking Halo 2's; 104: fix/h2-vehicle-deaths - each vehicle's damage definition kept in the level, the second string of its "<name> physics" list (a level read back from its cached file has Halo 2's damage sections), its pieces' markers, speeds, cones and spins, its effects' markers; 103: fix/h2-weapon-look - Halo 2's muzzle lights (radius, colour, marker, illumination recovery) in place of the stand-ins', a detonation damage part where the stand-in's detonation has none (the needler), damage effects' camera impulse and shaking Halo 2's; 102: fix/h2-mp-core2 - the rate of fire's rise and fall times Halo 2's (the plasma rifles' spin), its movement penalties Halo 2's (none); 101: h2ai a5b0c978 - the gravity throne boarding seats in the vehicle table, merged on h2engine/play; 100: h2/characters 59a8df3d - Sentinels' built-in guns, merged on h2engine/play; 99 (r03a r7): the meters' maps their colour, outside black; 98 (r03a r6): the meters' maps their DXT alpha; 97 (r03a r5): the meters made shader_transparent_meter, filled live; 96: play 95 + r03a 95 merged - r03a: the plasma current in bands; 95: fix/h2-vehicle-damage 4d0f35bc 6c420e0b - the Hunter's assault cannon, long bursts, merged on h2engine/play; 94: play 91 + r03a 93 merged - r03a: the plasma currents their noise in their colour, h2cc's plasma noise cards undrawn; 91: fix/h2-vehicle-damage d14065e9 - extra seat cameras, merged on h2engine/play; 90: fix/h2-vehicle-damage 8fc03ccd e47aa1d2 - only the weapons a level starts with, no dead collision copies, merged on h2engine/play; 89: fix/h2-vehicle-damage 7e5b38ea - a campaign level's weapon palette made Halo 2's, Shadow seats, merged on h2engine/play; 88: h2ai/squad-vehicles ae8ac2b9 - the Phantom's turret, merged on h2engine/play; 87: fix/h2-vehicle-damage - the Shadow and the insertion pod, nearest-door seats, merged on h2engine/play; 86: h2ai/squad-vehicles - the Phantom and Pelican rigs and seats, merged on h2engine/play; 85: fix/h2-vehicle-damage b8359040 - the Covenant and gun tower turrets, 12 vehicle kinds, merged on h2engine/play; 84: r03a merged - 83 (r03a): damage effects' screen flashes from Halo 2's player responses; 83: fix/h2-vehicle-damage 2f9fcb27 799a9d9d - h_turret_mp, one burst a pull, merged on h2engine/play; 82: h2mcc/03a-fixes - a campaign starting profile's unloaded rounds Halo 2's total minus loaded; 81: fix/h2-vehicle-damage 0b44cdb6 - the plasma cannon gunner seat c_turret_mp_d, merged on h2engine/play; 80: fix/h2-vehicle-damage - armor, damage sections, collision spheres, death blasts, merged on h2engine/play; 79: fix/h2-props-weapon-physics e0076c82 - first-person animation node flags, merged on h2engine/play; 78: T5 - a campaign level's starting profile Halo 2's weapons, merged on h2engine/play; 77: S2 merged; 74: S2 - the tanks' hull boarding seats, the boarding melee damage (S2); 76: S2 merged; 73: S2 - the Banshee bomb's own damage (S2); 75: S2 merged; 72 (S2): the vehicles' hatches and canopies; 74: T1 merged; 73 (T1): no zoom where Halo 2 has none; 72 (T1): the carbine, beam rifle and Brute plasma rifle made, a trigger's own barrel; 72: S8 - the Pelican and the gravity thrones on campaign levels, merged on h2engine/play; 71: S2 - seat rules, the Banshee bomb tag, boarding seats, merged on h2engine/play; 70: S2 - the vehicles' own rigs and graphs, merged on h2engine/play; 69: S7 - the powerups' plasma orbs and glass shells; 68: S7 - Halo 2's powerups' models; 67: S7 - the Sentinel Beam, battery ages, the random powerup; 62: pitch_and_turn, the first-person sway; 63: the oddball Halo 2's; 64: the weapons' animation labels Halo 2's types; 65: merged with projectiles + scope lens; 66: the vehicles' force model tags, h2_vehicle_physics.h) */
+ 
+ 	H2W_MAXIMUM_NODES = 43,             /* (the renderer's skinned nodes, less one) */
+ 	/* (the Warthog has 96 with its turret's and its "left hand" copies; Halo 3's Warthog's hull alone filled 128 and
+diff --git a/port/linux/game/halo2/h2_xbox_tags.c b/port/linux/game/halo2/h2_xbox_tags.c
+index b12e13708f..f1aafdc67a 100644
+--- a/port/linux/game/halo2/h2_xbox_tags.c
++++ b/port/linux/game/halo2/h2_xbox_tags.c
+@@ -360,3 +360,102 @@ H2_ALIGN void h2_xbox_values_apply(
+ 		platform_log("h2 gameplay: %s: %s: %ld values set, %ld already so, %ld the map's own", name ? name : "",
+ 			disc ? "the Xbox disc's (halo2.gameplay \"disc\")" : "the Xbox's last title update's", set, already, left);
+ }
++
++/* ---------- the Xbox's words where MCC's tags differ in play
++
++A Halo 2 game plays by the Xbox's rules whichever files a machine has, so
++that players on the two sets play together (h2_tag_map.c) and alike. Most
++of what MCC's multiplayer tags change is what is seen and heard; these are
++the words that change play, measured on the twelve maps the Xbox shipped
++(each MCC tag against the Xbox's, field by field), each set on an MCC map
++to the Xbox's as it is opened:
++- the ball must be picked up (weap 0x12C bit 7), as the Xbox's;
++- the sniper rifle and the beam rifle have their integrated night vision
++  (bit 14), as the Xbox's;
++- the active camouflage powerup has no collision model (hlmt 0x08), as the
++  Xbox's (MCC gives it one: shots and grenades meet it);
++- the stationary gun's damage section does not force it to lose its
++  vitality ("forces object to lose vitality", instant response flags bit
++  25, hlmt new damage info 0x60 > damage sections 0xBC > instant responses
++  0x0C, flags at 0x04), as the Xbox's.
++HALO_H2_MCC_FLAGS=1 keeps MCC's own. */
++
++struct h2x_flags
++{
++	unsigned long group_tag;
++	char const *tag;
++	unsigned short offset;
++	unsigned long set, clear;
++};
++
++static struct h2x_flags const h2x_flags[] =
++{
++	{ 'weap', "objects\\weapons\\multiplayer\\ball\\ball", 0x12C, 1UL << 7, 0 },
++	{ 'weap', "objects\\weapons\\rifle\\sniper_rifle\\sniper_rifle", 0x12C, 1UL << 14, 0 },
++	{ 'weap', "objects\\weapons\\rifle\\beam_rifle\\beam_rifle", 0x12C, 1UL << 14, 0 },
++};
++
++static long h2x_flags_said = 0;
++
++static long h2x_flags_word(struct h2_cache *cache, unsigned long address, unsigned long set, unsigned long clear)
++{
++	unsigned long now = h2_cache_read32(cache, address), after = (now | set) & ~clear;
++
++	return after != now && h2_cache_value_set(cache, address, after) ? 1 : 0;
++}
++
++H2_ALIGN void h2_xbox_flags_apply(
++	struct h2_cache *cache)
++{
++	char const *scenario = h2_cache_scenario_path(cache), *name = h2_cache_name(cache);
++	long k, set = 0, index;
++	unsigned long address;
++
++	if (!h2_cache_is_mcc(cache) || (getenv("HALO_H2_MCC_FLAGS") && atoi(getenv("HALO_H2_MCC_FLAGS"))))
++		return;
++	if (!(name && !strcmp(name, "shared")) && !(scenario && strstr(scenario, "\\multi\\")))
++		return;
++	for (k = 0; k < H2X_COUNT(h2x_flags); k++)
++	{
++		index = h2_cache_tag_find(cache, h2x_flags[k].group_tag, h2x_flags[k].tag);
++		address = index != NONE ? h2_cache_tag_own_address(cache, index) : 0;
++		if (address)
++			set += h2x_flags_word(cache, address + h2x_flags[k].offset, h2x_flags[k].set, h2x_flags[k].clear);
++	}
++	/* (the active camouflage's collision model: none) */
++	index = h2_cache_tag_find(cache, 'hlmt', "objects\\powerups\\active_camouflage\\active_camouflage");
++	address = index != NONE ? h2_cache_tag_own_address(cache, index) : 0;
++	if (address && h2_cache_read32(cache, address + 0x0C) != 0xFFFFFFFFUL &&
++		h2_cache_value_set(cache, address + 0x0C, 0xFFFFFFFFUL))
++	{
++		set++;
++	}
++	/* (the stationary gun's instant responses) */
++	index = h2_cache_tag_find(cache, 'hlmt', "objects\\vehicles\\h_turret_ap\\h_turret_ap");
++	address = index != NONE ? h2_cache_tag_own_address(cache, index) : 0;
++	if (address)
++	{
++		long info_count, section_count, response_count, i, j, r;
++		unsigned long infos, sections, responses;
++
++		if (h2_cache_block(cache, address + 0x60, 0xF8, &info_count, &infos))
++		{
++			for (i = 0; i < info_count; i++)
++			{
++				if (!h2_cache_block(cache, infos + 0xF8 * (unsigned long)i + 0xBC, 0x38, &section_count, &sections))
++					continue;
++				for (j = 0; j < section_count; j++)
++				{
++					if (!h2_cache_block(cache, sections + 0x38 * (unsigned long)j + 0x0C, 0x50, &response_count, &responses))
++						continue;
++					for (r = 0; r < response_count; r++)
++						set += h2x_flags_word(cache, responses + 0x50 * (unsigned long)r + 0x04, 0, 1UL << 25);
++				}
++			}
++		}
++	}
++	/* (MCC's shared map, opened again and again, says it once) */
++	if (set && !(name && !strcmp(name, "shared") && h2x_flags_said++))
++		platform_log("h2 gameplay: %s: %ld words set to the Xbox's (its ball, scopes' night vision, camouflage, stationary gun)",
++			name ? name : "", set);
++}
+diff --git a/port/linux/game/halo2/ragdolls_props.c b/port/linux/game/halo2/ragdolls_props.c
+index 559dbfaf34..8622f8ecfc 100644
+--- a/port/linux/game/halo2/ragdolls_props.c
++++ b/port/linux/game/halo2/ragdolls_props.c
+@@ -525,6 +525,10 @@ struct props_network_swing_state
+ typedef char props_network_swing_state_size_assert[
+ 	sizeof(struct props_network_swing_state) == sizeof(struct props_network_state) &&
+ 	offsetof(struct props_network_swing_state, flags) == offsetof(struct props_network_state, flags) ? 1 : -1];
++/* (its definition goes as its tag's key: h2_tag_map.c) */
++typedef char props_network_state_definition_offset_assert[
++	offsetof(struct props_network_state, definition_index) == H2_TAG_MAP_PROPS_STATE_DEFINITION &&
++	offsetof(struct props_network_swing_state, definition_index) == H2_TAG_MAP_PROPS_STATE_DEFINITION ? 1 : -1];
+ 
+ struct props_network_message
+ {
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+index e43fdca2c4..048ac67250 100644
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -3132,6 +3132,8 @@ static unsigned long identity_file_bits(
+ 	return bits ? bits : 1;
+ }
+ 
++void h2_tag_map_set_other_set(boolean other_set);
++
+ /* why the mode refused the last join (halo2_mode_join_refused: the host's
+ files are not this machine's, its map is not here), as the player was told;
+ "" for none. Halo 3's front ends say it on their game lists (h3_net.c) */
+@@ -3161,6 +3163,7 @@ static boolean identity_refused(
+ 	char const *name;
+ 	int verdict;
+ 
++	h2_tag_map_set_other_set(FALSE);
+ 	/* (an older host's 0: nothing to check, and no file read) */
+ 	if (!version || !(version >> DELTA_CONTENT_KIND_SHIFT))
+ 		return FALSE;
+@@ -3169,6 +3172,17 @@ static boolean identity_refused(
+ 	if (!delta_content_refused(verdict))
+ 		return FALSE;
+ 	name = halo2_mode_file_name(map_name, file, sizeof(file));
++	/* (Halo 2: the other set of a map measured to play the same - an Xbox
++	host's Lockout on MCC's files, or the reverse -: joined, the game's
++	messages naming tags by name, h2_tag_map.c; the host's level checked
++	once it is loaded, by its digest with its build stamp, h2_net_stamp.c) */
++	if (name && delta_content_other_set_playable(title, version, mine, name))
++	{
++		h2_tag_map_set_other_set(TRUE);
++		platform_log("halo2: joining the game on %s on the other set of its files (%08lx, ours %08lx): measured to play the same",
++			map_name, version, mine);
++		return FALSE;
++	}
+ 	delta_content_refusal(title, verdict, version, mine, name ? halo2_mode_map_title(name) : map_name, message,
+ 		(int)sizeof(message));
+ 	snprintf(halo2_mode_join_refusal_text, sizeof(halo2_mode_join_refusal_text), "%s", message);
+diff --git a/port/linux/game/network_actors.c b/port/linux/game/network_actors.c
+index 8b340dcef5..d1edfcffb5 100644
+--- a/port/linux/game/network_actors.c
++++ b/port/linux/game/network_actors.c
+@@ -150,6 +150,12 @@ struct distributed_actor_state
+ 	struct distributed_vector up;
+ };
+ 
++/* (its sound and graph go as their tags' keys in Halo 2 and Halo 3 modes, its animation by name: halo2/h2_tag_map.c) */
++typedef char distributed_actor_state_tags_offset_assert[
++	offsetof(struct distributed_actor_state, speech_sound) == H2_TAG_MAP_ACTOR_STATE_SPEECH &&
++	offsetof(struct distributed_actor_state, user_animation_graph) == H2_TAG_MAP_ACTOR_STATE_GRAPH &&
++	offsetof(struct distributed_actor_state, user_animation) == H2_TAG_MAP_ACTOR_STATE_ANIMATION ? 1 : -1];
++
+ /* the damage an AI unit is taking: its shield's flare and its body's wounds
+ are drawn by it */
+ struct distributed_actor_damage
+diff --git a/port/linux/game/network_damage.c b/port/linux/game/network_damage.c
+index 83bbb5eaab..10f5974a74 100644
+--- a/port/linux/game/network_damage.c
++++ b/port/linux/game/network_damage.c
+@@ -384,6 +384,9 @@ struct distributed_damage_event
+ typedef char distributed_damage_event_size_assert[sizeof(struct distributed_damage_event) == 0x6C ? 1 : -1];
+ typedef char distributed_damage_event_damage_offset_assert[
+ 	offsetof(struct distributed_damage_event, damage) == 8 ? 1 : -1];
++/* (the damage's definition goes as its tag's key in Halo 2 and Halo 3 modes: halo2/h2_tag_map.c) */
++typedef char distributed_damage_event_definition_offset_assert[offsetof(struct distributed_damage_event, damage) +
++	offsetof(struct distributed_damage, definition_index) == H2_TAG_MAP_DAMAGE_EVENT_DEFINITION ? 1 : -1];
+ 
+ struct distributed_hit_report
+ {
+@@ -405,6 +408,8 @@ struct distributed_hit_report
+ typedef char distributed_hit_report_size_assert[sizeof(struct distributed_hit_report) == 0x6C ? 1 : -1];
+ typedef char distributed_hit_report_host_time_offset_assert[
+ 	offsetof(struct distributed_hit_report, host_time) == 0x68 ? 1 : -1];
++typedef char distributed_hit_report_definition_offset_assert[offsetof(struct distributed_hit_report, damage) +
++	offsetof(struct distributed_damage, definition_index) == H2_TAG_MAP_HIT_REPORT_DEFINITION ? 1 : -1];
+ 
+ struct distributed_damage_event_message
+ {
+diff --git a/port/linux/game/network_distributed.c b/port/linux/game/network_distributed.c
+index 016ac381cd..e384c98fdf 100644
+--- a/port/linux/game/network_distributed.c
++++ b/port/linux/game/network_distributed.c
+@@ -448,6 +448,9 @@ struct distributed_pickup
+ };
+ 
+ typedef char distributed_pickup_size_assert[sizeof(struct distributed_pickup) == 8 ? 1 : -1];
++/* (its definition goes as its tag's key in Halo 2 and Halo 3 modes: halo2/h2_tag_map.c) */
++typedef char distributed_pickup_definition_offset_assert[
++	offsetof(struct distributed_pickup, definition_index) == H2_TAG_MAP_PICKUP_DEFINITION ? 1 : -1];
+ 
+ struct distributed_player_statistics
+ {
+@@ -542,7 +545,7 @@ typedef char distributed_unit_bits_assert[_distributed_unit_alive_bit == 0 && _d
+ 	_distributed_unit_part_powerups_bit == 3 && _distributed_unit_part_camouflage_bit == 4 &&
+ 	_distributed_unit_part_killer_bit == 5 && NUMBER_OF_PLAYER_POWERUPS == 2 ? 1 : -1];
+ static void distributed_send_boundary(long machine_index);
+-static boolean distributed_held_back(byte type); HALO2(boolean h2_net_kind_held_back(int type); boolean h2_net_kind_known(int type); void h2_net_kind_sent(int type, int size); unsigned short h2_net_stamp_entry_size(void); void h2_net_stamp_send(long machine_index); void h2_net_stamp_handle(void const *entries, short count, long machine_index);) /* port (Halo 2 and Halo 3 modes' kinds: halo2/h2_net_kinds.c) */
++static boolean distributed_held_back(byte type); HALO2(boolean h2_net_kind_held_back(int type); boolean h2_net_kind_known(int type); void h2_net_kind_sent(int type, int size); unsigned short h2_net_stamp_entry_size(void); void h2_net_stamp_send(long machine_index); void h2_net_stamp_handle(void const *entries, short count, long machine_index); void *h2_tag_map_out(void *message, word size); void const *h2_tag_map_in(void const *message, word size);) /* port (Halo 2 and Halo 3 modes' kinds: halo2/h2_net_kinds.c; their tags by name, halo2/h2_tag_map.c) */
+ static void distributed_checkpoint_reset(boolean keep_receive_times);
+ /* the checkpoint epoch: a host's own (counted up at each map and co-op
+ revert), a client's as the host's boundary message last said (0: none yet,
+@@ -1763,7 +1766,7 @@ void distributed_send(
+ {
+ 	HALO2(if (type == _distributed_message_h2_dual_wield && (destination == _distributed_to_host_reliably || destination == _distributed_to_host) && getenv("HALO_H2_DUAL_WIELD_LOG")) platform_log("h2 dual wield: to the host, %d bytes%s", (int)size, distributed_held_back(type) ? " (held back)" : "");) if (distributed_held_back(type) HALO2(|| h2_net_kind_held_back(type)))
+ 		return;
+-	distributed_fill_header(message, type, count, size); WIRE_MESSAGE_OUT(message, size);
++	distributed_fill_header(message, type, count, size); HALO2(message = h2_tag_map_out(message, size);) WIRE_MESSAGE_OUT(message, size);
+ 	switch (destination)
+ 	{
+ 	case _distributed_to_clients:
+@@ -1793,7 +1796,7 @@ void distributed_send_to_machine(
+ {
+ 	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES HALO2(|| h2_net_kind_held_back(type)))
+ 		return;
+-	distributed_fill_header(message, type, count, size); WIRE_MESSAGE_OUT(message, size);
++	distributed_fill_header(message, type, count, size); HALO2(message = h2_tag_map_out(message, size);) WIRE_MESSAGE_OUT(message, size);
+ 	distributed_batch_add((short)machine_index, message, size, distributed_entry_size(count, size));
+ }
+ 
+@@ -1804,7 +1807,7 @@ void distributed_send_to_machine_reliably(
+ 	short count,
+ 	word size)
+ {
+-	HALO2(if (h2_net_kind_held_back(type)) return;) distributed_fill_header(message, type, count, size); WIRE_MESSAGE_OUT(message, size);
++	HALO2(if (h2_net_kind_held_back(type)) return;) distributed_fill_header(message, type, count, size); HALO2(message = h2_tag_map_out(message, size);) WIRE_MESSAGE_OUT(message, size);
+ 	distributed_wire_send(_distributed_wire_to_machine_reliably, machine_index, message, size);
+ }
+ 
+@@ -6440,6 +6443,14 @@ static void distributed_handle_message(
+ 		entries = (byte const *)message + sizeof(header);
+ 	}
+ #endif
++	/* port (Halo 2 and Halo 3 modes): the tags a message names come as their
++	keys, made this machine's indices (halo2/h2_tag_map.c); a batch's
++	messages each as it is handled */
++	HALO2(if (((struct distributed_message_header const *)message)->type != _distributed_message_batch)
++	{
++		message = (word const *)h2_tag_map_in(message, size);
++		entries = (byte const *)message + sizeof(header);
++	})
+ 	csmemcpy(&header, message, sizeof(header));
+ 	/* (the server monitor: each message, and a datagram's tick from the host
+ 	as it arrived) */
+diff --git a/port/linux/game/network_distributed.h b/port/linux/game/network_distributed.h
+index 4bbd7f6c84..1cb0bc0d4f 100644
+--- a/port/linux/game/network_distributed.h
++++ b/port/linux/game/network_distributed.h
+@@ -240,6 +240,25 @@ typedef char distributed_message_header_game_time_offset_assert[
+ 	offsetof(struct distributed_message_header, game_time) == 4 ? 1 : -1];
+ typedef char distributed_vector_size_assert[sizeof(struct distributed_vector) == 6 ? 1 : -1];
+ 
++/* (Halo 2 and Halo 3 modes, halo2/h2_tag_map.c) where the kinds' entries
++name tags: each such field goes on the wire as the tag's key, by its name,
++not this machine's index; an animation of a graph goes as its name's 16-bit
++key (its unit's graph, or the graph field before it). Each kind's module
++checks its offset */
++enum
++{
++	H2_TAG_MAP_OBJECT_CHANGE_DEFINITION = 8,
++	H2_TAG_MAP_DAMAGE_EVENT_DEFINITION = 8,
++	H2_TAG_MAP_HIT_REPORT_DEFINITION = 4,
++	H2_TAG_MAP_PICKUP_DEFINITION = 4,
++	H2_TAG_MAP_PROPS_STATE_DEFINITION = 4,
++	H2_TAG_MAP_ACTOR_STATE_SPEECH = 44,
++	H2_TAG_MAP_ACTOR_STATE_GRAPH = 48,
++	H2_TAG_MAP_ACTOR_STATE_ANIMATION = 52,
++	H2_TAG_MAP_DAMAGE_ANIMATION_UNIT = 0,
++	H2_TAG_MAP_DAMAGE_ANIMATION = 4,
++};
++
+ /* ---------- macros */
+ 
+ /* the entries of a type that fit one unreliable message, in a tick's batch
+diff --git a/port/linux/game/network_objects.c b/port/linux/game/network_objects.c
+index d7735a8aa4..e00ed9cba0 100644
+--- a/port/linux/game/network_objects.c
++++ b/port/linux/game/network_objects.c
+@@ -321,6 +321,10 @@ struct distributed_object_change
+ 	byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT];
+ };
+ 
++/* (its definition goes as its tag's key in Halo 2 and Halo 3 modes: halo2/h2_tag_map.c) */
++typedef char distributed_object_change_definition_offset_assert[
++	offsetof(struct distributed_object_change, definition_index) == H2_TAG_MAP_OBJECT_CHANGE_DEFINITION ? 1 : -1];
++
+ struct distributed_object_state
+ {
+ 	long object_index;
+@@ -1233,6 +1237,11 @@ struct distributed_damage_animation
+ 	byte number;
+ };
+ 
++/* (its animation goes by name in Halo 2 and Halo 3 modes: halo2/h2_tag_map.c) */
++typedef char distributed_damage_animation_offset_assert[
++	offsetof(struct distributed_damage_animation, unit_index) == H2_TAG_MAP_DAMAGE_ANIMATION_UNIT &&
++	offsetof(struct distributed_damage_animation, animation_index) == H2_TAG_MAP_DAMAGE_ANIMATION ? 1 : -1];
++
+ struct distributed_damage_animations_message
+ {
+ 	struct distributed_message_header header;
+diff --git a/port/linux/src/delta_services/delta_content.c b/port/linux/src/delta_services/delta_content.c
+index fd24da3aba..f211a0c93d 100644
+--- a/port/linux/src/delta_services/delta_content.c
++++ b/port/linux/src/delta_services/delta_content.c
+@@ -14,6 +14,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
+ #include "delta_titles.h"
+ 
+ #include <stdio.h>
++#include <string.h>
++
++/* Halo 2's maps whose Xbox and MCC files were measured to play the same (the
++twelve on the Xbox's disc): the structure's collision byte for byte, every
++netgame placement, and the weapons', projectiles', damage's, vehicles' and
++players' numbers once the Xbox's last title update is applied. The rest
++(MCC's other maps, which the Xbox never had) keep the exact-files check */
++static const char *const delta_content_halo2_measured[] =
++{
++	"ascension", "beavercreek", "burial_mounds", "coagulation", "colossus", "cyclotron",
++	"foundation", "headlong", "lockout", "midship", "waterworks", "zanzibar",
++};
+ 
+ unsigned long delta_content_identity(unsigned long kind, unsigned long map_bits, unsigned long shared_bits)
+ {
+@@ -48,6 +60,30 @@ int delta_content_refused(int verdict)
+ 		verdict == DELTA_CONTENT_OTHER_SHARED;
+ }
+ 
++int delta_content_other_set_playable(int title, unsigned long host, unsigned long mine, const char *map_file)
++{
++	unsigned long host_kind = (host & 0xFFFFFFFFul) >> DELTA_CONTENT_KIND_SHIFT;
++	unsigned long mine_kind = (mine & 0xFFFFFFFFul) >> DELTA_CONTENT_KIND_SHIFT;
++	size_t i;
++
++	if (titles_known(title) != TITLE_HALO2 || delta_content_check(title, host, mine) != DELTA_CONTENT_OTHER_FILES ||
++		!map_file)
++	{
++		return 0;
++	}
++	if (!((host_kind == DELTA_CONTENT_KIND_XBOX && mine_kind == DELTA_CONTENT_KIND_MCC) ||
++		(host_kind == DELTA_CONTENT_KIND_MCC && mine_kind == DELTA_CONTENT_KIND_XBOX)))
++	{
++		return 0;
++	}
++	for (i = 0; i < sizeof(delta_content_halo2_measured) / sizeof(delta_content_halo2_measured[0]); i++)
++	{
++		if (!strcmp(map_file, delta_content_halo2_measured[i]))
++			return 1;
++	}
++	return 0;
++}
++
+ /* the files a kind names, as said to the player: the host's ("This server
+ uses ..."), then the player's ("Yours are ...") */
+ static const char *kind_host(int title, unsigned long kind)
+diff --git a/port/linux/src/delta_services/delta_content.h b/port/linux/src/delta_services/delta_content.h
+index d3c1e63bf6..e91ecfcce3 100644
+--- a/port/linux/src/delta_services/delta_content.h
++++ b/port/linux/src/delta_services/delta_content.h
+@@ -58,6 +58,12 @@ against this machine's (mine: 0 not known), for a game of title */
+ int delta_content_check(int title, unsigned long host, unsigned long mine);
+ /* whether a verdict keeps the player out */
+ int delta_content_refused(int verdict);
++/* whether a verdict of the other kind of files (DELTA_CONTENT_OTHER_FILES)
++lets the player in all the same: Halo 2's Xbox and MCC files of a map
++measured to play the same on both (map_file: the map's file name, as
++"lockout"), whose tags the game's messages name by name (Project Ark's
++h2_tag_map.c). The level's play is checked again once it is loaded */
++int delta_content_other_set_playable(int title, unsigned long host, unsigned long mine, const char *map_file);
+ /* the line the player reads for a verdict that keeps them out ("This
+ server uses MCC's Halo 2 files. Yours are the Xbox files."), the map's
+ name as shown (map_title) for another version of it: its length, 0 for a
+diff --git a/tools/h2_loopback_match.py b/tools/h2_loopback_match.py
+index e198e89d25..43bf50cd1c 100755
+--- a/tools/h2_loopback_match.py
++++ b/tools/h2_loopback_match.py
+@@ -199,7 +199,10 @@ def main():
+                         "sends, HALO_NET_KIND_LOG=1)")
+     parser.add_argument("--h2-maps", help="the folder of the Halo 2 maps (MCC's h2_maps_win64_dx11): --title 2")
+     parser.add_argument("--client-h2-maps", help="the clients' Halo 2 maps folder when not the server's (an Xbox "
+-                        "one, say, against a server on MCC's: the join is refused, saying which files differ)")
++                        "one, say, against a server on MCC's: on a map measured to play the same on both, the "
++                        "client joins, the game's messages naming tags by name; on another the join is refused, "
++                        "saying which files differ); folders separated by commas, one a client in turn (the last "
++                        "for the rest): \"XBOX,MCC\" puts the two sets side by side")
+     parser.add_argument("--h3-maps", help="the folder of the Halo 3 maps (riverworld.map, ...): --title 3")
+     parser.add_argument("--halo-maps", required=True, help="Halo 1's maps folder (bloodgulch.map at least)")
+     parser.add_argument("--map", help="the server's map (default zanzibar; riverworld with --title 3)")
+@@ -373,7 +376,9 @@ def main():
+         print(f"the server's invite: {invite[:24] + '...' if invite else 'none'}", flush=True)
+     for number, address in enumerate(addresses, 1):
+         folder = work / f"client-{number}"
+-        client_maps = (title_maps[0], args.client_h2_maps) if args.client_h2_maps and args.title == 2 else title_maps
++        client_h2 = [folder_name for folder_name in (args.client_h2_maps or "").split(",") if folder_name]
++        client_maps = ((title_maps[0], client_h2[min(number, len(client_h2)) - 1]) if client_h2 and args.title == 2
++                       else title_maps)
+         data = data_folder(folder, args.halo_maps, client_maps, None)
+         extra = {
+             **listed,
+diff --git a/tools/modules.txt b/tools/modules.txt
+index d65da12d1c..4a9bbc7f54 100644
+--- a/tools/modules.txt
++++ b/tools/modules.txt
+@@ -441,6 +441,7 @@ port/linux/game/halo2/h2_spec_probe.c                               modes/halo2
+ port/linux/game/halo2/h2_state_trace.c                              modes/halo2       halo2
+ port/linux/game/halo2/h2_sun_shadows.c                              modes/halo2       halo2
+ port/linux/game/halo2/h2_tag_dump.c                                 modes/halo2       halo2
++port/linux/game/halo2/h2_tag_map.c                                  modes/halo2       halo2
+ port/linux/game/halo2/h2_texture_sidecar.c                          modes/halo2       halo2
+ port/linux/game/halo2/h2_texture_source.c                           modes/halo2       halo2
+ port/linux/game/halo2/h2_texture_stream.c                           modes/halo2       halo2
+diff --git a/tools/test_delta_services.py b/tools/test_delta_services.py
+index 210a94a292..affd308bad 100644
+--- a/tools/test_delta_services.py
++++ b/tools/test_delta_services.py
+@@ -331,6 +331,14 @@ int main(void)
+ 		CHECK(!strcmp(text, "This server has a different version of Halo 2's shared.map."), "shared.map line");
+ 		CHECK(delta_content_refusal(TITLE_HALO2, DELTA_CONTENT_SAME, mcc, mcc, "", text, sizeof(text)) == 0 && !text[0],
+ 			"no line when it joins");
++		CHECK(delta_content_other_set_playable(TITLE_HALO2, xbox, mcc, "lockout") &&
++			delta_content_other_set_playable(TITLE_HALO2, mcc, xbox, "zanzibar"), "a measured map: both sets join");
++		CHECK(!delta_content_other_set_playable(TITLE_HALO2, mcc, xbox, "containment"), "a map the Xbox never had: refused");
++		CHECK(!delta_content_other_set_playable(TITLE_HALO2, other_map, mcc, "lockout") &&
++			!delta_content_other_set_playable(TITLE_HALO2, mcc, mcc, "lockout"), "the same set: the plain check");
++		CHECK(!delta_content_other_set_playable(TITLE_HALO3, mcc, delta_content_identity(DELTA_CONTENT_KIND_XBOX360, 1, 1),
++			"guardian"), "Halo 3: not yet");
++		CHECK(!delta_content_other_set_playable(TITLE_HALO2, xbox, mcc, NULL), "no map named: refused");
+ 		CHECK(delta_content_map_sets(TITLE_HALO2, "ts", text, sizeof(text)) == DELTA_SERVICE_NOT_YET, "map sets: not yet");
+ 	}
+ 
+diff --git a/tools/test_h2_tag_map.py b/tools/test_h2_tag_map.py
+new file mode 100644
+index 0000000000..5d49e47c90
+--- /dev/null
++++ b/tools/test_h2_tag_map.py
+@@ -0,0 +1,128 @@
++"""Halo 2 and Halo 3 modes' tags by name (port/linux/game/halo2/h2_tag_map.c):
++the messages that name tags carry each tag's key (its group and name) on the
++wire, turned into this machine's index as they come in, so that a Halo 2
++player on the Xbox's files plays with one on MCC's. A join across the sets
++is let through on a measured map alone, and the host's digest of its level's
++play comes with its build stamp. MCC's multiplayer tags take the Xbox's words
++where they change play (h2_xbox_tags.c).
++
++These read the source, and work the key's hash in Python as the C does.
++tools/h2_loopback_match.py --client-h2-maps XBOX,MCC plays it."""
++import re
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++GAME = ROOT / "port" / "linux" / "game"
++TAG_MAP = GAME / "halo2" / "h2_tag_map.c"
++DISTRIBUTED = GAME / "network_distributed.c"
++HEADER = GAME / "network_distributed.h"
++
++
++def read(path):
++    return path.read_text(encoding="utf-8", errors="replace")
++
++
++def function(text, start):
++    body = text[text.index(start):]
++    return body[:body.index("\n}\n")]
++
++
++def key(group, name):
++    """h2_tag_map_hash: FNV-1a over the group's four characters, then the name in lower case"""
++    value = 2166136261
++    for byte in group.encode("ascii") + name.lower().encode("latin-1"):
++        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
++    return 1 if value in (0, 0xFFFFFFFF) else value
++
++
++def test_the_key_is_the_group_and_the_name_in_lower_case():
++    hash_text = function(read(TAG_MAP), "static unsigned long h2_tag_map_hash(")
++    assert "2166136261UL" in hash_text and "16777619UL" in hash_text and "tolower(" in hash_text
++    assert key("weap", "h2\\weapons\\battle_rifle") == key("weap", "H2\\Weapons\\Battle_Rifle")
++    assert key("weap", "h2\\weapons\\battle_rifle") != key("eqip", "h2\\weapons\\battle_rifle")
++
++
++def test_every_send_and_the_handler_turn_the_tags():
++    text = read(DISTRIBUTED)
++    assert text.count("HALO2(message = h2_tag_map_out(message, size);) WIRE_MESSAGE_OUT(message, size);") == 3
++    handle = function(text, "static void distributed_handle_message(")
++    assert "message = (word const *)h2_tag_map_in(message, size);" in handle
++    # (before the message is read, and a batch's messages each as it is handled)
++    assert handle.index("h2_tag_map_in(") < handle.index("csmemcpy(&header, message, sizeof(header));")
++
++
++def test_the_kinds_that_name_tags_are_listed_and_their_offsets_checked():
++    kinds = read(TAG_MAP)
++    for kind in ("object_changes", "damage_events", "hit_reports", "pickups", "props_states", "actor_states"):
++        assert f"_distributed_message_{kind}," in kinds
++    offsets = dict(re.findall(r"(H2_TAG_MAP_[A-Z_]+) = (\d+),", read(HEADER)))
++    assert offsets["H2_TAG_MAP_OBJECT_CHANGE_DEFINITION"] == "8"
++    for path, name in ((GAME / "network_objects.c", "H2_TAG_MAP_OBJECT_CHANGE_DEFINITION"),
++                       (GAME / "network_damage.c", "H2_TAG_MAP_DAMAGE_EVENT_DEFINITION"),
++                       (GAME / "network_damage.c", "H2_TAG_MAP_HIT_REPORT_DEFINITION"),
++                       (DISTRIBUTED, "H2_TAG_MAP_PICKUP_DEFINITION"),
++                       (GAME / "halo2" / "ragdolls_props.c", "H2_TAG_MAP_PROPS_STATE_DEFINITION"),
++                       (GAME / "network_actors.c", "H2_TAG_MAP_ACTOR_STATE_SPEECH")):
++        assert f"== {name}" in read(path), (path.name, name)
++
++
++def test_none_stays_none_and_an_unknown_key_is_none():
++    turn = function(read(TAG_MAP), "static void const *h2_tag_map_turn(")
++    assert "if (value == 0xFFFFFFFFUL)\n\t\t\t\tcontinue;" in turn
++    assert "if (index == NONE)" in turn and "h2_tag_map.unknown++" in turn
++    assert "!h2_net_kinds_on()" in turn
++
++
++def test_the_stamp_was_raised_and_carries_the_digest():
++    stamp = read(GAME / "halo2" / "h2_net_stamp.c")
++    assert int(re.search(r"#define H2_NET_BUILD_STAMP (\d+)", stamp).group(1)) >= 3
++    send = function(stamp, "void h2_net_stamp_send(long machine_index)")
++    assert "h2_tag_map_digest()" in send and "message.entry[7]" in send
++    handle = function(stamp, "void h2_net_stamp_handle(")
++    assert "h2_tag_map_other_set()" in handle and "plays differently from your files" in handle
++
++
++def test_a_join_across_sets_is_for_measured_maps_alone():
++    mode = function(read(GAME / "halo2_mode.c"), "static boolean identity_refused(")
++    assert "h2_tag_map_set_other_set(FALSE);" in mode
++    assert "delta_content_other_set_playable(title, version, mine, name)" in mode
++    content = read(ROOT / "port" / "linux" / "src" / "delta_services" / "delta_content.c")
++    measured = re.search(r"delta_content_halo2_measured\[\] =\s*\{(.*?)\};", content, re.S).group(1)
++    names = re.findall(r'"([a-z_]+)"', measured)
++    assert sorted(names) == sorted(["ascension", "beavercreek", "burial_mounds", "coagulation", "colossus", "cyclotron",
++                                    "foundation", "headlong", "lockout", "midship", "waterworks", "zanzibar"])
++
++
++def test_mcc_takes_the_xboxs_words_that_change_play():
++    tags = read(GAME / "halo2" / "h2_xbox_tags.c")
++    apply = function(tags, "H2_ALIGN void h2_xbox_flags_apply(")
++    assert "h2_cache_is_mcc(cache)" in apply and "HALO_H2_MCC_FLAGS" in apply
++    assert '"objects\\\\weapons\\\\multiplayer\\\\ball\\\\ball", 0x12C, 1UL << 7' in tags
++    assert "1UL << 14" in tags and "1UL << 25" in apply
++    assert "active_camouflage\\\\active_camouflage" in apply
++    cache = read(GAME / "halo2" / "h2_cache.c")
++    assert cache.count("h2_xbox_values_apply(cache);\n\th2_xbox_flags_apply(cache);") == 2
++
++
++def test_an_animation_goes_by_name():
++    """The two sets' player graphs differ (MCC's spartan has 605 animations, the Xbox's 570), so a damage
++    animation's and an actor's custom animation's index goes as its name's key, the graph's keys all different"""
++    text = read(TAG_MAP)
++    table = re.search(r"h2_tag_map_animations\[\] =\s*\{(.*?)\};", text, re.S).group(1)
++    assert "_distributed_message_damage_animations, H2_TAG_MAP_DAMAGE_ANIMATION_UNIT" in table
++    assert "_distributed_message_actor_states, H2_TAG_MAP_NO_FIELD, H2_TAG_MAP_ACTOR_STATE_GRAPH" in table
++    keys = function(text, "static boolean h2_tag_map_animation_keys(")
++    assert "seen[key]" in keys and "'#'" in keys
++    turn = function(text, "static void const *h2_tag_map_turn(")
++    # out: the animation before its graph is turned; in: after
++    assert turn.index("if (out && animation_kind != NONE)") < turn.index("for (field = 0;")
++    assert turn.index("if (!out && animation_kind != NONE)") > turn.index("h2_tag_map.turned++;")
++    assert "== H2_TAG_MAP_DAMAGE_ANIMATION ?" in read(GAME / "network_objects.c")
++    assert "== H2_TAG_MAP_ACTOR_STATE_ANIMATION ?" in read(GAME / "network_actors.c")
++
++
++def test_places_are_digested_rounded():
++    digest = function(read(TAG_MAP), "unsigned long h2_tag_map_digest(void)")
++    for place in ("&start->position.x, 3", "&flag->position.x, 3", "&equipment->position.x, 3", "&flag->facing, 1"):
++        assert f"h2_tag_map_digest_place(&context, {place});" in digest
++    assert "* 64.0 + 0.5" in function(read(TAG_MAP), "static void h2_tag_map_digest_place(")

@@ -548,7 +548,8 @@ int main(void) {
 
 
 def test_campaign_clock_recovery(compiler, tmp_path):
-    text, pace = patched_function("0027-campaign-falls.patch", "long distributed_h3_campaign_ticks(long local,")
+    text, _ = patched_function("0027-campaign-falls.patch", "long distributed_h3_campaign_ticks(long local,")
+    _, pace = patched_function("0054-h2-crossset-clock.patch", "long distributed_h3_campaign_ticks(long local,")
     assert "!game_time_client_guard.engaged && game_time_client_guard.ticks_left == 0" in text
     source, exe = tmp_path / "clock.c", tmp_path / "clock.exe"
     source.write_text(r"""
@@ -564,7 +565,9 @@ static long distributed_host_time=120;
 static unsigned long now=5000, distributed_host_time_received=5000;
 static real distributed_own_round_trip;
 static struct { int heard; } distributed_host_heard={1};
-static int h3=1, odst, coop=1, sync=1;
+static int h3=1, odst, coop=1, sync=1, mixed, title;
+int halo2_mode_game(void) { return title; }
+boolean h2_tag_map_other_set(void) { return mixed; }
 static int halo3_mode_active(void) { return h3; }
 boolean halo3odst_mode_active(void) { return odst; }
 static int network_coop_active(void) { return coop; }
@@ -584,6 +587,12 @@ int main(void) {
     now+=1800; assert(STEP(122)==1 && STEP(105)==1);
     now=5000; sync=0; assert(STEP(105)==1);
     sync=1; h3=0; assert(STEP(105)==1);
+    title=2; coop=0; assert(STEP(104)==1);
+    mixed=1; assert(STEP(104)==2 && STEP(119)==1 && STEP(122)==0);
+    sync=0; assert(STEP(104)==1);
+    sync=1; now+=2000; assert(STEP(104)==1);
+    now=5000; title=0; assert(STEP(104)==1);
+    title=3; coop=1; mixed=0;
     h3=1; odst=1; assert(STEP(105)==1);
     odst=0; coop=0; assert(STEP(105)==1);
     coop=1; distributed_host_time=-1; assert(STEP(122)==1);
@@ -1009,6 +1018,119 @@ int main(void) {
     assert(camera_script_globals.point.x==20);
     h3cam.position[0]=5; h3cam.control=0; shot();
     assert(camera_script_globals.point.x==20);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_halo2_indoor_caster_state(compiler, tmp_path):
+    patch = "0050-h2-indoor-shadows.patch"
+    _, sun = patched_function(patch, "boolean h2_sun_shadows_in_sun(")
+    _, begin = patched_function(patch, "int h2_sun_shadows_object_begin(")
+    _, end = patched_function(patch, "void h2_sun_shadows_object_end(")
+    source, exe = tmp_path / "lighting.c", tmp_path / "lighting.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <math.h>
+#include <stddef.h>
+typedef int boolean;
+typedef float real;
+enum {TRUE=1,_h2_sun_shadows_none=0,_h2_sun_shadows_objects=2};
+struct vector {real i,j;};
+struct render_lighting {struct vector shadow_vector;};
+static struct {struct vector sun;} h2_sun_shadows_globals={{1,0}};
+static int halo_sun_shadow_casting=_h2_sun_shadows_objects;
+""" + sun + begin + end + r"""
+int main(void){
+    struct render_lighting indoor={{0,1}},outdoor={{-1,0}},weak={{0.01f,0}};
+    int outer=h2_sun_shadows_object_begin(&indoor);
+    assert(outer==2 && !halo_sun_shadow_casting);
+    int inner=h2_sun_shadows_object_begin(&outdoor);
+    assert(!inner && !halo_sun_shadow_casting);
+    h2_sun_shadows_object_end(inner);
+    assert(!halo_sun_shadow_casting);
+    h2_sun_shadows_object_end(outer);
+    assert(halo_sun_shadow_casting==2);
+    assert(h2_sun_shadows_in_sun(&weak) && h2_sun_shadows_in_sun(NULL));
+    assert(h2_sun_shadows_object_begin(&outdoor)==2 && halo_sun_shadow_casting==2);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_halo2_damage_feedback(compiler, tmp_path):
+    patch = "0051-h2-hit-flash.patch"
+    text, start = patched_function(patch, "boolean h2_damage_screen_flash(")
+    _, take = patched_function(patch, "boolean h2_damage_screen_flash_take(")
+    state = text[text.index("static struct\n{\n\tboolean pending;"):text.index("/* (player_effect_start) FALSE")]
+    _, blast = patched_function("0052-h2-object-blasts.patch", "static long h2_explosive_blast_damage(")
+    source, exe = tmp_path / "damage.c", tmp_path / "damage.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef int boolean;
+typedef float real;
+enum {NONE=-1,FALSE=0,TRUE=1,MAXIMUM_NUMBER_OF_LOCAL_PLAYERS=2,H2_SHIELDED_SCREEN_FLASH_MAGIC=19,
+      _transition_function_linear,_transition_function_late,_transition_function_very_late};
+struct screen_flash_definition {
+    int type,priority,fade_function;
+    float duration,max_intensity;
+    struct {float red,green,blue,alpha;} screen_flash_color;
+};
+struct h2_shielded_screen_flash {int magic; struct screen_flash_definition screen_flash;};
+struct damage_effect_definition {
+    struct h2_shielded_screen_flash unused1[1];
+    struct screen_flash_definition screen_flash;
+} tag;
+static struct unit_datum {struct {float shield_vitality;} object;struct {int parent_seat_index;} unit;} units[2];
+static struct {int local_player_index,unit_index;} players[]={{0,0},{1,1},{-1,-1}};
+static struct object_datum {int definition_index;} obj;
+static int h2=1,h3;
+static char const *object_name;
+boolean h3_level_direct_loaded(void){return h3;}
+#define h2_damage_rules() h2
+#define getenv(key) NULL
+#define HALO_ENV_ONCE(key) 0
+#define object_get(i) (&obj)
+#define tag_get_name(i) object_name
+#define tag_loaded(group,s) (!strcmp(s,"coil blast")?19:NONE)
+#define unit_try_and_get(i) (&units[i])
+#define player_get(i) (&players[i])
+#define local_player_get_player_index(i) (i)
+#define tag_get(group,i) (&tag)
+#define csmemset memset
+#define platform_log(...) ((void)0)
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define transition_function_evaluate(curve,x) (x)
+""" + state + start + take + blast + r"""
+int main(void){
+    struct screen_flash_definition f;
+    struct screen_flash_definition response={1,0,0,0.2f,1,{1,0,0,1}};
+    tag.screen_flash=response;
+    tag.unused1->magic=H2_SHIELDED_SCREEN_FLASH_MAGIC;
+    tag.unused1->screen_flash=response;
+    h3=1;assert(!h2_damage_screen_flash(0,1,1,1));
+    h3=0;h2=0;assert(!h2_damage_screen_flash(0,1,1,1));
+    h2=1;assert(h2_damage_screen_flash(0,1,1,-1));
+    assert(!h2_damage_screen_flash_take(0,&f));
+    units[0].object.shield_vitality=units[1].object.shield_vitality=1;
+    assert(h2_damage_screen_flash(0,1,1,1) && h2_damage_screen_flash(1,1,1,1));
+    units[0].object.shield_vitality=0;
+    assert(h2_damage_screen_flash_take(0,&f) && f.duration==0.3f && f.screen_flash_color.red==1);
+    assert(!h2_damage_screen_flash_take(0,&f));
+    assert(h2_damage_screen_flash_take(1,&f) && f.duration==0.2f && f.screen_flash_color.blue==0.8f);
+    tag.screen_flash.duration=1;
+    units[0].unit.parent_seat_index=NONE;
+    assert(h2_damage_screen_flash(0,1,1,1) && h2_damage_screen_flash_take(0,&f) && f.duration==0.8f);
+    units[0].unit.parent_seat_index=1;
+    assert(h2_damage_screen_flash(0,1,1,1) && h2_damage_screen_flash_take(0,&f) && f.duration==0.3f);
+    object_name="coil";assert(h2_explosive_blast_damage(0)==19);
+    object_name="crate";assert(h2_explosive_blast_damage(0)==NONE);
     return 0;
 }
 """, encoding="utf8")
