@@ -478,7 +478,10 @@ def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=Fa
 
 
 def test_windows_campaign_sessions():
-    """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time."""
+    """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
+
+    FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
+    """
     import os
     import shutil
     import tempfile
@@ -496,14 +499,19 @@ def test_windows_campaign_sessions():
     boarding = os.environ.get("FORERUNNER_TEST_HIJACK")
     tank_phases = ("tank", "takeover", "restore", "restore-loss")
     hijack = boarding in ("1", "late", "historical", "interrupt", *tank_phases)
-    with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
-            ROOT, (8 if boarding in ("late", "historical") else 6 if hijack else 5) * build.GIB):
+    six = os.environ.get("FORERUNNER_TEST_COOP_SIX") == "1"
+    reserve = 12 if six else 8 if boarding in ("late", "historical") else 6 if hijack else 5
+    with net.qa_batch(qa, "multiplayer" if hijack or six else "gameplay"), build.scratch_admission(
+            ROOT, reserve * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
         if os.environ.get("FORERUNNER_TEST_COOP_PROFILES") == "1":
             phases = ("profiles",)
         if hijack:
             phases = ("hijack" if boarding == "1" else boarding,)
+        if six:
+            assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
+            phases = ("rotation",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -513,7 +521,7 @@ def test_windows_campaign_sessions():
                     shutil.copyfile(ROOT / "Latest/maps" / (name + ".map"), maps / (name + ".map"))
                 started = time.monotonic()
                 if phase == "rotation":
-                    result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True)
+                    result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True, six=six)
                 else:
                     if phase in ("late", "historical", "interrupt"):
                         result = run_boarding_session(work, exe, maps.parent, net,

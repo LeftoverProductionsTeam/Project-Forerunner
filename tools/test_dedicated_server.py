@@ -4,7 +4,8 @@ ban and unban, say, the rotation), the events, standard input's commands, the ow
 an address, drains (sv_stop empty, sv_restart game), and its shutdown by quit, SIGTERM and SIGINT. Needs the retail
 maps in assets/maps and ninja linux's build/linux/halo; every machine runs from a folder of its own under pytest's
 tmp_path (its config.toml, data root, saves and home), on loopback addresses of its own, offline (system link), with
-no window, sound, update check or Discord."""
+no window, sound, update check or Discord. The opt-in Windows six-guest rotation
+renders one guest in a hidden Vulkan window."""
 
 import base64
 import codecs
@@ -305,10 +306,50 @@ def test_second_sigint_exits_130(machines):
 
 # ---------- a rotation played
 
-def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False):
+def _campaign_roster(n, guests, first_ticks, level):
+    """The lobby and the first two insertion seats do not prove six playable guests."""
+    deadline = time.monotonic() + 110
+    status = {}
+    while time.monotonic() < deadline:
+        views = {}
+        for name, guest in guests.items():
+            assert guest.process.poll() is None, (name, guest.text()[-1200:])
+            samples, _, errors = n.parse_log(guest.output)
+            assert not errors, (name, errors[:2])
+            # A map change resets the native tick counter. Only count samples
+            # after this mission's first fresh report on each guest.
+            views[name] = {t: s for t, s in samples.items() if t > int(first_ticks[name][1]) and s["playing"]}
+        common = set.intersection(*(set(view) for view in views.values()))
+        if len(common) >= 3:
+            ticks = sorted(common)[-3:]
+            roster = set(range(len(guests)))
+            status = {}
+            for name, view in views.items():
+                local = int(first_ticks[name][2])
+                ready = []
+                for tick in ticks:
+                    sample = view[tick]
+                    players = sample["players"]
+                    alive = {j for j, p in players.items() if p["alive"] and p["body"] > 0 and p["weapons"]}
+                    if (sample["local"] == local and local in alive and alive == roster and
+                            len({p["machine"] for p in players.values()}) == len(guests)):
+                        ready.append(tick)
+                status[name] = (local, ready, sorted(alive))
+            if all(ready == ticks for _, ready, _ in status.values()):
+                return ticks
+        time.sleep(1)
+    pytest.fail(f"{level} missing six armed players on three shared samples: {status}")
+
+
+def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False, six=False):
     """Run inside net_compare.qa_batch, with a fresh work directory and only the fixture maps in data_root/maps."""
     work = Path(work).resolve()
     players = ("Tester", "Ranger") if scripted_win else ("Tester",)
+    if six:
+        assert scripted_win
+        players += ("Scout", "Pilot", "Marine", "Chief")
+        frames = work / "frames"
+        frames.mkdir()
     if scripted_win:
         # b40 follows b30 in the stock campaign, but is absent from the rotation.
         assert not any(p.name.lower() == "b40.map" for p in (Path(data_root) / "maps").iterdir())
@@ -316,10 +357,16 @@ def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False):
         def start(name, address, peer, *arguments, **settings):
             copy = n.prepare_copy(work, name, executable, data_root)
             machine = Machine(work, name, prepared=True)
-            options = SimpleNamespace(start=3, skip=0, seconds=240, events=False, window=False)
+            render = six and name == "guest"
+            options = SimpleNamespace(start=3, skip=0, seconds=240, events=False, window=render, display=None)
             env = machine.environment()
             env.update(n.copy_environment(copy, address, peer, "join" if not arguments else "", 0, options, ()))
             env.pop("HALO_TEST_INPUT", None)  # No bot input or manufactured combat events.
+            if render:
+                env.pop("SDL_VIDEO_DRIVER", None)
+                env.update(HALO_RENDERER="vulkan", HALO_DISPLAY_MODE="windowed", HALO_FULLSCREEN="0",
+                           HALO_WINDOW_SIZE="640x480", HALO_MAX_FPS="30", HALO_NO_VSYNC="1",
+                           HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="60", HALO_SCREENSHOT_LIMIT="180")
             env.update(HALO_LOG_ROOT=str(copy["data"]), HALO_NO_AUDIO="1", HALO_VR="0")
             env.update({key: str(value) for key, value in settings.items()})
             output = cleanup.enter_context(machine.output.open("w"))
@@ -329,7 +376,7 @@ def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False):
             cleanup.callback(n.stop, machine.process)
             return machine
 
-        addresses = CLIENT_ADDRESSES[:len(players)]
+        addresses = tuple(f"127.0.0.{202 + i}" for i in range(len(players))) if six else CLIENT_ADDRESSES[:len(players)]
         port = _free_port()
         server = start("server", SERVER_ADDRESS, ",".join(addresses), "--server", HALO_SERVER_WEB_PORT=port,
                        HALO_SERVER_WEB_BIND="127.0.0.1", HALO_SERVER_WEB_PASSWORD=PASSWORD,
@@ -351,12 +398,14 @@ def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False):
         entries = api.call("GET", "/api/rotation")[1]["entries"]
         assert [row["coop_difficulty"] for row in entries] == ["easy", "hard"], entries
         assert entries[0]["rules"]["difficulty"] == 0 and "difficulty" not in entries[1]["rules"]
-        guests = {name: start("guest" if i == 0 else "guest2", addresses[i], SERVER_ADDRESS,
+        guests = {name: start("guest" if i == 0 else f"guest{i + 1}", addresses[i], SERVER_ADDRESS,
                               HALO_NETWORK_TEST_NAME=name, HALO_TEXT_CHAT="true") for i, name in enumerate(players)}
         receipts = []
         for level, difficulty in (("b30", "easy"), ("a30", "hard")):
             _until(lambda: f"started: coop on {level}, {len(players)} player" in server.text(),
                    120, f"playing {level}", server)
+            if six:
+                prior = set(frames.glob("*.bmp"))
             # Require a new in-game tick on each original guest, with distinct local players.
             ticks = {}
             for name, guest in guests.items():
@@ -364,6 +413,12 @@ def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False):
                 ticks[name] = _until(lambda: re.search(r"network test: tick (\d+) .*\| local (\d+) ",
                                                       guest.text()[offset:]), 45, f"{name} on {level}", guest)
             assert len({tick[2] for tick in ticks.values()}) == len(guests), ticks
+            if six:
+                from forerunner_playtest import complete_native_frame
+                shared = _campaign_roster(n, guests, ticks, level)
+                frame = _until(lambda: next((p for p in sorted(set(frames.glob("*.bmp")) - prior, reverse=True)
+                                            if complete_native_frame(p)), None), 8, f"rendered {level}", guests[players[0]])
+                print(level, "armed on all six", shared, frame.name, hashlib.sha256(frame.read_bytes()).hexdigest(), flush=True)
             # game_difficulty_get deliberately reports Easy as Normal. Inspect the actual active game instead.
             offset = len(server.text())
             server.send("inspect (game_difficulty_get_real)")

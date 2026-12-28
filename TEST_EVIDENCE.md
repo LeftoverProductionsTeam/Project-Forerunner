@@ -1,5 +1,68 @@
 # Forerunner test evidence
 
+## CE dedicated server — six guests, two missions and graceful shutdown
+
+Private Win64 30669535a2, executable SHA-256
+fe7be2ccbf43abe2961148a9981be049bf946a0c82bbf41a4daa4f3cdc461f44.
+Run tools/test_coop_checkpoint.py::test_windows_campaign_sessions with
+FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_SIX=1 and the candidate's
+absolute FORERUNNER_TEST_EXECUTABLE. This opt-in phase uses a private
+loopback dedicated host, six guest processes and separate data roots on
+one PC. One guest renders Vulkan at 640×480 capped to 30 FPS. No bots.
+12 GiB scratch reservation, exclusive multiplayer guard, no public listing.
+Xbox b30.map a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f
+and a30.map 4875fa105e6c517589a796cfdcc7fcaa07e98df13d14e601bfc9eb1eab7e30b5.
+
+The host's game_won test command ended The Silent Cartographer on Easy.
+The configured next entry Halo used the server's Heroic default (hard).
+Six join events, exactly two game starts. Each guest reported six distinct
+machines, six living armed players and its own active local slot on B30
+ticks 1140/1170/1200 and A30 ticks 900/930/960. All six reached A30 tick
+1080. Every guest received the broadcast and its targeted notice on each
+mission. Server quit returned 0 and all six guests saw the orderly shutdown
+and disposed their network clients. No guest rejoined between missions.
+
+Native frame checks passed B30 frame 1500 SHA-256
+2cc4a1afc62d6a680baf288a0e0c638dc23e96a3ac0ff5e9c45bdfd4361a542f and
+A30 frame 2760 071f7918574e52554d1eade1585977962ffff5d35d18d7c662fcd1850bd134f0.
+Reviewed captures show the B30 Pelican approach and A30 rifle, HUD and
+lifeboat. 106.19 s, 8,993,239,481 bytes staged before disposal. Minimum
+available RAM / commit 11,518 / 8,811 MiB. Desktop VRAM delta 531 MiB.
+Peak process commit 1,621.0 MiB server, 1,627.8–1,628.2 MiB headless guest,
+2,728.1 MiB Vulkan guest. Guard released, disposable staging removed.
+No natural objective, stock story-order, independent PC or WAN credit.
+
+## CE B30 — six separate local processes recover the beach checkpoint
+
+Win64 30669535a2 private halo.exe fe7be2ccbf43abe2961148a9981be049bf946a0c82bbf41a4daa4f3cdc461f44.
+One Windows PC, isolated profiles, six loopback addresses, distinct local
+and machine indexes 0–5, one player each. Existing net_compare ownership,
+multiplayer lease and 10 GiB scratch reservation. Xbox b30.map SHA-256
+a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
+Host start 16 s, five direct guests, actor interval 0.5 s. One Vulkan
+guest at 640×480 capped at 30 FPS. Others headless, no audio or bot input.
+
+The opening held four characters until the first pair left their aircraft.
+All six alive and armed at 1140. Host test cues at 53, 58 and 66 seconds
+after two units spawned saved at 1591, killed player 5 at 1741 and reverted
+390 ticks at 1981. Every process reported five living armed players at
+1800 and 1950, then all six at 2010, 2070, 2250 and 2460. All six weapon
+lists including rounds matched across machines at each recovery sample.
+Maximum player position delta there was 0.001 world units. All processes
+reached 2490. All five net_compare checks matched 83 seconds with no field
+mismatches, worst separation 0.029479. Each damage-required actor comparison
+passed 96 snapshot pairs with 52 damaged units and 23 deaths in common.
+Maximum same-parent distance across the five was 0.192522 world units.
+
+Reviewed guest BMPs 1920, 2400, 2880 (SHA-256 prefixes 27a348ed, 52d36fd3,
+cfad7e48) showing rifle, HUD and beach combat. After 150 of 2,487 B30 frame
+intervals, P95 / P99 / maximum 33.346 / 33.361 / 33.740 ms. 103.97 s elapsed,
+6,764,606,523 bytes staged before disposal. Peak commit 2,742.5 MiB for
+the rendered guest and 1,627.4–1,628.0 MiB per headless process. Minimum
+available RAM / commit 12,481 / 10,503 MiB, desktop VRAM delta 430 MiB.
+All six managed processes stopped and the workspace was removed. Bounded
+in-session recovery only, no WAN, profile restart or natural completion.
+
 ## CE B30 — airborne co-op checkpoint and host-ordered seats
 
 Same map, names, rendering and guard as the death-camera check below.

@@ -155,10 +155,13 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 843 distinct scoped cases passed across revisions.**
+**Grouped verification — 844 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-840 distinct focused cases plus three integrated Windows campaign cases.
+840 distinct focused cases plus four integrated Windows campaign cases.
+The fourth integrated case is the six-guest dedicated rotation, including
+three shared armed-roster samples on each mission and graceful shutdown.
+The six-process listen-host check remains separate gameplay evidence.
 One new comparator case keeps the guest's latest received host clock with
 the position peak without changing the verdict. Seven passed in 0.27 s.
 Five campaign seat cases and two negative controls passed in the 19-case
@@ -451,6 +454,14 @@ the guest already hearing host tick 61. Both had the same cinematic camera.
 Keep the raw mismatch visible. The earlier 227.692-unit sample had no
 clock evidence. No WAN, full mission, or installed fix credit.
 
+Private Win64 30669535a2 passed [six-process B30 campaign recovery](TEST_EVIDENCE.md).
+One host and five distinct local network guests, one player each. After the
+two-seat opening, all six spawned. All peers observed a player death and
+all six were alive and equipped after the 390-tick rewind, with matching
+weapon and ammo samples through 2460. The five actor comparisons passed.
+This closes the bounded single-PC six-process checkpoint check. No public
+network, six physical PCs, natural mission completion or promotion credit.
+
 Remaining camera checks include moving teammates on foot and in a turning
 Ghost, rider ejection, vehicle removal, target changes, normal respawn and
 interpolation on/off. Check Death Camera → Co-op Eyes in profile and pause
@@ -468,10 +479,14 @@ solo saves. Dedicated games follow the scheduled mission after a scripted win.
 See the [Spark contract](SPARK_INTEGRATION_CONTRACT.md) and
 [upstream credits](CONTRIBUTORS.md).
 
-114 focused checks passed, including the Windows writer. [Measurements and
-pending gameplay](TEST_EVIDENCE.md) cover the new two-session and dedicated
-checks in `9df9771a78`. Keep installed `cde21677d3` until the guarded build,
-campaign sessions and binary discovery pass.
+114 focused checks passed, including the Windows writer. [Campaign evidence](TEST_EVIDENCE.md)
+records the subsequent rendered listen-host restart and dedicated win.
+The six-guest Win64 dedicated extension passed on private 30669535a2.
+All six original guests were alive and armed for three shared samples
+on B30 Easy and A30 Heroic. Both levels rendered on a Vulkan guest, all
+six received broadcast and private notices and returned on shutdown.
+The win was scripted and the missions came from the configured playlist.
+Natural campaign progression remains open.
 
 ### Installed Windows x64 cde21677d3
 
