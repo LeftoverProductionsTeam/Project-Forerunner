@@ -1,5 +1,65 @@
 # Forerunner test evidence
 
+## Installed Halo 2 MCC — Cairo Station equipment and script activation
+
+Same installed executable and solo setup as the restart check. New
+temporary profile. No weapon grants, forced checkpoint, objective
+override or relocation. SDL test pad, mouse aim, @pos and @near logs.
+Spawn (60.49, -9.18, 7.00). The MCC scenario weapon block and live
+object positions agreed on the rack below the starting room. At
+(67.75, -14.75, 5.00) the HUD confirmed both pickups. Switched from SMG
+to Battle Rifle, fired at a wall, reloaded from 108 to 105 reserve
+rounds with 36 in the rifle. Later the Magnum swap prompt appeared.
+Reviewed BMP SHA-256
+
+- 2700 pickup notices and SMG 98981cf2e3d1b86ca4b0a9bef440e7369bb95e471e6892c50dbf0a86de17bed9
+- 3195 Battle Rifle 36/108 ccb4d27c85e1f06ac5640543e4487de8b66bc95aecc99e0ef15469ece994ab50
+- 5760 reload f314db55bf09c370b8a0fc906099bc95d8fdfc7ae27a4e69603901df854a62de
+- 5850 Battle Rifle 36/105 4793a17efbd47ff4b1dccf78e58bc38103736e7e02b3bd68f31f446805c74b94
+
+First mission script continued from tick 2619 through Malta docking
+at 4256. No combat credit. Last four AI summaries reported 6 living,
+0 fighting. Only the initial checkpoint at 1. The origin frequently
+reported leaf -1 while moving on the lower floor even during successful
+pickups. Do not infer lost collision or a broken mission trigger solely
+from a query at foot height. Last sampled area near (76.59, -14.83, 5).
+Exit 0, 219.27 s, 6059 mission frames, 4579 MiB peak commit, minimum
+RAM/commit available 11796/16644 MiB, desktop VRAM delta 1094 MiB.
+Workspace 1,091,320,853 bytes before automatic disposal.
+
+## Installed Ark Preview level 12 — Halo 2 Cairo Station checkpoint across restart
+
+Isolated copy of Latest/Ark/forerunner-odst.exe c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766.
+MCC offline solo, Vulkan 640×480 at 30 FPS, Normal, disposable profile.
+Campaign → Select Level → Cairo Station with All Levels on. Skips at
+ticks 60 and 120, ordinary SDL movement and aiming, no position commands
+other than observation. Initial save at tick 1 (49 ms). Crossing the
+upper stair edge, the origin reported leaf -1 at z 6.70. Forward input
+stalled near (63.15, -15.06). Jump and forward returned the player to
+leaf 7091 at z 7.00. This observation does not establish the cause.
+
+Requested game_save_no_timeout at 3600. Player at (68.00, -16.85, 7.00)
+BSP 0 leaf 7082 at ticks 3600 and 3660, checkpoint written at 3633 in
+38 ms. Moved away and exited at (66.94, -15.58, 7.00). Persistent save
+20,971,520 bytes SHA-256 3cd58376ac004b10126c2b77d17dc75d9fce177bb2382a853e4c52ca3e68ce0d.
+Fresh process, All Levels off, Campaign → Resume, no skips or save commands.
+Cairo on Normal wrote its first checkpoint at 3633 (51 ms). Position,
+BSP and leaf matched the checkpoint, distinct from both exit and the
+previously recorded opening spawn. Turned and moved to (65.82, -16.32,
+7.00) with the Marines visible. Profile remained completed 0, last 2.
+This verifies cross-process restoration of a requested mid-level save.
+It does not establish natural combat checkpoints or co-op recovery.
+
+Reviewed BMP SHA-256
+- Before checkpoint, 3960, 0065f7030d256c4d31c9e9a74b29b1e39f72d93ca44c9c0a27f37ff03874009b
+- After moving, 4455, 60157dd44ab99c9358b40a7a4d71b22a8c9a1f3e3d33525c727471df9f78149f
+- Resumed and moved, 675, f0f8cd5eb37444840158f4a5eb8945cb10080d0ad72ddc094245184e693b7df9
+
+Both exits 0, 157.39/37.14 s, 4166/618 mission frames, peak commit
+4843.8/3732.1 MiB. Minimum available RAM/commit 11778/16445 MiB, peak
+desktop VRAM delta 1311 MiB. Last measured workspace 1,062,550,827 bytes,
+removed on exit.
+
 ## Private Halo 2 MCC — The Armory completed, Cairo Station reached
 
 ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca and Ark patches

@@ -1,13 +1,23 @@
 # Forerunner engineering checkpoint
 
+## Installed Halo 2 MCC — solo mid-level Resume
+
+[Cairo Station](TEST_EVIDENCE.md) on installed c1df9d55 restored a
+requested save at tick 3633 across process exit. Position matched the
+checkpoint rather than the opening or exit location. Movement resumed.
+A second installed session confirmed the opening SMG and Battle Rifle
+pickups, weapon switching, firing and reloading. The first mission
+script reached Malta docking without a recorded firefight. No new
+automated case. Natural combat saves and co-op remain separate.
+
 ## Private Halo 2 MCC — The Armory → Cairo Station
 
 [Win64 ca3c1c4c](TEST_EVIDENCE.md) completed calibration, shields,
 elevator and tram through normal inputs on Normal. Direct Armory start
 with intro skips, no forced win. Cairo loaded automatically. With All
 Levels off, a fresh process listed three unlocked missions. Resume
-also reached Cairo after separate level selection. Mid-mission recovery,
-Cairo combat and full campaign continuity remain open. A rigid Marine
+also reached Cairo after separate level selection. That run covered
+only the opening. Full campaign continuity remains open. A rigid Marine
 appeared above ground at the elevator exit. Patch 0024 corrected four
 English instructions in native decoding. In-game display still pending.
 
@@ -76,8 +86,9 @@ in the opening room. Combat progression remains open.
 **Two-process tests.**
 Outskirts restored both armed players after a forced wipe with the
 opening skipped. Without input during the opening, the guest stayed
-dead for 45 samples. Crow's Nest restored both positions and script
-state, but the network guest was unarmed throughout. Both local split
+dead for 45 samples. The longer private check above reached spawn.
+Crow's Nest restored both positions and script state but left the guest
+unarmed on the installed build. Private 0023 passed that case. Both local split
 views showed rifles and the objective. These are scoped checks only.
 Outskirts joined and moved with no persistent divergence at 33 common
 ticks. Sierra 117 had persistent position and ammo mismatches at 35

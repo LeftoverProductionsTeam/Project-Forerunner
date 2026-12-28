@@ -41,7 +41,7 @@ with Forerunner companion patches 1–12, executable c1df9d55.
 
 | Title | Verified in the installed component | Still open |
 | --- | --- | --- |
-| Halo 2 | Outskirts solo checkpoint after process restart. Two local views, respawn and in-session revert. Outskirts → Metropolis local split-screen and two-process loopback after host test game_won, both players armed. | Physical sign-in, online co-op and mission completion |
+| Halo 2 | The Heretic → The Armory and profile unlock after exit. Outskirts and Cairo Station solo Resume across process restart, including a moved Cairo checkpoint followed by further movement. Cairo rack pickups, switching, burst and reload. Two local views, respawn and in-session revert. Outskirts → Metropolis local split-screen and two-process loopback after host test game_won, both players armed. | Physical sign-in, online co-op and complete combat missions |
 | Halo 3 | Solo opening handoff with cinematics off, Crow's Nest solo rollback and local two-player cross-BSP revert after test relocation, Sierra 117 split-screen wipe recovery and third-person view. Forced Crow's Nest → Tsavo Highway transfer preserved both local players and rifles | Terrain missing during forced separation, natural combat mission handoff, persistent checkpoints after exit and Machinima recording |
 | ODST | Tayari Plaza local teammate respawn, restart after a wipe before the first safe save and new checkpoints | Full mission progression and cross-region recovery |
 
