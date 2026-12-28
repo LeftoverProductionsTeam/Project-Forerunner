@@ -1,5 +1,22 @@
 # Forerunner upstream feature matrix
 
+## Campaign inventory and shot cameras — Preview 37
+
+- Halo CE co-op now reuses Forerunner’s Ark 0026 reserve check on
+  MrBruh’s inventory receiver. CE accepts its native scenario profile
+  bound of 256 and preserves local reload prediction. No wire change.
+- Host Continue keeps enemy scaling in the existing game header.
+  Unmarked saves retain lobby behavior. Solo and Firefight keep their
+  own rules. This is a Forerunner extension of the existing host save.
+- Patches 0036–0037 connect BirchWoodGod’s Halo 3 shot reader to the
+  scripted camera alongside the Halo 2 reader. The shot lookup holds
+  frame zero while a section is loading. The observed MCC lens values
+  were in degrees. The camera validates the converted command against
+  the observer limits. Camera support is partial cinematic parity.
+  Ark lacks the scene actor and audio playback needed for full cutscenes.
+
+[Authors and source commits](CONTRIBUTORS.md) · [Verification](TEST_EVIDENCE.md)
+
 ## Ark Preview 35 — Halo 3 campaign on PC
 
 [Patch origins, authors, revisions and pull requests](CONTRIBUTORS.md)

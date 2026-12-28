@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 37 and CE co-op campaign saves
+
+For a CE co-op host, continue using native player starting profiles.
+When the scenario gives a player extra reserve for magazine zero,
+the guest now accepts up to the matching map allowance. Normal
+magazine capacity and pickup limits still apply. Do not add reserve
+again on join. Continue restores the host's Extra Enemies choice
+and values for subsequent placements, including after a section
+change. A profile without the new marker uses the current lobby.
+
+For MCC Halo 3, check preview_component.patch_level >= 37 and the
+matching hashes before relying on the scripted camera correction.
+Use native scene references, anchor flags, frame counts and lens
+angles in degrees. The reader samples the current shot through
+the existing director. Do not advertise cinematic actor animation
+or soundtrack playback based on this capability. No map rewrite
+or change to the default Nightly component.
+
 ## Ark Preview 35 — an opening campaign ride
 
 Select Game → Halo 2 + 3 Build → Preview. Read patch_level at
