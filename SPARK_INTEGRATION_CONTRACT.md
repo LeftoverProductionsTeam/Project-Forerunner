@@ -1,5 +1,21 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 49 — Halo 3 MCC campaign load and lighting
+
+Select Game → Halo 2 + 3 Build → Preview → Halo 3. Require matching
+preview_component.patch_level >= 49 and matching verified component
+hashes on the two players. Existing MCC content keeps the native
++x, +y, -x, -y, +z, -z order with six faces at each mip level. The
+runtime maps them to the reflection atlas and reads the top mip for
+horizon lighting. Do not swap source faces. Xbox 360 layout is unchanged.
+
+Automatic at map open. No editable field, live change, new cache
+format or authority transfer. Reload the map for a changed bitmap.
+The native bitmap summary counts requests, worker completions, copies
+and failures. The completion count can include work already in flight.
+Verify actual play with both local players alive, seats and inventory
+on both peers. The loading cover alone cannot confirm a successful join.
+
 ## Ark Preview 45 — campaign camera and loading
 
 For Halo 2 and Halo 3 select Preview in Select Game → Halo 2 + 3 Build.

@@ -273,7 +273,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert preview["default"] is False and not preview["live_edit"]
                     assert preview["profile"] == "Ark/preview/" + component["mode"]
                     assert preview["notices"] == "Ark/odst/THIRD-PARTY-NOTICES.txt"
-                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 45
+                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 49
                     for pin in ("path", "revision", "sha256", "notices_sha256", "patch_level"):
                         assert preview[pin] == odm[pin]
                     if component["mode"] == "halo2":

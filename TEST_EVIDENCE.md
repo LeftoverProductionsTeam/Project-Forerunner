@@ -1,5 +1,69 @@
 # Forerunner test evidence
 
+## Halo 3 Preview 49 — host checkpoint with both passengers
+
+Win64 private candidate below, same 040_voi setup. Separate run
+adding L540:(game_revert) on the host alone. Both clients first
+reported tick 30, after 49.97 / 48.74 s. At tick 30 both were alive
+and riding with the same weapons and rounds. Host saved at ticks 55
+and 365, restored the latter's script clock and AI task state at
+540, and kept the network clock advancing. Both players alive,
+riding and carrying 512 / 48 on both peers for all 33 samples.
+Passenger position differed by 9.401 units on the restore tick.
+All 15 subsequent pairs (570–990) matched positions at logged
+precision. The second rider moved from y −137.143 at 570 to
+−132.220 at 660. No evidence of uninterrupted agreement during
+the transition, a manual menu restore, or completing the mission.
+
+Sampled workspace 3,123,838,527 bytes, peak desktop VRAM delta
+3186 MiB, peak process tree commit 5783 / 4470 MiB. Post-entry
+host / guest FPS 29.21 / 30.00, P95 43.73 / 36.76 ms, P99 62.94 /
+40.65 ms, worst 99.25 / 45.81 ms. Entry maxima 5473 / 5427 ms.
+
+## Ark Preview 49 — The Storm on two local Windows clients
+
+Source 60270c9002. Private Win64 SHA-256
+7df018976e029c46b0750f9d50188fe4a14bf145659d9bbab293fb23835daa1b.
+Patched f901146bd0 with 0001–0049. All five affected files matched
+a fresh application of the full series. The shared hook inventory
+passed after review of title camera dispatch, client clock, profile
+grant, shell selection and the new loading boundary. Compiled checks
+covered all six MCC face offsets and reflection fallback. No
+isolated visual comparison of horizon colour or Xbox 360 assets.
+
+The same 040_voi setup, cap, local clients and frame sampling as
+Preview 45 below. One run per revision. The bitmap wait went from
+10.013 s to 1.579 / 1.580 s. Both requested 440 tags and saw 441
+worker completions, including 226 / 224 cached copies and zero
+failures. Work already in flight contributes to that second count.
+The first attempt still bundled loading time into 30 Hz gameplay.
+Moving the adjustment after clock selection caught both blocking
+boundaries. The clock input already saturates at one second.
+Actual entry frames remain expensive.
+
+| Peer | Launch to first observed sample s (tick) | Cover s | Frames after 150 | FPS | P95 / P99 / max ms | Max including entry ms | Peak commit MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Host | 48.47 (30) | 25.25 | 745 | 29.40 | 41.49 / 55.32 / 119.69 | 5106 | 5984.9 |
+| Guest | 50.27 (61) | 28.82 | 722 | 29.96 | 33.58 / 39.84 / 59.17 | 8784 | 4488.9 |
+
+The original guest sampled tick 31, so time to the same guest tick
+is unknown. The earlier 45 run had shorter worst frames. Do not
+infer a sustained frame rate or shader improvement. Both players
+alive, seated, 512 / 48 rounds on both processes in 31/31 paired
+samples through 990. First guest sample at local 61 already carried
+host 113, giving 16.334 units of difference against host 60. Linear
+interpolation between host 90 and 120 estimates 0.156 units or less
+for either passenger at 113. This is an estimate, not a snapshot.
+From guest 121, clocks differed by at most one tick and positions by
+at most 0.667. No proof of agreement at tick 31. Inspected host frame
+2100 and guest 1800 for rendered world, vehicles and HUD.
+
+Initial configure 69.17 s, FFmpeg 85.92 s and Windows compile
+138.16 s (912.4 MiB peak commit). Four-worker incremental relink
+2.83 s (203 MiB), FFmpeg check 0.36 s. Build tree 1,274,019,172
+bytes. Sampled QA size with both clients 3,113,108,627 bytes.
+Peak desktop VRAM delta 3122 MiB.
+
 ## Halo CE A50 — third machine after host Continue and section rewind
 
 Installed 38212e0768, hash below. Run test_windows_campaign_sessions

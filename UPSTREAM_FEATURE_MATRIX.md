@@ -1,5 +1,15 @@
 # Forerunner upstream feature matrix
 
+## Ark Preview 49 — MCC bitmap readiness and reflection lighting
+
+On f901146bd0, BirchWoodGod's #4268 counts copies served by the
+bitmap cache. The Forerunner integration samples before enqueue
+and checks that workers drained before reporting completion.
+Both #4270 changes select the correct MCC face for reflection
+and horizon lighting. The 360 reader retains its layout.
+[Original commits and contributors](CONTRIBUTORS.md).
+[Measured scope and remaining limits](TEST_EVIDENCE.md).
+
 ## Ark Preview 45 — campaign loading and gameplay
 
 ChupathingyCE main fda22e68ba → 00e6aee375, selective backports to

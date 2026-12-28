@@ -1,5 +1,15 @@
 # Forerunner engineering checkpoint
 
+## Halo 3 campaign — Ark Preview 49
+
+Select Game → Halo 2 + 3 Build → Preview, then Halo 3 on both
+machines. Nightly remains the default. In The Storm on one PC,
+two local processes recovered both passengers and their ammunition
+after a host checkpoint restore. There was a one-sample positional
+difference. The bitmap wait fell from 10 s to about 1.6 s.
+First draw, initial clock skew, full missions and independent PCs
+remain open. [Scope and measurements](TEST_EVIDENCE.md).
+
 ## Installed Win64 38212e0768 — Ark Preview 45 and Halo CE recovery
 
 A50 passed a third local client joining after host Continue and
@@ -339,10 +349,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 869 distinct scoped cases passed across revisions.**
+**Grouped verification — 872 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-860 distinct focused cases plus nine integrated Windows campaign cases.
+863 distinct focused cases plus nine integrated Windows campaign cases.
+Preview 49 adds test_campaign_entry_clock, test_campaign_mcc_cube_faces
+and the upstream test_every_halo2_hook_reviewed. The same two-peer
+opening and the attribution checks earn no additional credit.
 The ninth Windows case is the new third-machine join after A50
 Continue and rewind. Recreating the save earns no additional credit.
 Preview 45 adds test_campaign_object_filters and the upstream
