@@ -278,7 +278,7 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "validation", h2 ?
 				"Match Preview builds. Xbox and MCC map files can mix only on the listed Halo 2 multiplayer maps. Both peers need local files. Different gameplay digests prevent joining." :
 				"Use the same Halo 3 map edition and Preview build as the host.");
-			server_json_integer(&json, "network_build_stamp", 3);
+			server_json_integer(&json, "network_build_stamp", ARK_ODST_NETWORK_STAMP);
 			if (h2)
 			{
 				/* Ark 0053, Milenko #4372. Keep the host admission list authoritative. */

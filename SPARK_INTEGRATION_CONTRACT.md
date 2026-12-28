@@ -1,5 +1,13 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 57 — multiplayer build matching
+
+Read `preview_component.network_build_stamp` for the chosen Halo 2
+or Halo 3 runtime. Require the same value on the host and joiners.
+Preview 56 and 57 use 4. If a peer reports 3, update both installations or
+choose a common Preview before joining. Recompiling a map cannot
+correct this mismatch. Halo CE and default Nightly are unchanged.
+
 ## Ark Preview — Halo 2 multiplayer across content editions
 
 Play → Select Game → Halo 2 + 3 Build → Preview. Each Windows
@@ -8,7 +16,7 @@ identifies a file format, not console connectivity. Copy the server
 IPv4 address or host:port and use Join Halo 2 by IP. Neither disc
 setup nor the default Nightly changes. In discovery use
 compatibility_components[mode=halo2].preview_component, compare
-sha256 and network_build_stamp (3), then consult
+sha256 and network_build_stamp (4), then consult
 xbox_mcc_multiplayer_maps. Only those 12 shared multiplayer scenarios
 are eligible. Both peers must pass the native gameplay digest check.
 Never compare cache-local item numbers between editions. The network

@@ -1,5 +1,19 @@
 # Forerunner upstream feature matrix
 
+## Ark Preview 56–57 — Halo 3 dedicated server object identity
+
+ChupathingyCE development 4245fff279 → 4536851a06. Milenko
+[377999316a](https://github.com/ChupathingyCE/chupathingyce/commit/377999316ac994e7cc6765b012c48725727109f5)
+[#4381](https://github.com/ChupathingyCE/chupathingyce/pull/4381),
+GPL-3.0-or-later. Adopted all four source changes. The headless
+server generates the same effect sheets and terrain cubes as a
+rendered client and both retain the sky tag name. Stamp 4 applies
+to Halo 2 and 3 Preview only. Forerunner 0057 extends the existing
+clock correction to Halo 3 multiplayer clients. Guardian and Sandbox
+passed tag equality and the persistent gameplay comparison on one
+PC. A transient pickup mismatch occurred during Guardian startup.
+See [credits](CONTRIBUTORS.md) and [scope](TEST_EVIDENCE.md).
+
 ## Ark patches 0050–0055 — Halo 2 rendering, damage and multiplayer
 
 Selective backports from ChupathingyCE 00e6aee375 → 4245fff279.
@@ -26,7 +40,7 @@ still requires matching game files. See [session evidence](TEST_EVIDENCE.md).
   Milenko [0b53ca8218](https://github.com/ChupathingyCE/chupathingyce/commit/0b53ca82180a897d584881acdf241f2add0f3d03)
   [#3851](https://github.com/ChupathingyCE/chupathingyce/pull/3851).
   This is an ancestor of Preview's f901146bd0 base. Selected changes
-  through 4245fff279 are from development, outside either release.
+  through 4536851a06 are from development, outside either release.
 - [GoatH1 Build 2574](https://github.com/OpenH1/goath1/releases/tag/build-2574)
   matches master. Paul Hontz [af13906878](https://github.com/OpenH1/goath1/commit/af139068780e66d85a6f53fe79944521b836cf9b)
   bounds Vulkan surface synthesis batches. The tree includes
