@@ -160,6 +160,7 @@ void network_coop_note_effect(long effect_definition_index, short cutscene_flag_
 void network_coop_note_attach(long parent_index, char const *parent_marker_name, long child_index,
 	char const *child_marker_name);
 void network_coop_note_detach(long parent_index, long child_index);
+void network_coop_note_script_facing(long player_index, real_vector3d const *facing);
 void network_coop_note_object_effect(long effect_definition_index, long object_index, char const *marker_name);
 /* breakable_surfaces.c: a breakable surface (glass) broke, from damage at
 `epicenter`. Each machine's own shots break glass too, but with their own

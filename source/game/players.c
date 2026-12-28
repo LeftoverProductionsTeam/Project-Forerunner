@@ -6576,7 +6576,10 @@ void player_set_world_facing(
 	real_matrix4x3 rotation;
 
 	if (player->local_player_index == NONE)
+	{
+		network_coop_note_script_facing(player_index, world_facing);
 		return;
+	}
 	if (player_seat_aim_rotation(player, &rotation))
 		matrix4x3_inverse_transform_normal(&rotation, world_facing, &control_facing);
 	player_control_set_facing(player->local_player_index, &control_facing);

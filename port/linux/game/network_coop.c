@@ -237,6 +237,9 @@ enum
 	/* a breakable surface broke: value its index, frame its BSP, reals the
 	damage's epicenter */
 	_coop_event_surface_broken,
+	/* Forerunner extension. Keep the stock event numbers and packet layout.
+	 * Older clients consume the sequence number and ignore unknown kinds. */
+	_coop_event_script_facing = 0x80,
 };
 
 /* distributed_coop_event.type of an effect: at a cutscene flag (value), or on
@@ -2309,6 +2312,60 @@ static void client_stop_script_sounds(
 	}
 }
 
+/* Scripted turns belong to the controlling machine. A replicated body
+ * rotation alone is overwritten by the next local input. Send one numbered
+ * event for the current life, retaining the owner's seat-relative conversion. */
+void network_coop_note_script_facing(long player_index, real_vector3d const *facing)
+{
+	struct distributed_coop_event *event;
+	struct player_datum const *player;
+	short slot;
+	long machine;
+
+	if (!coop_host() || player_index == NONE)
+		return;
+	player = player_try_and_get(player_index);
+	if (!player || player->quit_out_of_game || player->local_player_index != NONE ||
+		!distributed_object_index_valid(player->unit_index) || !valid_real_normal3d(facing))
+		return;
+	slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	machine = distributed_player_machine(slot);
+	if (machine == NONE)
+		return;
+	event = event_new(_coop_event_script_facing);
+	if (!event)
+		return;
+	coop_events.audience[coop_events.count - 1] = machine;
+	event->value = slot;
+	event->object_index = player->unit_index;
+	event->reals[0] = facing->i;
+	event->reals[1] = facing->j;
+	event->reals[2] = facing->k;
+}
+
+static void client_apply_script_facing(struct distributed_coop_event const *event)
+{
+	short local;
+	real_vector3d facing;
+	facing.i = event->reals[0];
+	facing.j = event->reals[1];
+	facing.k = event->reals[2];
+	if (!distributed_object_index_valid(event->object_index) || !valid_real_normal3d(&facing))
+		return;
+	for (local = local_player_get_next(NONE); local != NONE; local = local_player_get_next(local))
+	{
+		long index = local_player_get_player_index(local);
+		struct player_datum const *player;
+		if (index == NONE || DATUM_INDEX_TO_ABSOLUTE_INDEX(index) != event->value)
+			continue;
+		player = player_try_and_get(index);
+		if (player && !player->quit_out_of_game && player->local_player_index == local &&
+			player->unit_index == event->object_index)
+			player_set_world_facing(index, &facing);
+		return;
+	}
+}
+
 static void client_apply_event(
 	struct distributed_coop_event const *event)
 {
@@ -2352,6 +2409,9 @@ static void client_apply_event(
 
 			breakable_surface_port_break((short)event->frame, event->value, &epicenter);
 		}
+		break;
+	case _coop_event_script_facing:
+		client_apply_script_facing(event);
 		break;
 	case _coop_event_unit_open:
 		if (distributed_object_index_valid(event->object_index) && network_objects_client_has(event->object_index) &&

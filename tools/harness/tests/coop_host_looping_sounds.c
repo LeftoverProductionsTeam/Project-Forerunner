@@ -140,10 +140,30 @@ static struct scenario {short type;struct tag_block hs_scripts, machines;} autho
 static boolean mcc_loaded;
 static boolean mcc_cache_tags_loaded(void){return mcc_loaded;}
 static struct scenario *global_scenario_get(void){return &authored_scenario;}
-static boolean coop_client(void){return FALSE;}
+static boolean facing_client;
+static boolean coop_client(void){return facing_client;}
+struct player_datum{boolean quit_out_of_game;short local_player_index;long unit_index;};
+static struct player_datum pilot={FALSE,NONE,0x12340008};
+static long owner=0x10020;
+static struct player_datum *player_try_and_get(long index){return index==0x20003?&pilot:NULL;}
+static long distributed_player_machine(short slot){return slot==3?owner:NONE;}
+static boolean distributed_object_index_valid(long index){return index!=NONE&&(index>>16)!=0;}
+static boolean valid_real_normal3d(real_vector3d const *v){
+ real length=v->i*v->i+v->j*v->j+v->k*v->k;
+ return length>0.9999f&&length<1.0001f;
+}
+static short local_player_get_next(short local){return local<1?local+1:NONE;}
+static long local_player_get_player_index(short local){return local==1?0x20003:0x10002;}
+static int turns;
+static void player_set_world_facing(long index,real_vector3d const *v){
+ CHECK(index==0x20003&&v->i==0&&v->j==-1&&v->k==0,"wrong local controller or heading");
+ turns++;
+}
+static void client_apply_script_facing(struct distributed_coop_event const *event);
 static boolean distributed_real_valid(real value){return value==value;}
 static void client_apply_event(struct distributed_coop_event const *event)
 {
+ if(event->kind==_coop_event_script_facing)client_apply_script_facing(event);
  client_events++;
  last_client_event=*event;
 }
@@ -243,6 +263,39 @@ int main(int argc,char **argv)
 {
  char const *name=argc>1?argv[1]:"";
  setup();
+ if(!strcmp(name,"script-facing")) {
+  real_vector3d heading={0,-1,0};
+  struct distributed_coop_event event;
+  memset(&coop_events,0,sizeof(coop_events));
+  pilot.local_player_index=0;
+  network_coop_note_script_facing(0x20003,&heading);
+  pilot.local_player_index=NONE;
+  owner=NONE;
+  network_coop_note_script_facing(0x20003,&heading);
+  owner=test_machines[0];
+  CHECK(!coop_events.count,"queued a local or missing peer");
+  network_coop_note_script_facing(0x20003,&heading);
+  host_send_events();
+  CHECK(wire_count[0]==1&&wire_count[1]==1&&wire_events[1][0].kind==_coop_event_sound&&
+        wire_events[1][0].object_index==NONE,"private turn leaked");
+  event=wire_events[0][0];
+  CHECK(event.kind==_coop_event_script_facing&&event.value==3,"wrong slot");
+  pilot.local_player_index=1;
+  connection=_game_connection_network_client;facing_client=TRUE;
+  network_coop_handle_events(&event,1);
+  network_coop_handle_events(&event,1);
+  CHECK(turns==1,"lost or repeated turn");
+  event.number++;event.object_index+=0x10000;
+  network_coop_handle_events(&event,1);
+  event.number++;event.object_index=pilot.unit_index;event.value=2;
+  network_coop_handle_events(&event,1);
+  event.number++;event.value=3;event.reals[1]=5;
+  network_coop_handle_events(&event,1);
+  event.number++;event.reals[1]=-1;pilot.quit_out_of_game=TRUE;
+  network_coop_handle_events(&event,1);
+  CHECK(turns==1,"accepted stale, misrouted, non-unit or retired turn");
+  return 0;
+ }
  if(!strcmp(name,"private-events")||!strcmp(name,"private-slot")) {
   struct distributed_coop_event *e;
   memset(&coop_events,0,sizeof(coop_events));coop_events.next_number=65534;

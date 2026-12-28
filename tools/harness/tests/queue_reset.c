@@ -81,7 +81,10 @@ static short object_get_regional_bsp(long unit) {return host_owned_bsp[unit];}
 static boolean network_synchronizes_structure_bsp(void) {return TRUE;}
 static struct {boolean scene_refresh;} host_resend;
 static short global_structure_bsp_index_get(void) {return bsp;}
-static short game_connection(void) {return _game_connection_network_server;}
+static boolean server_mode;
+static short connection_type=_game_connection_network_server;
+static short game_connection(void) {return connection_type;}
+static boolean halo_server_mode(void) {return server_mode;}
 static boolean game_time_initialized(void) {return TRUE;}
 static void update_server_take_local_actions(void) {}
 static struct update *update_server_get_update(long number) {return &update_server_globals.updates[number];}
@@ -307,6 +310,22 @@ int main(int argc,char **argv)
  else CASE("eight")check_reset(0,7,TRUE,TRUE,1200);
  else CASE("full")check_reset(0,127,TRUE,TRUE,1200);
  else CASE("dedicated")check_reset(1,7,TRUE,TRUE,1200);
+ else CASE("empty-server-ticks") {
+  struct update tick={0};
+  CHECK(!update_client_update_playable(&tick),"listen host consumed empty update");
+  server_mode=TRUE;
+  CHECK(update_client_update_playable(&tick),"empty dedicated postgame stalled");
+  CHECK(!update_client_update_playable(NULL),"missing update accepted");
+  tick.update.action_count=NONE;
+  CHECK(!update_client_update_playable(&tick),"unreceived tick accepted");
+  connection_type=0;
+  tick.update.action_count=0;
+  CHECK(!update_client_update_playable(&tick),"disconnected server advanced");
+  tick.update.action_count=MAXIMUM_NUMBER_OF_PLAYERS;
+  CHECK(update_client_update_playable(&tick),"full update refused");
+  tick.update.action_count++;
+  CHECK(!update_client_update_playable(&tick),"oversized update accepted");
+ }
  else CASE("client-only")check_reset(1,7,FALSE,TRUE,1200);
  else CASE("uninitialized")check_reset(1,7,FALSE,FALSE,1200);
  else CASE("early") {check_reset(1,7,TRUE,TRUE,0);check_reset(1,7,TRUE,TRUE,3);}

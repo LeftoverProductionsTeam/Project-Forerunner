@@ -114,12 +114,12 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
         "b30": ("b40", 3, 'vehicle_load_magic extraction_pelican "p-riderrf" (unit (list_get (players) 1))'),
         "b40": ("c10", 4, "device_set_position control_door_d 1"),
         "c20": ("c40", 6, "object_teleport (unit (list_get (players) 1)) chief_index_walk_base"),
-        "c40": ("d20", 7, "if (not (volume_test_objects pulse_3_trigger (players))) "
-                           "(object_teleport (unit (list_get (players) 1)) chief_extraction_base)"),
+        "c40": ("d20", 7, "object_teleport (unit (list_get (players) 0)) chief_extraction_base"),
         "d20": ("d40", 8, 'vehicle_load_magic ending_banshee1 "" (unit (list_get (players) 0))'),
         "d40": ("a10", 9, "object_teleport (unit (list_get (players) 0)) flood1_hangar_base_r"),
     }[level]
     moved = approach = False
+    headings = []
     control_start = None
     extraction = []
     intro_vote = None
@@ -165,21 +165,33 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                     for log, side in zip(logs, ("D", "A")):
                         (log.parent / "input").write_text(f"hold:{side} " + "hold:S " * 5)
                     approach = True
-            if level in ("c20", "c40") and not approach:
-                mark = "chief_index_walk_base" if level == "c20" else "chief_extraction_base"
-                first = re.search(r"cue at tick (\d+):.*?" + mark, host_log)
+            if level == "c20" and not approach:
+                first = re.search(r"cue at tick (\d+):.*?chief_index_walk_base", host_log)
                 if first and min(ticks) >= int(first[1]) + 12:
-                    # The host can occupy either roster slot. Only the local
-                    # controller inherits the cutscene flag's exact heading.
-                    for log in logs if level == "c20" else logs[:1]:
+                    for log in logs:
                         (log.parent / "input").write_text("hold:W " * 2)
                     approach = True
             if level in ("c20", "c40") and cue and not moved and min(ticks) >= int(cue[1]) + 12:
                 trace = debug[0].read_text(errors="replace")
                 assert "couldn't teleport player" not in trace, (level, ticks, trace[-500:])
                 assert "skipping the cutscene (2 of 2 voted)" in trace
-                assert approach
-                for log in logs if level == "c20" else logs[:1]:
+                if level == "c20":
+                    assert approach
+                else:
+                    # Check the two opposite flag headings before the BSP
+                    # switch. Body rotation alone does not prove local aim.
+                    mark = re.search(r"cue at tick (\d+):.*?player1_start", host_log)
+                    assert mark
+                    snapshots = [net.parse_log(log)[0] for log in logs]
+                    for h, g in net.pair_ticks(*snapshots):
+                        if int(mark[1]) + 24 <= min(h, g) and max(h, g) < int(mark[1]) + 90:
+                            views = (snapshots[0][h], snapshots[1][g])
+                            headings.append((h, g, [tuple(row["players"][i].get("aim", (None,))[0]
+                                                          for i in (0, 1)) for row in views]))
+                    assert any(a == b and a in ((-90, 90), (90, -90)) for _, _, (a, b) in headings), headings
+                # The script addresses players by roster order. Either one
+                # must be able to walk forward into the final trigger.
+                for log in logs:
                     (log.parent / "input").write_text("hold:W " * 2)
                 moved = True
             if not cue or min(ticks) < int(cue[1]) + 240:
@@ -320,6 +332,8 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                 result["index_check" if level == "c20" else "vote"] = finish
                 if level in ("c20", "c40"):
                     result.update(intro_vote=intro_vote, destination=resumed)
+                if headings:
+                    result.update(headings=headings)
             return result
     raise AssertionError((level + " handoff timed out", finish, list(profile.read_bytes()[28:38]), paired, flight[-3:],
                           [f.read_text(errors="replace")[-650:] for f in logs + debug]))
@@ -755,15 +769,11 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     elif ending and ending_level == "c40":
                         env["HALO_NETWORK_TEST_CUES"] = (
                             "1 (if (not (volume_test_objects pulse_3_trigger (players))) (object_cannot_take_damage (players)))|"
-                            "5 (if (not (volume_test_objects pulse_3_trigger (players))) (switch_bsp 5))|"
-                            "6 (wake end)|7 (object_teleport (unit (list_get (players) 1)) player1_extract_base)|"
-                            "8 (object_teleport (unit (list_get (players) 0)) chief_extraction_base)|"
-                            # If the guest took the first mark, swap the two
-                            # approaches before the generator's ending starts.
-                            "12 (if (not (volume_test_objects pulse_3_trigger (players))) "
-                            "(object_teleport (unit (list_get (players) 0)) player0_extract_base))|"
-                            "13 (if (not (volume_test_objects pulse_3_trigger (players))) "
-                            "(object_teleport (unit (list_get (players) 1)) chief_extraction_base))")
+                            "2 (object_set_facing (unit (list_get (players) 0)) chief_walk_cheat)|"
+                            "3 (object_set_facing (unit (list_get (players) 1)) player1_start)|"
+                            "6 (if (not (volume_test_objects pulse_3_trigger (players))) (switch_bsp 5))|"
+                            "7 (wake end)|8 (object_teleport (unit (list_get (players) 1)) player1_extract_base)|"
+                            "9 (object_teleport (unit (list_get (players) 0)) chief_extraction_base)")
                     elif ending and ending_level == "b30":
                         # Stock map control and objective script place the
                         # extraction Pelican. Only stage the walk and boarding.

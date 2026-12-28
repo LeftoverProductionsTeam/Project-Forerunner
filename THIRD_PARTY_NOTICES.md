@@ -2,6 +2,20 @@
 
 Forerunner's combined source and builds use [AGPL-3.0-or-later](LICENSE). The original [GPL-3.0 text](LICENSE.GPL-3.0), source-file notices and upstream licenses accompany inherited code. Keep each contribution's original terms, attribution and corresponding source requirements. The [runtime provenance matrix](UPSTREAM_FEATURE_MATRIX.md) identifies reviewed revisions and what was reused.
 
+## CE co-op headings and dedicated tick handling
+
+The co-op script-facing event is original Forerunner code using the
+existing numbered events from xshxdex98's [OpenCE co-op work](https://github.com/OpenCommunityEdition/OpenCE/commit/8194c5a00b719eb470787cd00ab2496048a76e4d)
+([#89](https://github.com/OpenCommunityEdition/OpenCE/pull/89)) and
+Forerunner's private event routing (6c136ccbf51dcb1bfa1b48b8ac63bb76a3da4186).
+
+The update queue adapts Milenko's [ChupathingyCE #4387](https://github.com/ChupathingyCE/chupathingyce/pull/4387)
+([5129fae7df95](https://github.com/ChupathingyCE/chupathingyce/commit/5129fae7df95fe601207f907c09ac15da7a928e5)
+and [6314a4079536](https://github.com/ChupathingyCE/chupathingyce/commit/6314a4079536ad0d1e9663efe48285b108a629f0),
+GPL-3.0-or-later). It retains MrBruh's [OpenCE server mode](https://github.com/OpenCommunityEdition/OpenCE/commit/815d3a0ca551aa82c4c17d132866217583b36c05)
+([#490](https://github.com/OpenCommunityEdition/OpenCE/pull/490)).
+The inherited OpenCE terms and combined project license remain in force.
+
 ## Project Ark and third-party license supplements
 
 Project Ark by Lord BirchWood (BirchWoodGod) is used through the [ChupathingyCE integration](https://github.com/ChupathingyCE/chupathingyce/pull/3017). See the [implementation credits](CONTRIBUTORS.md#upstream-implementation-credits) for the two executable revisions and contributors. Keep Ark's original LICENSE.txt, THIRD-PARTY-NOTICES.txt and the companion's separate notices together. The offline ODST executable also runs the optional Halo 2 and Halo 3 Preview modes. Its source is the pinned base plus Forerunner's eight numbered patches in order. See the [Windows companion credits](CONTRIBUTORS.md#windows-ark-companion-changes) for the changes through f901146bd0.

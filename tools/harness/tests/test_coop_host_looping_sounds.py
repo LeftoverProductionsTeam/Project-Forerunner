@@ -74,7 +74,7 @@ def generated(fault=None, faulty_function=None):
     assert queue
     queue_code = queue.group(0) + '\n' + '\n'.join(function(coop, name) for name in (
         'regional_world_sync_active', 'authored_multiplayer_device_sync', 'network_coop_devices_remote', 'event_new', 'host_send_events', 'network_coop_private_sound',
-        'regional_unit_nav_point', 'network_coop_handle_events'))
+        'regional_unit_nav_point', 'network_coop_note_script_facing', 'client_apply_script_facing', 'network_coop_handle_events'))
     audio_code = '\n'.join(function(sound, name) for name in (
         'scripted_sound_trace', 'scripted_sound_new_internal', 'scripted_sound_new', 'scripted_sound_new_private', 'scripted_sound_time'))
     return (('types.inc', types), ('under_test.inc', code), ('event_queue.inc', queue_code), ('impulse.inc', audio_code))
@@ -82,7 +82,7 @@ def generated(fault=None, faulty_function=None):
 
 @pytest.mark.parametrize('case', ['checkpoint-music', 'checkpoint-guest', 'length', 'ended', 'dedicated-drawing', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
                                   'started-again', 'queue-full', 'resent-time', 'missed-stop', 'restart', 'non-host',
-                                  'full-stop', 'ended-locally', 'both-full', 'expired-both-full', 'retries-full', 'private-events', 'private-slot',
+                                  'full-stop', 'ended-locally', 'both-full', 'expired-both-full', 'retries-full', 'private-events', 'private-slot', 'script-facing',
                                   'private-audio', 'ordinary-impulse', 'inaudible-dialogue', 'regional-fracture-events', 'regional-device-authority', 'authored-device-scope'])
 def test_host_looping_sounds(case):
     status, output = run(build('coop_host_looping_sounds', generated()), case)

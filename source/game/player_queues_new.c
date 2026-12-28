@@ -831,6 +831,19 @@ boolean update_client_loadout_modifier_held(long player_index)
 		(FLAG(_unit_control_weapon_reload_bit) | FLAG(_unit_control_integrated_light_bit))) != 0;
 }
 
+/* Milenko, ChupathingyCE #4387 (5129fae7df95, 6314a4079536).
+ * Keep MrBruh's halo_server_mode() for this port. Only an active server
+ * can advance an empty postgame. An update still missing has count NONE. */
+static boolean update_client_update_playable(
+	struct update const *update)
+{
+	long minimum = halo_server_mode() && game_connection() == _game_connection_network_server ? 0 : 1;
+
+	return update &&
+		update->update.action_count>=minimum &&
+		update->update.action_count<=MAXIMUM_NUMBER_OF_PLAYERS;
+}
+
 boolean update_client_dequeue(
 	struct player_action *actions)
 {
@@ -845,12 +858,8 @@ boolean update_client_dequeue(
 	if (game_connection() == _game_connection_network_client)
 		return update_client_dequeue_distributed(actions);
 	update = update_client_get_update(update_client_globals.next_update_number_to_dequeue);
-	/* port: a dedicated server's game goes on with nobody in it, its update
-	holding no action (port/linux/game/server_director.c ends it) */
-	if (!update ||
-		update_client_globals.next_update_number_to_dequeue>update_client_globals.latest_update_number_received ||
-		(update->update.action_count<=0 && !(halo_server_mode() && update->update.action_count == 0)) ||
-		update->update.action_count>MAXIMUM_NUMBER_OF_PLAYERS)
+	if (update_client_globals.next_update_number_to_dequeue>update_client_globals.latest_update_number_received ||
+		!update_client_update_playable(update))
 	{
 		return FALSE;
 	}
@@ -926,13 +935,8 @@ long update_client_get_maximum_possible_server_time(
 	{
 		struct update *update = update_client_get_update(update_number);
 
-		/* port: as update_client_dequeue, a dedicated server's empty game */
-		if (!update ||
-			(update->update.action_count<=0 && !(halo_server_mode() && update->update.action_count == 0)) ||
-			update->update.action_count>MAXIMUM_NUMBER_OF_PLAYERS)
-		{
+		if (!update_client_update_playable(update))
 			break;
-		}
 		update_number += 1;
 	}
 
