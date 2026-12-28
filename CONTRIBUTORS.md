@@ -68,7 +68,7 @@ CE intake and tests compatibility with its own vehicle marker.
 ## Windows Ark companion changes
 
 Milenko’s ChupathingyCE merge [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) with Forerunner patches
-0001–0066. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
+0001–0068. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
 determine which changes are available. Matchmaking server fixes require a
 matching server and do not establish live service or player count support.
 
