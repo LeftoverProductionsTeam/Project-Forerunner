@@ -2931,6 +2931,110 @@ static void test_rate(void)
 
 /* ---------- sessions */
 
+/* Same displayed build, different private registries. The high public
+ * bits of a foreign client AND host must not grant any local features. */
+static void test_local_feature_namespace(void)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
+	struct delta_wire_hello hello, decoded;
+	struct delta_wire_welcome welcome, response;
+	static struct delta_wire_roster roster;
+	delta_u32 local = PLATFORM_BIT | DELTA_FORERUNNER_FEATURES;
+	delta_u32 now = 1000;
+	int i, j, size, saw_roster = 0;
+
+	memset(&hello, 0, sizeof(hello));
+	pc_key(&hello.key, _delta_platform_pc_windows);
+	hello.key.flags = DELTA_PLATFORM_KEY_OPTED_IN;
+	hello.machine_index = 1;
+	strcpy(hello.build, "ChupathingyCE");
+	hello.vehicle_hijack = hello.vr_pose = 1;
+	for (i = 0; i < 32; i++)
+	{
+		hello.capabilities = PLATFORM_BIT | ((delta_u32)i << _delta_capability_forge_physics);
+		size = delta_wire_write_hello(data, 99, &hello);
+		CHECK(!(payload[3] & 0xF8));
+		CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+		CHECK(decoded.capabilities == hello.capabilities && !memcmp(&hello.key, &decoded.key, sizeof(hello.key)));
+		CHECK(decoded.vehicle_hijack && decoded.vr_pose);
+	}
+	payload[19] ^= 1;
+	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(decoded.capabilities == PLATFORM_BIT);
+	payload[19] ^= 1;
+	payload[3] |= 0x08;
+	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(decoded.capabilities == PLATFORM_BIT);
+
+	memset(&welcome, 0, sizeof(welcome));
+	pc_key(&welcome.key, _delta_platform_pc_windows);
+	welcome.key.flags = DELTA_PLATFORM_KEY_DEDICATED;
+	strcpy(welcome.build, hello.build);
+	welcome.capabilities = local;
+	welcome.agreed = PLATFORM_BIT | (1u << _delta_capability_forge_physics);
+	size = delta_wire_write_welcome(data, 99, &welcome);
+	CHECK(!((payload[3] | payload[7]) & 0xF8));
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &response));
+	CHECK(response.agreed == welcome.agreed && response.capabilities == welcome.agreed);
+	CHECK(!memcmp(&response.key, &welcome.key, sizeof(welcome.key)));
+
+	node_start(0, HOST_IPV4, DELTA_PEER_PORT, local, _delta_platform_pc_windows, 0, 0);
+	node_start(1, 0x0300007F, 40001, local, _delta_platform_pc_windows, 0, 0);
+	strcpy(nodes[0].peer.local.build, hello.build);
+	strcpy(nodes[1].peer.local.build, hello.build);
+	nodes[0].peer.local.regional_protocol = 1;
+	game_reset();
+	game_add(1);
+	game_machines[1].independent_join = 1;
+	delta_peer_host_frame(&nodes[0].peer, now, game_machines, game_machine_count, player_machines);
+	queued = 0;
+	hello.capabilities = PLATFORM_BIT;
+	hello.vehicle_hijack = hello.vr_pose = 0;
+	size = delta_wire_write_hello(data, 99, &hello);
+	payload[3] |= 0xF8;
+	delta_peer_receive(&nodes[0].peer, now, nodes[1].ipv4, 40001, data, size);
+	CHECK(nodes[0].peer.peers[1].agreed == PLATFORM_BIT);
+	CHECK(queued && queue[0].data[3] == _delta_message_welcome);
+	CHECK(!(queue[0].data[DELTA_WIRE_HEADER_SIZE + 3] & 0xF8));
+	CHECK(!(queue[0].data[DELTA_WIRE_HEADER_SIZE + 7] & 0xF8));
+	queued = 0;
+	now += 1000;
+	delta_peer_host_frame(&nodes[0].peer, now, game_machines, game_machine_count, player_machines);
+	for (i = 0; i < queued; i++)
+	{
+		if (queue[i].data[3] != _delta_message_roster)
+			continue;
+		CHECK(delta_wire_read_roster(queue[i].data + DELTA_WIRE_HEADER_SIZE,
+			queue[i].size - DELTA_WIRE_HEADER_SIZE, &roster));
+		CHECK(nodes[0].peer.room_regional_protocol == 1);
+		CHECK(roster.room_capabilities == PLATFORM_BIT && roster.regional_protocol == 0);
+		for (j = 0; j < roster.count; j++)
+			CHECK(!(roster.entries[j].capabilities & DELTA_FORERUNNER_FEATURES));
+		saw_roster = 1;
+	}
+	CHECK(saw_roster);
+
+	delta_peer_client_frame(&nodes[1].peer, now, 1, HOST_IPV4, DELTA_PEER_PORT, 1, 1, player_machines);
+	queued = 0;
+	welcome.capabilities = welcome.agreed = PLATFORM_BIT;
+	size = delta_wire_write_welcome(data, nodes[1].peer.session, &welcome);
+	payload[3] |= 0xF8;
+	payload[7] |= 0xF8;
+	delta_peer_receive(&nodes[1].peer, now, HOST_IPV4, DELTA_PEER_PORT, data, size);
+	CHECK(nodes[1].peer.client_state == _delta_peer_client_delta && nodes[1].peer.agreed == PLATFORM_BIT);
+	memset(&roster, 0, sizeof(roster));
+	roster.count = 1;
+	roster.room_players = 16;
+	roster.entries[0].flags = DELTA_ROSTER_DELTA;
+	roster.entries[0].capabilities = roster.room_capabilities = local;
+	size = delta_wire_write_roster(data, nodes[1].peer.session, &roster);
+	delta_peer_receive(&nodes[1].peer, now, HOST_IPV4, DELTA_PEER_PORT, data, size);
+	CHECK(nodes[1].peer.room_capabilities == PLATFORM_BIT);
+	CHECK(nodes[1].peer.machines[0].capabilities == PLATFORM_BIT);
+	queued = 0;
+}
+
 static void test_regional_handshake(void)
 {
 	int joined[4] = { 0, 1, 1, 1 };
@@ -5452,6 +5556,7 @@ int main(int argc, char **argv)
 		random_state = 1;
 	verbose = getenv("DELTA_TEST_VERBOSE") != NULL;
 	test_wire();
+	test_local_feature_namespace();
 	test_regional_handshake();
 	test_wire_map();
 	test_rate();

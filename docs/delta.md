@@ -215,7 +215,23 @@ allocation (Warthog builds with MSVC 7.1):
 | 4 | join_players | the most players of a game it joins, by default |
 | 5 | join_players_opt_in | the most it joins with its player's opt-in |
 | 6 | memory_class | log2 of its megabytes: 6 for 64 MB, 7 128 MB, 8 256 MB, 9 512 MB, 10 1 GB, 11 2 GB, 12 4 GB...; 0 unknown |
-| 7 | reserved | 0 |
+| 7 | reserved | 0 except for the Forerunner handshake below |
+
+**Forerunner CE extension.** HELLO and WELCOME leave public bits 27–31
+clear. They carry no Forge or regional meaning in another project's
+registry. For a v1 key only, byte 7 equal to `0xF1` together with bit 7
+of byte 2 marks a private offer (HELLO) or intersection (WELCOME).
+Bits 2–6 of byte 2 then mean Forge physics, guest edits, guest
+placements, guest physics and regional BSP in that order. The two
+original flag bits keep their meaning. Strip the private bits before
+using the platform key. Reject a mixed public/private claim for these
+features. The extension occupies no additional bytes.
+
+A roster may report these five internal indices only to a peer that
+agreed to them. Independent residency still requires a matching FRBS
+version. Older untagged peers can agree on ordinary features only.
+Use matching updated clients for regional play and multiplayer Forge.
+Neither the tag nor the build name proves identity or grants authority.
 
 The platform registry (`enum delta_platform`, one byte, never reused):
 0 unknown, 1 `pc_windows`, 2 `pc_macos`, 3 `pc_linux`, 4 `android`,

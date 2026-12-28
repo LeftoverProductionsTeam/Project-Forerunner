@@ -140,7 +140,7 @@ static int action(void *context, int machine_index, const unsigned char *key, in
 	return 1;
 }
 
-static const struct delta_peer_moderation_host moderation_host = { NULL, NULL, key_role, action, NULL };
+static const struct delta_peer_moderation_host moderation_host = { .key_role = key_role, .action = action };
 
 /* (the host's chat relays every line to machine 1) */
 static int chat_say(void *context, int machine_index, int scope, const char *text, int length)
@@ -278,7 +278,7 @@ static void start(void)
 	memset(&local, 0, sizeof(local));
 	/* (every capability this build knows: each message's handling is
 	reached) */
-	local.capabilities = (1u << NUMBER_OF_DELTA_CAPABILITIES) - 1;
+	local.capabilities = ~(delta_u32)0 >> (32 - NUMBER_OF_DELTA_CAPABILITIES);
 	local.legacy_version = 18;
 	delta_platform_policy_default(_delta_platform_pc_linux, &local.key);
 	local.has_profile = 1;

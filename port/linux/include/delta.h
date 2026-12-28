@@ -203,6 +203,8 @@ enum delta_capability
 	/* Reserved upstream values. This build does not offer either capability. */
 	_delta_capability_game_modes = 25,
 	_delta_capability_lobby_ready = 26,
+	/* Internal indices only. Upstream uses 27..31 for unrelated features.
+	   Never send these as ordinary Delta offer bits (delta_wire.c). */
 	/* Forerunner: native HMV placement physics in a Forge match. */
 	_delta_capability_forge_physics = 27,
 	/* A private Forge host can accept approved placement edit requests. */
@@ -216,6 +218,8 @@ enum delta_capability
 
 	NUMBER_OF_DELTA_CAPABILITIES
 };
+
+#define DELTA_FORERUNNER_FEATURES (31u << _delta_capability_forge_physics)
 
 /* The platform registry: one byte in every machine's platform key. A
 number is never reused; new platforms are added at the end. */

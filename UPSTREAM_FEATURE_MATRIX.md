@@ -1,5 +1,23 @@
 # Forerunner upstream feature matrix
 
+## CE Delta negotiation — conflicting registries
+
+Compared the local [ChupathingyCE source](https://github.com/ChupathingyCE/chupathingyce/commit/3983044258bd82eb0b2a847e43c4d2be6160e1ea)
+with Forerunner's Delta handshake. Public bits 27–31 are incompatible.
+The [private negotiation](docs/delta.md#platform-keys) and roster filtering
+are original Forerunner work. They do not implement the five upstream
+services or establish live cross-fork interoperability.
+
+Registry references by Milenko, ChupathingyCE, GPL-3.0-or-later.
+
+| Public bit | Upstream meaning | Revision | Pull request |
+| --- | --- | --- | --- |
+| 27 | Grenade counts | [b4f129b509](https://github.com/ChupathingyCE/chupathingyce/commit/b4f129b509fa3a397a05270af62029cec835d83d) | [2220](https://github.com/ChupathingyCE/chupathingyce/pull/2220) |
+| 28 | Biped seats | [e85f08c7a0](https://github.com/ChupathingyCE/chupathingyce/commit/e85f08c7a000039352584858b3f9b575a27da751) | [2266](https://github.com/ChupathingyCE/chupathingyce/pull/2266) |
+| 29 | Match tickets | [5278e61539](https://github.com/ChupathingyCE/chupathingyce/commit/5278e6153985082a429d41eba6f7c2c5dc3e0ff6) | [2491](https://github.com/ChupathingyCE/chupathingyce/pull/2491) |
+| 30 | Script RCON | [408f163098](https://github.com/ChupathingyCE/chupathingyce/commit/408f16309810326078460d4482b7cc837db56820) | [2708](https://github.com/ChupathingyCE/chupathingyce/pull/2708) |
+| 31 | Shadowrun | [15df8941fe](https://github.com/ChupathingyCE/chupathingyce/commit/15df8941feb97fa81896a8deb877da6f0db746d4) | [2828](https://github.com/ChupathingyCE/chupathingyce/pull/2828) |
+
 ## Halo CE environment reflections — partially integrated
 
 [OpenRemix contributors, Apache-2.0](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb)

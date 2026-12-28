@@ -1686,7 +1686,8 @@ int delta_peer_game_host_summary(struct delta_peer_host_summary *summary)
 	memset(summary, 0, sizeof(*summary));
 	delta_peer_protocol();
 	summary->key = peer->local.key;
-	summary->capabilities = peer->local.capabilities;
+	/* Advertisements cannot negotiate the private handshake extension. */
+	summary->capabilities = peer->local.capabilities & ~DELTA_FORERUNNER_FEATURES;
 	if (delta_game.role != _role_host && delta_peer_protocol() != _delta_peer_protocol_opence)
 		return 0;
 	summary->delta = delta_peer_hosting_delta();

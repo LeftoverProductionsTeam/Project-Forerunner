@@ -212,6 +212,41 @@ static int write_regional_protocol(unsigned char *data, delta_u32 version)
 	return DELTA_REGIONAL_TRAILER_BYTES;
 }
 
+/* ChupathingyCE uses public bits 27..31 for grenade counts through
+ * Shadowrun. Do not offer or acknowledge them. A Forerunner handshake
+ * instead tags the reserved byte of the v1 platform key and carries the
+ * five local features in spare flag bits 2..6. Bit 7 and the revision
+ * must both match. Keep the normal key, build and all optional trailers
+ * intact. This describes protocol support, never player identity.
+ * WELCOME sends only the intersection for these private features. */
+#define FR_KEY_REVISION 0xF1u
+#define FR_KEY_PRESENT 0x80u
+#define FR_KEY_FLAGS (DELTA_PLATFORM_KEY_OPTED_IN | DELTA_PLATFORM_KEY_DEDICATED)
+
+static void write_handshake_key(unsigned char *data, const struct delta_platform_key *key, delta_u32 capabilities)
+{
+	delta_u32 local = capabilities & DELTA_FORERUNNER_FEATURES;
+
+	delta_wire_write_key(data, key);
+	if (local && key->version == DELTA_PLATFORM_KEY_VERSION && !(key->flags & ~FR_KEY_FLAGS))
+	{
+		data[7] = FR_KEY_REVISION;
+		data[2] |= (unsigned char)(FR_KEY_PRESENT | ((local >> _delta_capability_forge_physics) << 2));
+	}
+}
+
+static delta_u32 read_handshake_key(const unsigned char *data, struct delta_platform_key *key, delta_u32 raw)
+{
+	delta_u32 local;
+
+	delta_wire_read_key(data, key);
+	if (key->version != DELTA_PLATFORM_KEY_VERSION || data[7] != FR_KEY_REVISION || !(key->flags & FR_KEY_PRESENT))
+		return 0;
+	local = (delta_u32)((key->flags & 0x7Cu) >> 2) << _delta_capability_forge_physics;
+	key->flags &= FR_KEY_FLAGS;
+	return (raw & DELTA_FORERUNNER_FEATURES) ? 0 : local;
+}
+
 int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_wire_hello *hello)
 {
 	int length;
@@ -226,7 +261,8 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 	hello->legacy_version = read_u16(payload + 4);
 	hello->machine_index = payload[6];
 	hello->legacy_table_serial = read_u32(payload + 8);
-	delta_wire_read_key(payload + 12, &hello->key);
+	hello->capabilities = (hello->capabilities & ~DELTA_FORERUNNER_FEATURES) |
+		read_handshake_key(payload + 12, &hello->key, hello->capabilities);
 	read_text(payload + DELTA_WIRE_HELLO_SIZE, length, hello->build);
 	length += DELTA_WIRE_HELLO_SIZE;
 	/* Optional, versioned trailer after the regional extensions. */
@@ -251,12 +287,12 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
 	int length = text_length(hello->build);
 
-	write_u32(payload, hello->capabilities);
+	write_u32(payload, hello->capabilities & ~DELTA_FORERUNNER_FEATURES);
 	write_u16(payload + 4, hello->legacy_version);
 	payload[6] = hello->machine_index;
 	payload[7] = (unsigned char)length;
 	write_u32(payload + 8, hello->legacy_table_serial);
-	delta_wire_write_key(payload + 12, &hello->key);
+	write_handshake_key(payload + 12, &hello->key, hello->capabilities);
 	write_text(payload + DELTA_WIRE_HELLO_SIZE, hello->build, length);
 	length += DELTA_WIRE_HELLO_SIZE;
 	length += write_regional_protocol(payload + length, hello->regional_protocol);
@@ -292,6 +328,7 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta_wire_welcome *welcome)
 {
 	int length;
+	delta_u32 local;
 
 	clear(welcome, (int)sizeof(*welcome));
 	if (!payload || size < DELTA_WIRE_WELCOME_SIZE || size > DELTA_WIRE_MAXIMUM_PAYLOAD)
@@ -304,7 +341,9 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 	welcome->legacy_version = read_u16(payload + 8);
 	welcome->host_machine_index = payload[10];
 	welcome->legacy_table_serial = read_u32(payload + 12);
-	delta_wire_read_key(payload + 16, &welcome->key);
+	local = read_handshake_key(payload + 16, &welcome->key, welcome->capabilities | welcome->agreed);
+	welcome->capabilities = (welcome->capabilities & ~DELTA_FORERUNNER_FEATURES) | local;
+	welcome->agreed = (welcome->agreed & ~DELTA_FORERUNNER_FEATURES) | local;
 	read_text(payload + DELTA_WIRE_WELCOME_SIZE, length, welcome->build);
 	length += DELTA_WIRE_WELCOME_SIZE;
 	welcome->regional_protocol = read_regional_protocol(payload + length, size - length);
@@ -316,13 +355,13 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
 	int length = text_length(welcome->build);
 
-	write_u32(payload, welcome->capabilities);
-	write_u32(payload + 4, welcome->agreed);
+	write_u32(payload, welcome->capabilities & ~DELTA_FORERUNNER_FEATURES);
+	write_u32(payload + 4, welcome->agreed & ~DELTA_FORERUNNER_FEATURES);
 	write_u16(payload + 8, welcome->legacy_version);
 	payload[10] = welcome->host_machine_index;
 	payload[11] = (unsigned char)length;
 	write_u32(payload + 12, welcome->legacy_table_serial);
-	delta_wire_write_key(payload + 16, &welcome->key);
+	write_handshake_key(payload + 16, &welcome->key, welcome->capabilities & welcome->agreed);
 	write_text(payload + DELTA_WIRE_WELCOME_SIZE, welcome->build, length);
 	length += DELTA_WIRE_WELCOME_SIZE;
 	length += write_regional_protocol(payload + length, welcome->regional_protocol);

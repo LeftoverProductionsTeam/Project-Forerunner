@@ -2497,7 +2497,7 @@ static void host_roster_entry(const struct delta_peer *peer, int machine_index, 
 	if (!machine->known)
 		return;
 	entry->flags = DELTA_ROSTER_DELTA;
-	entry->capabilities = machine->capabilities;
+	entry->capabilities = machine->capabilities & (~DELTA_FORERUNNER_FEATURES | recipient_agreed);
 	if ((recipient_agreed & machine->capabilities & CAPABILITY(_delta_capability_platform)) &&
 		(machine->flags & DELTA_ROSTER_PLATFORM))
 	{
@@ -2527,8 +2527,9 @@ static void host_send_rosters(struct delta_peer *peer)
 		if (!client->used)
 			continue;
 		memset(&roster, 0, sizeof(roster));
-		roster.room_capabilities = peer->room_capabilities;
-		roster.regional_protocol = peer->room_regional_protocol;
+		roster.room_capabilities = peer->room_capabilities & (~DELTA_FORERUNNER_FEATURES | client->agreed);
+		if (roster.room_capabilities & CAPABILITY(_delta_capability_regional_bsp))
+			roster.regional_protocol = peer->room_regional_protocol;
 		roster.room_players = peer->room_players;
 		for (index = 0; index <= peer->game_machine_count; index++)
 		{
@@ -3584,7 +3585,7 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 				continue;
 			machine->known = 1;
 			machine->flags = entry->flags;
-			machine->capabilities = entry->capabilities;
+			machine->capabilities = entry->capabilities & (~DELTA_FORERUNNER_FEATURES | peer->agreed);
 			if (entry->flags & DELTA_ROSTER_PLATFORM)
 				machine->key = entry->key;
 			if (entry->flags & DELTA_ROSTER_PROFILE)

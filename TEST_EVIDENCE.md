@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## CE Delta private feature negotiation
+
+Guarded Win64 tests in the development tree, with one worker.
+
+* The C89 wire check and the C session suite passed. The latter includes
+  the existing regional and boarding checks, 200,000 deterministic inputs
+  and the new private namespace case. All 32 offers round-tripped without
+  setting public bits 27–31. A changed marker or mixed public claim gave
+  no private agreement. A guest and a host using the same build text and
+  foreign public bits retained platform support only. An incoming roster
+  could not re-enable the extras.
+* The extended session case passed with a pending independent join.
+  The live room retained protocol 1. The candidate saw neither the room
+  bit nor its version trailer. First batch 10.77 s and 1,096 MiB peak
+  process-tree commit. Extended batch 10.36 s and 1,097.3 MiB, minimum
+  available physical RAM 8,903 MiB and commit 4,862 MiB. Sampled scratch
+  outputs 2,448,734 and 2,402,916 bytes, both disposed.
+* Strict compilation of the separate test driver first exposed a stale
+  positional initializer. Named fields and a defined mask for all 32
+  indices compiled in 0.34 s. No separate randomized driver run claimed.
+  Registry order and capability name checks also passed.
+
+These were in-process packets. Two live builds, older peers, browser
+advertisements and installed play remain separate acceptance gates.
+No new scoped test count for extensions of existing cases.
+
 ## Private Vulkan provider selection and composition
 
 The new staging fixture supplied different development, installed and

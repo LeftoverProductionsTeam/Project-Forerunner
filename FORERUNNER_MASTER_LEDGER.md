@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## CE Delta private features — native session check
+
+The [wire and session checks](TEST_EVIDENCE.md#ce-delta-private-feature-negotiation)
+now distinguish Forerunner guest editing and regional offers from
+ChupathingyCE's public bits 27–31. Legacy peers retain shared lower
+features. Advanced Forge and regional sessions need matching updated
+builds. Live peer and installation qualification remain open.
+
 ## CE environment reflections — 46ac9db0903
 
 The private Win64 client passed linked Spark authoring discovery with
