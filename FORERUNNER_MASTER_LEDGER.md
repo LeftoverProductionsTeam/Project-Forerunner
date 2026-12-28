@@ -1,6 +1,9 @@
 # Forerunner engineering checkpoint
 
-## Halo 2 Preview 65 — Lockout
+## Halo 2 Preview 65 — Lockout, installed 6b5b71f58a7
+
+Latest passed both executable identity checks, the Spark contract check,
+the component and credits checks and both rendered startup gates.
 
 Two rendered local peers matched the Spark-authored weapon swap and
 the guest taking the sword. The same map failed with Preview 64.

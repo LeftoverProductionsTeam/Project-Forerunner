@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Installed 6b5b71f58a7, Windows x64
+
+Latest/forerunner.exe and Latest/halo.exe returned matching discovery
+and SHA-256 fc12864da8c91d1944a8c0bcd73ae01960c9203e46bbea235ec2752b9f5b71cd.
+Preview 65 installed with the same hashes as the private Lockout check
+below. Installed catalog and all four patch-level readbacks passed.
+Verified notice hashes and contributor references. No renderer changes
+since 8198b197e7c. Original MegaWorld and restored Zombie pairs unchanged.
+Both passed rendered startup and simulation advancement on the exact
+candidate in 30.94 and 30.91 s. Previous executable unchanged.
+
+75.58 s updater including 5.77 s incremental tree. Peak gameplay
+tree commit 2349.2 MiB, desktop VRAM delta 137 MiB. Latest 3389357531
+bytes, Previous 2507067452, Windows build 470787567, bgfx 271372479,
+downloads 11011364. Observed scratch 7599297260 of 34359738368 bytes.
+Private component copies disposed after matching installed hashes.
+
 ## Preview 65 — actual Spark Lockout pickup
 
 Private 13ab96f18f component dc6ccbcbdcf1e13e419d1541d306ed132c708cae0c0cca32799bbdc601373b89,
