@@ -2,7 +2,23 @@
 
 ## Installed Ark Preview level 12
 
-[Two-process local campaign evidence](TEST_EVIDENCE.md) on c1df9d55.
+[MCC campaign evidence](TEST_EVIDENCE.md) on c1df9d55. Halo 2 local
+split-screen Outskirts → Metropolis passed the transition and loadout
+check after a test game_won command. Difficulty stayed Normal. Both
+players spawned in valid leaves with rifles and HUDs. Separate loopback
+System Link passed the same transition with only the host issuing the
+win. Both peers agreed on both positions, weapons and ammo in Metropolis.
+No saved host profile, natural objective completion or WAN credit.
+Sierra 117 split-screen tour reached 33/44 stops, with a 16.303 s
+frame. Player 1 was in leaf -1 at tick 340 after the tour moved only
+player 0. No handoff or normal traversal credit for that run.
+Crow's Nest → Tsavo Highway transferred two armed local players in the
+forced tour. The second view lost terrain on forced separation. Tsavo
+BSP 4 preparation blocked for 6588 ms. Without the tour, both Tsavo
+views retained geometry and showed the checkpoint and chapter title
+in the opening room. Combat progression remains open.
+
+**Two-process tests.**
 Outskirts restored both armed players after a forced wipe with the
 opening skipped. Without input during the opening, the guest stayed
 dead for 45 samples. Crow's Nest restored both positions and script
@@ -36,7 +52,7 @@ sign-in was simulated. Halo 3 retains the mission
 and difficulty across restarts, with checkpoints held in memory only.
 With cinematics disabled, 005_intro called game_won and handed off to
 Sierra 117 solo. Encounter placement and three more checkpoints followed.
-Entry peaked at 2225.286 ms. No combat mission win or co-op handoff credit.
+Entry peaked at 2225.286 ms. That solo run gives no combat mission win or co-op handoff credit.
 Tayari Plaza verified local teammate respawn, a pre-checkpoint
 wipe back to the start and subsequent saves at 162 and 1440. Its worst
 frame was 467.592 ms. Sierra 117 rendered third person in a campaign

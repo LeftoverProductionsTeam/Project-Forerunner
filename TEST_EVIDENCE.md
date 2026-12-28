@@ -1,5 +1,103 @@
 # Forerunner test evidence
 
+## Ark Preview c1df9d55 — split-screen mission transitions
+
+**Halo 2 local transition passed with a test win.** Installed Win64
+component copied into an isolated workspace. MCC, Vulkan 640×480,
+30 FPS cap, dummy audio. Campaign → Cooperative → Outskirts → Normal.
+All Levels enabled, two local players requested in place of physical
+controller sign-in. Skipped at ticks 60 and 120. Both players in leaf
+3318 at 430. The test issued game_won at 455. The game recorded 5/15
+unlocked and selected 03b_newmombasa on difficulty 1. Skips at 90
+and 625. At 700 both players were in BSP 0, leaves 1730 and 1725.
+Reviewed both views at Outskirts 445 and Metropolis 740. Each had its
+own HUD and a rifle showing 36 rounds. No solo savegame_h2.bin.
+BMP hashes 2c4bc8707d34aad7b9a599a88dcfe1a68da42216bb766da3f5e095b7ea31257a
+and 9d1dd33d9d7d6956c9e71461da201a1d2449f99a2f4d4143e97ca8e0b68f62a8.
+No claim for normal combat completion, permanent unlock or network play.
+
+Outskirts 590 frames, P95/P99/max after 150 frames 48.580/51.290/313.617 ms,
+worst including entry 2129.674 ms. Metropolis 902 frames, 34.310/36.486/73.689 ms,
+worst including entry 2153.451 ms. Exit 0 in 71.27 s, peak process commit
+6171 MiB, minimum free RAM/commit 12018/15879 MiB, peak desktop VRAM delta
+1526 MiB. Workspace 900623564 bytes before disposal.
+
+**Halo 2 two-process local System Link handoff passed.** Two isolated
+clients on one PC. Online services off. Same Vulkan cap. Both peers
+armed at tick 451 in Outskirts, f5d:144 and f72:180 each. Only the
+host received game_won at 455. The host announced 03b_newmombasa and
+started it for both machines. Both logs had 15 tick samples for
+Outskirts, then 31 for Metropolis. Compare the two maps separately as
+network tick 31 appears twice. Skipped the new opening at 90. At tick
+740 both processes placed the players at (-424.80,321.25,-3.87)
+and (-425.84,325.58,-3.87), BSP 0 leaves 1725 and 1726. Matched
+101b:108 and 1030:240 on both players on both machines at 332/331
+and 932/931. The host explicitly lacked a profile to persist this
+progress. No guest win command or second launch. No physical LAN,
+complete prediction or independent sign-in claim.
+
+Metropolis host 875 frames, guest 888. After 150 frames P95/P99/max
+33.365/33.678/35.841 and 34.538/35.967/45.090 ms. Entry-inclusive
+peaks 4994.773 and 2023.725 ms. Target reached in 90.73 s. Peak
+process commits 3834 and 3935 MiB. Desktop VRAM delta 1679 MiB.
+Temporary workspace 1751750982 bytes before automatic cleanup.
+
+**Halo 3 Sierra 117 stress result.** Two local players, one-second
+HALO_H3_TEST_TOUR stops and deathless player enabled. This disables
+ordinary mission scripting and relocates player 0 alone. Of 44 stops,
+30 moved the player and three lacked a named object before the time
+limit. At 340 the first player was in BSP 3 leaf 1280 while the second
+was still at the starting point, leaf -1. Multiple full level remakes.
+871 frames, P95/P99/max after first 150 frames 102.651/934.446/16303.304 ms.
+No Crow's Nest frames. This stress path does not establish ordinary
+movement behavior. Exit 0 in 149.42 s, peak process commit 7241 MiB,
+minimum free RAM/commit 11071/15379 MiB, peak desktop VRAM delta 1473 MiB.
+Workspace 884709681 bytes before disposal. A separate 29.64 s capture
+ended on a BSP reload because the M command follows map generation,
+not mission identity. Do not use that marker alone to accept handoff.
+
+**Halo 3 local handoff under forced traversal.** Crow's Nest 020_base
+with two local players, cinematics off, one-second HALO_H3_TEST_TOUR
+and deathless player. The first 120.33 s window reached the next mission's
+loader but no frames there. Peak process commit 6798 MiB, workspace
+894490298 bytes. The longer test waited for the 44th stop, verified
+the level end and matched the next scenario to its frame log. At tick
+1390 player 1 was still in BSP 9 leaf -1 while player 0 was in leaf 0.
+Tsavo Highway 030_outskirts started with both player bodies 0.6 units
+apart. Its starting profile specified an assault rifle (32 of 300)
+and battle rifle (36 of 144). Both views at 16 showed geometry,
+rifles with 32 displayed and separate HUDs. At 33 and 63 the second
+view lost terrain after the first player's forced zone change.
+BMP hashes 7630bb76471d3d4ea41b79902313b7284813d291b2b925963606315551b42018,
+42170d586000948073d3c4b2df3917a76f56b60f16b9896b9f3f23acc5485ff2
+and e693ab01408c92be95923a884fa73b15de03572135534b36cd964d4ef38731dc.
+The seven Tsavo stops finished. No 040_voi frames. The tour bypasses
+mission scripts. It verifies local transfer and exposes stress failures,
+without proving normal traversal or combat progression.
+
+Crow's Nest 2032 frames, P95/P99/max after 150 frames 36.339/428.267/5579.627 ms.
+Tsavo Highway 240 frames, 33.366/177.222/372.375 ms, worst including entry
+9032.984 ms. The log recorded waits of 2717/6588/1451 ms for BSPs 3/4/5.
+Exit 0 in 169.41 s, peak process commit 8058 MiB, minimum free RAM/commit
+9773/13674 MiB, desktop VRAM delta 2291 MiB, workspace 889847517 bytes
+before disposal.
+
+**Tsavo Highway unforced opening control.** Direct 030_outskirts on
+Normal, two local players, cinematics off, ordinary scripts. No tour,
+deathless mode or movement. At 32, 102 and 310 both positions were
+in BSP 0 leaf 101, 0.6 units apart. Two Warthog encounters and the
+wounded group were placed at 17. Script checkpoint at 55. Both views
+kept the room, rifles and HUD at 16, 63 and 340. Both showed checkpoint
+confirmation at 63 and “Full Contact Safari” at 340. Frame SHA-256
+prefixes 54b786e3, c3ee52b9 and bb232943. This checks the starting area
+only. It does not clear the forced separation failure.
+445 frames, P95/P99/max after 150 frames 33.897/34.234/44.467 ms,
+worst including entry 1195.798 ms. Exit 0 at tick 449 after 46.77 s,
+peak process commit 4120 MiB, minimum free RAM/commit 12706/17649 MiB,
+desktop VRAM delta 647 MiB, workspace 883368159 bytes before disposal.
+All runs used the shared guard and disposed their isolated data.
+No release changes. These private checks do not add focused test cases.
+
 ## Ark Preview c1df9d55 — MCC checkpoint and starting weapons
 
 Private copies of installed level 12 on one PC, same Vulkan and loopback
