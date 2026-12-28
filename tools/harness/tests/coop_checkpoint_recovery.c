@@ -121,7 +121,7 @@ static struct weapon_magazine_definition magazine_definition={60,120,12};
 static struct model empty_model;
 static struct { int game_engine_index; } variant;
 static struct distributed_death distributed_deaths[2];
-static short distributed_seat_disagreements[2];
+static struct distributed_seat_agreement distributed_seat_disagreements[2];
 static real distributed_own_round_trip;
 static long objects_client_has[MAXIMUM_TRACKED_OBJECTS],objects_client_creating_index=NONE;
 static struct { long unit_index; } objects_client_unit_grenades[MAXIMUM_TRACKED_OBJECTS];
@@ -336,7 +336,14 @@ static void distributed_object_move(long index,real_point3d const *position,real
     o->object.up=*up;o->object.translational_velocity=*velocity;o->object.angular_velocity=*angular;
 }
 static boolean mcc_script_effects_preserve_body(void) {return FALSE;}
-static void network_objects_set_seat(long index,long vehicle,short seat) {(void)index;CHECK(vehicle==NONE&&seat==NONE,"no seat fixture");}
+static int seat_changes,seat_fixture;
+static void network_objects_set_seat(long index,long vehicle,short seat) {
+    struct unit_datum *unit=unit_get(index);
+    CHECK(seat_fixture||(vehicle==NONE&&seat==NONE),"no seat fixture");
+    unit->object.parent_object_index=vehicle;
+    unit->unit.parent_seat_index=seat;
+    seat_changes++;
+}
 static real distributed_own_round_trip_ticks(void) {return 0;}
 static void damage_set_network_state(long index,struct damage_network_state const *state) {(void)index;CHECK(state->body_vitality==1.0f,"host vitality");}
 static void distributed_correct_own_unit(struct player_datum *p,long index,struct distributed_unit_state const *s) {(void)p;(void)index;(void)s;CHECK(0,"movement outside fixture");}
@@ -634,6 +641,41 @@ static int exercise(char const *name) {
     setup();change=description(index);
     network_objects_handle_changes(&change,1);finish_snapshot();CHECK(constructed==1,"initial replica");
     corpse=object_get(index);state=live_state(index);
+    if(!strncmp(name,"seat-",5)) {
+        long carrier=add_replica(4,_object_type_vehicle);
+        seat_fixture=1;
+        if(!strcmp(name,"seat-mp"))coop=FALSE;
+        distributed_handle_unit_state(now,&state);
+        if(!strcmp(name,"seat-predict-entry")){
+            corpse->object.parent_object_index=carrier;
+            corpse->unit.parent_seat_index=1;
+            distributed_handle_unit_state(++now,&state);
+            CHECK(!seat_changes,"pending local entry survives the old host state");
+            for(int i=0;i<SEAT_DISAGREEMENT_TICKS;i++)distributed_handle_unit_state(++now,&state);
+            CHECK(seat_changes==1&&corpse->object.parent_object_index==NONE,"host finally corrects refused entry");
+            return 0;
+        }
+        state.vehicle_index=carrier;state.seat_index=1;
+        if(!strcmp(name,"seat-old")){
+            distributed_handle_unit_state(now-1,&state);
+            CHECK(!seat_changes,"older packet does not bypass prediction");return 0;
+        }
+        distributed_handle_unit_state(++now,&state);
+        if(!strcmp(name,"seat-mp")){
+            CHECK(!seat_changes,"ordinary multiplayer keeps the original grace period");return 0;
+        }
+        CHECK(seat_changes==1&&corpse->object.parent_object_index==carrier,"host campaign boarding on first update");
+        distributed_handle_unit_state(++now,&state);
+        if(!strcmp(name,"seat-predict-exit")){
+            corpse->object.parent_object_index=NONE;corpse->unit.parent_seat_index=NONE;
+            distributed_handle_unit_state(++now,&state);
+            CHECK(seat_changes==1,"local voluntary exit is not rolled back");return 0;
+        }
+        state.vehicle_index=NONE;state.seat_index=NONE;
+        distributed_handle_unit_state(++now,&state);
+        CHECK(seat_changes==2&&corpse->object.parent_object_index==NONE,"host disembark on first update");
+        return 0;
+    }
     if(!strncmp(name,"team-host-",10)) {
         struct distributed_object_change_message *message;
         client=FALSE;capture_host_changes=TRUE;corpse->object.owner_team_index=_game_team_player;

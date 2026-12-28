@@ -715,9 +715,19 @@ static boolean distributed_unit_heard[MAXIMUM_TRACKED_PLAYERS];
 /* the host: what players on other machines picked up this tick */
 static struct distributed_pickup distributed_pickups[MAXIMUM_PICKUPS_PER_TICK];
 static short distributed_pickup_count;
-/* a client: the ticks each of its own players has ridden other than as
-the host has it */
-static short distributed_seat_disagreements[MAXIMUM_TRACKED_PLAYERS];
+/* A local prediction can differ from the host for a round trip. Remember
+the last agreed seat so a host-initiated campaign transfer does not have
+to wait out that grace period. Reset with the rest of the checkpoint. */
+struct distributed_seat_agreement
+{
+	long unit_index;
+	long vehicle_index;
+	long host_time;
+	short seat_index;
+	short disagreement;
+	boolean valid;
+};
+static struct distributed_seat_agreement distributed_seat_disagreements[MAXIMUM_TRACKED_PLAYERS];
 
 /* the host: each client's player's latest prediction, taken at the next
 tick, and the client's tick of the one taken last and when */
@@ -4607,6 +4617,8 @@ static void distributed_handle_unit_state(
 	{
 		struct distributed_death *death = &distributed_deaths[state->player_index];
 
+		if (!alive)
+			csmemset(&distributed_seat_disagreements[state->player_index], 0, sizeof(distributed_seat_disagreements[0]));
 		death->valid = !alive;
 		death->killing_player_index = state->killing_player_index != NO_PLAYER ?
 			state->killing_player_index : NONE;
@@ -4655,9 +4667,9 @@ static void distributed_handle_unit_state(
 	}
 	unit_index = state->unit_index;
 	distributed_scripted_pose_apply(unit_get(unit_index), state);
-	/* the seat it rides: a client's own player's, once it has ridden
-	otherwise for longer than its prediction takes to reach the host and
-	come back (a player within the tracked ones, as players.c's datums are) */
+	/* A Pelican load or unload may come entirely from the host script.
+	Only fast-track a newer order if the local seat has not changed since
+	agreement. A voluntary local entry or exit still has prediction grace. */
 	if (state->player_index < MAXIMUM_TRACKED_PLAYERS)
 	{
 		struct unit_datum *unit = unit_get(unit_index);
@@ -4665,15 +4677,36 @@ static void distributed_handle_unit_state(
 			unit->object.parent_object_index : NONE;
 		boolean same = vehicle_index == state->vehicle_index &&
 			(vehicle_index == NONE || unit->unit.parent_seat_index == state->seat_index);
-		short *disagreement = &distributed_seat_disagreements[state->player_index];
+		struct distributed_seat_agreement *seat = &distributed_seat_disagreements[state->player_index];
+		boolean campaign = local && network_coop_active();
 
+		if (seat->unit_index != unit_index)
+		{
+			seat->unit_index = unit_index;
+			seat->valid = FALSE;
+			seat->disagreement = 0;
+		}
+		if (!campaign)
+			seat->valid = FALSE;
 		if (same)
-			*disagreement = 0;
-		else if (!local || ++*disagreement > MAX(SEAT_DISAGREEMENT_TICKS,
-			(short)ceil(distributed_own_round_trip) + SEAT_DISAGREEMENT_SLACK_TICKS))
+		{
+			seat->disagreement = 0;
+			if (campaign && (!seat->valid || host_time >= seat->host_time))
+			{
+				seat->vehicle_index = vehicle_index;
+				seat->seat_index = state->seat_index;
+				seat->host_time = host_time;
+				seat->valid = TRUE;
+			}
+		}
+		else if (!local || (seat->valid && host_time > seat->host_time &&
+			vehicle_index == seat->vehicle_index &&
+			(vehicle_index == NONE || unit->unit.parent_seat_index == seat->seat_index)) ||
+			++seat->disagreement > MAX(SEAT_DISAGREEMENT_TICKS,
+				(short)ceil(distributed_own_round_trip) + SEAT_DISAGREEMENT_SLACK_TICKS))
 		{
 			network_objects_set_seat(unit_index, state->vehicle_index, state->seat_index);
-			*disagreement = 0;
+			seat->disagreement = 0;
 		}
 	}
 	{
