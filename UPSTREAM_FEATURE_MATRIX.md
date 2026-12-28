@@ -365,7 +365,9 @@ confirmed fresh solo squad scaling and Legendary rounding on B40.
 [Campaign evidence](TEST_EVIDENCE.md) distinguishes cinematic and live
 AI. B40 Normal restored 3x spawning after a process restart with Off.
 Two-profile split-screen 2x produced 2 + 8 on B40 Normal before and
-after a checkpoint return. Pending riders across restart remain open.
+after a checkpoint return. The in-game selection controlled a fresh
+mission. In two-process loopback, Extra Enemies determined host counts
+independently of the local setting. Pending riders across restart remain open.
 The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/OpenH1/goath1/pull/829)
 ([d6f9cc2699](https://github.com/OpenH1/goath1/commit/d6f9cc269959fe33e7fae7842359b3fd6b666229)).
 Only scaled placements awaiting campaign ground are deferred. Forerunner

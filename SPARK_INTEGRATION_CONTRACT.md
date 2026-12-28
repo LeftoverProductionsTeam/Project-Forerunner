@@ -275,7 +275,10 @@ a fresh process with Off and Campaign → Continue restored the saved
 3x rule. The two squads spawned after loading the checkpoint. Private
 Win64 cc4623a5 also confirmed 2x on B40 Normal in local split-screen
 with two profiles (2 + 8 after the checkpoint and first recovery).
-Service intervals, legacy saves and network host rules need separate evidence.
+Settings → Gameplay verified Defaults, OK and Cancel through live 2x
+play. System Link loopback used host Extra Enemies (None or 2x) despite
+different local settings. The two squads totalled 5 or 10 respectively.
+Service intervals, legacy saves and Internet sessions remain unverified.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement

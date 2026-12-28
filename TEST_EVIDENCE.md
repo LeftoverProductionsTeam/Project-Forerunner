@@ -37,6 +37,50 @@ or mission completion credit.
 - Checkpoint 6000 99cd2590681c1631a4199748b2a406286deeb751e6eea0207973f04f209685ed
 - Combat 6480 b527d54371050081ff1c0e5dc70910e3516196ae9f0c3ac1cf963e8f5ccddfce
 
+### CE campaign host rules and local Bigger Battles
+
+Same cc4623a5 and B40 Normal. Two Win64 Vulkan processes, 640×480,
+30 cap, isolated roots, test input disabled. System Link loopback
+127.0.0.215/216, host:levels\b40\b40:coop + join, start 8, exit 61,
+0.5 s actor samples. Host local Bigger Battles 3x, guest local 2x and
+guest network multiplier 3x. Compare the host's Extra Enemies choice.
+Count AI-controlled units by host encounter 16 squad and compare full
+actor handle sets on each peer at ticks 1065 through 1200 inclusive.
+Clients have no AI control rows.
+
+With host Extra Enemies None, squad 0 had 3 at tick 15. Squads 1/2
+had 1 + 4 at 1065 and 1080. All ten common samples matched actor IDs.
+Both processes exited 0. The final report incorrectly passed the host
+log to the solo reader and failed its role check. Counts above are from
+the separate host/client reader on those same live logs before cleanup.
+62.17/63.39 s, larger process tree 2607.1 MiB, desktop VRAM delta 749 MiB,
+temporary stage 2,347,755,093 bytes disposed.
+
+With only the host network rule changed to static 2x, squad 0 had
+6 at 15. At 1065, 1080 and 1200, squads 1/2 had 2 + 8. Both logs
+had 17 total actor rows at those samples. The paired reader checked
+exact actor handle sets on all ten common samples. At 1200 positions,
+health and weapon totals agreed for both players. Facing differed.
+Both exited 0, 62.08/63.33 s. Larger tree 2630.8 MiB, desktop VRAM
+delta 786 MiB. Stage 2,339,625,084 bytes removed. This verifies the
+host's choice in this encounter, not extended AI sync or online play.
+
+### CE Bigger Battles through Settings
+
+Same candidate, disposable profile. Started with Off. Settings →
+Gameplay → Bigger Battles. Two right presses selected 3x. Defaults
+returned Off. Clicked the right arrow once, OK on both screens, then
+reopened Gameplay and saw 2x. Changed to 3x, cancelled that page and
+confirmed the parent menu. The profile test config still read
+bigger_battles = "2x" during the mission and at exit. New Game →
+B40 Normal had 6 at tick 15 and 2 + 8 after the opening through tick
+1080. Save and Quit, exit 0. 102.80 s, peak commit 2669.3 MiB, desktop
+VRAM delta 432 MiB, 1,434,775,354 stage bytes removed.
+
+- 3x with help 2880 cd04d3238847a35c1c851435d28ef627f542399dd7c4e1b73485fe7dc1d1901f
+- Defaults 3600 278a29a8fbcbdcffdf0156004784e01544acdd980baca6e17881d91b3b5fcdb1
+- Reopened 5680 6940fb3a143d9e86eda23f31e627f93f571d82fbd0142a87c411cbcda9b76ffa
+
 ## Installed CE — Bigger Battles retained through Campaign → Continue
 
 Win64 f7dfe566 and B40 as below. Disposable profiles and maps, no

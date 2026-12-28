@@ -445,8 +445,11 @@ exit with Off restored tick 1003 and spawned the saved 3x population
 at 1065 (3 + 12). Private cc4623a5, two profiles via Multiplayer →
 Co-op Campaign, B40 Normal 2x showed 2 + 8 at 1065 before and after
 the first return. Both views rendered the checkpoint and took damage.
-Keep allied exclusions, legacy saves, mid-flight Continue, settings
-interaction and host independence open.
+Settings → Gameplay confirmed Defaults, save, reopen and Cancel.
+The resulting 2x game had 2 + 8. On loopback, holding local choices
+constant, host None vs 2x gave 1 + 4 vs 2 + 8. Peer actor handles
+matched in 10/10 samples per rule. Keep allied exclusions, legacy
+saves, mid-flight Continue and extended network combat open.
 
 Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
 rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra
