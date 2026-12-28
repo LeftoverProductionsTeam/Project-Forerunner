@@ -1,5 +1,62 @@
 # Forerunner test evidence
 
+## CE B30 — airborne co-op checkpoint and host-ordered seats
+
+Same map, names, rendering and guard as the death-camera check below.
+Both players idle. On installed 9bc47e24d0, a save cue at tick 601 then
+revert at 1171 restored only 59 ticks. The beach checkpoint had superseded
+the earlier one. Host saw the guest on foot at 1110, guest still reported
+seat 1 in e6040003 (1.809 units difference). Both on foot at 1140.
+
+For the airborne check use host cues 20 (game_save_totally_unsafe) and
+30 (game_revert) after both players spawn. Actor interval 0.2 s, 62 s goal.
+Installed pair restored 300 ticks at 901. Both tracked seat 1 in separate
+Pelicans e6040003 and e6030001 before and after revert. The beach exit
+again lagged on the local guest at 1410, 2.074 units apart, resolved by
+1440. At 60 the guest already reported the remote player on e6040003 while
+the host sample still showed their starting position. The 229.288-unit peak
+was between these two origins. Both cameras were at (-7.6, -187.5, 2.2)
+with the island cinematic. Both saw both players riding at 90. No evidence
+of a 229-unit camera jump. BMP frames 390, 1230, 1275 and 1800 had SHA-256
+prefixes 50fdf28f, 38f11676, ae26209e and 2011108f. Guest alive in 63/63
+matched seconds. Capped B30 P95 / P99 / max after 150 samples were
+33.338 / 33.349 / 33.655 ms. 76.92 s elapsed, 2,729,318,822 bytes before
+cleanup. Host / guest peak job commit 1,627.9 / 2,721.3 MiB, desktop VRAM
+delta 487 MiB.
+
+Private fix 30669535a2 preserves prediction grace when the local player
+changes seats first. If the local co-op seat still matches the last agreed
+unit, vehicle and seat, a newer host transfer goes through normal seat
+validation immediately. No wire change. Five new cases cover host transfer,
+voluntary entry, voluntary exit, older packet and multiplayer isolation.
+Two negative controls remove the fast path or ignore the previous vehicle.
+19 passed in 6.86 s with 56.8 MiB peak job commit. Guarded Win64 incremental
+link and compile took 7.42 s, four workers, peak job commit 202.1 MiB.
+Windows64 directory 470,744,829 → 470,745,395 bytes.
+
+Repeat with the same installed host, private guest build/windows64/halo.exe
+SHA-256 fe7be2ccbf43abe2961148a9981be049bf946a0c82bbf41a4daa4f3cdc461f44.
+Revert at 901 restored 300 ticks. Same vehicles and seats before and after.
+At 1410 both reported both players on foot, including the local guest
+(-67.736, 34.686, 0.753) vs host (-67.736, 34.686, 0.765). At 1440 and
+1860 the guest's position matched exactly. Guest was assigned index 0 in
+this run vs 1 in the installed airborne run. Both seat assignments had
+previously exhibited the delay. 63/63 guest-alive seconds, no sustained
+divergence. Vulkan captures 390, 1275, 1800 and 2175 (09b40095, 7b82dafd,
+059c21c3, b60757da) show the island, airborne view, landing and beach combat.
+B30 intervals after the first 150 of 1,848 were 33.338 / 33.344 / 33.436
+ms P95 / P99 / max. 76.89 s, 2,724,961,099 bytes before cleanup, host /
+guest peak commit 1,627.5 / 2,656.1 MiB, desktop VRAM delta 564 MiB.
+All three disposable sessions cleaned up. No promotion.
+
+At tick 60 the guest had received host tick 61, both riders already on
+aircraft locally vs the host's earlier on-foot sample. 229.290 units peak,
+same cinematic camera on both. No more seat disagreements in the remaining
+one-second samples. The latest host clock does not date individual object
+updates. Retain it with the raw peak and leave tolerances unchanged. One
+new regression in seven passing comparator checks. No credit for exact
+per-tick synchronization, independent computers or a full campaign.
+
 ## Installed CE — Silent Cartographer death camera and co-op rewind
 
 Private System Link on one Windows PC. Staged both installed names from

@@ -126,6 +126,7 @@ STATS_RE = re.compile(r"s(?P<score>-?\d+) k(?P<kills>-?\d+) d(?P<deaths>-?\d+) f
 DRIFT_RE = re.compile(r"\| drift (\d+) (\d+) ([\d.]+|-?nan|-?inf) ([\d.]+|-?nan|-?inf)")
 CORRECTED_RE = re.compile(r"corrected (\d+)")
 LOCAL_RE = re.compile(r"\| local (-?\d+) ")
+HOST_CLOCK_RE = re.compile(r"\| host_tick (\d+)\b")
 STATUS_RE = re.compile(r"\| (playing|game over) to ")
 
 
@@ -205,7 +206,8 @@ def parse_log(path):
                 continue
             sample = {"tick": tick, "players": players}
             rest = " | " + " | ".join(parts[1:])
-            for pattern, key in ((CORRECTED_RE, "corrected"), (LOCAL_RE, "local")):
+            for pattern, key in ((CORRECTED_RE, "corrected"), (LOCAL_RE, "local"),
+                                 (HOST_CLOCK_RE, "latest_host_tick")):
                 found = pattern.search(rest)
                 if found:
                     sample[key] = int(found.group(1))
@@ -323,6 +325,10 @@ def compare_pair(host, client, tolerances, skip_seconds):
                                 "host": h["position"], "client": c["position"],
                                 "host_riding": h["riding"], "client_riding": c["riding"],
                             }
+                            # The latest host clock is context, not necessarily
+                            # the tick of this player's last unit snapshot.
+                            if "latest_host_tick" in client_sample:
+                                figures["position_peak"]["latest_host_tick"] = client_sample["latest_host_tick"]
                     figures["position_sum"] += apart if finite else 0.0
                     figures["position_count"] += 1
                     checks.append(("position", not finite or apart > tolerances["position"],
@@ -1328,9 +1334,10 @@ def describe(result):
                      f"{figures['aim_max']:.0f} degrees; mismatched seconds {figures['mismatches'] or 'none'}")
         peak = figures.get("position_peak")
         if peak:
+            clock = f", latest host tick received {peak['latest_host_tick']}" if "latest_host_tick" in peak else ""
             lines.append(f"  position peak player {peak['player']}: host tick {peak['host_tick']} "
                          f"{peak['host']} riding={peak['host_riding']}, client tick {peak['client_tick']} "
-                         f"{peak['client']} riding={peak['client_riding']}")
+                         f"{peak['client']} riding={peak['client_riding']}{clock}")
     if "drift" in result:
         summary = result["drift"]
         share = summary["apart"] / summary["samples"] if summary["samples"] else 0.0

@@ -124,6 +124,21 @@ def test_transient_seat_difference_retains_worst_sample(tmp_path):
     assert "client tick 270" in detail and "riding=True" in detail
 
 
+def test_position_peak_retains_guest_host_clock(tmp_path):
+    host, guest = write_logs(tmp_path, client_shift=3)
+    for path, offset in ((host, None), (guest, 1)):
+        rows = path.read_text().splitlines()
+        path.write_text("".join(f"{row} | host_tick {i * 30 + offset if offset else -1}\n"
+                                for i, row in enumerate(rows, 1)))
+    result = judge(host, guest)
+    assert result["divergences"], "clock context must not excuse sustained drift"
+    peak = result["figures"]["position_peak"]
+    assert peak["latest_host_tick"] == peak["client_tick"] + 1
+    assert "latest_host_tick" not in net_compare.parse_log(host)[0][30]
+    assert any(f"latest host tick received {peak['latest_host_tick']}" in row
+               for row in net_compare.describe(result))
+
+
 def test_in_step(tmp_path):
     result = judge(*write_logs(tmp_path, client_shift=0.1))
     assert not result["problems"] and not result["divergences"]

@@ -155,10 +155,15 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 835 distinct scoped cases passed across revisions.**
+**Grouped verification — 843 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-832 distinct focused cases plus three integrated Windows campaign cases.
+840 distinct focused cases plus three integrated Windows campaign cases.
+One new comparator case keeps the guest's latest received host clock with
+the position peak without changing the verdict. Seven passed in 0.27 s.
+Five campaign seat cases and two negative controls passed in the 19-case
+checkpoint group. Counted only these seven new cases. The B30 Pelican
+runs in [campaign evidence](TEST_EVIDENCE.md) are separate gameplay evidence.
 One new transient seat mismatch case verifies that the comparison retains
 the largest sampled position error with player, ticks and riding states.
 Six focused checks passed in 0.23 s. Existing checks counted once.
@@ -435,8 +440,16 @@ for each role. The surviving guest retained its view. With Co-op Eyes in
 guest TOML, Vulkan showed the dead guest's body, then the stationary host's
 rifle and spectator label, then the guest's own HUD and viewpoint after
 revert. Both players were alive on both peers at 1620–1950. Both exe names
-advertised coop_eyes via --spark-authoring 1. Transient position and seat
-differences remain open, including a 227.692-unit outlier.
+advertised coop_eyes via --spark-authoring 1.
+
+B30 in-flight checkpoint restoration passed on two local processes. The
+installed guest still reported a Pelican seat at the beach after host exit.
+Private 30669535a2 as guest with the installed host restored both seats
+after rewind, then both reported on foot at 1410. The large opening peak
+was reproduced across the scripted boarding boundary at tick 60 with
+the guest already hearing host tick 61. Both had the same cinematic camera.
+Keep the raw mismatch visible. The earlier 227.692-unit sample had no
+clock evidence. No WAN, full mission, or installed fix credit.
 
 Remaining camera checks include moving teammates on foot and in a turning
 Ghost, rider ejection, vehicle removal, target changes, normal respawn and
