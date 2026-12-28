@@ -9,6 +9,80 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def reflection_probes(source, tmp_path):
+    """Make a matched white and striped pair for private CE rendering checks."""
+    import hashlib
+    import struct
+    import ce_cache as ce
+
+    cache = ce.CacheFile(source)
+    if hashlib.sha256(cache.data).hexdigest() != "59be0cda8bc90d27bf0b2b66ca4fcedba81a0dcd91ea74f1270deac7341a6b77":
+        raise ValueError("Expected the reviewed CE609 Fissurefall input")
+    # The other floor (2361) keeps the shared tangent normal. Only 2352
+    # receives the new tag. Keep the BSP, original map name and lightmaps.
+    floor = cache.tags[2352]
+    assert floor["group"] == "senv" and floor["name"].endswith(r"\geph_metal_plate_floor_ext")
+    shader = floor["base"]
+    bump = shader + 0x128
+    assert cache.long(bump + 12) == cache.long(cache.tags[2361]["base"] + 0x134)
+    assert cache.long(shader + 0x28) & 3 == 0
+    colors = (0xf800, 0x07e0, 0x001f, 0, 0xffff, 0x8410, 0x07ff, 0xf81f)
+    paths = []
+    for label, values in (("rgb", colors), ("white", (0xffff,) * 8)):
+        builder = ce.Builder(cache)
+        pixels = b"".join(struct.pack("<H", value) * 8 for value in values) * 64
+        offset = ce.HEADER_SIZE + len(builder.prefix)
+        builder.prefix += pixels
+        # One native 64x64 R5G6B5 bitmap, one sequence and no shared bank.
+        data = bytearray(108 + 64 + ce.BITMAP_DATA_SIZE)
+        base = builder.append_tags(data)
+        group = ce.group_tag("bitm")
+        index = builder.new_instance(group, (ce.NONE, ce.NONE), r"qa\floor_specular", base, 0, len(data))
+        tag = builder.ids[index]
+        struct.pack_into("<hh", data, 0x18, 64, 64)
+        struct.pack_into("<6I", data, 84, 1, base + 108, 0, 1, base + 172, 0)
+        struct.pack_into("<32shh", data, 108, b"floor", 0, 1)
+        struct.pack_into("<I10H6I", data, 172, group, 64, 64, 1, 0, 6, 0x81, 32, 32,
+                         0, 0, offset, len(pixels), tag, ce.NONE, 0, 0)
+        at = base - ce.TAG_CACHE_BASE
+        builder.tags[at:at + len(data)] = data
+        builder.put(shader + 0x28, builder.get(shader + 0x28) | 2)
+        builder.put(bump + 4, builder.name_addresses[index])
+        builder.put(bump + 12, tag)
+        folder = tmp_path / label
+        folder.mkdir()
+        path = folder / "fissurefall.map"
+        builder.write(path, cache.name)
+        paths.append(path)
+    return paths
+
+
+def test_ce_reflection_probes(tmp_path):
+    """Read back both inputs before using them in a rendered comparison."""
+    import hashlib
+    import ce_cache as ce
+
+    source = os.environ.get("FORERUNNER_TEST_FISSUREFALL")
+    if not source:
+        pytest.skip("set FORERUNNER_TEST_FISSUREFALL to the reviewed CE map")
+    striped, white = (ce.CacheFile(p) for p in reflection_probes(source, tmp_path))
+    assert striped.tag_count == white.tag_count == 2382
+    floor = striped.tags[2352]["base"]
+    assert striped.long(floor + 0x28) & 2
+    assert striped.long(floor + 0x134) == striped.tags[-1]["id"]
+    assert striped.long(striped.tags[2361]["base"] + 0x134) == striped.tags[2354]["id"]
+    (pointer, size, external), = striped.raw_fields(2381)
+    start = striped.long(pointer)
+    end = start + striped.long(size)
+    assert not external and end - start == 8192
+    assert striped.data[:100] == white.data[:100]
+    assert striped.data[104:start] == white.data[104:start]
+    assert striped.data[start:end] != white.data[start:end] == bytes([255]) * 8192
+    assert striped.data[end:] == white.data[end:]
+    assert hashlib.sha256(striped.data).hexdigest() == "569ddcade2e796bc41dda572678a54bf8fde2bdeb2d199b6d6a78a5cf7b0ef8a"
+    assert hashlib.sha256(white.data).hexdigest() == "9242375197b5c2a1a2460e75e77f53f78abde2b387c48e395bb4ee8c39d3adae"
+
+
 def test_traced_environment_roles(tmp_path):
     from harness import function, structure
     compiler = shutil.which("clang")

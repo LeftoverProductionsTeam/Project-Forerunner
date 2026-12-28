@@ -1,5 +1,56 @@
 # Forerunner test evidence
 
+## CE RGB reflection masks
+
+Forerunner 46ac9db0903. Applied OpenRemix 0012 to temporary copies
+of the 12 affected files after patches 0001–0011 at 13c3a1001be4.
+Verified the final patch applies cleanly and differs from the tested
+source only by attribution comments. No changes to the provider cache.
+
+* Seven selected cases in `tools/test_mcc_environment_shader.py` passed
+  in 4.02 s. Two new compiled cases cover the SDK with and without the
+  mask extension, each with four runtime capability combinations.
+  Process peak commit 92.7 MiB. Staged snapshot 3,221,189 bytes.
+* Compiled and validated all 51 path-tracing variants using the pinned
+  generator definitions, glslangValidator and spirv-val for Vulkan 1.2.
+  Staging snapshot 15,140,876 bytes. No embedded shader bundle or GPU
+  output was tested.
+* Win64 object compilation passed for diagnostics, materials, path-trace
+  rendering and the CE shader and provider units before the final
+  discovery and logging edits. Peak commit 357.3 MiB. A separate native
+  CPU test linked the provider material implementation. Identical inputs
+  reused a material. Changing normal to mask, repeat, gloss, detail UV,
+  detail page and baked page produced seven distinct states in total.
+  Rejected simultaneous normal and mask, missing bitmap and zero repeat.
+  Peak commit 217.4 MiB.
+* The existing Vulkan receipt check passed with synthetic upload, missing
+  provider support, composition and fallback records. It exercises the
+  parser only. Source-only scratch was disposed. The storage guard reported
+  7,077,573,994 bytes used against a 34,359,738,368 byte budget.
+
+Read-only inspection found no dedicated RGB flag among 238 CE609 and
+162 stock Xbox environment rows across eight caches of each format.
+
+The opt-in `test_ce_reflection_probes` case in
+`tools/test_mcc_environment_shader.py`
+passed on `FORERUNNER_TEST_FISSUREFALL=Latest/maps_ce/fissurefall.map`
+(59be0cda8bc9). Use its `reflection_probes` helper in a fresh private
+workspace. Each cache reopens with 2,382 tags. Only shader 2352 switches
+to the custom RGB565 mask. Floor 2361 retains the shared normal.
+The striped 569ddcade2e7 and white 9242375197b5 copies differ only in
+8,192 mask bytes and the checksum. The original hash, BSP bytes, model
+and unrelated tag data matched. Disposed both copies (31,215,168 bytes).
+Compare these inputs at the same visible floor and camera in Classic,
+Ray and Path modes before claiming rendered channel response.
+
+Guarded one-worker Win64 compilation of the final discovery unit and
+provider against both SDK headers passed. Peak commit 52.2 MiB,
+minimum available RAM 9,166 MiB and commit 4,148 MiB. Disposed
+1,163,657 staged bytes. The guarded private link was deferred at
+3,797 MiB commit headroom against the 4,096 MiB incremental minimum.
+The linked authoring catalog, new renderer DLL, gameplay and installation
+remain unverified.
+
 ## Ark Preview 70 — private Win64 candidate
 
 Forerunner dc13b5ebac2 on ChupathingyCE f901146bd0d3, patches 0001–0070.

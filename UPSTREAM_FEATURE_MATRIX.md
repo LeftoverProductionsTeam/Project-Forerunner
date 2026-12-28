@@ -1,5 +1,19 @@
 # Forerunner upstream feature matrix
 
+## Halo CE environment reflections — partially integrated
+
+[OpenRemix contributors, Apache-2.0](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb)
+supply the Vulkan backend. [Patch 0012](tools/openremix-patches/0012-sample-halo-specular-masks.patch)
+is Forerunner work in 46ac9db0903. It follows the existing CE
+`rasterizer_xbox_environment.c` reflection combiner, which uses a
+separate RGB texture and gloss alpha. The preview previously dropped
+both for this flag. The patch also invalidates cached materials when
+mask role, detail layers, repeats or baked page change. It reuses
+the existing texture slot and history surface. Validation covers
+individual shaders and CPU material handling. The matching Win64
+package and rendered comparisons remain open. This does not establish
+LT2 parity, unrestricted per-channel reflectance or dynamic model parity.
+
 ## Development e8c7453806f → aeb8099a8f0
 
 Stable v0.9.3 eda0408063 and Nightly 0b53ca8218 were unchanged at review.

@@ -1,5 +1,30 @@
 # Spark–Forerunner integration contract status
 
+## CE environment reflection masks — 46ac9db0903
+
+Development only. On Win64 CE clients read `world_tracing` in
+`--spark-authoring 1`. Missing or false `rgb_mask_binding_compiled`
+means no RGB binding. True means the client can request the extension.
+It does not confirm the loaded provider, GPU or rendered result.
+
+* Use the existing `shader_environment` (`senv`) on opaque Halo 1 BSP
+  surfaces. Set **Bump map is specular mask**, provide an RGB bitmap in
+  the bump slot and use finite repeats from 0.0001 to 1024 per axis.
+  The runtime uses the authored scalar when positive runtime scales are
+  unavailable. That slot can carry a tangent normal with the flag off.
+  Preserve gloss alpha, cutout coverage, detail layers and baked lighting.
+* Recompile and reload the map. No new sidecar, LiveLink operation,
+  replication or host rule. This is local presentation. Select Lighting → World
+  Tracing on Vulkan with a supported RTX GPU, or set
+  `display.world_tracing` to `off` (default), `ray` or `path`.
+  Private Play can supply `HALO_WORLD_TRACING`.
+* Require the provider's repeated-normal and RGB-mask capabilities.
+  Check `traceEvents` for `native RGB reflection masks` uploaded/requested
+  for the intended map and BSP, then check composition before the HUD.
+  A partial count warrants checking the bitmap, repeat and upload budget.
+  A missing capability keeps the gloss path. A native raster fallback
+  does not verify the traced result. Confirm actual appearance separately.
+
 ## Halo 2 MCC — scripted props in Ark Preview 70
 
 Private build, pending gameplay verification. Preview 68 lacks this fix.

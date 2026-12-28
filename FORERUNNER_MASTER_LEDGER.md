@@ -1,5 +1,14 @@
 # Forerunner engineering checkpoint
 
+## CE environment reflections — 46ac9db0903
+
+Win64 Vulkan preview, private development only. The two SDK cases
+and one CE cache readback bring the scoped count to 920. The native
+material cache and 51 individual path-tracing shader variants passed
+focused checks. A matched client and provider build, linked Spark
+discovery and a traced map with a dedicated RGB mask remain open. [Evidence](TEST_EVIDENCE.md#ce-rgb-reflection-masks).
+The installed provider and Ark Preview 68 remain unchanged.
+
 ## Win64 dc13b5ebac2 — private Ark Preview 70
 
 Scripted Halo 2 Jolt props and Halo 2/3 model shader preparation
@@ -534,11 +543,14 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 917 distinct scoped cases passed across revisions.**
+**Grouped verification — 920 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-897 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. The two new compiled cases exercise
+900 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. The two additional SDK cases
+cover CE RGB mask selection and fallback. One test compares two CE
+reflection inputs after reopening them. The shader variants and
+native material probe are supporting evidence only. Two earlier cases exercise
 script-created Jolt bodies and geometry coverage during shader warmup.
 Additional map samples do not change the count. Patch 0067 adds one compiled check
 for matching the active MCC level, fallback and reader lock order.
