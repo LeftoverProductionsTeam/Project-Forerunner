@@ -448,8 +448,11 @@ the first return. Both views rendered the checkpoint and took damage.
 Settings → Gameplay confirmed Defaults, save, reopen and Cancel.
 The resulting 2x game had 2 + 8. On loopback, holding local choices
 constant, host None vs 2x gave 1 + 4 vs 2 + 8. Peer actor handles
-matched in 10/10 samples per rule. Keep allied exclusions, legacy
-saves, mid-flight Continue and extended network combat open.
+matched in 10/10 samples per rule. Latest B30 Normal Off vs 3x placed
+20 vs 60 Covenant, unchanged Marine squads (4 + 5) through landing.
+Latest continued Previous 20b7a857 B40 at tick 1003 with the five
+existing enemies intact despite 3x. Later legacy spawns, mid-flight
+Continue and extended network combat remain open.
 
 Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
 rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra

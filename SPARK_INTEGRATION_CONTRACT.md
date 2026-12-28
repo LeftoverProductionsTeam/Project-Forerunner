@@ -278,7 +278,11 @@ with two profiles (2 + 8 after the checkpoint and first recovery).
 Settings → Gameplay verified Defaults, OK and Cancel through live 2x
 play. System Link loopback used host Extra Enemies (None or 2x) despite
 different local settings. The two squads totalled 5 or 10 respectively.
-Service intervals, legacy saves and Internet sessions remain unverified.
+On installed B30 Normal, Off and 3x placed 20 and 60 Covenant
+respectively while nine Marines landed in each run. Latest continued
+a Previous 20b7a857 B40 save with the five existing enemies intact.
+Later legacy spawns, live AI service intervals and Internet sessions
+remain unverified.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement

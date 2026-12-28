@@ -1,5 +1,50 @@
 # Forerunner test evidence
 
+## CE campaign — The Silent Cartographer allied insertion
+
+Latest f7dfe566, stock B30 a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
+Two isolated fresh profiles. Selected Campaign → New Game → The Silent
+Cartographer → Normal. Same 640×480 Vulkan, fixed step, 60 cap and
+0.5 s actor samples as B40 below. Unskipped opening. Only Bigger
+Battles changed. Group live actors by team, encounter and squad.
+At tick 75, encounter 21's eight Covenant squads had 1/5/1/3/2/3/3/2
+with Off and 3/15/3/9/6/9/9/6 with 3x. Marine encounter 22 had 4 + 5
+in both runs. Through tick 1200 the Marine squad counts agreed at all
+81 common samples including 76 nonempty. Attached Marines fell from
+nine at 1080 to seven, six, three, two and zero at 1155, 1170, 1185,
+1200 and 1215 respectively. All nine were alive at 1215. Casualties
+subsequently differed. Both reached tick 1815 with no rewind, saved
+and exited 0. This checks allied exclusion and disembarkation, not
+a mid-flight restore or enemy reserve passenger release.
+
+- Off 4000 7e9b5c7976e77987f59a35b402cbc56002477f921fae9df939ffb02729b1c8a8
+- 3x 4000 595fc9703c42a1e0584874cca824693ff8fe3014775d52d819686e3cd5556739
+
+Wall times 53.72/54.02 s, peak commit 2798.4/2814.1 MiB. Desktop
+VRAM delta 531 MiB. Temporary stages 1,388,684,214 and 1,404,209,826
+bytes, disposed sequentially.
+
+## CE campaign — loading a pre-Bigger Battles save on Latest
+
+Ran isolated copies of Previous 20b7a857cf9ae3f6e63f9981efb777a75395919b961510de49f6dcf7ffa2bfcb
+and Latest f7dfe566 with matching stock B40 and UI maps. No launch from
+either installation. Created a fresh profile with levels unlocked on the
+older build, which predates campaign.bigger_battles. B40 Normal, pause
+after 1140. Cancelled Restart Level, chose Save and Quit and exited.
+Copied only the disposable blam.sav, SaveMeta.xbx, profile checkpoint,
+z/lastprof.txt and z/savegame.bin to a fresh test save root. New config
+3x. Campaign → Continue restored tick 1003, BSP 3, full shields and
+health, ammo 360 + 108, location (37.586, 33.329, 47.950). Encounter 16
+squads 1 and 2 were already present as 1 + 4, still 1 + 4 at 1080.
+This checks legacy load and no duplication of survivors. It does not
+exercise a later spawn or prove compatibility with all older layouts.
+Save and Quit worked again. Exit codes 0/0. 84.11/21.34 s, peak commit
+3060.9/2546.3 MiB. Desktop VRAM delta 770 MiB. Stage 2,590,244,032
+bytes disposed. Both installed builds and user profiles left untouched.
+
+- Previous profile checkpoint c43059447f39beea5b454ce1957af95048c09540eb017362798eacd041181351
+- Latest resume frame 880 0ab31bde63535edad6919e4d38cdb82b1ccd8707f7528c89a6f594040e74efbc
+
 ## CE campaign menus — private Win64
 
 Candidate cc4623a5f496366fae108c1af4215e2d01180b0a4ff4770fcfaa9e870418597f
