@@ -1,5 +1,77 @@
 # Forerunner test evidence
 
+## Private ODST 20 — ONI Alpha Site checkpoint and Chasm Ten
+
+Local main 42d409cc94. Private Win64 companion SHA-256
+f6f3caae2d5fb42cae5f063731594511740019c116c75f6d59b1e5549ac7261b,
+51,794,944 bytes. ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca
+plus the existing 20 patches. SDL3 3.4.16 matched the installed library
+1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0.
+[Contributor records](CONTRIBUTORS.md) include BirchWoodGod's play driver
+and the follow logic by Jonas Volman, BirchWoodGod and Milenko.
+
+Two sequential isolated MCC sessions, --mode=halo3odst, Vulkan 640×480
+capped at 30 FPS. Normal mission scripts for sc130, cinematics off,
+dummy audio, networking and updates off. Per-level frame statistics
+exclude the first 150 samples except the entry-inclusive maximum.
+
+**Solo ONI Alpha Site recovery passed.** Normal, no forced location,
+no arena insertion, no walker. The automatic save retained script clock
+42, zone set 0 and structure BSP 3. Killed player 0 at 255 with unit_kill.
+At 347 the game reverted and restored the script clock to 42. At test
+ticks 120 and 410 @pos reported identical (267.73, 2.43, 14.72), local
+BSP 0 leaf 2596. The structure and local indices come from different
+logs. Reviewed 165 and 445 captures. Both showed a solid bridge, nearby
+character, weapon and HUD. Exit 0 at 620. BMP SHA-256 before disposal
+4a2143a774585fdeeabe83e28612ef06f8ebdbaa7162e945edb0a0b8fa55168b and
+d035ced374e4989004104ca727ef18748c134a81aeae44af612541244af825de.
+No process restart, mission completion or multiplayer recovery claim.
+
+**Chasm Ten failed wave advancement.** MCC l200 insertion 6, Easy,
+seven spare lives, HALO_H3_SURVIVAL=1, HALO_H3_RUN=play:75,
+HALO_H3_NAV_ACTORS=1, survival and AI1 logging on. Set 1, round 1,
+wave 1 placed five of five squads, five enemies. At 1885 the AI log
+reassigned e3610000, e3640003 and e3650004 to survival_bottom_far_left.
+This does not establish physical travel. At 75 s survival_mode still
+waited on survival_wave_living_count below the cleanup threshold,
+since 17 s. One driver stall, zero forced waits, zero navigation
+assists. No next wave. Exit 0 was the time limit. 18 BMPs. The first
+showed a corridor and the last a very dark view with HUD. Their SHA-256
+values were 6e2fce2e966ca614f8449e406c2ee038f55b371692336db6339598e570f6e11f
+and 34a52c12419b2faaff315d3e7dc0943c0be533ef0828ef5693cc14673cb4f13b.
+No numerical claim on missing starts, score or path-search improvement.
+Future changed runs should retain complete follow and position summaries.
+
+| Session | Wall s | Frames | P95 / P99 / max ms | Max incl. entry ms | Peak commit MiB | Session bytes |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| sc130 | 64.98 | 922 | 34.260 / 37.451 / 54.037 | 895.841 | 3719.4 | 903458437 |
+| l200 | 111.61 | 2160 | 54.294 / 85.340 / 233.065 | 1096.716 | 6044.3 | 902482867 |
+
+**Build and storage.** Disposable index, autocrlf off, portable --halo2
+--game-browser with PGO and LTO off. Upstream FFmpeg 7.1 digest verified.
+The Git sh fallback alone failed after 67.84 s configure and 4.44 s
+media preparation because ../src/configure resolves a path with spaces.
+In the disposable FFmpeg tree expose src inside its build folder via
+local file hardlinks to the extracted source, invoke sh.exe src/configure
+with --prefix=../out and the upstream codec/target flags, then run
+mingw32-make.exe SHELL=sh.exe with the admitted worker count. Compile
+the Ninja FFmpeg stamp separately at -j1 to avoid nested parallelism.
+No tracked build script or system settings changed.
+
+Successful grouped build under the shared guard, four workers. Configure
+68.70 s, media 89.98 s, compile/link 137.80 s, peak tree commits
+121.9 / 213.2 / 897.2 MiB. Existing Expat LNK4217 warnings. Minimum
+available RAM/commit 13830/20387 MiB while building and 12438/16205 MiB
+in play. Peak desktop VRAM delta 1465 MiB. Sampled temporary logical
+bytes 1269529989 after link, 3075471293 after both games including
+hardlink names. Both disposable trees removed. No new retained cache.
+Build before and after 7077521227 of 34359738368 bytes, including
+110997713 Windows x64 object bytes, 11011364 downloads, 271372479 bgfx
+and 933938077 toolchain. Latest 3388472358, Previous 2507067452,
+playtest-data 1175320923. Both installed CE executable names matched
+f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f.
+Installed Ark c1df9d55 unchanged. No promotion or scoped count change.
+
 ## Ark Preview c1df9d55 — split-screen mission transitions
 
 **Halo 2 local transition passed with a test win.** Installed Win64

@@ -110,6 +110,14 @@ the browser policy. Compiled and native logic checked. No new authored
 data, protocol, Spark serialization or live-edit requirement. Attribution
 and source revisions in CONTRIBUTORS.md.
 
+## Private ODST 20 — linked and rendered, partial
+
+ChupathingyCE f901146bd0 with existing patches 0001–0020, Win64 f6f3caae.
+ONI Alpha Site solo bridge recovery passed in-session. Chasm Ten wave
+one did not advance during 75 s with the navigation override. No verified
+movement improvement from 0019/0020. [Credits](CONTRIBUTORS.md) and
+[run evidence](TEST_EVIDENCE.md). Installed companion remains at 12.
+
 ## ODST Firefight navigation — private, partial
 
 Ark f901146bd0, patches 16–18. ChupathingyCE #3699 and #4068 floor

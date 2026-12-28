@@ -91,15 +91,19 @@ and online acceptance remain open. See TEST_EVIDENCE.md.
 Private ODST 20 (d8f9fab524) consolidates the previously delegated
 short pursuit change. All 20 patches applied and reversed on the pinned
 14-file source subset. Credits passed. The isolated native short pursuit fixture passed.
-Both modified Win64 objects compiled together with the full patch series.
-Full companion linking, actual enemy movement and wave completion remain
-unverified. Object compilation adds no gameplay cases to the counter.
+The complete private Win64 companion f6f3caae linked with Vulkan and
+FFmpeg. ONI Alpha Site (sc130) restored the player on the bridge and
+recovered the script checkpoint at 42 after a forced death. Both views
+before and after showed the bridge, ally, weapon and HUD. This closes
+the solo in-session bridge checkpoint check only.
 
 Private ODST 19 (8afbe064eb) changes only the opt-in wave test player.
-The isolated native wave route fixture passed. Repeat the level 18
-Chasm Ten case with unchanged settings after a companion build.
-Check native actor movement and missing starts separately from player path
-searches and wave completion. No promotion or change to the scoped count.
+The isolated native wave route fixture passed. The combined level 20
+build repeated the level 18 Chasm Ten case. Five enemies spawned but
+the first wave still had not advanced at 75 simulated seconds. One
+driver stall, no forced waits. Task reassignments do not verify enemy
+movement. No separate progression, promotion or scoped case credit.
+See [the grouped results](TEST_EVIDENCE.md).
 
 Private ODST 18 loaded 29405 additional Chasm Ten navigation surfaces.
 Actors used them, but the initial wave stalled with four survivors. No
