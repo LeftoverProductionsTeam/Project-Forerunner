@@ -316,6 +316,7 @@ static struct
 	in, and watching */
 	boolean aim;
 	boolean aim_ai;
+	long aim_ai_tick;
 	/* (this fork) debug.network_test_cheat: "teleport" or "fly" */
 	char cheat[16];
 	real cheat_height;
@@ -592,6 +593,7 @@ static void network_test_read_settings(
 	network_test.kill_interval = (real)config_real("debug.network_test_kill");
 	network_test.shoot_interval = (real)config_real("debug.network_test_shoot");
 	network_test.aim_ai = config_boolean("debug.network_test_aim_ai") != 0;
+	network_test.aim_ai_tick = network_test.aim_ai ? config_integer("debug.network_test_aim_ai_tick") : 0;
 	network_test.aim = network_test.aim_ai || config_boolean("debug.network_test_aim") != 0;
 	network_test.watch = config_boolean("debug.network_test_watch") != 0;
 	snprintf(network_test.cheat, sizeof(network_test.cheat), "%s", config_string("debug.network_test_cheat"));
@@ -2868,7 +2870,12 @@ void network_test_update(
 #endif
 	/* (this fork) */
 	if (network_test.aim && game_in_progress() && !main_menu_loaded)
-		network_test_aim();
+	{
+		if (network_test.aim_ai_tick > 0 && game_time_get() < network_test.aim_ai_tick)
+			test_input_hold_fire(FALSE);
+		else
+			network_test_aim();
+	}
 	if (network_test.watch && game_in_progress() && !main_menu_loaded)
 		network_test_watch();
 	if (network_test.cheat[0] && game_in_progress() && !main_menu_loaded)

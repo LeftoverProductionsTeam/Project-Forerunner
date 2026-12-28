@@ -1,5 +1,52 @@
 # Forerunner test evidence
 
+## Halo CE A50 — gunfire against restored campaign AI
+
+Private Win64 397832a540f7db69064c98fdfd80c8a9f1f204a8b51c561f779d93c03dee19ad.
+Incremental compile 7.61 s, peak commit 203.5 MiB. For the Windows
+campaign suite select FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_HANGAR=combat
+and FORERUNNER_TEST_EXECUTABLE. The first attempt left both snipers
+at 68 rounds and failed to establish combat. A diagnostic also tried
+to read a position for a dead player. In the accepted fixture, stock
+A50 hangar_cov_first_floor/grunts_y replaces the distant hallway group.
+Same two private Windows processes with a fresh relaunch. Scripted
+placements, section switches, saves and encounter orders. Decisions
+enabled at tick 1951. Test input targets visible enemies through the
+ordinary aim and trigger path, without health writes or extra ammo.
+
+Checkpoint 1501, 21,290,356 B. Host slot 1 → 0, guest 0 → 1.
+Rewinds at 1741 and 1801. Both peers restored 68 sniper rounds each
+before firing. Host ammo consumption observed on both processes.
+Through tick 2430, 21 paired living player samples with zero position
+difference. 143 matched actor snapshots, 572 unit comparisons. Four
+original Grunts restored, six cleared stayed gone, three common moving,
+damaged and dead. No persistent divergence. Max position error 0.18311
+world units. As with earlier actor checks, 390 dead-body comparisons
+normalize nonpositive overkill to zero, raw maximum difference 1.244445.
+Guest Vulkan frame 58a1737ecd30d3c67fa54a4558ce47beeb448132fd2d03aa1acaab0d88da7a2b.
+Elapsed 126.58 s, staged 2,509,776,893 B, largest job commit 2494.6 MiB,
+desktop VRAM delta 312 MiB. Solo save unchanged, no guest checkpoint.
+This was local automated gameplay. No public or separate-PC claim.
+
+With FORERUNNER_TEST_COOP_HANGAR=combat-late the two stock start flags
+were exchanged. Only the first guest used test aim and trigger input.
+The host changed from slot 1 to 0 as above. Only guest slot 1 spent
+sniper ammunition. Both processes saw all four defenders damaged and
+dead, two moved before death. 142 paired snapshots, 568 comparisons,
+max position error 0.12439, no persistent divergence. 523 nonpositive
+corpse samples normalized, maximum raw difference 2.366667. Join after
+tick 2430. Third process sampled ticks 2730–2940. All three agreed
+on the three players and carried ammunition in the final four matched
+player observations. The late client had 26 matched actor checks in
+the final window. No dead defender returned alive and none of the six
+earlier cleared handles returned. This permits expired corpses. It does
+not prove kill credit, every animation or complete campaign progression.
+Guest Vulkan frame bcd632f7f58244079a3eb7d58e8a278015d68276f310114b52b4b131c10f3e8e.
+144.27 s, 3,657,811,153 B staged and disposed. Largest process tree
+2565.2 MiB, desktop VRAM delta 292 MiB. The comparison's negative
+controls rejected an unrelated kill, one-sided death and an unchanged
+ammunition count on one peer. No player-facing change or repackaging.
+
 ## Installed Win64 0e7dc613eb — Ark Preview 55
 
 Both Latest/forerunner.exe and Latest/halo.exe reported 0e7dc613,

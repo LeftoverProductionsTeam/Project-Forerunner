@@ -1,5 +1,15 @@
 # Forerunner engineering checkpoint
 
+## Halo CE A50 — combat and late joining after Continue
+
+Two private Win64 runs verified ordinary host and guest weapon input
+after a disk Continue, reversed lobby order and a second section rewind.
+Three common Grunt deaths with the host firing. Four with guest fire,
+followed by a third local process joining without reviving the dead.
+Assisted setup on one computer. These checks close this stock hangar
+case, not full campaign progression or online acceptance.
+[Exact scopes, snapshots and costs](TEST_EVIDENCE.md).
+
 ## Installed Win64 0e7dc613eb — ChupathingyCE channels and Preview 55
 
 Nightly 0b53ca8218 remains the default. Stable v0.9.3 compared separately.
@@ -379,16 +389,20 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 887 distinct scoped cases passed across revisions.**
+**Grouped verification — 890 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-876 distinct focused cases plus eleven integrated Windows campaign cases.
+877 distinct focused cases plus thirteen integrated Windows campaign cases.
+A50 added one combat comparison check with negative controls and two
+local gameplay cases, host firing and guest firing with late join.
+Only the new combat windows count. Earlier recovery checks remain
+credited once.
 The eleven new focused cases cover damage feedback, indoor casting
 and all nine ChupathingyCE Halo 2 tag-map checks. The two-process
 mixed-file comparison, The Storm passenger regression, Cairo Station
 render, attribution and expanded clock and discovery checks add no
 separate credit.
-The eleventh is B30 Continue in flight after reversing lobby order.
+The eleventh Windows case is B30 Continue in flight after reversing lobby order.
 Only this new session counts. The two expanded compiled cases and
 the failed baseline earn no additional credit.
 Added the swapped-start and bounded actor capture checks and one

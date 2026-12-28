@@ -195,7 +195,7 @@ int main(void) {
 """)
 
 
-def _check_hangar_return(host, guest, tick, change, rewind, saved, net):
+def _check_hangar_return(host, guest, tick, change, rewind, saved, net, *, combat=False):
     """Stock A50. Co-op clocks continue across a rewind. Compare full salted unit IDs."""
     import math
 
@@ -223,7 +223,8 @@ def _check_hangar_return(host, guest, tick, change, rewind, saved, net):
         assert len(samples) >= 3 and all(ids == samples[0] for ids in samples), (start, end, samples)
         return samples[0]
 
-    keep, erase, late = (3, 28, 0), (3, 29, 0), (3, 27, 0)
+    keep = (3, 7, 15) if combat else (3, 28, 0)
+    erase, late = (3, 29, 0), (3, 27, 0)
     if not saved:
         early = check_window(tick - 105, tick - 75, 2, {keep: 4, erase: 6})
         saved["kept"] = check_window(tick - 30, tick, 2, {keep: 4, erase: 0})
@@ -242,6 +243,68 @@ def _check_hangar_return(host, guest, tick, change, rewind, saved, net):
                             saved["cleared"] | new)
     assert restored == saved["kept"]
     return dict(hangar=len(restored), erased=len(saved["cleared"]), control=len(new), revert=rewind)
+
+
+def _check_hangar_combat(traces, timeline, saved, fire, net, actors):
+    """Only count the saved troops, never a different squad or a despawn."""
+    from dataclasses import replace
+
+    windows = []
+    for rows in traces:
+        window = {}
+        for tick, state in rows.items():
+            if tick < fire - 6:
+                continue
+            assert state.bsp == 2 and saved["cleared"].isdisjoint(state.actors), (tick, state.bsp)
+            window[tick] = replace(state, actors={i: a for i, a in state.actors.items() if i in saved["kept"]})
+        windows.append(window)
+    matched = [(a, b) for a, b in net.pair_ticks(*timeline) if min(a, b) >= fire]
+    assert len(matched) >= 10, matched
+    spent = set()
+    for a, b in matched:
+        for slot in (0, 1):
+            pair = [timeline[i][tick]["players"][slot] for i, tick in enumerate((a, b))]
+            if all(p["alive"] and any(tag == "85e" and ammo < 68 for tag, ammo in p["weapons"]) for p in pair):
+                spent.add(slot)
+    report = actors.compare(*windows, minimum_snapshots=120, require_damage=True)
+    stats = report["stats"]
+    origins = {i: u["position"] for i, u in next(iter(windows[0].values())).actors.items()}
+    diagnostic = (spent, origins, timeline[0][matched[0][0]]["players"], stats,
+                  report["problems"], report["divergences"][:4])
+    assert spent and report["verdict"] == "PASS" and stats["deaths"]["common"] and stats["damaged_units"]["common"], diagnostic
+    return dict(fire=fire, shots_by=sorted(spent), stats=stats)
+
+
+def test_hangar_combat_requires_recovered_death_and_spent_ammo():
+    """Neither an unrelated casualty nor a local-only hit qualifies the recovery."""
+    import forerunner_actor_check as actors
+    import net_compare as net
+
+    def run(fault):
+        traces, players = [], []
+        for guest in (False, True):
+            trace, samples = {}, {}
+            for tick in range(294, 721, 3):
+                units = {}
+                for handle in ("a0000001", "b0000002"):
+                    killed = tick >= 360 and (handle == "b0000002" or
+                                              (fault != "unrelated" and not (guest and fault == "lag")))
+                    units[handle] = dict(position=(min(tick, 360) / 10, 0., 0.), definition="grunt",
+                                         tracked=not killed, dead=killed, parent=None, seat=-1,
+                                         body=0. if killed else 1., shield=0.)
+                trace[tick] = actors.Snapshot(tick, units, bsp=2)
+                if tick % 30 == 0:
+                    ammo = 68 if tick < 360 or (guest and fault == "ammo") else 67
+                    samples[tick] = {"players": {slot: dict(weapons=[("85e", ammo)], alive=True)
+                                                 for slot in (0, 1)}}
+            traces.append(trace)
+            players.append(samples)
+        return _check_hangar_combat(traces, players, dict(kept={"a0000001"}, cleared=set()), 300, net, actors)
+
+    assert run(None)["stats"]["deaths"]["common"] == 1
+    for fault in ("unrelated", "lag", "ammo"):
+        with pytest.raises(AssertionError):
+            run(fault)
 
 
 def _check_hangar_active(host, guest, wake, saved, net):
@@ -269,7 +332,7 @@ def _check_hangar_active(host, guest, wake, saved, net):
 
 
 def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
-                      guest_credit=False, dropship=False, hangar=False, late_hangar=False, live_hangar=False, airborne=False):
+                      guest_credit=False, dropship=False, hangar=False, late_hangar=False, live_hangar=False, combat_hangar=False, airborne=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -332,8 +395,20 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
 
     initial = set()
 
+    # The hallway squad is behind solid structure from both test flags.
+    # Use A50's actual first-floor defenders for the shooting case.
+    encounter = "hangar_cov_first_floor" if combat_hangar else "hangar_lefthall_cov"
+    squad = "grunts_y" if combat_hangar else "grunts_a"
+    flags = ("hangar_teleport_flag", "player1_extract_base")
+    if combat_hangar and late_hangar:
+        flags = flags[::-1]
+
     def launch(continuing):
         phase = "continue" if continuing else "save"
+        # Use the checkpoint's simulation clock. Allow the section revert,
+        # restored ammo check and live encounter order before the first shot.
+        combat = combat_hangar and continuing
+        fire_tick = saved["tick"] + 15 * net.TICKS_PER_SECOND if combat else None
         host_ip, guest_ip = "127.0.0.215", "127.0.0.216"
         late_ip = "127.0.0.217"
         late_log = None
@@ -359,6 +434,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.1" if dropship or hangar else "1"
                 if airborne:
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.2"
+                if combat and (not late_hangar or copy is guest):
+                    env.update(HALO_NETWORK_TEST_AIM_AI="1", HALO_NETWORK_TEST_AIM_AI_TICK=str(fire_tick))
                 if dropship and continuing:
                     env["HALO_NETWORK_TEST_ITEMS"] = "1"
                 if copy is host:
@@ -381,9 +458,9 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             env["HALO_NET_COOP_ENEMIES_MODE"] = "none"
                         setup = "" if continuing else (
                             "42 (ai false)|43 (switch_bsp 2)|"
-                            "44 (object_teleport (unit (list_get (players) 0)) hangar_teleport_flag)|"
-                            "44 (object_teleport (unit (list_get (players) 1)) player1_extract_base)|"
-                            "45 (ai_place hangar_lefthall_cov/grunts_a)|45 (ai_place hangar_righthall_cov/grunts_a)|"
+                            f"44 (object_teleport (unit (list_get (players) 0)) {flags[0]})|"
+                            f"44 (object_teleport (unit (list_get (players) 1)) {flags[1]})|"
+                            f"45 (ai_place {encounter}/{squad})|45 (ai_place hangar_righthall_cov/grunts_a)|"
                             "48 (ai_erase hangar_righthall_cov)|50 (game_save_totally_unsafe)|")
                         t = 5 if continuing else 53
                         env["HALO_NETWORK_TEST_CUES"] = setup + (
@@ -395,9 +472,9 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             # This stock squad waits for an encounter order. Drive the
                             # native encounter, never the individual unit transforms.
                             env["HALO_NETWORK_TEST_CUES"] += (
-                                f"|{t+10} (ai true)|{t+10} (ai_force_active hangar_lefthall_cov true)"
-                                f"|{t+10} (ai_magically_see_players hangar_lefthall_cov)"
-                                f"|{t+10} (ai_attack hangar_lefthall_cov)")
+                                f"|{t+10} (ai true)|{t+10} (ai_force_active {encounter} true)"
+                                f"|{t+10} (ai_magically_see_players {encounter})"
+                                f"|{t+10} (ai_attack {encounter})")
                     elif ending:
                         # Cues count from both players having units, after the insertion.
                         env["HALO_NETWORK_TEST_CUES"] = (
@@ -485,7 +562,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     baseline = int(rewinds[-1][1]) if dropship or hangar else max(ticks)
                 # Leave time for boarding, clearing the pad and replicated replacement samples.
                 seconds = 30 if airborne and continuing else 16 if dropship and continuing else 10 if scaled else 5
-                if min(ticks) >= baseline + seconds * net.TICKS_PER_SECOND:
+                until = fire_tick + 15 * net.TICKS_PER_SECOND if combat else baseline + seconds * net.TICKS_PER_SECOND
+                if min(ticks) >= until:
                     break
             else:
                 # Dense actor traces push the checkpoint events well outside the tail.
@@ -582,13 +660,17 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
             import forerunner_actor_check as actors
             # Leave headroom beyond the requested actor window before stopping.
             through = baseline + 9 * net.TICKS_PER_SECOND + 3 if live_hangar else None
+            if combat:
+                through = min(net.latest_tick(log) for log in [*logs, late_log]) - 15 if late_log else fire_tick + 14 * net.TICKS_PER_SECOND
             traces = [actors.parse_log(log, role, controls=(dropship or hangar) and role == "host",
                                        through_tick=through)
                       for log, role in zip(logs, ("host", "client"))]
             if hangar:
                 # The stock A50 issue is 64 reserve plus four loaded, above pickup capacity.
                 # A low host count must not pass merely because the guest matches it.
-                for h, g in paired[-3:]:
+                ammo_pairs = [(h, g) for h, g in paired if not combat or max(h, g) < fire_tick]
+                assert len(ammo_pairs) >= 3, (phase, ammo_pairs)
+                for h, g in ammo_pairs[-3:]:
                     for sample in (samples[0][h], samples[1][g]):
                         for player in sample["players"].values():
                             assert ("85e", 68) in player["weapons"], (phase, h, g, player)
@@ -597,12 +679,20 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 result["sniper_rounds"] = 68
                 result["host_slot"] = next(iter(roles[0]))
                 result["hangar"] = _check_hangar_return(*traces, result["tick"], int(change[1]),
-                                                        baseline, hangar_saved, net)
+                                                        baseline, hangar_saved, net, combat=combat_hangar)
                 if late_log:
                     assert not list(late["saves"].rglob("coop-host.bin"))
                     late_rows, _, errors = net.parse_log(late_log)
                     assert not errors, errors[:2]
-                    third = actors.parse_log(late_log, "client")
+                    third = actors.parse_log(late_log, "client", through_tick=through)
+                    # A corpse can be collected before a new client arrives.
+                    # Its saved handle must never be living again on any peer.
+                    casualties = set()
+                    if combat:
+                        for tick, row in traces[0].items():
+                            if fire_tick <= tick <= cutoff:
+                                casualties.update(i for i in hangar_saved["kept"] if i in row.actors and row.actors[i]["dead"])
+                        assert casualties, (fire_tick, cutoff)
                     joined = [*timeline, late_rows]
                     snapshots = [*traces, third]
                     pairs = [dict(net.pair_ticks(timeline[0], peer)) for peer in joined[1:]]
@@ -614,8 +704,11 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                         assert {row["local"] for row in rows} == {0, 1, 2}, ticks
                         for row in rows:
                             assert row["playing"] and set(row["players"]) == {0, 1, 2}, (ticks, row)
-                            for player in row["players"].values():
-                                assert player["alive"] and ("85e", 68) in player["weapons"], (ticks, player)
+                            for slot, player in row["players"].items():
+                                assert player["alive"], (ticks, player)
+                                assert sorted(player["weapons"]) == sorted(rows[0]["players"][slot]["weapons"]), (ticks, rows)
+                                if not combat or slot == rows[2]["local"]:
+                                    assert ("85e", 68) in player["weapons"], (ticks, player)
                     for peer in snapshots[1:]:
                         together = [(a, b) for a, b in net.pair_ticks(traces[0], peer) if a >= matched[-4]]
                         assert len(together) >= 15, len(together)
@@ -623,19 +716,30 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             host_row, other = traces[0][a], peer[b]
                             assert host_row.bsp == other.bsp == 2, (a, b, other.bsp)
                             for row in (host_row, other):
-                                assert hangar_saved["kept"] <= row.actors.keys(), (a, b, row.actors.keys())
+                                assert hangar_saved["kept"] - casualties <= row.actors.keys(), (a, b, row.actors.keys())
                                 assert hangar_saved["cleared"].isdisjoint(row.actors), (a, b)
-                            for unit in hangar_saved["kept"]:
+                                for unit in casualties.intersection(row.actors):
+                                    assert row.actors[unit]["dead"], (a, b, unit, row.actors[unit])
+                            for unit in hangar_saved["kept"] - casualties:
                                 x, y = host_row.actors[unit], other.actors[unit]
                                 assert x["definition"] == y["definition"] and not (x["dead"] or y["dead"])
                                 assert net.distance(x["position"], y["position"]) < .5, (a, b, unit)
-                    result["late"] = dict(after=cutoff, first=first, last=matched[-1], checks=len(together))
+                    result["late"] = dict(after=cutoff, first=first, last=matched[-1], checks=len(together),
+                                          casualties=len(casualties))
                 if live_hangar and continuing:
                     wake = re.search(r"network test: cue at tick (\d+):\s+\(ai true\)", text(logs[0]))
                     assert wake and int(wake[1]) >= baseline + 120, (baseline, wake)
                     for command in ("ai_force_active", "ai_magically_see_players", "ai_attack"):
-                        assert re.search(rf"cue at tick {wake[1]}:\s+\({command} hangar_lefthall_cov", text(logs[0]))
-                    result["active"] = _check_hangar_active(*traces, int(wake[1]), hangar_saved, net)
+                        assert re.search(rf"cue at tick {wake[1]}:\s+\({command} {encounter}", text(logs[0]))
+                    if combat:
+                        assert abs(int(wake[1]) - fire_tick) <= 2, (wake[1], fire_tick)
+                        combat_window = [{k: v for k, v in rows.items() if k <= fire_tick + 14 * net.TICKS_PER_SECOND}
+                                         for rows in traces]
+                        result["combat"] = _check_hangar_combat(combat_window, samples, hangar_saved, fire_tick, net, actors)
+                        if late_log:
+                            assert result["combat"]["shots_by"] == [next(iter(roles[1]))], result
+                    else:
+                        result["active"] = _check_hangar_active(*traces, int(wake[1]), hangar_saved, net)
                     result["start_moves"] = re.findall(r"Continue restored start from slot (\d+) to (\d+) in BSP (\d+)",
                                                        text(debug[0]))
                 return result
@@ -981,6 +1085,8 @@ def test_windows_campaign_sessions():
     FORERUNNER_TEST_COOP_DROPSHIP=1 checks B30 mid-drop rewinds, Continue, a party wipe and a Ghost replacement.
     FORERUNNER_TEST_COOP_HANGAR=1 checks A50 scaled squads after a BSP change, rewind and Continue.
     FORERUNNER_TEST_COOP_HANGAR=live resumes enemy decisions after the second rewind.
+    FORERUNNER_TEST_COOP_HANGAR=combat verifies ordinary gunfire against the recovered Grunts.
+    FORERUNNER_TEST_COOP_HANGAR=combat-late checks guest fire and a third machine after the kills.
     FORERUNNER_TEST_COOP_HANGAR=late also joins a fresh third machine after restoring the hangar.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
     """
@@ -1006,9 +1112,11 @@ def test_windows_campaign_sessions():
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
     airborne = os.environ.get("FORERUNNER_TEST_COOP_FLIGHT") == "1"
     dropship = os.environ.get("FORERUNNER_TEST_COOP_DROPSHIP") == "1"
-    late_hangar = os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "late"
-    live_hangar = os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "live"
-    hangar = live_hangar or late_hangar or os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "1"
+    hangar_mode = os.environ.get("FORERUNNER_TEST_COOP_HANGAR")
+    late_hangar = hangar_mode in ("late", "combat-late")
+    combat_hangar = hangar_mode in ("combat", "combat-late")
+    live_hangar = combat_hangar or hangar_mode == "live"
+    hangar = live_hangar or late_hangar or hangar_mode == "1"
     reserve = 12 if six else 8 if late_hangar or boarding in ("late", "historical") else 6 if hijack or ending else 5
     operation = "multiplayer" if hijack or six or ending or dropship or hangar or airborne else "gameplay"
     with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
@@ -1055,7 +1163,8 @@ def test_windows_campaign_sessions():
                                                     lossy=phase == "restore-loss")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase in ("scaled", "dropship", "hangar"),
-                                                   dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar, airborne=airborne,
+                                                   dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
+                                                   combat_hangar=combat_hangar, airborne=airborne,
                                                    multiple=phase == "profiles", ending=ending, guest_credit=guest_credit)
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
