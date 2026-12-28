@@ -1,5 +1,29 @@
 # Forerunner test evidence
 
+## Installed Win64 0e7dc613eb — Ark Preview 55
+
+Both Latest/forerunner.exe and Latest/halo.exe reported 0e7dc613,
+identical discovery and SHA-256
+f8efc287bf4a8c2605271d81bf237d1c756a3150eec5063322ed7b7b254164fa.
+Verified the default ChupathingyCE Nightly 0b53ca8218, SDL, all four
+companion declarations including offline ODST and the Preview 55 binary
+217b3c74fb0e09bf40f8f58ccf59894deeaae16dd5d62e27b696a6b5be13380e.
+Companion notices b0efa00689e5616b793f97d63f05a461022d74afde925f953c76776169f1d902.
+Installed credits include the OpenH1 flashlight, wall clearance and
+culling sources and ChupathingyCE shadow map author. Installed Spark
+catalog test passed. See [channel comparison](UPSTREAM_FEATURE_MATRIX.md).
+
+Hidden rendered simulation advanced on MegaWorld c0837526 / 3ebc17a6
+and original forest 941c55ae / 10ff8461. No new mission or survival
+completion claim. Windows incremental 8.17 s, 204.1 MiB peak commit.
+Map checks 30.94 and 30.92 s, 2350.8 and 1984.9 MiB peak commit.
+Update elapsed 373.97 s including contention for the shared slot.
+Latest 3,389,318,133 → 3,389,341,869 B. Previous unchanged at
+2,507,067,452 B. Win64 build tree 470,779,262 B, downloads 11,011,364 B,
+bgfx 271,372,479 B. Observed scratch 7,599,273,107 B against the
+32 GiB budget at staging. Removed the 1,366,580,858 B temporary
+Preview workspace after verifying its binary matched the installation.
+
 ## Ark Preview — Halo 2 and Halo 3 cross-edition checks
 
 ### Native evidence by patch level

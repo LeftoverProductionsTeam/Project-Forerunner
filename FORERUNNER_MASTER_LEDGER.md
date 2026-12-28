@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 0e7dc613eb — ChupathingyCE channels and Preview 55
+
+Nightly 0b53ca8218 remains the default. Stable v0.9.3 compared separately.
+The optional Preview adds selected development changes through #4372.
+Local mixed-file Lockout on 54 and Cairo Station Vulkan shade submission
+on 55 passed. The Storm passenger comparison passed on 53. Discovery,
+installed credits, map startup and both executable names passed on the
+release. Remaining gates include other levels, extended campaign play,
+independent hardware, cold stalls and full LT2 rendering parity.
+[Evidence](TEST_EVIDENCE.md) · [Credits](CONTRIBUTORS.md).
+
 ## Installed Win64 249aa8b346 — Halo CE co-op passenger recovery
 
 The Silent Cartographer passed Continue after a fresh start in reversed
