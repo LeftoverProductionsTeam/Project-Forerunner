@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Installed Win64 f5771198dc — two-player stock CE finale
+
+`tools/test_coop_checkpoint.py::test_windows_campaign_sessions` with
+FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_FINALE=1 and
+FORERUNNER_TEST_EXECUTABLE pointing to installed Latest/forerunner.exe,
+SHA-256 961cc77d539b3b3630d269b6a659351e585754d0d707e629da8bdf619f452295.
+
+First staging overlapped the opening cutscene. The skip returned the
+players to the opening and neither earned credit. With an earlier intro
+vote, the previous 200 s budget expired during X70. Final run used
+a 450 s deadline and mission-specific cues. Both processes voted
+to skip the opening at tick 90. The host staged BSP 7, three minutes
+on the escape timer, the native test_for_endgame thread and both
+players at the end of the trench. Both peers saw the two X70 pause
+positions by 1110. No forced win, next level command, variant playlist
+or profile edit. Let the stock finale run through mission completion.
+
+Both disposable Normal profiles changed from ten empty mission masks
+to 0 0 0 0 0 0 0 0 0 2. Separate solo save checksums unchanged.
+A10 appeared on both peers, with a second 2/2 opening skip. They
+returned unarmed as expected. Five consecutive paired live, on-foot
+samples at 480–600. Both players showed corresponding walks following
+keyboard inputs. The focused comparison rejected a large reposition,
+stale motion, missing samples, a motionless observer and opposite paths.
+Guest Vulkan frame 7b74496d01d731e54074cd4d1c9d928f870397ec1e18ae117c55c6a584689ed1.
+Elapsed 232 s, 3,193,251,733 staged bytes disposed. Largest tree commit
+3040 MiB, desktop VRAM delta 655 MiB. Bounded automated LAN on one
+PC. Does not assess the entire drive, every cinematic shot, solo
+credits, independent hardware or authenticated online progression.
+
 ## Installed Win64 f5771198dc — Ark Preview 57
 
 Latest/forerunner.exe and Latest/halo.exe both SHA-256

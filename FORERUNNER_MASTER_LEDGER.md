@@ -1,5 +1,12 @@
 # Forerunner engineering checkpoint
 
+## Halo CE campaign finale — The Maw to The Pillar of Autumn
+
+Installed f5771198dc. Assisted escape triggered the stock ending.
+Only The Maw earned Normal completion on both private profiles. Both
+solo saves survived. Two local players moved after returning to A10.
+No full campaign or remote claim. [Details](TEST_EVIDENCE.md).
+
 ## Installed Win64 f5771198dc — dedicated Halo 3 MCC Preview
 
 Guardian and Sandbox generated identical host and guest object tables.
@@ -399,10 +406,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 895 distinct scoped cases passed across revisions.**
+**Grouped verification — 897 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-882 distinct focused cases plus thirteen integrated Windows campaign cases.
+883 distinct focused cases plus fourteen integrated Windows campaign cases.
+One new paired walking check with negative controls and one D40 finale.
+Earlier B40 credit and transition tests are not counted again.
 Preview 57 adds five upstream network stamp cases. Existing credit checks,
 expanded discovery and private gameplay comparisons are not counted again.
 A50 added one combat comparison check with negative controls and two
