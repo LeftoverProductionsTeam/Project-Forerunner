@@ -1,0 +1,103 @@
+Subject: Use the Halo 3 carried turret type and matching aim grids
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from BirchWoodGod's bw/birchwood-h3-fix-carry-poses branch
+43775eee155e9b15bf1b8064fb09d29f437c3035
+6259baa1c2592b9c9b99ac058956b4a588634e75
+Original commits credit Claude Opus 5.5 <noreply@anthropic.com>.
+Forerunner keeps explicit machine gun types during seat refills,
+bounds the selected grid and rejects invalid frame counts when
+considering a replacement. No marker logging changes.
+
+diff --git a/port/linux/game/halo2/h2_animation.c b/port/linux/game/halo2/h2_animation.c
+--- a/port/linux/game/halo2/h2_animation.c
++++ b/port/linux/game/halo2/h2_animation.c
+@@ -1891,3 +1891,50 @@
+ 	{ "sb", "support", NULL, TRUE },
++	/* (Halo 3's machine gun turret carried off its stand: the Spartan's graph
++	has no "mgt" type, Halo 3 holds it by the turret class's "any" - the
++	Elite's graph has its own "mgt", which is kept) */
++	{ "mgt", "turret", "mgt", TRUE },
+ };
++
++/* (a Halo 3 graph) the blend screen an aim or look overlay is read by: the
++layout's screen_used byte, as before - but where that screen's grid of
++frames (yaw frames left and right, pitch frames up and down) does not hold
++the overlay's frames and the overlay's own screen's does, its own. The
++Spartan's graph took the second screen for every overlay, 3 by 3: the
++turret class's aim overlay is 5 by 3 (15 frames, its screen
++combat_turret_aim_still), so the middle of the grid was not the middle of
++the overlay - the carried machine gun turret pointed at the ground, its
++aim turned the gun sideways. HALO_H3_AIM_OWN_SCREEN=0: as before */
++H2_ALIGN static boolean screen_fits(struct h2_graph *graph, unsigned long screens, long count, long screen, long frames)
++{
++	unsigned char const *b;
++	long left, right, up, down;
++
++	if (screen < 0 || screen >= count || frames <= 0 ||
++		!(b = src_at(graph, screens + LAYOUT(graph)->blend_screen_size * (unsigned long)screen + 4, 24)))
++		return FALSE;
++	left = read16(b + 8);
++	right = read16(b + 10);
++	up = read16(b + 20);
++	down = read16(b + 22);
++	return left >= 0 && right >= 0 && up >= 0 && down >= 0 &&
++		(left + right + 1LL) * (up + down + 1LL) == frames;
++}
++
++H2_ALIGN static unsigned char const *screen_data(struct h2_graph *graph, unsigned char const *e, unsigned long screens, long count)
++{
++	long used = e[LAYOUT(graph)->screen_used], own = (signed char)e[LAYOUT(graph)->a_screen];
++
++	if (used != own && LAYOUT(graph)->names_loose)
++	{
++		char const *setting = getenv("HALO_H3_AIM_OWN_SCREEN");
++		long frames = read16(e + LAYOUT(graph)->a_frames);
++
++		if ((!setting || atoi(setting)) && !screen_fits(graph, screens, count, used, frames) &&
++			screen_fits(graph, screens, count, own, frames))
++			used = own;
++	}
++	if (used >= count)
++		return NULL;
++	return src_at(graph, screens + LAYOUT(graph)->blend_screen_size * (unsigned long)used + 4, 24);
++}
+
+@@ -2234,3 +2281,3 @@
+ 			if (src_block(graph, graph->graphs[g].address + LAYOUT(graph)->blend_screens, LAYOUT(graph)->blend_screen_size, &count, &screens) &&
+-				(signed char)e[LAYOUT(graph)->a_screen] < count && (b = src_at(graph, screens + LAYOUT(graph)->blend_screen_size * e[LAYOUT(graph)->screen_used] + 4, 24)) != NULL)
++				(signed char)e[LAYOUT(graph)->a_screen] < count && (b = screen_data(graph, e, screens, count)) != NULL)
+ 			{
+@@ -2451,3 +2498,3 @@
+ 				(signed char)e[LAYOUT(graph)->a_screen] < count &&
+-				(b = src_at(graph, screens + LAYOUT(graph)->blend_screen_size * e[LAYOUT(graph)->screen_used] + 4, 24)) != NULL)
++				(b = screen_data(graph, e, screens, count)) != NULL)
+ 			{
+@@ -2682,3 +2729,3 @@
+ 		(signed char)e[LAYOUT(graph)->a_screen] >= count ||
+-		!(b = src_at(graph, screens + LAYOUT(graph)->blend_screen_size * e[LAYOUT(graph)->screen_used] + 4, 24)))
++		!(b = screen_data(graph, e, screens, count)))
+ 	{
+diff --git a/port/linux/game/halo2/h2_animation.h b/port/linux/game/halo2/h2_animation.h
+--- a/port/linux/game/halo2/h2_animation.h
++++ b/port/linux/game/halo2/h2_animation.h
+@@ -105,3 +105,4 @@
+ 	/* the entry's byte the aiming and looking screens are taken by: a_screen, but 0x12 (its type, so always the second
+-	screen) for the Halo 3 graphs made before the players' Elite, whose aim is as it was */
++	screen) for the Halo 3 graphs made before the players' Elite, whose aim is as it was - unless that screen's grid
++	does not fit the overlay's frames and its own does (h2_animation.c's screen_data) */
+ 	unsigned short screen_used;
+diff --git a/port/linux/game/halo2/h3_weapons.c b/port/linux/game/halo2/h3_weapons.c
+--- a/port/linux/game/halo2/h3_weapons.c
++++ b/port/linux/game/halo2/h3_weapons.c
+@@ -2514,8 +2514,2 @@
+ 		h2w_kinds[w->kind].sword ? h3->class_name : h3_cache_string(cache, h3_cache_read32(cache, address + H3W_WEAP_LABEL)));
+-	/* (the machine gun turret torn off its stand, "mgt": the player graph's
+-	turret class has the plasma cannon's, the flamethrower's and the missile
+-	pod's types and not its own; held as the plasma cannon is, the other gun
+-	carried at the hip in both hands. Without it no seat takes it) */
+-	if (!strcmp(h3->class_name, "turret") && !strcmp(h3->label, "mgt"))
+-		snprintf(h3->label, sizeof(h3->label), "pgt");
+ }

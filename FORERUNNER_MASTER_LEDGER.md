@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## Halo 3 carry and vehicle poses — private patch 0025
+
+Both affected Win64 objects compiled. [Native map checks](TEST_EVIDENCE.md)
+selected the matching aim grid for 16 of 246 entries across Sierra 117,
+Crow’s Nest and Guardian. The other 230 retained their selection. Rendered
+turret grip, motion and third-person framing remain open. The installed
+Ark companion stays at 12.
+
 ## Installed Halo 2 MCC — solo mid-level Resume
 
 [Cairo Station](TEST_EVIDENCE.md) on installed c1df9d55 restored a
@@ -224,14 +232,17 @@ separate private gameplay results. These are not additional distinct cases.
 
 ### Grouped verification resumed after e21f5de207
 
-Completion-first mode. One lead, no new features or upstream integrations.
+Completion-first mode. One lead. Targeted upstream work resumed for
+path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 850 distinct scoped cases passed across revisions.**
+**Grouped verification — 851 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-844 distinct focused cases plus six integrated Windows campaign cases.
+845 distinct focused cases plus six integrated Windows campaign cases.
+test_h3_carry_pose_grids adds one native case. The existing notice
+test and one-time MCC map checks do not increase the count.
 The new focused case test_campaign_mcc_training_controls checks exact
 alternate control lists and retention of other text. The private Armory
 playthrough and launches are evidence only and add no automated cases.

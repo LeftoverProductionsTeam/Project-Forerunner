@@ -241,3 +241,74 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_h3_carry_pose_grids(compiler, tmp_path):
+    """Use the overlay's own grid only when it resolves a Halo 3 mismatch."""
+    patch = "0025-h3-carry-poses.patch"
+    text, fits = patched_function(patch, "H2_ALIGN static boolean screen_fits(")
+    _, data = patched_function(patch, "H2_ALIGN static unsigned char const *screen_data(")
+    assert '{ "mgt", "turret", "mgt", TRUE }' in text
+    assert text.count("screen_data(graph, e, screens, count)") == 3
+    source, exe = tmp_path / "grids.c", tmp_path / "grids.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#define H2_ALIGN
+#define FALSE 0
+typedef int boolean;
+struct h2_graph {
+    int names_loose, screen_used, a_screen, a_frames, blend_screen_size;
+    unsigned char rows[20 * 28];
+};
+#define LAYOUT(graph) (graph)
+static const char *setting_override;
+#define getenv(name) setting_override
+static short read16(const unsigned char *p) { return (short)(p[0] | (p[1] << 8)); }
+static const void *src_at(struct h2_graph *g, unsigned long off, unsigned long size) {
+    assert(off + size <= sizeof(g->rows));
+    return g->rows + off;
+}
+""" + fits + data + r"""
+int main(void) {
+    struct h2_graph g = {1, 0x12, 0x0c, 0x10, 0x1c, {0}};
+    unsigned char e[0x88] = {0};
+    unsigned char *base = g.rows + 28 + 4, *own = g.rows + 7*28 + 4;
+    base[8] = base[10] = base[20] = base[22] = 1;
+    own[8] = own[10] = 2;
+    own[20] = own[22] = 1;
+    e[0x12] = 1;
+    e[0x0c] = 7;
+    e[0x10] = 15;
+    assert(screen_data(&g, e, 0, 8) == own);
+    setting_override = "0";
+    assert(screen_data(&g, e, 0, 8) == base);
+    setting_override = NULL;
+    g.names_loose = 0;
+    assert(screen_data(&g, e, 0, 8) == base);
+    g.names_loose = 1;
+    g.screen_used = 0x0c;
+    assert(screen_data(&g, e, 0, 8) == own);
+    g.screen_used = 0x12;
+    assert(screen_data(&g, e, 0, 7) == base);
+    e[0x10] = 9;
+    assert(screen_data(&g, e, 0, 8) == base);
+    e[0x10] = 21;
+    assert(screen_data(&g, e, 0, 8) == base);
+    e[0x10] = 15;
+    base[8] = base[10] = 2;
+    assert(screen_data(&g, e, 0, 8) == base);
+    e[0x12] = 255;
+    assert(screen_data(&g, e, 0, 8) == own);
+    e[0x0c] = 255;
+    assert(!screen_data(&g, e, 0, 8));
+    e[0x0c] = 7;
+    own[8] = own[9] = 255;
+    own[10] = 5;
+    assert(!screen_data(&g, e, 0, 8));
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

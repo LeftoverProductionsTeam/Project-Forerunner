@@ -1,5 +1,20 @@
 # Forerunner upstream feature matrix
 
+## Halo 3 carry and aim poses — private source and Win64 objects
+
+ChupathingyCE main 3b07f009a4 and GoatH1 master af13906878 unchanged.
+The independent bw/birchwood-h3-fix-carry-poses branch retains a
+machine gun turret’s own type and selects an animation grid that
+matches the authored frame count. [Patch 0025](tools/ark-patches/0025-h3-carry-poses.patch)
+adapts BirchWoodGod’s [turret type](https://github.com/ChupathingyCE/chupathingyce/commit/43775eee155e9b15bf1b8064fb09d29f437c3035)
+and [blend screen](https://github.com/ChupathingyCE/chupathingyce/commit/6259baa1c2592b9c9b99ac058956b4a588634e75)
+to f901146bd0. Forerunner preserves named grips on seat refill, bounds
+the grid lookup and rejects invalid dimensions during selection.
+[Native checks](TEST_EVIDENCE.md) cover map data and fallback behavior.
+No installed, rendered, Machinima recording or network parity claim.
+Milenko’s [exposure readback PR](https://github.com/ChupathingyCE/chupathingyce/pull/4335)
+requires coordinated bgfx and backend changes. Not integrated here.
+
 ## Halo 2 MCC tutorial — private integration, visual confirmation pending
 
 [0024](tools/ark-patches/0024-h2-training-controls.patch) corrects repeated

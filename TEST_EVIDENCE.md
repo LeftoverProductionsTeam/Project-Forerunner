@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Ark patch 0025 — Halo 3 animation grid selection
+
+Applied patches 0001–0025 in order to the 22 affected files from
+ChupathingyCE f901146bd0. Compiled h2_animation.c and h2_level.c
+(including h3_weapons.c) to x86_64-pc-windows-msvc objects using
+LLVM 23, HALO_64BIT, HALO_HALO2, HALO2_UNIT, halo_windows_prefix.h and
+h2_port.h. Keep MSVC and Windows SDK includes after Clang builtins
+(-idirafter) with the local LLVM-MinGW driver. The animation selector
+and packaged Ark attribution tests passed, 2 in 1.16 s.
+
+Used the installed MCC maps read-only. From the masterchief jmad
+read the 0x38 blend screens (stride 0x1c) and 0x50 animation entries
+(stride 0x88) using Ark h3_cache.c and h3_animation.c layouts. Passed
+every entry with both screen indices in range through the compiled
+screen_data from the applied source. Compared to the product of the
+yaw and pitch frame counts. The selector retained the old grid unless
+only the overlay’s own grid fit. At all three combat:turret:aim_still_up
+entries the selector replaced 9 frames with 15. Separate passes used
+the inheriting layout and disabled the Halo 3 layout flag. Both kept
+their designated indices. This does not exercise the actual Elite model.
+
+| MCC map | Compared | Changed | Entry indices changed |
+| --- | ---: | ---: | --- |
+| 010_jungle | 74 | 3 | 108, 346, 580 |
+| 020_base | 85 | 4 | 95, 332, 567, 592 |
+| guardian | 87 | 9 | 121, 364, 603, 612, 627, 634, 641, 649, 689 |
+
+Other changes covered the hammer, turret gunner, Warthog gunner and
+Mongoose passenger. The native data check measured 4,414,740 temporary
+bytes before cleanup. Largest observed compile workspace 11,545,802
+bytes. Shared guard released and disposable workspaces removed.
+No linked build, runtime pose capture, gameplay or profile changes.
+
 ## Halo 2 MCC — Cairo combat credit and automatic save across processes
 
 Isolated copy of installed Ark Preview level 12, executable SHA-256
