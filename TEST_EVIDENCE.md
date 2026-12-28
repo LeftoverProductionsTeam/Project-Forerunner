@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## Windows CE Keyes evacuation → The Maw, 6b5b71f58a7
+
+Installed SHA-256 fc12864da8c91d1944a8c0bcd73ae01960c9203e46bbea235ec2752b9f5b71cd.
+Private same-PC co-op, headless host and Vulkan guest with isolated saves.
+tools/test_coop_checkpoint.py, FORERUNNER_TEST_COOP=1,
+FORERUNNER_TEST_COOP_HANDOFF=d20.
+
+Assisted setup selects BSP 3, wakes enc7_2, protects and positions
+the players. Both walk around the Covenant storage crate. The stock
+hangar script brings the Banshees. The test loads the first pilot.
+The stock outro boards the other player and selects The Maw.
+Both peers reported slot 0 driving e5090144 and slot 1 driving
+e5070142 at 1920, 1950 and 1980. The focused pilot test rejects
+duplicate vehicles, passengers, reversed or missing riders and early samples.
+Only byte 8 = 2 for both Normal profiles. Both solo save hashes unchanged.
+
+The initial run ended at tick 120 and included intro samples. The
+stricter check excluded them. Both voted to skip D40's intro at 90.
+Both living, armed and on foot at paired ticks 120, 150, 180 and 210.
+Both clients observed small matching movements for each player.
+Guest BMP SHA-256 f02c868dd29d226026b2382a47370630cc6c6298d5bc63f9667bc63c193b44f5.
+99.88 s session, 101.38 s total. Process tree peaks 2963.9 and 1628.9
+MiB commit, desktop VRAM delta 673 MiB, minimum physical RAM available
+12725 MiB. Staged 3118386722 bytes. QA returned to 1175320923 bytes.
+No whole mission, independent computer, online or manual boarding claim.
+
 ## Windows CE third generator → Keyes, 6b5b71f58a7
 
 Same installed executable and process isolation as C20 below.

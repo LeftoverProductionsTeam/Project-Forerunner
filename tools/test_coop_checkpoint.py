@@ -65,6 +65,31 @@ def _paired_evacuation(host, guest, boarded):
     return paired
 
 
+def _paired_pilots(host, guest, boarded):
+    # Both peers must report the same pilots in distinct driver seats.
+    matches = []
+    for (tick, slot), first in host.items():
+        if tick < boarded or slot != 0 or first[1] != 0:
+            continue
+        second = host.get((tick, 1))
+        if not second or second[1] != 0 or second[0] == first[0]:
+            continue
+        if guest.get((tick, 0)) == first and guest.get((tick, 1)) == second:
+            matches.append((tick, first[0], second[0]))
+    return matches
+
+
+def test_pilots_require_two_distinct_aircraft_and_matching_drivers():
+    host = {(90, 0): ("e6040003", 0), (90, 1): ("e6050004", 0)}
+    assert _paired_pilots(host, host, 90) == [(90, "e6040003", "e6050004")]
+    assert not _paired_pilots(host, host, 91)
+    assert not _paired_pilots(host, {(90, 0): host[90, 0]}, 90)
+    assert not _paired_pilots(host, {(90, 1): host[90, 0], (90, 0): host[90, 1]}, 90)
+    for invalid in (host[90, 0], ("e6050004", 1)):
+        seats = {**host, (90, 1): invalid}
+        assert not _paired_pilots(seats, seats, 90)
+
+
 def test_evacuation_requires_both_players_on_the_same_ship():
     seats = {(30, 0): ("e6040003", 1), (30, 1): ("e6040003", 2)}
     assert _paired_evacuation(seats, seats, 29) == [(30, "e6040003", 1, 2)]
@@ -91,9 +116,11 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
         "c20": ("c40", 6, "object_teleport (unit (list_get (players) 1)) chief_index_walk_base"),
         "c40": ("d20", 7, "if (not (volume_test_objects pulse_3_trigger (players))) "
                            "(object_teleport (unit (list_get (players) 1)) chief_extraction_base)"),
+        "d20": ("d40", 8, 'vehicle_load_magic ending_banshee1 "" (unit (list_get (players) 0))'),
         "d40": ("a10", 9, "object_teleport (unit (list_get (players) 0)) flood1_hangar_base_r"),
     }[level]
     moved = approach = False
+    control_start = None
     extraction = []
     intro_vote = None
     finish = flags = None
@@ -117,7 +144,7 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                 for log in logs:
                     (log.parent / "input").write_text("hold:S " * 9)
                 moved = True
-        if (finale or level in ("c20", "c40")) and intro_vote is None:
+        if (finale or level in ("c20", "c40", "d20")) and intro_vote is None:
             # Do not let the ending overlap the opening cinematic.
             # Otherwise the vote rewinds into the opening checkpoint.
             if min(ticks) >= 90 and debug[0].exists() and "the cutscene can be skipped" in debug[0].read_text(errors="replace"):
@@ -128,6 +155,16 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
         if finish is None:
             host_log = logs[0].read_text(errors="replace")
             cue = re.search(r"cue at tick (\d+):\s+\(" + re.escape(last_cue) + r"\)", host_log)
+            if level == "d20" and not approach:
+                mark = re.search(r"cue at tick (\d+):.*?1\)\) waypoint4", host_log)
+                if mark and min(ticks) >= int(mark[1]) + 12:
+                    trace = debug[0].read_text(errors="replace")
+                    assert "couldn't teleport player" not in trace, trace[-500:]
+                    assert "skipping the cutscene (2 of 2 voted)" in trace
+                    # Pass the crate on opposite sides to start the landing script.
+                    for log, side in zip(logs, ("D", "A")):
+                        (log.parent / "input").write_text(f"hold:{side} " + "hold:S " * 5)
+                    approach = True
             if level in ("c20", "c40") and not approach:
                 mark = "chief_index_walk_base" if level == "c20" else "chief_extraction_base"
                 first = re.search(r"cue at tick (\d+):.*?" + mark, host_log)
@@ -157,6 +194,11 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                                    all(1055 < p["position"][0] < 1057 for p in row["players"].values())
                                for t, row in data.items()) for data in snapshots):
                     continue
+            elif level == "d20":
+                assert approach
+                seats = [_campaign_seats(log.read_text(errors="replace")) for log in logs]
+                extraction = _paired_pilots(*seats, int(cue[1]))
+                assert len(extraction) >= 3, ([list(s.items())[-6:] for s in seats], host_log[-600:])
             elif level != "c20":
                 if level == "c40":
                     assert debug[0].read_text(errors="replace").count("the cutscene can be skipped") >= 2, (
@@ -191,21 +233,31 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
             continue
         # Remember the clock reset for every destination. A long insertion
         # can overtake the previous mission's tick before both units appear.
-        if level == "c20":
-            _, marker, scene = debug[0].read_text(errors="replace").lower().rpartition(r"precaching map 'levels\c40\c40'")
+        skip_insertion = level in ("c20", "d20")
+        if skip_insertion:
+            _, marker, scene = debug[0].read_text(errors="replace").lower().rpartition(
+                fr"precaching map 'levels\{following}\{following}'")
             if not marker:
                 continue
         if not resumed:
-            if level == "c20":
-                # C40's safe insertion flags can look like a playable pair.
+            if skip_insertion:
+                # Safe insertion flags can look like a playable pair.
                 # Wait for this map's vote prompt, then skip on both machines.
                 if "the cutscene can be skipped" not in scene:
                     continue
                 for log in logs:
                     (log.parent / "input").write_text("a")
             resumed = ticks
-        if level == "c20" and "skipping the cutscene (2 of 2 voted)" not in scene:
+        if skip_insertion and "skipping the cutscene (2 of 2 voted)" not in scene:
             continue
+        if skip_insertion and control_start is None:
+            # Neither the cinematic's standing bipeds nor the vote itself
+            # count as control of the new mission.
+            control_start = ticks
+        if level == "d20" and min(ticks) >= last_input + 90:
+            last_input = min(ticks)
+            for log in logs:
+                (log.parent / "input").write_text("hold:W hold:D" if last_input % 180 < 90 else "hold:S hold:A")
         if finale:
             # A10 can start unarmed. Check actual movement on
             # both machines after input instead of requiring a starting gun.
@@ -236,10 +288,12 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
             if len(flight) < 3:
                 continue
             paired = [(h, g) for h, g in paired if h > flight[-1][0] and g > flight[-1][1]]
+        if skip_insertion:
+            paired = [(h, g) for h, g in paired if min(h, g) > max(control_start)]
         if not paired:
             continue
-        if finale:
-            moving = _paired_campaign_walks(samples, paired, resumed)
+        if finale or level == "d20":
+            moving = _paired_campaign_walks(samples, paired, control_start or resumed)
             if moving != {0, 1}:
                 continue
         if not landed:
@@ -259,6 +313,9 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                 result.update(flight=(flight[0], flight[-1], len(flight)), seats=expected)
             if finale:
                 result.update(intro_vote=intro_vote, escape=finish, returned=resumed, moving=sorted(moving))
+            elif level == "d20":
+                result.update(banshees=extraction[-3:], intro_vote=intro_vote, destination=resumed,
+                              after_vote=control_start, moving=sorted(moving))
             else:
                 result["index_check" if level == "c20" else "vote"] = finish
                 if level in ("c20", "c40"):
@@ -635,7 +692,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env["HALO_EXIT_AFTER"] = "475" if finale else "260" if ending_level == "b30" else "240"
                 if scaled:
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.1" if dropship or hangar else "1"
-                if airborne or (ending and ending_level in ("a50", "b30")):
+                if airborne or (ending and ending_level in ("a50", "b30", "d20")):
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.2"
                 if combat and (not late_hangar or copy is guest):
                     env.update(HALO_NETWORK_TEST_AIM_AI="1", HALO_NETWORK_TEST_AIM_AI_TICK=str(fire_tick))
@@ -678,6 +735,15 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                                 f"|{t+10} (ai true)|{t+10} (ai_force_active {encounter} true)"
                                 f"|{t+10} (ai_magically_see_players {encounter})"
                                 f"|{t+10} (ai_attack {encounter})")
+                    elif ending and ending_level == "d20":
+                        # Stage the last hangar. The native script creates,
+                        # flies and unloads both ships and boards the second pilot.
+                        env["HALO_NETWORK_TEST_CUES"] = (
+                            "5 (if (not (volume_test_objects enc7_2 (players))) (object_cannot_take_damage (players)))|"
+                            "7 (if (not (volume_test_objects enc7_2 (players))) (switch_bsp 3))|"
+                            "8 (wake enc7_2)|9 (object_teleport (unit (list_get (players) 0)) waypoint4)|"
+                            "9.5 (object_teleport (unit (list_get (players) 1)) waypoint4)|"
+                            '50 (vehicle_load_magic ending_banshee1 "" (unit (list_get (players) 0)))')
                     elif ending and ending_level == "c20":
                         # Approach the finale volume for the stock, unskippable
                         # Index extraction. Separate their approaches at the walkway.
@@ -1337,6 +1403,7 @@ def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
 
     FORERUNNER_TEST_COOP_HANDOFF=c20 checks the Index extraction, both profiles and C40.
+    FORERUNNER_TEST_COOP_HANDOFF=d20 checks the two Banshee departures and D40.
     FORERUNNER_TEST_COOP_HANDOFF=c40 checks the last generator, both profiles and D20.
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
@@ -1374,7 +1441,8 @@ def test_windows_campaign_sessions():
     rescue = os.environ.get("FORERUNNER_TEST_COOP_RESCUE") == "1"
     evac = os.environ.get("FORERUNNER_TEST_COOP_EVAC") == "1"
     handoff = os.environ.get("FORERUNNER_TEST_COOP_HANDOFF", "")
-    assert handoff in ("", "c20", "c40"), handoff
+    destinations = {"c20": "c40", "c40": "d20", "d20": "d40"}
+    assert not handoff or handoff in destinations, handoff
     assert sum((rescue, finale, evac, bool(handoff))) <= 1
     guest_credit = bool(handoff) or evac or rescue or finale or os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
@@ -1416,7 +1484,7 @@ def test_windows_campaign_sessions():
                 maps.mkdir(parents=True)
                 names = {"rotation": ("ui", "b30", "a30"), "ending": ("ui", "b40", "c10"), "hangar": ("ui", "a50")}
                 if handoff:
-                    names["ending"] = ("ui", handoff, "c40" if handoff == "c20" else "d20")
+                    names["ending"] = ("ui", handoff, destinations[handoff])
                 if finale:
                     names["ending"] = ("ui", "d40", "a10")
                 if evac:

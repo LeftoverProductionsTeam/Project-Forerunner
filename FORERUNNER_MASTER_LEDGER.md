@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+## CE installed 6b5b71f58a7 — Keyes to The Maw
+
+Two local peers matched both Banshee drivers, credited D20 alone
+on both profiles and recorded movement of both players after D40's
+opening vote. Assisted final hangar and first boarding. [Evidence](TEST_EVIDENCE.md).
+
 ## CE installed 6b5b71f58a7 — Two Betrayals to Keyes
 
 The host walked into the final generator after assisted staging.
@@ -486,11 +492,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 908 distinct scoped cases passed across revisions.**
+**Grouped verification — 910 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-890 distinct focused cases plus eighteen integrated Windows campaign cases.
-C20 to C40 and C40 to D20 add two local handoffs.
+891 distinct focused cases plus nineteen integrated Windows campaign cases.
+One pilot matching check rejects pre-boarding, missing, passenger,
+swapped and same-vehicle observations. This alone cannot qualify Keyes.
+C20 to C40, C40 to D20 and D20 to D40 add three local handoffs.
 One additional isolated Halo 2 item reference case for 0065. The
 paired Spark Lockout gameplay comparison counts as supporting evidence.
 Four new cases cover traced specular response, authored layer repeats,
