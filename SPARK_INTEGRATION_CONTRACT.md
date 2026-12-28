@@ -1,5 +1,30 @@
 # Spark–Forerunner integration contract status
 
+## Ark campaign co-op and build selection — patches 0028 and 0029
+
+Use Select Game → Halo 2 + 3 Build → Preview on PC. Nightly stays
+the default for those games. Preview keeps separate profiles. ODST
+uses the offline component. In runtime discovery compare patch_level
+on Halo 2 and 3 preview_component, ODST offline_component and
+offline_firefight. A missing level on older catalogs means unknown.
+Verify path, revision, sha256 and notices_sha256 before launch.
+The launch log includes the selected Preview patch number.
+
+On the f901146bd0 base, Halo 3 campaign vehicle_load_magic resolves
+the named player before assigning a seat. The exercised asset is MCC
+040_voi.map. Keep the existing vehicle, seat label and player expression
+(player0 through player3) in the scenario. The player must be present,
+alive and unseated. Retain the existing seat-kind matching and separate
+dropship handling. cs_run_command_script also accepts a call to
+ai_get_driver with one literal squad starting location. Keep the
+command script as its second argument. Use a living AI driver and
+an existing vehicle volume wait for Ark ground driving. A human
+driver stays under player control. No new asset fields, editor control, map conversion,
+save conversion, LiveLink command or packet change. The host runs the
+campaign script. Restart all peers with matching builds and reload the
+mission. Compare both riders before and after checkpoint recovery.
+Split-screen results do not establish networked vehicle replication.
+
 ## Ark Halo 3 co-op falls — private patch 0027
 
 For matching PC Ark builds based on f901146bd0, use the existing Halo 3

@@ -3731,7 +3731,10 @@ done:
 		return;
 	}
 	SDL_DestroyProcess(process);
-	platform_log("Select Game: started Ark %s with %s", corrected ? ARK_ODST_REVISION : ARK_REVISION, argument);
+	if (corrected)
+		platform_log("Select Game: started Ark %s with %s (Forerunner patch %d)", ARK_ODST_REVISION, argument, ARK_ODST_PATCH_LEVEL);
+	else
+		platform_log("Select Game: started Ark %s with %s", ARK_REVISION, argument);
 	exit(EXIT_SUCCESS);
 }
 #endif

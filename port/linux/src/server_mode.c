@@ -270,6 +270,7 @@ static void print_spark_capabilities(void)
 			server_json_boolean(&json, "default", 0);
 			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
 			server_json_string(&json, "revision", ARK_ODST_REVISION);
+			server_json_integer(&json, "patch_level", ARK_ODST_PATCH_LEVEL);
 			server_json_string(&json, "sha256", ARK_ODST_SHA256);
 			server_json_string(&json, "notices", "Ark/odst/THIRD-PARTY-NOTICES.txt");
 			server_json_string(&json, "notices_sha256", ARK_ODST_NOTICES_SHA256);
@@ -321,6 +322,7 @@ static void print_spark_capabilities(void)
 			server_json_object_begin(&json, "offline_component");
 			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
 			server_json_string(&json, "revision", ARK_ODST_REVISION);
+			server_json_integer(&json, "patch_level", ARK_ODST_PATCH_LEVEL);
 			server_json_string(&json, "sha256", ARK_ODST_SHA256);
 			server_json_string(&json, "notices", "Ark/odst/THIRD-PARTY-NOTICES.txt");
 			server_json_string(&json, "notices_sha256", ARK_ODST_NOTICES_SHA256);

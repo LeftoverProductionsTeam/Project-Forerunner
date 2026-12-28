@@ -1,5 +1,88 @@
 # Forerunner test evidence
 
+## Ark campaign boarding, convoy and checkpoint — Preview 29
+
+Source 9eb1a90c41. Win64 companion SHA-256 d757d12becf17556ec26e24c2aa4286d6e37a1808e61c095f199ca0e8c9cf2b5.
+Notices 10b018d00651113f1c8e8b3b15112498c46536c4e387984d55f2a257940a1d71.
+All 29 patch credit rows included. The license text beginning with
+the Ben Vanik copyright was byte-identical to the previous package.
+
+### The Storm, two local players
+
+In 040_voi the opening boarding instructions name player0 and player1
+as passengers in different vehicles. Player2 is a third passenger,
+player3 a gunner. Matched comparison used two players. Both players started 1.1
+units apart. No movement driver or mission skip. Forced team wipe at
+tick 451, game reverted at 542, saved script state resumed at 396.
+Read both positions at ticks 240, 360, 720 and 960.
+
+- Patch 27 left player two at (4.60, −241.35, −2.50) on foot, 99.7
+  units from the lead after recovery.
+- Patch 28 (dcdcdd4cc1f4f398cbd05c0ecc553937ee7434d3f35e4f474eb287880833fce0)
+  seated the second passenger. Frames 1200 and 2250 showed two
+  Warthogs, but the second remained in the tunnel at (3.86, −232.36,
+  −1.92), 90.7 units behind at restore. 86.48 s, 1302 frames,
+  29.33 FPS, 37.833 / 54.763 / 122.316 ms P95 / P99 / worst. Peak
+  process tree commit 5942.7 MiB. The first level frame spike
+  reached 2201.593 ms including startup.
+- Reading the unmodified scenario showed cs_run_command_script
+  targets ai_get_driver on three driver starting locations. The two
+  support scripts wait for vol_drive_intro_end. Ark accepted direct
+  literal targets only. Patch 0029 resolves that single wrapper with
+  the original location retained. It also excludes every player
+  from automatic ground driving, previously only local player zero.
+
+**After the driver change.** On the same map and wipe, both passengers
+boarded, all three AI drivers entered their respective trigger volumes,
+and both players recovered at 396 **7.6 units apart**. At tick 960
+their positions were (0.99, −142.14, −1.89) and (−2.03, −132.20, −1.91).
+The 86.48 s run sampled 1,321 frames at 29.57 FPS, P95 36.745 ms,
+P99 50.140, worst 69.137 and entry maximum 2,174.498. Peak job commit
+5,685.5 MiB. This comparison used 4b9f07a505dc0c0ad34b312eee4310f116fc855138ed61c92f08426aa7a6039c
+(the patch 29 object linked with the prior build label). Regenerated
+the build label and relinked identity, updater and configuration only.
+
+**Four local players on the final binary.** With the same mission,
+difficulty and wipe plus seat logging, all three passengers and one
+gunner boarded at 0.3 s. All three vehicles reached their script
+volumes at 11.6, 13.0 and 13.7 s. All four screens showed the first
+anti-air Wraith objective and checkpoint (frame 1260, 1751056ccf4a).
+After the wipe at 15 s, tick 543 reverted to 396. All four bodies
+returned outside the tunnel, nearest teammate separations 0.6, 4.4,
+4.4 and 0.6 units. Drive 02 resumed and finished at script time 14 s.
+Frame 2280 (19f1b33e2226) showed all four outside. Captures every
+60 frames. At 1080 and 1140 player two’s view intersected the tunnel
+edge, clear by 1200. Some split-screen level text clips. Script function
+gaps remain. No full mission, remote campaign or visual parity claim.
+
+86.34 s, 1,247 sampled frames at 28.73 FPS, P95 43.513 ms, P99 70.982,
+worst 103.672. Including entry the maximum was 2,258.296 ms. Peak
+job commit 7,957.6 MiB, maximum desktop VRAM delta 2,153 MiB. This
+is a different workload. No performance gain inferred.
+
+### Matched baseline and unchanged controls from Preview 27
+
+Ark f901146bd0d360575d3b602ae7c751ab5a0723ca with patches 0001–0027,
+Win64 SHA-256 e9cee5b6cf6d79e38881096110b9d640eabf462dfa83818261d8e2339aa3331d.
+Guarded private copies, fresh saves, owned MCC files, windowed bgfx
+Vulkan 640×480 capped at 30, dummy audio. Halo 3 and ODST used basic
+menus with cinematics disabled. Each process exited 0. Frame times
+below exclude the first 150 frames of each level. This is a gameplay
+check with periodic frame captures, not an uncapped benchmark.
+
+| Scenario | Seconds | Sampled frames | P95 / P99 / worst ms | Observed |
+| --- | ---: | ---: | --- | --- |
+| The Storm, Normal, split 2 | 86.38 | 1462 | 41.146 / 56.635 / 116.065 | Opening convoy left player two behind. |
+| The Armory, solo | 79.28 | 1794 | 33.339 / 33.370 / 33.901 | The Heretic via menu with intro skips, All Levels off, win and 2/15 unlocked. The delayed LOOK instruction was visible once at frame 2100 (77b5b7c3ad0d). |
+| ONI Alpha Site, Normal, split 2 | 78.33 | 1333 | 34.950 / 41.283 / 56.165 | Forced wipe at 13 s, revert at tick 482 to checkpoint 42, zone 4, BSP 3. Both bodies returned 1.9 units apart. Gray geometry visible in sky, fidelity open. |
+| Lost Platoon, Easy, seven lives | 75.27 | 1195 | 33.338 / 33.380 / 39.508 | sc110 insertion 4, assisted play:40. Six squads, 24 enemies, four minor Grunt kills with score 10 → 20 → 30 → 40. No wave advance claim. |
+
+Patch 27 compiled in four workers with 3.89 s source checkout,
+70.09 s configure, 82.58 s media, 138.58 s Win64, 903.2 MiB peak
+job commit and 1,270,922,690 bytes of temporary tree. Reuse the three
+control observations above only for their tested build. The campaign
+change targets scripted player boarding, not the tutorial or scoring.
+
 ## Ark Halo 3 co-op falls — private patch 0027
 
 Applied patches 0001–0027 in order to a disposable Git index at

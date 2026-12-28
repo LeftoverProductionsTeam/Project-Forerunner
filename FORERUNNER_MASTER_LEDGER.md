@@ -1,5 +1,21 @@
 # Forerunner engineering checkpoint
 
+## Ark campaign checkpoint — Preview 29, private Win64 d757d12b
+
+[The Storm, MCC Normal](TEST_EVIDENCE.md) now seats all four local
+players and dispatches all three AI drivers to the scripted volumes.
+After a forced wipe, all four recovered at tick 396 beyond the tunnel.
+Matched two-player builds reduced separation on recovery from 99.7
+to 7.6 units. This closes the opening convoy and local checkpoint
+case only. Player two’s camera clips the tunnel edge in transit.
+Unimplemented campaign calls and a cold entry over two seconds remain.
+Full mission, networked convoy and campaign continuity remain open.
+
+Private patch 27 verified the delayed Halo 2 LOOK hint and ODST ONI
+Alpha Site two-player wipe recovery. Lost Platoon awarded 40 points
+for four assisted kills. Full wave progression and sky fidelity remain
+open. The older installed and private results below are historical.
+
 ## Halo 3 co-op falls — private Win64 328eacb3
 
 [Patch 0027](tools/ark-patches/0027-campaign-falls.patch) fixes the
@@ -62,7 +78,8 @@ appeared above ground at the elevator exit. Patch 0024 corrected four
 English instructions in native decoding. On private 5701e1fb the
 assisted Armory run reached the tram and reported a win at 7275.
 Station entry and switch prompts rendered. The delayed LOOK hint
-still needs visual confirmation. No additional automated case.
+was subsequently verified on private patch 27 (frame 2100).
+No additional automated case.
 
 ## Installed Halo 2 Preview — new solo profile
 
@@ -268,10 +285,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 857 distinct scoped cases passed across revisions.**
+**Grouped verification — 858 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-850 distinct focused cases plus seven integrated Windows campaign cases.
+851 distinct focused cases plus seven integrated Windows campaign cases.
+test_campaign_driver_orders adds one compiled case. The 15 other
+checks in this batch and rendered sessions add no duplicate credit.
 test_campaign_fall_marker and test_campaign_clock_recovery add two
 compiled cases. The private rendered comparisons do not add to the counter.
 test_campaign_guest_reserve adds one compiled case for both profile slots.

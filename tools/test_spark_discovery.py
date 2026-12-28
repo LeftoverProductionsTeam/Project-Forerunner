@@ -273,7 +273,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert preview["default"] is False and not preview["live_edit"]
                     assert preview["profile"] == "Ark/preview/" + component["mode"]
                     assert preview["notices"] == "Ark/odst/THIRD-PARTY-NOTICES.txt"
-                    for pin in ("path", "revision", "sha256", "notices_sha256"):
+                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 29
+                    for pin in ("path", "revision", "sha256", "notices_sha256", "patch_level"):
                         assert preview[pin] == odm[pin]
                     if component["mode"] == "halo2":
                         option = preview["vehicle_physics"]
@@ -363,6 +364,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert corrected["sha256"] != component["sha256"]
                     assert component["offline_lives_setting"] == "launcher.odst_firefight_lives"
                     firefight = component["offline_firefight"]
+                    assert firefight["patch_level"] == corrected["patch_level"]
                     assert firefight["patch_level"] >= 10 and firefight["requires_offline_component"]
                     assert not firefight["network"] and not firefight["live_edit"]
                     assert firefight["activation"] == "HALO_H3_SURVIVAL=1"
@@ -707,7 +709,15 @@ def test_ark_package_readback(tmp_path):
     offline["revision"] = "preview"
     entry["preview_component"] = dict(offline, notices="Ark/odst/THIRD-PARTY-NOTICES.txt")
     assert installed_ark(tmp_path, catalog)["status"] == "verified"
-    for key in ("notices", "revision", "path", "sha256", "notices_sha256"):
+    # Older catalogs omit patch_level on both titles. New ones must agree.
+    firefight = catalog["compatibility_components"][1]["offline_firefight"] = {"patch_level": 12}
+    assert installed_ark(tmp_path, catalog)["status"] == "verified"
+    offline["patch_level"] = entry["preview_component"]["patch_level"] = 28
+    with pytest.raises(ValueError, match="offline patch level"):
+        installed_ark(tmp_path, catalog)
+    firefight["patch_level"] = 28
+    assert installed_ark(tmp_path, catalog)["status"] == "verified"
+    for key in ("notices", "revision", "path", "sha256", "notices_sha256", "patch_level"):
         preview = entry["preview_component"]
         original = preview[key]
         preview[key] = "wrong"

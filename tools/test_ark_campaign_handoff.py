@@ -488,3 +488,54 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_driver_orders(compiler, tmp_path):
+    """Keep cs_run_command_script's target separate from its command argument."""
+    lines = (PATCHES / "0029-campaign-driver-orders.patch").read_text().splitlines(True)
+    code = "".join(line[1:] for line in lines if line.startswith(("+", " ")))
+    start = code.index("if (ai && expression_script(ai)")
+    end = code.index("step_add(_step_cs_run,", start)
+    body = code[start:code.index(";", end) + 1]
+    source, exe = tmp_path / "driver.c", tmp_path / "driver.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#define NONE (-1)
+#define H3S_EXPRESSION_VALUE 9
+static struct { struct { const char *name; } scripts[1]; } h3s;
+static unsigned char nodes[4][24];
+static unsigned long get32(const unsigned char *p) {
+    return p[0] | p[1]<<8 | p[2]<<16 | (unsigned long)p[3]<<24;
+}
+#define get16(p) ((p)[0] | (p)[1]<<8)
+#define expression_next(p) get32((p)+8)
+#define expression_script(p) ((p)[6]==10 ? 0 : NONE)
+static const unsigned char *expression_at(unsigned long i) { return i<4 ? nodes[i] : NULL; }
+#define step_add(kind, target, command) return (unsigned long)(target)&0xffffffffUL
+static unsigned long order(const unsigned char *ai, long index) {
+""" + body + r"""
+    return 0;
+}
+int main(void) {
+    /* Outer script goes to command 3. The call at 1 names location 2. */
+    h3s.scripts[0].name="ai_get_driver";
+    nodes[0][6]=10; nodes[0][8]=3; nodes[0][16]=1;
+    nodes[1][6]=9; nodes[1][8]=2;
+    nodes[2][6]=9; memset(nodes[2]+8,255,4);
+    nodes[2][19]=128; nodes[2][18]=2;
+    assert(order(nodes[0],271)==0x80020000UL);
+    assert(order(nodes[2],271)==0x80020000UL);
+    assert(!order(nodes[0],NONE));
+    h3s.scripts[0].name="player1"; assert(!order(nodes[0],271));
+    h3s.scripts[0].name="ai_get_driver";
+    nodes[2][19]=32; assert(!order(nodes[0],271));
+    nodes[2][19]=128; nodes[2][8]=1; assert(!order(nodes[0],271));
+    nodes[2][8]=255; nodes[2][6]=10; assert(!order(nodes[0],271));
+    nodes[1][8]=90; assert(!order(nodes[0],271));
+    nodes[0][16]=90; assert(!order(nodes[0],271));
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

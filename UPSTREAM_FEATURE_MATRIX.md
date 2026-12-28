@@ -1,5 +1,20 @@
 # Forerunner upstream feature matrix
 
+## Ark campaign vehicle loading — Preview patches 0028–0029
+
+[BirchWoodGod’s scripted seat selection](https://github.com/ChupathingyCE/chupathingyce/pull/3017)
+and [co-op roster lookup](https://github.com/ChupathingyCE/chupathingyce/pull/3995)
+are available on the f901146bd0 base. The load path still addressed
+the first local player at fda22e68ba. [Forerunner’s adaptation](tools/ark-patches/0028-campaign-vehicle-riders.patch)
+uses the same resolver as the seat test. The Storm and Tsavo Highway
+both name individual players in their MCC scenario expressions.
+[Patch 0029](tools/ark-patches/0029-campaign-driver-orders.patch) routes
+literal ai_get_driver starting locations to BirchWoodGod’s existing
+command and ground drive code in #3017. The upstream dispatcher at
+fda22e68ba still required a value node. Keep AI control off every
+human driver. No new pathfinding or replication protocol. See [campaign results](TEST_EVIDENCE.md) for the
+tested scope and [contributors](CONTRIBUTORS.md) for exact bylines.
+
 ## Ark Halo 3 campaign — co-op fall and guest clock
 
 [Patch 0027](tools/ark-patches/0027-campaign-falls.patch) retains
