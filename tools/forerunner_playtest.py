@@ -614,6 +614,13 @@ def update_windows64(root, ninja, *, odst_payload=None):
         verify_and_install_windows64(root, source=source, odst_payload=odst_payload)
 
 
+def built_openremix_files(build):
+    provider = build / "openremix-win64"
+    checkout = provider / "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb"
+    return dict(zip(OPENREMIX_FILES, (provider / "output/src/native/remix.dll", checkout / "LICENSE",
+                                      checkout / "ThirdPartyLicenses.txt")))
+
+
 def stage_runtime_notices(current, stage, revision, provider_sha=None):
     """Collect the same license texts as native Win64 packages, under the update lease."""
     import third_party_notices as notices
@@ -700,11 +707,7 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
             # Only an explicitly pinned provider release replaces the installed DLL.
             provider_pin = os.environ.get("FORERUNNER_OPENREMIX_SHA256", "").lower()
             if provider_pin:
-                provider = build / "openremix-win64"
-                checkout = provider / "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb"
-                sources.append((provider / "output/src/native/remix.dll", stage / OPENREMIX_FILES[0]))
-                sources.append((checkout / "LICENSE", stage / OPENREMIX_FILES[1]))
-                sources.append((checkout / "ThirdPartyLicenses.txt", stage / OPENREMIX_FILES[2]))
+                sources.extend((path, stage / name) for name, path in built_openremix_files(build).items())
             # Fresh installs need the approved list even with torrents disabled.
             # Leave an owner-supplied index intact.
             add_index = not os.path.lexists(current / MAP_INDEX)
@@ -864,10 +867,16 @@ def spark_campaign_inputs(path, sources, inputs, parsed):
     return chapters
 
 
-def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False):
+def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False,
+                     world_tracing=None, provider_sha=None):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
+    if world_tracing is not None and (world_tracing not in ("ray", "path") or renderer != "vulkan"
+                                      or not lighting or candidate):
+        raise ValueError("World tracing requires --spark-map --renderer vulkan --check-lighting and ray or path")
+    if provider_sha is not None and (not world_tracing or installed or not re.fullmatch("[0-9a-f]{64}", provider_sha)):
+        raise ValueError("Select a development tracing check and the full candidate provider SHA-256")
     campaign = path.name.casefold() == "campaigninfo.json"
     if campaign and (candidate or lighting):
         raise ValueError("Use an ordered campaign separately from pinned trials or lighting captures")
@@ -958,12 +967,20 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     elif not candidate and (runtime / "openxr_loader.dll").is_file():
         inputs["xr"] = "openxr_loader.dll"
         sources["xr"] = runtime / inputs["xr"]
-    # Match the installed provider on private Vulkan runs. A pinned trial
-    # must still use only the files in its own manifest.
-    if not installed and not candidate and renderer == "vulkan" and (runtime / OPENREMIX_FILES[0]).is_file():
-        for name in OPENREMIX_FILES:
-            inputs[name] = name
-            sources[name] = runtime / name
+    # Never mix a provider with a different build's license files. An explicit
+    # trial pin selects the build output without writing into either runtime.
+    if not installed and not candidate and renderer == "vulkan":
+        if provider_sha:
+            sources.update(built_openremix_files(root / "build"))
+        elif os.path.lexists(latest / OPENREMIX_FILES[0]):
+            import third_party_notices
+            provider_sha = third_party_notices.OPENREMIX_WIN64_SHA256
+            sources.update({name: latest / name for name in OPENREMIX_FILES})
+        elif (runtime / OPENREMIX_FILES[0]).is_file():
+            sources.update({name: runtime / name for name in OPENREMIX_FILES})
+        inputs.update({name: name for name in OPENREMIX_FILES if name in sources})
+    if world_tracing and OPENREMIX_FILES[0] not in sources:
+        raise ValueError("World tracing requires an OpenRemix provider and both license files")
     for source in sources.values():
         if not source.is_file() or linked_path(source):
             raise ValueError(f"Missing or linked playtest input: {source}")
@@ -973,6 +990,8 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     # Metadata must match the bytes actually parsed, including a possible BOM.
     pins = {key: candidate[key]["sha256"] if candidate and key in fixed else parsed.get(key) or file_checksum(source)
             for key, source in sources.items()}
+    if provider_sha and pins[OPENREMIX_FILES[0]] != provider_sha:
+        raise ValueError("OpenRemix provider SHA-256 mismatch. Check the selected DLL before launching")
     if any(pins[key] != digest for key, digest in parsed.items()):
         raise ValueError("The selected metadata changed during staging. Retry with the complete export")
     if not standalone and not campaign and (mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]):
@@ -998,6 +1017,8 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             if mode.get("runtimeMode", mode.get("mode")) != "extraction":
                 raise ValueError("The default trial requires the paired Extraction mode")
             receipt["sparkRevision"] = candidate.get("sparkRevision")
+    if world_tracing:
+        receipt["worldTracingRequested"] = world_tracing
     run_private_pair(root, inputs, sources, pins, receipt, renderer, lighting,
                      pinned_trial=bool(candidate and "map" in fixed))
 
@@ -1109,10 +1130,12 @@ def lighting_frame_stats(path, expected_ce):
 
 
 def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None,
-                           *, standalone=False, campaign=None, package=None):
+                           *, standalone=False, campaign=None, package=None, world_tracing=None):
     actual = None
     last_tick = 0
     trace_events = []
+    trace_scene = None
+    composites = []
     loaded = []
     incomplete = False
     with (logs / "runtime.log").open(encoding="utf-8", errors="replace") as stream:
@@ -1122,11 +1145,17 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                 actual = match[1]
             if "Path tracing scene capture:" in line and "(incomplete capture)" in line:
                 incomplete = True
-            if "OpenRemix preview:" in line and len(trace_events) < 32:
+            if "OpenRemix preview:" in line:
                 message = line.split("OpenRemix preview:", 1)[1].strip()
-                if any(term in message for term in ("native irradiance", "native RGB reflection masks",
-                                                    "composited before the HUD",
-                                                    "keeping native", "continuing with the native raster")):
+                scene = re.match(r"(.+) BSP (-?\d+) uses (\d+) indirect bounces at ", message)
+                if scene:
+                    trace_scene = (scene[1].casefold(), int(scene[2]), int(scene[3]))
+                elif trace_scene and message.startswith("live BSP composited before the HUD at "):
+                    if len(composites) < 32 and trace_scene not in composites:
+                        composites.append(trace_scene)
+                if len(trace_events) < 32 and (scene or any(term in message for term in (
+                        "native irradiance", "native RGB reflection masks", "composited before the HUD",
+                        "keeping native", "continuing with the native raster", "path tracing status"))):
                     trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
                 last_tick = max(last_tick, int(tick[1]))
@@ -1174,8 +1203,14 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
     if lighting:
         audit = lighting_receipt(stage)
         expected_map = f"{expected_ce}@ce" if expected_ce else expected_mcc
+        header = re.fullmatch(r"# Forerunner BSP (-?\d+) map (.+)", audit.get("scene", ""))
+        if world_tracing:
+            result.update(worldTracingRequested=world_tracing, tracedComposites=composites)
+            if not header or not any(name == header[2].casefold() and bsp == int(header[1])
+                                     and (bounces == 0 if world_tracing == "ray" else bounces in (1, 2))
+                                     for name, bsp, bounces in composites):
+                problems.append(f"No {world_tracing} composite for the captured BSP. Check provider, GPU and runtime.log")
         if expected_map and "scene" in audit:
-            header = re.fullmatch(r"# Forerunner BSP (-?\d+) map (.+)", audit["scene"])
             if not header:
                 problems.append("Invalid lighting capture header. Check lighting.obj and the selected runtime")
             elif header[2].casefold() != expected_map.casefold():
@@ -1223,8 +1258,9 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
     import net_compare
     # Both paths take the shared slot before scratch. Interactive sessions
     # have no automated capture deadline or QA graphics overrides.
+    operation = "lighting tracing" if receipt.get("worldTracingRequested") else "lighting " + renderer
     if lighting:
-        batch = net_compare.qa_batch(root, "lighting " + renderer)
+        batch = net_compare.qa_batch(root, operation)
     elif os.name == "nt":
         from forerunner_build import intensive_lease
         batch = intensive_lease("desktop-playtest")
@@ -1319,6 +1355,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         if campaign:
             environment.update(HALO_MCC_CAMPAIGNS="true")
         if lighting:
+            if receipt.get("worldTracingRequested"):
+                environment["HALO_WORLD_TRACING"] = receipt["worldTracingRequested"]
             environment.update(HALO_PATHTRACE_SCENE="lighting.obj", HALO_PATHTRACE_TEXTURES="1",
                                HALO_SCREENSHOT_DIR=str(logs))
             if standalone:
@@ -1335,7 +1373,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                 options = dict(cwd=stage, env=environment, stdout=runtime_log, stderr=subprocess.STDOUT)
                 if watch:
                     result = net_compare.run_owned([str(stage / GAME_EXE)], timeout=600,
-                                                   operation="lighting " + renderer, **options)
+                                                   operation=operation, **options)
                 else:
                     result = subprocess.run([str(stage / GAME_EXE)], **options)
         finally:
@@ -1347,7 +1385,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         expected_mcc = sources["map"].stem if validation["cacheVersion"] == 13 else None
         expected_ce = sources["map"].stem if validation["cacheVersion"] == 609 else None
         record_playtest_result(logs, stage, renderer, lighting, result.returncode, expected_mcc, expected_ce,
-                               standalone=standalone, campaign=campaign,
+                               standalone=standalone, campaign=campaign, world_tracing=receipt.get("worldTracingRequested"),
                                package=sources["map"].parent.name if campaign else None)
 
 ARK_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
@@ -1447,6 +1485,8 @@ def main():
     parser.add_argument("--verify-windows64", action="store_true",
                         help="smoke the incremental Windows64 build on the installed maps and install it")
     parser.add_argument("--renderer", choices=("gl", "vulkan", "d3d11"), help="private Spark renderer")
+    parser.add_argument("--world-tracing", choices=("ray", "path"), help="require a traced Vulkan lighting capture")
+    parser.add_argument("--provider-sha256", type=str.lower, help="pin the private OpenRemix build for a tracing check")
     parser.add_argument("--check-lighting", action="store_true", help="inspect first gameplay BSP and decoded lightmaps")
     parser.add_argument("--spark-map", type=Path, help="privately play a Spark map and mode pair or ordered CampaignInfo.json")
     parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
@@ -1455,6 +1495,8 @@ def main():
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
+    if (args.world_tracing or args.provider_sha256) and (not args.spark_map or args.private_extraction):
+        parser.error("Use --world-tracing and --provider-sha256 only with an unpinned --spark-map")
     if args.installed and (not args.spark_map or args.private_extraction):
         parser.error("--installed requires --spark-map without a pinned trial")
     if args.check_installed and any(value for key, value in vars(args).items() if key != "check_installed"):
@@ -1484,7 +1526,8 @@ def main():
             if (os.name != "nt" or args.stage or args.sha256 or args.file
                     or args.production_megaworld or args.verify_windows64):
                 parser.error("--spark-map takes only the Windows Spark export path")
-            launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting, installed=args.installed)
+            launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting, installed=args.installed,
+                             world_tracing=args.world_tracing, provider_sha=args.provider_sha256)
             return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file

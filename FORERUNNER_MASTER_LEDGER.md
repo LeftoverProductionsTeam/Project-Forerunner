@@ -544,11 +544,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 921 distinct scoped cases passed across revisions.**
+**Grouped verification — 923 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-901 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. One additional compiled check covers
+903 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. The two new private tracing cases
+verify provider staging and scene-specific composition checks with
+fixtures. Rendered acceptance remains open. One additional compiled check covers
 baked lighting inputs with and without temporal denoising. The existing
 Spark catalog case adds no count. The two additional SDK cases
 cover CE RGB mask selection and fallback. One test compares two CE

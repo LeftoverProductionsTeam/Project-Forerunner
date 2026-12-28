@@ -803,6 +803,8 @@ def test_measured_headroom_and_pressure():
     assert not check(dict(SAFE, vram=512), True, operation="lighting d3d11")
     assert check(dict(SAFE, vram=512), True, operation="lighting vulkan")
     assert not check(dict(SAFE, vram=900), True, operation="lighting vulkan")
+    assert check(dict(SAFE, vram=1606), True, operation="lighting tracing")
+    assert not check(dict(SAFE, vram=1607), True, operation="lighting tracing")
     assert not check(dict(SAFE, vram=512), previous_free=520)
     assert check(dict(SAFE, vram=250), previous_free=260) == "vram pressure"
     assert "exhausted" in check(dict(SAFE, vram=250), previous_free=600)

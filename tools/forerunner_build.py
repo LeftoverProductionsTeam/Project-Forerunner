@@ -248,6 +248,9 @@ def graphics_budget(operation):
     peak, burst = (491, 370)
     if operation in ("update smoke", "smoke"):
         peak, burst = 304, 144
+    elif operation == "lighting tracing":
+        # Spark 993b847c + edd7a52e, single-client Vulkan CE ray/path captures.
+        peak, burst = 1160, 447
     elif operation == "lighting d3d11":
         peak, burst = 312, 181
     clients = 2 if operation == "multiplayer" else 1

@@ -1135,6 +1135,94 @@ def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
     assert p.OPENREMIX_FILES[0] not in runs[-1][1]
 
 
+def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import forerunner_playtest as p
+    import net_compare
+    import spark_runtime
+    import third_party_notices
+
+    latest = tmp_path / "Latest"
+    dev = tmp_path / "build/windows64"
+    candidate = p.built_openremix_files(tmp_path / "build")
+    for folder, names in ((latest, (p.GAME_EXE, "SDL3.dll", "maps/ui.map", "maps_ce/bitmaps.map",
+                                    "maps_ce/loc.map", "maps_ce/sounds.map", *p.OPENREMIX_FILES)),
+                          (dev, ("halo.exe", "SDL3.dll", *p.OPENREMIX_FILES))):
+        for name in names:
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((folder.name + name).encode())
+    for name, target in candidate.items():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(("trial" + name).encode())
+    approved = p.file_checksum(latest / "remix.dll")
+    monkeypatch.setattr(third_party_notices, "OPENREMIX_WIN64_SHA256", approved)
+    monkeypatch.setattr(spark_runtime, "discover", lambda *args, **kwargs: {
+        "process_entrypoints": ["--spark-check-map"], "build": {"commit": "12345678"}})
+    monkeypatch.setattr(net_compare, "qa_batch", lambda root, op: nullcontext(SimpleNamespace(compact=True)))
+    monkeypatch.setattr(p, "record_playtest_result", lambda *args, **kwargs: None)
+    launches = []
+
+    def inspect(command, *, cwd, env, operation, **options):
+        report = json.loads((Path(env["HALO_LOG_ROOT"]) / "launch.json").read_text())
+        for name in p.OPENREMIX_FILES:
+            assert p.file_checksum(cwd / name) == report[name]["sha256"]
+        launches.append((operation, env.get("HALO_WORLD_TRACING"), report["remix.dll"]["sha256"],
+                         (cwd / p.OPENREMIX_FILES[1]).read_bytes()))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(net_compare, "run_owned", inspect)
+    monkeypatch.setenv("HALO_WORLD_TRACING", "path")
+    header = bytearray(2048)
+    header[:8] = b"daeh" + (609).to_bytes(4, "little")
+    header[-4:] = b"toof"
+    header[96] = 1
+    cache = tmp_path / "trial.map"
+    cache.write_bytes(header)
+    args = (tmp_path, cache, "vulkan", True)
+    trial = p.file_checksum(candidate["remix.dll"])
+    p.launch_spark_map(*args)
+    p.launch_spark_map(*args, installed=True, world_tracing="path")
+    p.launch_spark_map(*args, provider_sha=trial, world_tracing="ray")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        p.launch_spark_map(*args, provider_sha=approved, world_tracing="ray")
+    with pytest.raises(ValueError, match="development tracing"):
+        p.launch_spark_map(*args, installed=True, provider_sha=trial, world_tracing="ray")
+    with pytest.raises(ValueError, match="vulkan"):
+        p.launch_spark_map(tmp_path, cache, "gl", True, world_tracing="ray")
+    (latest / "remix.dll").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        p.launch_spark_map(*args)
+    assert launches == [("lighting vulkan", None, approved, b"LatestOpenRemix-LICENSE.txt"),
+                        ("lighting tracing", "path", approved, b"LatestOpenRemix-LICENSE.txt"),
+                        ("lighting tracing", "ray", trial, b"trialOpenRemix-LICENSE.txt")]
+
+
+def test_trace_receipt_requires_matching_composite(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+
+    import struct
+    frame = struct.pack("<2sI4xIIiiHHII16x", b"BM", 62, 54, 40, 2, -1, 1, 32, 0, 8)
+    (tmp_path / "frame00001.bmp").write_bytes(frame + bytes(range(8)))
+    monkeypatch.setattr(p, "lighting_receipt", lambda stage: {"scene": "# Forerunner BSP 2 map trial@ce"})
+    (tmp_path / "debug.txt").write_text("Custom Edition map trial@ce: 12 tags, 2 model parts (loaded)\n")
+    done = "OpenRemix preview: live BSP composited before the HUD at 640x480 (2 BSP coverage draws)\n"
+    start = "OpenRemix preview: trial@ce BSP 2 uses 1 indirect bounces at 1 samples per pixel\n"
+
+    def check(trace, mode="path"):
+        (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + trace)
+        p.record_playtest_result(tmp_path, tmp_path, "vulkan", True, 0, expected_ce="trial", world_tracing=mode)
+
+    for trace in ("", start, done + start, start + start.replace("trial", "other") + done,
+                  start.replace("BSP 2", "BSP 0") + done, start.replace("1 indirect", "0 indirect") + done):
+        with pytest.raises(RuntimeError, match="No path composite"):
+            check(trace)
+    check(start + done)
+    check(start.replace("1 indirect", "2 indirect") + done)
+    check(start.replace("1 indirect", "0 indirect") + done, "ray")
+
+
 def test_vulkan_receipt_distinguishes_trace_from_native_fallback(tmp_path):
     import forerunner_playtest as p
     events = ["native irradiance in 9 of 9 opaque BSP sections",

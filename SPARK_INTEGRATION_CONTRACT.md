@@ -22,7 +22,19 @@ Verify sky contribution without local emitters as well as with them.
   replication or host rule. This is local presentation. Select Lighting → World
   Tracing on Vulkan with a supported RTX GPU, or set
   `display.world_tracing` to `off` (default), `ray` or `path`.
-  Private Play can supply `HALO_WORLD_TRACING`.
+  Spark can set `HALO_WORLD_TRACING` in the private game process.
+  The Forerunner launcher filters inherited game settings. For a guarded
+  CE609 check use `tools/forerunner_playtest.py --spark-map <export.map> --renderer vulkan --check-lighting --world-tracing ray`
+  or select `path`. Add `--installed` for the installed executable and
+  provider. Without it, the local client uses the approved Latest DLL
+  and notices when present. To exercise the private provider build
+  instead, supply `--provider-sha256 <64 hex digits>`. This stages the
+  three files from build/openremix-win64 without changing either runtime.
+  Keep launch.json for component hashes. In result.json each
+  `tracedComposites` entry lists map, BSP and indirect bounce count.
+  A requested ray check requires zero and a path check requires one or
+  two on the captured scene followed by composition. Without an explicit
+  request a Vulkan capture alone still permits raster rendering.
 * Require the provider's repeated-normal and RGB-mask capabilities.
   Check `traceEvents` for `native RGB reflection masks` uploaded/requested
   for the intended map and BSP, then check composition before the HUD.

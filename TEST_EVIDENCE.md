@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Private Vulkan provider selection and composition
+
+The new staging fixture supplied different development, installed and
+private provider bytes. The staged DLL and both notices came from the
+selected source. An inherited tracing setting was excluded. A changed
+installed DLL, wrong explicit pin, mixed selection and GL request failed
+before launch. The composition fixture checked the capture identity and
+ordering, rejected fallback, a missing composite, the wrong map, BSP and
+bounce count, and accepted direct and both indirect counts. The first
+fixture version correctly failed the visible-frame check until given a
+non-black BMP.
+
+Eight focused cases passed across the two groups including existing
+installed, development, updater and pressure cases. Only the two new
+cases count. The two runs took 1.66 s and 0.94 s including fixture setup.
+Scratch files at teardown totaled 17,713 and 1,199 bytes respectively.
+Both directories were disposed. The game process was simulated. No GPU
+result or promotion is implied.
+
+The explicit tracing reservation uses the shared Spark 993b847c and
+Forerunner edd7a52e CE Vulkan preview measurements, ray f7bd0b37 and
+path 542c1d5c. The largest desktop delta was 1,160 MiB with a 447 MiB
+burst. This gives 1,607 MiB for this QA job only. The existing native
+Vulkan lighting and desktop hardware requirements are unchanged.
+
 ## CE traced outdoor lighting and linked discovery
 
 1b8fcfd6bf8 changes Forerunner's baked-surface skip in the OpenRemix
