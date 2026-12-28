@@ -191,10 +191,13 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 848 distinct scoped cases passed across revisions.**
+**Grouped verification — 849 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-843 distinct focused cases plus five integrated Windows campaign cases.
+843 distinct focused cases plus six integrated Windows campaign cases.
+The sixth, FORERUNNER_TEST_COOP_GUEST_CREDIT, verifies separate host
+and guest Normal credit and intact solo saves after the assisted B40
+ending and playable C10 landing. [Private Win64 evidence](TEST_EVIDENCE.md).
 One new focused case exercises the late guest profile grant in Ark 0023,
 including all three guest slots and already armed players.
 Two focused cases compile the Ark 0021 continuation and 0022 prefetch

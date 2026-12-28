@@ -68,7 +68,7 @@ def _control_room_handoff(net, logs, debug, processes, profile, frames, startup_
                           [f.read_text(errors="replace")[-650:] for f in logs + debug]))
 
 
-def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False):
+def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False, guest_credit=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -89,10 +89,12 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
     host = net.prepare_copy(root, "host", executable, data_root)
     guest = net.prepare_copy(root, "guest", executable, data_root)
     # Neither launch receives a link to any profile, previous host image, credentials or cache.
-    for file in (Path("z/lastprof.txt"), relative / "SaveMeta.xbx", relative / "blam.sav", relative / "savegame.bin"):
-        target = host["saves"] / file
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(fixture / file, target)
+    assert not guest_credit or ending
+    for machine in (host, guest) if guest_credit else (host,):
+        for file in (Path("z/lastprof.txt"), relative / "SaveMeta.xbx", relative / "blam.sav", relative / "savegame.bin"):
+            target = machine["saves"] / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(fixture / file, target)
     solo = host["saves"] / relative / "savegame.bin"
     checkpoint = solo.with_name("coop-host.bin")
     if multiple:
@@ -116,6 +118,11 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
     if ending:
         assert not scaled and not multiple
         assert profile_file.stat().st_size == 512 and not any(profile_file.read_bytes()[28:38])
+
+    if guest_credit:
+        guest_file = guest["saves"] / relative / "blam.sav"
+        assert not guest_file.samefile(profile_file)
+        assert guest_file.read_bytes() == profile_file.read_bytes()
 
     def launch(continuing):
         phase = "continue" if continuing else "save"
@@ -157,6 +164,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                         delay = 52 if scaled else 5
                         env["HALO_NETWORK_TEST_CUES"] = (f"{delay} (game_save_no_timeout)|"
                                                          f"{delay + 25} (game_save_totally_unsafe)")
+                elif guest_credit:
+                    env["HALO_NETWORK_TEST_PROFILE"] = "1"
                 else:
                     env["HALO_NETWORK_TEST_NAME"] = "Guest"
                 if render:
@@ -173,7 +182,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     time.sleep(1)
 
             if ending:
-                return _control_room_handoff(net, logs, debug, processes, profile_file, frames, startup_frames)
+                result = _control_room_handoff(net, logs, debug, processes, profile_file, frames, startup_frames)
+                if guest_credit:
+                    assert "network test: guest profile selected" in text(logs[1])
+                return result
             marker = r"co-op: " + ("continued" if continuing else "saved") + r" host checkpoint at tick (\d+)"
             baseline = None
             deadline = time.monotonic() + 120
@@ -247,6 +259,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
     if ending:
         assert hashlib.sha256(solo.read_bytes()).hexdigest() == solo_hash
         assert list(profile_file.read_bytes()[28:38]) == saved["completion"]
+        if guest_credit:
+            saved["guest_completion"] = list(guest_file.read_bytes()[28:38])
+            assert saved["guest_completion"] == saved["completion"], saved
+            assert hashlib.sha256(guest_file.with_name("savegame.bin").read_bytes()).hexdigest() == solo_hash
         frame = next(p for p in sorted(set(frames.glob("*.bmp")) - startup_frames, reverse=True)
                      if complete_native_frame(p))
         return {"ending": saved, "guest_frame": str(frame), "work": str(root)}
@@ -561,6 +577,7 @@ def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
 
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
+    FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
     """
     import os
@@ -581,7 +598,8 @@ def test_windows_campaign_sessions():
     tank_phases = ("tank", "takeover", "restore", "restore-loss")
     hijack = boarding in ("1", "late", "historical", "interrupt", *tank_phases)
     six = os.environ.get("FORERUNNER_TEST_COOP_SIX") == "1"
-    ending = os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
+    guest_credit = os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
+    ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
     reserve = 12 if six else 8 if boarding in ("late", "historical") else 6 if hijack or ending else 5
     with net.qa_batch(qa, "multiplayer" if hijack or six or ending else "gameplay"), build.scratch_admission(
             ROOT, reserve * build.GIB):
@@ -619,7 +637,7 @@ def test_windows_campaign_sessions():
                                                     lossy=phase == "restore-loss")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled",
-                                                   multiple=phase == "profiles", ending=ending)
+                                                   multiple=phase == "profiles", ending=ending, guest_credit=guest_credit)
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary

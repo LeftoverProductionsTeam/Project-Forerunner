@@ -184,6 +184,30 @@ Minimum free RAM/commit 10,625/13,310 MiB, peak desktop VRAM delta
 1,764 MiB. Combined 3,601,833,387 logical bytes before disposal.
 No product or count change.
 
+## CE private campaign — saved co-op guest and host credit
+
+Win64 8b47a19b022bfe4cc427d8f9a3b82d3824a7f07b14610730cc0090b702087793.
+Run tools/test_coop_checkpoint.py::test_windows_campaign_sessions with
+FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_GUEST_CREDIT=1 and
+FORERUNNER_TEST_EXECUTABLE set to the absolute build/windows64/halo.exe
+path. The guest uses the opt-in offline loopback profile selector.
+Two independent copies of the same cleared test profile and solo save,
+same stock maps and assisted B40 setup as below. No production gameplay
+or network protocol changes.
+
+Both voted at tick 1740. On C10 each process saw both players alive,
+armed and on foot at ticks 840, 870 and 900. Guest Vulkan frame file
+passed automated completeness, SHA-256
+b56002e04473638710210332cc63f4a92a98f178a87983ecd216493aab45a05a.
+After shutdown both profile records held Normal credit (2) only at
+mission index 4. Both solo save hashes matched their originals.
+No WAN, full mission route, profile reopen or visual review claimed.
+
+Guarded four-worker incremental build 9.31 s. Session 107.48 s,
+3,282,834,639 staged bytes. Guest and host tree peaks 2781.4 and
+1628.2 MiB commit respectively, desktop VRAM delta 543 MiB.
+Minimum available RAM 12,852 MiB and commit headroom 16,756 MiB.
+
 ## CE installed campaign — stock B40 win, host credit and playable C10
 
 Installed 9bc47e24d0 and the unchanged caches identified in the dedicated

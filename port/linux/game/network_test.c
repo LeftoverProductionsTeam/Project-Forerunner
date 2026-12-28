@@ -1438,6 +1438,42 @@ static void network_test_vehicle(
 	}
 }
 
+#ifdef _WIN64
+/* Unattended sessions skip join4_open. Use its remembered profile only
+ * for an explicitly opted-in, unnamed player with separate test saves. */
+static boolean network_test_use_saved_profile(void)
+{
+	return config_boolean("debug.network_test_profile") &&
+		config_string("paths.saves")[0] && !config_string("debug.network_test_name")[0];
+}
+
+static void network_test_select_profile(char const *role)
+{
+	if (player_ui_get_active_player_profile_index(0) == NONE)
+	{
+		long last = player_ui_get_player1_last_used_profile_index();
+		struct player_profile profile;
+		/* Like campaign_profile, consult the finished enumeration if
+		 * lastprof was queried before the mapfile was ready. Never
+		 * guess between multiple profiles in an unattended session. */
+		if (last == NONE)
+		{
+			long available[2] = { NONE, NONE };
+			word count = NUMBEROF(available);
+			player_profiles_enumerate_available_to_local_player_index(NONE, &count, available, FALSE);
+			if (count == 1)
+				last = available[0];
+			else
+				platform_log("network test: expected a single saved profile, found %u or more", (unsigned)count);
+		}
+		if (last != NONE && player_profile_get(last, &profile))
+			player_ui_set_active_player_profile(0, last, &profile);
+	}
+	platform_log("network test: %s profile %s", role,
+		player_ui_get_active_player_profile_index(0) == NONE ? "unavailable" : "selected");
+}
+#endif
+
 /* debug.network_test_name: the name the machine's first player takes (its
 profile's, which it joins with), in ASCII */
 static void network_test_set_name(
@@ -3452,37 +3488,9 @@ void network_test_update(
 			if (!network_test.player_added && network_test.setup_seconds >= 2.0f && global_network_game_client_get())
 			{
 #ifdef _WIN64
-				/* An isolated local match skips join4_open. Keep its saved
-				 * player selected across the menu -> game transition, as
-				 * the lobby does. Never choose a profile for a named bot,
-				 * an online match or a test using the ordinary save root. */
-				if ((network_test.local || !config_boolean("network.online")) &&
-					config_boolean("debug.network_test_profile") &&
-					config_string("paths.saves")[0] &&
-					!config_string("debug.network_test_name")[0])
+				if ((network_test.local || !config_boolean("network.online")) && network_test_use_saved_profile())
 				{
-					if (player_ui_get_active_player_profile_index(0) == NONE)
-					{
-						long last = player_ui_get_player1_last_used_profile_index();
-						struct player_profile profile;
-						/* Like campaign_profile, consult the finished enumeration if
-						 * lastprof was queried before the mapfile was ready. Never
-						 * guess between multiple profiles in an unattended session. */
-						if (last == NONE)
-						{
-							long available[2] = { NONE, NONE };
-							word count = NUMBEROF(available);
-							player_profiles_enumerate_available_to_local_player_index(NONE, &count, available, FALSE);
-							if (count == 1)
-								last = available[0];
-							else
-								platform_log("network test: expected a single saved profile, found %u or more", (unsigned)count);
-						}
-						if (last != NONE && player_profile_get(last, &profile))
-							player_ui_set_active_player_profile(0, last, &profile);
-					}
-					platform_log("network test: host profile %s",
-						player_ui_get_active_player_profile_index(0) == NONE ? "unavailable" : "selected");
+					network_test_select_profile("host");
 					if (config_boolean("debug.network_test_coop_continue") && !config_boolean("network.online"))
 					{
 						char saved_map[256];
@@ -3572,6 +3580,13 @@ void network_test_update(
 			network_test.set_up = TRUE;
 			dispose_global_network_game_client();
 			dispose_global_network_game_server();
+#ifdef _WIN64
+			if (network_test_use_saved_profile() && !config_boolean("network.online") &&
+				!strcmp(config_string("debug.network_test"), "join") &&
+				!strncmp(config_string("network.address"), "127.", 4) &&
+				!strncmp(config_string("network.broadcast"), "127.", 4))
+				network_test_select_profile("guest");
+#endif
 			network_test_set_name();
 			if (create_global_network_game_client())
 			{
