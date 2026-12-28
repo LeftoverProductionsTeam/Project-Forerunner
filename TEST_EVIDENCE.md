@@ -1,5 +1,55 @@
 # Forerunner test evidence
 
+## Installed CE — Bigger Battles on Assault on the Control Room
+
+Win64 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f.
+B40 SHA-256 0a7b26d6d828e7b773d36d9d5c798b9bf4b143332301a0c0e7a3d685782eab48.
+Isolated copies, fresh config.toml [campaign] bigger_battles per run,
+game_difficulty_set normal or impossible before map_name levels\b40\b40
+in init.txt. Local log mode, actors every 0.5 s, fixed step, look:7,
+Vulkan requested, 640×480 window and 60 FPS cap. No online services.
+
+At tick 15 in the opening cinematic, BSP 3, team 3, encounter 16,
+squad 0 had 3/6/9 AI controls on Normal and 3/5/6 on Legendary for
+off/2x/3x. Legendary halves the extras, rounding up. The total unit
+rows were 6/9/12 and 6/8/9 respectively. The other three rows did
+not have squad decisions. This does not establish allied scaling.
+Later ticks can recur across deaths, so never add all same-tick rows.
+
+All six processes exited 0. Durations 24.44/24.34/24.34 s and
+27.42/27.34/27.36 s, peak tree commit 2646.2 MiB. Desktop VRAM delta
+404 MiB. First group used 3,359,119,386 logical stage bytes for three
+profiles, over the 2 GiB admission estimate but within the 32 GiB
+budget. Disposing each profile before the next run held the second
+group to 1,302,230,288 bytes. All temporary files removed.
+
+### CE combat after the opening movie and checkpoint returns
+
+Separate 32 s runs with bot:7, HALO_NETWORK_TEST_AIM_AI=1. No forced
+revert, spawn or kill. Count unique live controlled units with positive
+body by team, encounter and squad within each non-cinematic snapshot.
+The new local reader splits attempts on a backward tick. Peer comparison
+still rejects repeated ticks. All 32 actor checker tests passed in 0.29 s.
+
+| Difficulty and setting | Encounter 16 squads 1 + 2 | First sample at those counts | First observed player death | Returns to tick 1003 checked |
+| --- | --- | ---: | ---: | ---: |
+| Legendary Off | 2 + 6 | 1005 | 1320 | 4 |
+| Legendary 2x | 3 + 9 | 1005 | 1200 | 4 |
+| Legendary 3x | 4 + 12 | 1005 | 1260 | 4 |
+| Normal 3x | 3 + 12 | 1065 | 1440 | 3 |
+
+Each checked Legendary return already had those living counts at
+1003. Normal 3x returned with no controls at 1003 and recreated the
+two squads by 1065 each time. The nine dead opening units at 1065
+are excluded. Counts agree across these attempts. This does not
+establish individual actor identity, profile recovery after restart
+or subsequent mission completion.
+
+All processes exited 0 in 33.56/33.33/33.36/33.34 s respectively.
+Peak tree commit 2706.2 MiB, maximum desktop VRAM delta 428 MiB,
+minimum free RAM/commit 13002/18300 MiB. Maximum observed disposable
+stage 1,331,744,405 logical bytes. Stage removed at exit.
+
 ## Halo 2 MCC — assisted Armory run on private Ark 0025
 
 Same Win64 5701e1fb as the Sierra 117 check below. Isolated profile,

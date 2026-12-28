@@ -252,7 +252,7 @@ available if placement fails. Read back the saved toggle on reopening
 setup. In play verify the same vehicle and seated crew on both peers
 after recovery. Discovery alone does not establish passenger continuity.
 
-### Bigger Battles (source after 2e7d116454)
+### Bigger Battles (CE solo counts verified on f7dfe566)
 
 Halo 1 PC native solo-scenario caches, including local campaign split
 screen. Read `campaign.bigger_battles` from runtime discovery. Settings >
@@ -266,7 +266,12 @@ hosts use their own existing Extra Enemies rule with per-player growth
 capped at 8x or a static multiplier up to 32x. This is a simulation
 consequence of the rule, with no separate serialized property, live
 override or wire change. Verify through the selected rule and host actor
-timing. Installed behavior is pending campaign qualification.
+timing. Installed CE f7dfe566 read all three settings on fresh solo
+B40 starts. The first Covenant squad had 3/6/9 actors on Normal and
+3/5/6 on Legendary. After the cinematic, the two Legendary squads
+totalled 8/12/16 living actors across first contact and four in-session
+returns per setting. This verifies local counts. Service intervals,
+cross-process saves and network host rules need separate evidence.
 
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement

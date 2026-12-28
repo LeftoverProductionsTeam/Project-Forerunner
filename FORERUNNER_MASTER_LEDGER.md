@@ -243,10 +243,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 851 distinct scoped cases passed across revisions.**
+**Grouped verification — 852 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-845 distinct focused cases plus six integrated Windows campaign cases.
+846 distinct focused cases plus six integrated Windows campaign cases.
+One new actor reader case separates local checkpoint attempts. It retains
+strict duplicate rejection for peer logs. B40 sessions are supporting
+gameplay evidence and do not increment this counter.
 test_h3_carry_pose_grids adds one native case. The existing notice
 test and one-time MCC map checks do not increase the count.
 The new focused case test_campaign_mcc_training_controls checks exact
@@ -430,12 +433,15 @@ In the next scaled campaign pass use a50 with a late switch_bsp, save
 before the switch, then check guest counts, no stacked arrivals and no
 reinforcements from a cleared squad after Continue. Native checks pending.
 
-Local campaign Bigger Battles after 2e7d116454. Gameplay XML bounds and
-source fixture generation checked. Include local/scaling vehicle cases,
-MCC checkpoint and Spark discovery with the next guarded batch. During
-campaign acceptance compare fresh Off/2x/3x, Legendary rounding, local
-split-screen, old saves, mid-flight Continue and network host independence.
-No native, menu rendering or gameplay claim yet.
+Local campaign Bigger Battles after 2e7d116454. Installed Win64 f7dfe566,
+stock B40, fresh solo profiles. At tick 15 the opening Covenant squad
+had 3/6/9 actors on Normal and 3/5/6 on Legendary for Off/2x/3x.
+Legendary's extra 1.5 rounded up to two. In [live combat](TEST_EVIDENCE.md)
+the two Legendary squads had 8/12/16 living units on first contact and
+after four in-session returns per choice. Normal 3x placed 15 after the
+checkpoint and again after each of three returns. No duplicate growth.
+Keep allied exclusions, local split-screen, old saves, mid-flight Continue,
+menu interaction and network host independence open.
 
 Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
 rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra

@@ -32,6 +32,24 @@ def compare_paths(paths, **options):
     return check.compare(check.parse_log(paths[0], "host"), check.parse_log(paths[1], "client"), **options)
 
 
+def test_local_campaign_rewind_keeps_squad_counts_separate(tmp_path):
+    capture = records("local").splitlines()
+    control = "network test: ai control 30 80010002 active 1 squad 2 actor_team 3 body_team 3 encounter 16"
+    capture.insert(3, control)
+    path = tmp_path / "campaign.log"
+    path.write_text("\n".join(capture + capture[2:]), encoding="utf-8")
+    samples = list(check.local_campaign_snapshots(path))
+    assert [(attempt, frame.squads) for attempt, frame in samples if frame.tick == 30] == [
+        (0, {0x80010002: (3, 16, 2)}), (1, {0x80010002: (3, 16, 2)})]
+    with pytest.raises(ValueError, match="repeated tick"):
+        check.parse_log(path, "local")
+    for invalid in ([control], capture[:4] + capture[3:], capture[:4] + capture[5:],
+                    capture[:5] + capture[2:]):
+        path.write_text("\n".join(invalid), encoding="utf-8")
+        with pytest.raises(ValueError):
+            list(check.local_campaign_snapshots(path))
+
+
 def test_dismount_still_checks_parent_and_raw_position(tmp_path):
     client = records("client").replace("0.0 2 3", "76.0 2 3").replace("ffffffff -1", "80030001 4", 1)
     result = compare_paths(logs(tmp_path, client=client))

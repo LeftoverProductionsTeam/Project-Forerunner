@@ -1711,6 +1711,15 @@ remembered unit. Deleted/reused handles and player units are excluded. Cinematic
 units may also be controlled through this path; their motion does not prove combat
 AI. Compare non-cinematic snapshots with actual common units, movement, damage
 and death evidence; player drift logs alone do not establish AI synchronization.
+For solo campaign captures with `HALO_NETWORK_TEST=log`, use
+`local_campaign_snapshots(path)` in `tools/forerunner_actor_check.py`.
+It yields the attempt number and snapshot in log order. A backward
+tick starts another attempt. Within a snapshot, `squads` maps each
+controlled unit handle to (actor team, encounter, squad). Look up
+`actors[handle]` for vitality and death. Keep these counts separate
+from cinematics, unassigned units and other attempts at the same tick.
+Check death and save logs before attributing a rewind to a checkpoint.
+
 `python tools/forerunner_actor_check.py <host.log> <client.log>` checks bounded
 snapshot agreement. Empty, cinematic-only, stationary or malformed evidence cannot
 pass. `--require-damage` additionally requires a damage/death transition on both

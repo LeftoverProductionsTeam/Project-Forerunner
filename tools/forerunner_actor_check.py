@@ -22,22 +22,67 @@ class Snapshot:
     actors: dict = field(default_factory=dict)
     cinematic: bool = False
     bsp: int = -1
+    # Local campaign only. Full unit handle -> (team, encounter, squad).
+    squads: dict = field(default_factory=dict)
 
 
 def parse_log(path, role):
-    snapshots, pending = {}, {}
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+    """Peer comparisons require a single timeline, even after a checkpoint."""
+    snapshots = {}
+    for snapshot in _snapshots(path, role):
+        if snapshot.tick in snapshots:
+            raise ValueError(f"{path}: repeated tick {snapshot.tick}")
+        snapshots[snapshot.tick] = snapshot
+    return snapshots
+
+
+def local_campaign_snapshots(path):
+    """Yield (attempt, snapshot) in capture order. A rewind starts a new
+    timeline but is not by itself proof that a checkpoint restored correctly.
+    """
+    attempt, last = 0, -1
+    for snapshot in _snapshots(path, "local", controls=True):
+        if snapshot.tick == last:
+            raise ValueError(f"{path}: repeated tick {last} without a rewind")
+        if snapshot.tick < last:
+            attempt += 1
+        last = snapshot.tick
+        yield attempt, snapshot
+
+
+def _snapshots(path, role, *, controls=False):
+    with Path(path).open(encoding="utf-8", errors="replace") as stream:
+        yield from _read_snapshots(stream, path, role, controls)
+
+
+def _read_snapshots(stream, path, role, controls):
+    pending = {}
+    for number, line in enumerate(stream, 1):
         if "EXCEPTION halt" in line or "EXCEPTION_ACCESS_VIOLATION" in line:
             raise ValueError(f"{path}:{number}: native engine exception")
         actor = "network test: actor " in line
         summary = "network test: actors " in line
-        if not actor and not summary:
+        control = controls and "network test: ai control " in line
+        if not actor and not summary and not control:
             continue
         try:
+            if control:
+                fields = line.split("network test: ai control ", 1)[1].split()
+                sample = pending.get(int(fields[0]))
+                if sample is None or not HANDLE.fullmatch(fields[1]):
+                    raise ValueError("orphan campaign AI control")
+                unit = int(fields[1], 16)
+                if unit not in sample.actors or unit in sample.squads:
+                    raise ValueError("missing or repeated campaign unit")
+                sample.squads[unit] = tuple(int(fields[fields.index(key) + 1])
+                                             for key in ("actor_team", "encounter", "squad"))
+                continue
             parts = line.split("network test: actor" + ("s " if summary else " "), 1)[1].split()
             tick = int(parts[0])
-            if tick < 0 or parts[1] != role or tick in snapshots:
-                raise ValueError("unexpected role, repeated tick, or negative tick")
+            if tick < 0 or parts[1] != role:
+                raise ValueError("unexpected role or negative tick")
+            if controls and pending and tick not in pending:
+                raise ValueError("campaign tick changed before snapshot ended")
             snapshot = pending.setdefault(tick, Snapshot(tick))
             if actor:
                 if len(parts) != 13 or not all(HANDLE.fullmatch(parts[i]) for i in (2, 3, 10)):
@@ -60,13 +105,12 @@ def parse_log(path, role):
                 if int(parts[2]) != len(snapshot.actors):
                     raise ValueError("snapshot count differs from actual records")
                 snapshot.cinematic, snapshot.bsp = parts[4] == "1", int(parts[6])
-                snapshots[tick] = snapshot
                 del pending[tick]
+                yield snapshot
         except (ValueError, IndexError) as error:
             raise ValueError(f"{path}:{number}: {error}") from error
     if pending:
         raise ValueError(f"{path}: unterminated actor snapshots at ticks {sorted(pending)}")
-    return snapshots
 
 
 def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_snapshots=5,

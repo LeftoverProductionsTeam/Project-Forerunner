@@ -360,7 +360,10 @@ Adapted from the same erin.cena change above. Settings > Gameplay exposes
 Off, 2x and 3x for solo and local split-screen. The native actor reserve,
 Monitor exclusion and Legendary reduction are shared with encounter
 placement. Forerunner reuses its own checked queue codec inside the
-checkpoint, avoiding a separate profile file. Source and menu checks only.
+checkpoint, avoiding a separate profile file. Installed Win64 f7dfe566
+confirmed fresh solo squad scaling and Legendary rounding on B40.
+[Campaign evidence](TEST_EVIDENCE.md) distinguishes cinematic and live
+AI. Split-screen scaling and post-restart Continue remain open.
 The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/OpenH1/goath1/pull/829)
 ([d6f9cc2699](https://github.com/OpenH1/goath1/commit/d6f9cc269959fe33e7fae7842359b3fd6b666229)).
 Only scaled placements awaiting campaign ground are deferred. Forerunner
