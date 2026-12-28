@@ -1,0 +1,144 @@
+Subject: Keep the restart windows needed by MCC HUD resources
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner integration of BirchWoodGod's Ark map reader and Milenko's
+indexed range skipping (90a63143c999fb82c8d55e06f8f9abf55849b115,
+https://github.com/ChupathingyCE/chupathingyce/pull/4388).
+Forerunner retains a sparse subset of restart windows from the level
+make for bitmap pages otherwise discarded before the first HUD draw.
+Uses the tag resource layout from BirchWoodGod's Ark bitmap reader.
+
+diff --git a/port/linux/game/halo2/h3_cache.h b/port/linux/game/halo2/h3_cache.h
+--- a/port/linux/game/halo2/h3_cache.h
++++ b/port/linux/game/halo2/h3_cache.h
+@@ -265,7 +265,9 @@
+ 	struct h3_cache const *cache);
+ unsigned long long h3_cache_access_inflated(
+ 	struct h3_cache const *cache);
+-/* every page's access points let go but those of the pages named */
++/* Mark already indexed HUD sheets before releasing non-native pages. */
++void h3_cache_mark_hud(struct h3_cache *cache);
++/* keep named pages and just the marked windows of other pages */
+ void h3_cache_access_keep(
+ 	struct h3_cache *cache,
+ 	long const *pages,
+diff --git a/port/linux/game/halo2/h3_cache.c b/port/linux/game/halo2/h3_cache.c
+--- a/port/linux/game/halo2/h3_cache.c
++++ b/port/linux/game/halo2/h3_cache.c
+@@ -185,6 +185,7 @@
+ 			int bits;                   /* bits of the byte before in still to be used */
+ 			unsigned long window_size;  /* the window's bytes (less than H3_ACCESS_WINDOW near the page's start) */
+ 			unsigned char *window;
++			boolean hud;
+ 		} *points;
+ 	} *access;
+ 	long access_count;
+@@ -1775,6 +1776,7 @@
+ 	p->bits = bits;
+ 	p->window_size = size;
+ 	p->window = window;
++	p->hud = FALSE;
+ 	cache->access_bytes += size;
+ }
+ 
+@@ -1914,6 +1916,48 @@
+ 	return cache ? cache->access_inflated : 0;
+ }
+ 
++/* HUD sheets share large compressed pages with the level. Keep only
++the nearest existing window before each sheet, never the inflated page.
++Consider both resource locations: the bitmap reader chooses the one
++that fits the top mip. No payload read or new index on a missing page. */
++H3_ALIGN void h3_cache_mark_hud(struct h3_cache *cache)
++{
++	long i;
++
++	if (!cache || cache->x360 || !cache->access_count)
++		return;
++	for (i = 0; i < cache->tag_count; i++)
++	{
++		struct h3_cache_tag tag;
++		struct h3_resource r;
++		unsigned long list;
++		long count, k, part;
++
++		if (!h3_cache_tag_get(cache, i, &tag) || tag.group_tag != 'bitm' ||
++			strncmp(h3_cache_tag_name(cache, i), "ui\\chud\\", 8) ||
++			!h3_cache_block(cache, tag.address + 0x8C, 8, &count, &list) || count < 1 ||
++			!h3_cache_resource_get(cache, (long)(h3_cache_read32(cache, list) & 0xFFFF), &r))
++			continue;
++		for (part = 0; part < 2; part++)
++		{
++			if (r.page[part] == NONE)
++				continue;
++			for (k = 0; k < cache->access_count; k++)
++			{
++				struct h3_access *a = &cache->access[k];
++				if (a->page == r.page[part])
++				{
++					struct h3_access_point const *p = point_before(a, r.offset[part]);
++					if (p)
++						a->points[p - a->points].hud = TRUE;
++					break;
++				}
++			}
++		}
++		h3_resource_free(&r);
++	}
++}
++
+ H3_ALIGN void h3_cache_access_keep(struct h3_cache *cache, long const *pages, long page_count)
+ {
+ 	long i, kept = 0;
+@@ -1923,7 +1967,7 @@
+ 	for (i = 0; i < cache->access_count; i++)
+ 	{
+ 		struct h3_access *a = &cache->access[i];
+-		long k;
++		long k, n = 0;
+ 		boolean wanted = FALSE;
+ 
+ 		for (k = 0; k < page_count && !wanted; k++)
+@@ -1935,10 +1979,19 @@
+ 		}
+ 		for (k = 0; k < a->count; k++)
+ 		{
+-			cache->access_bytes -= a->points[k].window_size;
+-			free(a->points[k].window);
+-		}
+-		free(a->points);
++			if (a->points[k].hud)
++				a->points[n++] = a->points[k];
++			else
++			{
++				cache->access_bytes -= a->points[k].window_size;
++				free(a->points[k].window);
++			}
++		}
++		a->count = n;
++		if (n)
++			cache->access[kept++] = *a;
++		else
++			free(a->points);
+ 	}
+ 	cache->access_count = kept;
+ }
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -31755,9 +31755,12 @@
+ 		long *pages = malloc((size_t)native.count * sizeof(long));
+ 
+ 		/* (the access points the make kept of its pages: those of the native
+-		bitmaps' pages alone kept for their reads) */
++		bitmaps and individual HUD sheet windows kept for their reads) */
+ 		for (i = 0; pages && i < native.count; i++)
+ 			pages[i] = native.records[i].source.page;
++		if (!build->menu_level && !h2_map_source_headless() &&
++			(!getenv("HALO_H3_HUD") || atoi(getenv("HALO_H3_HUD"))))
++			h3_cache_mark_hud(build->cache);
+ 		h3_cache_access_keep(build->cache, pages, pages ? native.count : 0);
+ 		free(pages);
+ 		h3_cache_trim(build->cache);

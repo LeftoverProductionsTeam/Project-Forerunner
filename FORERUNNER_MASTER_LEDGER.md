@@ -511,11 +511,14 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 914 distinct scoped cases passed across revisions.**
+**Grouped verification — 915 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-894 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. Patch 0066 adds one compiled
+895 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. Patch 0067 adds one compiled check
+for matching the active MCC level, fallback and reader lock order.
+The 107-image comparisons on two maps and repeated notice check count
+as supporting evidence only. Patch 0066 adds one compiled
 server model request case. MCC asset comparisons and repeat license
 checks do not increase this count. Two new focused cases cover co-op
 script heading and empty dedicated ticks. The stronger C40 handoff
@@ -680,20 +683,14 @@ menu save/reopen, and FHJ1 peer gameplay separate from these fixtures.
 
 ### Remaining campaign acceptance and historical streaming notes
 
-CE dialogue after 35df4f275d. Mixer seed, speaker ticks and channel-
-independent notification integrated in source. Lifecycle and co-op
-fixtures generated only. Add test_sound_lifecycle.py and
-test_coop_host_looping_sounds.py to the grouped post-stream check.
-Reuse the pending paired campaign replay for a10. Compare speech
-events and unit nodes with rendered and fast playback, verify linked
-jaw movement, inaudible dialogue, script stop and private radio.
-Check restore during a line and seek separately. No replay pass yet.
-
-Co-op wait scanner after 038410dadd. Fixtures generated, execution
-pending. Include test_coop_scaling_menu.py, test_hs_gate_scan.py, test_coop_gate.py and
-test_script_stale_objects.py in the same post-stream group. During
-campaign acceptance verify a30 retreat orders without partner teleport
-and a10 tunnel gate with a blocked partner. Check native opt-out.
+Grouped Windows evidence supersedes the streaming queue for speech,
+sound history, co-op gates and stale handles. The dedicated A10 guest
+on 6292f20f8d reached tick 1290 with both scripted impulses and native
+mixer events on dummy output. [A10 evidence](TEST_EVIDENCE.md#ce-a10-dedicated-guest-audio-private-6292f20f8d).
+Keep live jaw motion, cue expiry, script stop, private radio, mid-line
+restore, seeking and human listening open. The existing scripted gate
+checks do not settle A30 retreat without partner teleport, A10 tunnel
+with a blocked partner or the native opt-out in gameplay.
 
 [CE campaign fixture results](TEST_EVIDENCE.md) supersede streaming
 deferrals for Keep Vehicles, host recovery, combat and service timing.
