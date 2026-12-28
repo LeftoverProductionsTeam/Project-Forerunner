@@ -1,5 +1,51 @@
 # Forerunner test evidence
 
+## Ark Preview 70 — private Win64 candidate
+
+Forerunner dc13b5ebac2 on ChupathingyCE f901146bd0d3, patches 0001–0070.
+Executable SHA-256 `676d3d2bd7bd463301e91a408ae55f3543b317ef94878be89a427373c14a46c0`.
+Notices `fe3e94e47f97bcb93cc8ae94fe4d768258f944d67aab789b8a9dc803540cf670`.
+SDL3 `1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0`.
+The runtime hunks in 0069 match Milenko's a3c85936a9 exactly. Checked
+the private notices for the upstream commits, authors and local revision.
+
+Five focused cases passed in 0.91 s. Only two are new. Compiled checks
+exercise 256 prop slot reuses, including disabled and stale world guards,
+and all 59,049 paired region sequences across five geometry levels
+with separate malformed-index fallback. These checks use test doubles.
+Four-worker Win64 target build 168.61 s, configuration 5.53 s, FFmpeg
+93.31 s. Target process tree peak commit 906.6 MiB. Minimum available
+RAM 11,845 MiB and commit 16,799 MiB. Staging snapshot 1,281,063,144
+bytes before disposal. Removed the 126,123,557 byte download.
+
+### Elongation conveyor
+
+Preview 68, MCC Halo 2. One Win64 dedicated server, two bots, one
+Vulkan loopback guest, 640×480 capped at 30 FPS. Jolt enabled. Sample
+`props list` every 120 ticks from 300. Compare the same slot and kind
+across peers and the same object within each peer. At ticks 420, 540,
+660 and 780, slots 26 and 27 never moved from (17.957, −1.724, 3.495)
+and (−17.998, 1.699, 3.495) on either peer. Only 26 of 28 props had
+ever moved. Both peers matched 6,917 tag rows. The guard stopped the
+baseline after tick 810 at 4,935 MiB commit headroom. Host and guest
+peaked at 1,975.6 and 3,461.9 MiB commit. This is defect evidence
+only. It does not qualify a completed match.
+
+The reduced single-process run was refused before launch at 7,710 MiB
+available RAM and 6,528 MiB commit. No Preview 70 match result.
+Kept just the private executable and matching credits (52,110,337
+bytes) under `playtest-data/qa-ark-page70` for the next grouped check.
+Deleted baseline captures and logs after measurement. Rechecked installed
+launcher, compatibility executable, companion and notices hashes against
+the Preview 68 receipt below. All four matched.
+
+Next acceptance uses a fresh private Jolt Elongation host, two bots and
+a rendered guest through tick 2040. Check successive red and blue
+replacement positions and body creation, packet loss and tag agreement.
+Compare Guardian and Sandbox using the same 20 s setup as Preview 68.
+Measure hidden draw count, distinct pipeline count, HUD and first
+guest timing separately before changing the installer pins.
+
 ## Win64 780a339e7ca — installed Ark Preview 68
 
 Latest/forerunner.exe and Latest/halo.exe both SHA-256

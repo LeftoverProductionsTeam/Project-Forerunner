@@ -1,5 +1,23 @@
 # Forerunner upstream feature matrix
 
+## Development e8c7453806f → aeb8099a8f0
+
+Stable v0.9.3 eda0408063 and Nightly 0b53ca8218 were unchanged at review.
+Milenko's [#4394](https://github.com/ChupathingyCE/chupathingyce/pull/4394)
+includes two distinct contributions. [0069](tools/ark-patches/0069-h2-jolt-scripted-props.patch)
+adapts a3c85936a9 for the Win64 companion. A scripted Halo 2 prop can
+now acquire a Jolt body after world construction. Reusing a client slot
+releases its old body. The separate musl server linkage in 6252884b08
+does not apply to this target. Win64 dedicated mode uses the same
+Jolt-enabled companion.
+
+[0070](tools/ark-patches/0070-ark-shader-model-lods.patch) is a Forerunner
+optimization of Milenko's shader enumeration, preserving the OpenH1
+lineage and BirchWoodGod's point-light pass. It skips a hidden model draw
+only when the same earlier detail level matches every selected region.
+It leaves visible rendering, CE, Stubbs and the network protocol alone.
+[Contributor and source references](CONTRIBUTORS.md).
+
 ## Ark HUD page reads — Preview 68
 
 [0067](tools/ark-patches/0067-h3-hud-index.patch) and

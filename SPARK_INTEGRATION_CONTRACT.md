@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+## Halo 2 MCC — scripted props in Ark Preview 70
+
+Private build, pending gameplay verification. Preview 68 lacks this fix.
+
+Read `compatibility_components[mode=halo2].preview_component.patch_level`
+and verify the package hashes before launch. With Jolt selected, existing
+scripts that create a named loose scenery prop after the level starts
+can now wake its physics body. Preserve the object's scenario name,
+placement, compatible prop definition and collision data. The host
+simulates motion. Use matching builds and content on peers.
+
+No new fields, script operations or live edits. Existing maps only need
+a reload. Rebuild the native cache if changing the scenario. Verify
+the level and tag fingerprint, then compare the replacement object's
+identity and successive positions on the belt before it reaches the end.
+A creation event or matching initial coordinates alone cannot verify motion.
+The shader warmup change adds no material or rendering overrides.
+
 ## CE co-op campaign script facing — d1909f1910d
 
 Use the existing Halo 1 scenario script calls `object_set_facing` or

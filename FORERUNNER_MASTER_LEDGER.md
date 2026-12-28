@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+## Win64 dc13b5ebac2 — private Ark Preview 70
+
+Scripted Halo 2 Jolt props and Halo 2/3 model shader preparation
+compiled. Two new focused checks bring the scoped count to 917.
+Preview 68 reproduced the Elongation conveyor defect on both peers.
+Memory protection stopped the baseline and prevented the smaller
+candidate run. Elongation motion and replication, Guardian and Sandbox
+rendering and performance, and package promotion remain open.
+[Evidence and resumption checks](TEST_EVIDENCE.md#elongation-conveyor).
+Latest remains on Preview 68.
+
 ## Windows 780a339e7ca — Preview 68 installed
 
 The first Halo 3 HUD frame on MCC Guardian improved from 1149.7 to
@@ -523,11 +534,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 915 distinct scoped cases passed across revisions.**
+**Grouped verification — 917 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-895 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. Patch 0067 adds one compiled check
+897 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. The two new compiled cases exercise
+script-created Jolt bodies and geometry coverage during shader warmup.
+Additional map samples do not change the count. Patch 0067 adds one compiled check
 for matching the active MCC level, fallback and reader lock order.
 The 107-image comparisons on two maps and repeated notice check count
 as supporting evidence only. Patch 0066 adds one compiled
