@@ -2,12 +2,13 @@
 
 ## CE environment reflections — 46ac9db0903
 
-Win64 Vulkan preview, private development only. The two SDK cases
-and one CE cache readback bring the scoped count to 920. The native
-material cache and 51 individual path-tracing shader variants passed
-focused checks. A matched client and provider build, linked Spark
-discovery and a traced map with a dedicated RGB mask remain open. [Evidence](TEST_EVIDENCE.md#ce-rgb-reflection-masks).
-The installed provider and Ark Preview 68 remain unchanged.
+The private Win64 client passed linked Spark authoring discovery with
+the RGB mask binding compiled. Patch 0013 (1b8fcfd6bf8) corrects the
+outdoor lighting skip and clears temporal inputs for dark rooms.
+The CPU guard test and affected Vulkan shader variants passed.
+[Evidence](TEST_EVIDENCE.md#ce-traced-outdoor-lighting-and-linked-discovery).
+The optimized provider, rendered comparisons and installation remain
+open. Latest retains the previous provider and Ark Preview 68.
 
 ## Win64 dc13b5ebac2 — private Ark Preview 70
 
@@ -543,11 +544,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 920 distinct scoped cases passed across revisions.**
+**Grouped verification — 921 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-900 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. The two additional SDK cases
+901 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. One additional compiled check covers
+baked lighting inputs with and without temporal denoising. The existing
+Spark catalog case adds no count. The two additional SDK cases
 cover CE RGB mask selection and fallback. One test compares two CE
 reflection inputs after reopening them. The shader variants and
 native material probe are supporting evidence only. Two earlier cases exercise

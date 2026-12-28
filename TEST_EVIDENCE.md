@@ -1,5 +1,50 @@
 # Forerunner test evidence
 
+## CE traced outdoor lighting and linked discovery
+
+1b8fcfd6bf8 changes Forerunner's baked-surface skip in the OpenRemix
+path tracer. The provider's local light count excludes the dome and
+sun. A nonzero dome can contribute even at zero bounces. Sunlit
+secondary hits and sky misses can contribute at positive bounce depth.
+An empty dark room still skips the rays and now zeros the temporal
+inputs. Direct sun, baked lightmaps and exposure are unchanged.
+
+* `test_baked_indirect_sources` compiled the conditional from patch
+  0013 and exercised 576 combinations twice, with and without temporal
+  denoising. The CPU check passed in 0.75 s. The temporal case checks
+  the clear call, not actual GPU image contents.
+* Applied 0012 and 0013 sequentially in disposable storage. Compiled
+  all 44 affected pathtrace.comp variants and validated their SPIR-V
+  for Vulkan 1.2. Seven other variants retain the earlier result.
+  Staged bytes at the shader check were 17,474,559. These individual
+  checks precede optimization and embedding.
+* Linked a private Win64 CE client from source 46ac9db0903 using the
+  0012 headers and the existing 780a339e build graph. Rebuilt six
+  objects and reused 1,326 unchanged link inputs. The first attempt
+  selected x86 libraries. The corrected job selected the x64 toolchain.
+  Final executable SHA-256
+  `962aeeb656ba9c84f7af3d3cd3cc0e5166821ea197637af919d1befd059b8296`.
+  The link took 1.92 s and peaked at 137.9 MiB commit.
+* Read discovery as Spark does, with stdout separate from the startup
+  diagnostic on stderr. The combined stream had failed JSON parsing.
+  `--spark-authoring 1` returned 273,563 bytes on stdout, including
+  `world_tracing.rgb_mask_binding_compiled=true`, without a renderer
+  DLL or game data. `test_authoring_catalog_matches_native_contract`
+  passed in 0.92 s, including read-only discovery and unsupported
+  contract rejection. Peak tree commit 719.8 MiB. Minimum available
+  RAM 9,898 MiB and commit 4,399 MiB. Disposed the private client,
+  symbols and test workspace (165,065,321 bytes at final sampling).
+
+The full provider requires recompiling shared headers. The guarded
+build deferred at 2,676 MiB commit available, below 6,144 MiB. Before
+building, Meson output measured 90,958,335 bytes, pinned shader tools
+15,740,928 bytes and local Python tools 98,929,399 bytes. The installed
+and cached provider both remain d3cfd526. Match the new DLL, notices
+and client before any update. Compare the floor pair below in Ray and
+Path modes with no local lights, then verify an occluded flashlight
+does not toggle the outdoor contribution. Check the dark indoor path
+for stale illumination. No rendered or performance claim yet.
+
 ## CE RGB reflection masks
 
 Forerunner 46ac9db0903. Applied OpenRemix 0012 to temporary copies
@@ -46,10 +91,8 @@ Ray and Path modes before claiming rendered channel response.
 Guarded one-worker Win64 compilation of the final discovery unit and
 provider against both SDK headers passed. Peak commit 52.2 MiB,
 minimum available RAM 9,166 MiB and commit 4,148 MiB. Disposed
-1,163,657 staged bytes. The guarded private link was deferred at
-3,797 MiB commit headroom against the 4,096 MiB incremental minimum.
-The linked authoring catalog, new renderer DLL, gameplay and installation
-remain unverified.
+1,163,657 staged bytes. The initial link deferral at 3,797 MiB
+commit headroom was resolved in the private check above.
 
 ## Ark Preview 70 — private Win64 candidate
 

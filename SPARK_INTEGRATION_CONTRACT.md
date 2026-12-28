@@ -2,10 +2,15 @@
 
 ## CE environment reflection masks — 46ac9db0903
 
-Development only. On Win64 CE clients read `world_tracing` in
+Verified on the privately linked client with the 0012 headers.
+Read stdout as JSON and keep stderr separate for startup diagnostics.
+On Win64 CE clients read `world_tracing` in
 `--spark-authoring 1`. Missing or false `rgb_mask_binding_compiled`
 means no RGB binding. True means the client can request the extension.
 It does not confirm the loaded provider, GPU or rendered result.
+Patch 0013 changes only local rendering of existing environment and
+lightmap tags. No Spark format or additional property is required.
+Verify sky contribution without local emitters as well as with them.
 
 * Use the existing `shader_environment` (`senv`) on opaque Halo 1 BSP
   surfaces. Set **Bump map is specular mask**, provide an RGB bitmap in

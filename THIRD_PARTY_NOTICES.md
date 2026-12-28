@@ -72,8 +72,9 @@ The optional Windows OpenRemix provider comes from [TheGreatHMMMM/OpenRemix](htt
 
 Forerunner's [patch 0012](tools/openremix-patches/0012-sample-halo-specular-masks.patch)
 adapts the pinned OpenRemix material and Vulkan shading code for Halo CE
-RGB reflection masks and correct material reuse. These are local changes
-by Forerunner. Retain the original notices and modified-file credits.
+RGB reflection masks and correct material reuse. [Patch 0013](tools/openremix-patches/0013-keep-outdoor-light-on-baked-receivers.patch)
+corrects the lighting shortcut added by Forerunner in bc8d77cdc46.
+Both are local modifications. Retain the original notices and modified-file credits.
 
 Before distributing any build, match the license materials and corresponding source to its actual components and modifications. Include the build scripts and applicable relinking materials for statically linked libraries such as FFmpeg. Private validation does not establish redistribution permission.
 

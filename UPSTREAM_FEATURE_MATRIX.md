@@ -10,7 +10,11 @@ separate RGB texture and gloss alpha. The preview previously dropped
 both for this flag. The patch also invalidates cached materials when
 mask role, detail layers, repeats or baked page change. It reuses
 the existing texture slot and history surface. Validation covers
-individual shaders and CPU material handling. The matching Win64
+individual shaders, CPU material handling and linked Spark discovery.
+Forerunner [patch 0013](tools/openremix-patches/0013-keep-outdoor-light-on-baked-receivers.patch)
+fixes a local regression from bc8d77cdc46. It preserves unoccluded
+sky and bounced sun when the local light hierarchy is empty and clears
+temporal inputs when no rays are needed. The matching Win64
 package and rendered comparisons remain open. This does not establish
 LT2 parity, unrestricted per-channel reflectance or dynamic model parity.
 
