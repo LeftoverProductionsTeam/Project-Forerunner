@@ -1,5 +1,112 @@
 # Forerunner test evidence
 
+## Win64 780a339e7ca — installed Ark Preview 68
+
+Latest/forerunner.exe and Latest/halo.exe both SHA-256
+`932b9bca4e7c08f2ab92e115b7a1274be9d11b1854897e4d63cefd60dd980cfb`.
+Official Ark Nightly 0b53ca8218 unchanged. Both launcher names returned
+identical capabilities. Verified installed Preview and offline pins, stamp
+4, credits, four packaging checks and the installed Spark authoring catalog.
+Rendered CE updater checks advanced simulation on MegaWorld
+c0837526/3ebc17a6 and restored forest 941c55ae/10ff8461 with unchanged
+package hashes. Previous executable unchanged.
+
+### MCC Halo 3 HUD and scoreboard
+
+Private Ark on f901146bd0d3 with patches through 0068 at 5cc423c808f.
+Win64 SHA-256 `83f36ae1426bc0bfe66aea252ed573f8e8058b7cb4b5acfd1103939a02c8f9e3`,
+notices `4958e4fee8349c7a104afaf62e1fe2560489c29229bba6c5a432fe35197339be`.
+Forerunner reuses the active map reader and retains individual HUD
+restart windows through cleanup. See [BirchWoodGod's reader](https://github.com/ChupathingyCE/chupathingyce/pull/4267),
+[Milenko's indexed reads](https://github.com/ChupathingyCE/chupathingyce/pull/4388)
+and [attribution](CONTRIBUTORS.md). No new settings, sidecars, protocol
+changes or changes to the official Nightly payload.
+
+The compiled fallback and lock order check passed. Using actual MCC
+Guardian and Sandbox, decoded all 107 HUD bitmaps per map, 34,602,564
+RGBA bytes each, identical before and after the trim. Keeping just
+the HUD points in that test retained 983,040 bytes from 14,680,064.
+Fresh vs indexed reads in ms were 917 vs 75 and 912 vs 72. A separate
+Guardian model pass kept 983,040 from 18,612,224 bytes and matched all
+pixels in 76 ms. These measure the decoder in isolation.
+
+Win64 dedicated loopback, two bots, one rendered Vulkan guest,
+640×480, 30 FPS cap, ordinary test input, 20 seconds of match clock.
+Use the 66 sample below for baseline. The first attempt (67) passed
+network checks but missed most HUD pages after the map build trimmed
+its index. It was never promoted. 68 preserves the restart point
+preceding each available sheet on otherwise discarded pages.
+The HUD read 71 sheets in both maps. Logical inflation across the
+HUD and scoreboard fell from 508431 + 41322 to 26208 + 3823 KiB.
+First guest sample includes startup and joining.
+
+| Map | HUD frame ms 66 → 67 → 68 | 68 shader warmup ms | 68 max entry ms | 68 first guest sample s | 68 host peak working set MiB |
+|---|---:|---:|---:|---:|---:|
+| Guardian | 1149.7 → 1028.7 → 205.9 | 2635 | 3535.98 | 39.70 | 736.27 |
+| Sandbox | 1086.2 → 1007.7 → 176.9 | 4037 | 4978.31 | 43.34 | 811.92 |
+
+Both reached tick 600. 7583 and 8422 host and guest tag rows matched
+the Preview 66 digests below. All 42 and 43 living weapon ID checks
+agreed, one single-round transient per map. Sandbox had three position
+and two aim excursions, no persistent comparator failures. Reviewed
+Guardian in combat `66b9b23e57b3a87fd709802e599699555f8d6adfb2a7321ed40b8fa5fc994709`
+and Sandbox `983accb6eded11cf69e6447a40b51bc2412a05abc7a0f4ef82b8287ec3f8c392`.
+Visible world, damage overlay on Guardian, weapon, shields, tracker and
+score. No public, split-screen, ODST or Xbox gameplay claim.
+
+Last 280 frames on 68 were worse in the tail than the short 66 runs.
+Guardian 30.00 FPS, 18.22 low, P95/P99 43.790/52.831 ms, max 57.706.
+Sandbox 29.89 FPS, 17.74 low, P95/P99 40.996/43.843 ms, max 74.874.
+The entry improvement does not establish a steady FPS improvement.
+
+### Extended Sandbox comparison
+
+Same configuration, fresh private directories, sequential 66 then 68,
+one session each through tick 1800. First 120 map frames excluded
+only from sustained figures. Identical 1200-frame windows starting
+at zero-based index 120, 1% low = 12000 divided by the sum of the
+12 slowest frame times in ms.
+
+| Preview | HUD frame ms | Max entry ms | First guest s | Mean FPS | 1% low FPS | P95 ms | P99 ms | Max sustained ms | Frames above 50 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 66 | 1077.6 | 4808.8 | 44.11 | 29.96 | 20.29 | 40.505 | 42.012 | 83.615 | 2 |
+| 68 | 174.7 | 4979.7 | 43.33 | 29.97 | 23.04 | 33.645 | 39.604 | 63.294 | 1 |
+
+The long comparison did not reproduce a sustained regression.
+Shader preparation took 3908 vs 4068 ms. The longest entry frame
+grew 171 ms, so keep overall entry open. Guest process tree peak
+commit 4627.5 vs 4627.0 MiB, desktop VRAM delta 1389 vs 1133 MiB.
+Two bots with nondeterministic combat and shared OS caches. No broad
+GPU, cold-cache or FPS claims.
+
+The strict weapon check failed on **baseline** at tick 1320.
+Player 1 had secondary ac3 on the server only. Both agreed at
+1290 and 1350. On 68 all 150 living comparisons matched weapon IDs,
+seven differed in ammunition. Three position, two grenade, five aim
+and one body excursions, no persistent failures. The unchanged network
+comparison passed on 68, which changes rendering only. Neither
+release is qualified for extended online combat by this sample.
+
+### Resource and storage record
+
+Private build 67 Windows target 171.16 s, FFmpeg 87.06 s, temporary
+tree 1,280,463,030 bytes. First 68 staging exceeded the build deadline
+waiting on the renderer archive. The guard refused compilation.
+A bounded retry used the same verified download. Removed the temporary
+126,123,557-byte archive. 68 configure 5.03 s, FFmpeg 87.19 s, Windows
+170.39 s with four workers. Compiler tree peak commit 897.9 MiB.
+Build tree 1,280,947,894 bytes before cleanup. Largest LAN staging
+sample 295,571,569 bytes, peak guest tree commit 5018.4 MiB, largest
+desktop VRAM delta 1477 MiB across both candidates. Sampled sizes
+exclude other jobs and are not continuous disk high-water measurements.
+
+Incremental CE 8.12 s, updater 78.47 s including both 30.94 s checks.
+Admission sample 7,599,319,771 bytes used against 34,359,738,368.
+Latest 3,389,366,459 → 3,389,370,011 bytes. Previous 2,507,067,452,
+build/windows64 470,797,596, downloads 11,011,364 and bgfx 271,372,479
+unchanged. Removed owned comparison outputs (61,463,276 and 71,693,434
+bytes). No authored data, saves or owner profiles used as output.
+
 ## Win64 6f0f54a1b71 — installed Ark Preview 66
 
 Latest/forerunner.exe and Latest/halo.exe SHA-256

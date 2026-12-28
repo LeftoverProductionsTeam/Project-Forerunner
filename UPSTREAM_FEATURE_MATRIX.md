@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## Ark HUD page reads — Preview 68
+
+[0067](tools/ark-patches/0067-h3-hud-index.patch) and
+[0068](tools/ark-patches/0068-h3-hud-points.patch) are Forerunner
+changes to reuse BirchWoodGod's [MCC reader](https://github.com/ChupathingyCE/chupathingyce/pull/4267)
+and Milenko's [range skipping](https://github.com/ChupathingyCE/chupathingyce/pull/4388).
+Win64 MCC Guardian and Sandbox passed rendered local dedicated matches.
+The first approach lost most of the index before HUD creation. Preserving
+sparse sprite windows cut the HUD stall without pre-rendering the HUD
+or changing assets. [Measurements](TEST_EVIDENCE.md#extended-sandbox-comparison).
+Keep shader preparation, other maps, ODST and internet play separate.
+
 ## Development 3983044258 → e8c7453806f
 
 Stable v0.9.3 eda0408063 and Nightly 0b53ca8218 unchanged at review.

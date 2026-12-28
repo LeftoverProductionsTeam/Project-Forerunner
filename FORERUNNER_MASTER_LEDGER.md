@@ -1,5 +1,17 @@
 # Forerunner engineering checkpoint
 
+## Windows 780a339e7ca — Preview 68 installed
+
+The first Halo 3 HUD frame on MCC Guardian improved from 1149.7 to
+205.9 ms and Sandbox from 1086.2 to 176.9 ms. A separate Sandbox
+comparison through tick 1800 reproduced the reduction. Rendered
+guest, local dedicated server and two bots only. Shader preparation,
+frame pacing, transient replication differences and wider online
+qualification remain open. Both Windows executable names, approved
+CE packages, credits and Spark discovery passed. The existing 915
+count includes the new compiled reader check once.
+[Evidence and limits](TEST_EVIDENCE.md#extended-sandbox-comparison).
+
 ## Windows 6f0f54a1b71 — Preview 66 installed
 
 Halo 3 MCC dedicated Guardian and Sandbox matched every network tag
