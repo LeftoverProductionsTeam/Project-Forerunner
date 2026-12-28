@@ -323,10 +323,14 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 866 distinct scoped cases passed across revisions.**
+**Grouped verification — 868 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-858 distinct focused cases plus eight integrated Windows campaign cases.
+860 distinct focused cases plus eight integrated Windows campaign cases.
+Preview 45 adds test_campaign_object_filters and the upstream
+test_a_halo3_load_starts_its_make_at_once in 0045. The expanded
+camera test, notices, updated discovery test and measurements do
+not count again.
 Added the CE branch of test_campaign_guest_reserve, scripted shot camera
 dispatch and host campaign scaling restore. FORERUNNER_TEST_COOP_HANGAR
 adds the eighth Windows case. The reruns and MCC footage earn no extra credit.

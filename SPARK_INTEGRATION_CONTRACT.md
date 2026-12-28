@@ -1,5 +1,17 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 45 — campaign camera and loading
+
+For Halo 2 and Halo 3 select Preview in Select Game → Halo 2 + 3 Build.
+Check preview_component.patch_level >= 45 and the installed hashes.
+Use the same component on both peers. For Halo 3 the loading screen
+begins at blocking load. Its disappearance and the lobby countdown
+are not evidence of a live player. Compare gameplay ticks and inventory
+after the first host update. The built-in Halo 3 scenario camera
+follows camera_set when a cinematic track is idle. Preserve the
+original points and script indices. MCC skips the original 130
+credits block. This adds no new editor action or format.
+
 ## Ark Preview 37 and CE co-op campaign saves
 
 For a CE co-op host, continue using native player starting profiles.

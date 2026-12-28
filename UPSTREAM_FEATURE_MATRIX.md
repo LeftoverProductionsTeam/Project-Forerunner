@@ -1,5 +1,22 @@
 # Forerunner upstream feature matrix
 
+## Ark Preview 45 — campaign loading and gameplay
+
+ChupathingyCE main fda22e68ba → 00e6aee375, selective backports to
+f901146bd0. [Named credits and PRs](CONTRIBUTORS.md).
+[Native observations and limits](TEST_EVIDENCE.md).
+
+| Patch | Integration and scope |
+| --- | --- |
+| 0038 | Halo 3 scenario camera and credits skip. Forerunner keeps scene playback first and bounds yaw and durations. Compiled camera checks only for the non-MCC credits path. |
+| 0039–0040 | Keep bodies with pending weapon drops. Fit wheeled vehicle hull points. Native filter tested and both Warthog and Mongoose adjusted in MCC The Storm. No live flag recycle test. |
+| 0041–0042 | MCC pickup prompts and clipping of soft particles at walls. Compiled. No isolated visual acceptance. |
+| 0043–0044 | Halo 2 scope aspect and lift response for gravity-driven projectiles. Native projectile filter tested. Live lift traversal unverified. |
+| 0045 | Block on actual Halo 3 load, omit CE hold and present the final loading progress before rendering. Two local clients compared with 37. |
+
+The CE executable still defaults to Nightly for these two games.
+No CE renderer transplant. OpenH1/goath1 master still af13906878.
+
 ## Campaign inventory and shot cameras — Preview 37
 
 - Halo CE co-op now reuses Forerunner’s Ark 0026 reserve check on
