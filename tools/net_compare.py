@@ -311,7 +311,18 @@ def compare_pair(host, client, tolerances, skip_seconds):
                         figures["client_alive_samples"] += 1
                     apart = distance(h["position"], c["position"])
                     finite = all(math.isfinite(v) for v in h["position"] + c["position"])
-                    figures["position_max"] = max(figures["position_max"], apart if finite else math.inf)
+                    # The temporary logs go away after QA. Preserve the worst
+                    # out-of-tolerance sample even if it resolved before the
+                    # persistence gate. Riding positions are vehicle origins.
+                    peak = apart if finite else math.inf
+                    if peak > figures["position_max"]:
+                        figures["position_max"] = peak
+                        if peak > tolerances["position"]:
+                            figures["position_peak"] = {
+                                "player": index, "host_tick": host_tick, "client_tick": client_tick,
+                                "host": h["position"], "client": c["position"],
+                                "host_riding": h["riding"], "client_riding": c["riding"],
+                            }
                     figures["position_sum"] += apart if finite else 0.0
                     figures["position_count"] += 1
                     checks.append(("position", not finite or apart > tolerances["position"],
@@ -1315,6 +1326,11 @@ def describe(result):
         lines.append(f"  {figures['seconds']} seconds compared, tick offsets {figures['tick_offsets']}; "
                      f"positions apart mean {mean:.3f} largest {figures['position_max']:.3f}, aim largest "
                      f"{figures['aim_max']:.0f} degrees; mismatched seconds {figures['mismatches'] or 'none'}")
+        peak = figures.get("position_peak")
+        if peak:
+            lines.append(f"  position peak player {peak['player']}: host tick {peak['host_tick']} "
+                         f"{peak['host']} riding={peak['host_riding']}, client tick {peak['client_tick']} "
+                         f"{peak['client']} riding={peak['client_riding']}")
     if "drift" in result:
         summary = result["drift"]
         share = summary["apart"] / summary["samples"] if summary["samples"] else 0.0

@@ -105,9 +105,30 @@ def test_guest_spawn_required(tmp_path, alive_seconds, local, expected):
         assert "alive on both peers" in result["problems"][0]
 
 
+def test_transient_seat_difference_retains_worst_sample(tmp_path):
+    def guest(second):
+        delta = {1: 300, 9: 228, 23: 3}.get(second, 0)
+        row = player(1, -second * 2 + delta, machine=1)
+        return row.replace(" g2/2", " riding g2/2") if delta else row
+
+    result = judge(*write_logs(tmp_path, client_player_1=guest))
+    assert not result["problems"] and not result["divergences"]
+    assert result["figures"]["position_max"] == 228
+    assert result["figures"]["position_peak"] == {
+        "player": 1, "host_tick": 270, "client_tick": 270,
+        "host": (-18, 10, 0.5), "client": (210, 10, 0.5),
+        "host_riding": False, "client_riding": True,
+    }
+    detail = next(line for line in net_compare.describe(result) if "position peak player 1" in line)
+    assert "host tick 270" in detail and "riding=False" in detail
+    assert "client tick 270" in detail and "riding=True" in detail
+
+
 def test_in_step(tmp_path):
     result = judge(*write_logs(tmp_path, client_shift=0.1))
     assert not result["problems"] and not result["divergences"]
+    assert "position_peak" not in result["figures"]
+    assert not any("position peak" in line for line in net_compare.describe(result))
 
 
 @pytest.mark.parametrize("one_match", [False, True])

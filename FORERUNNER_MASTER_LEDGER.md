@@ -155,10 +155,14 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 834 distinct scoped cases passed across revisions.**
+**Grouped verification — 835 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-831 distinct focused cases plus three integrated Windows campaign cases.
+832 distinct focused cases plus three integrated Windows campaign cases.
+One new transient seat mismatch case verifies that the comparison retains
+the largest sampled position error with player, ticks and riding states.
+Six focused checks passed in 0.23 s. Existing checks counted once.
+The two private B30 death-camera sessions are separate gameplay evidence.
 Four network comparator cases cover an unspawned guest, an early-only
 spawn, a late spawn and paired host logs. An active guest is necessary
 for acceptance even when both machines agree about an empty slot.
