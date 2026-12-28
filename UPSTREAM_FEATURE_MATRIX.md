@@ -1,12 +1,44 @@
 # Forerunner upstream feature matrix
 
+## Ark campaign and camera review — private sources only
+
+ChupathingyCE [1c83578690](https://github.com/ChupathingyCE/chupathingyce/commit/1c835786909fcfb2cd41f038f6c5ee8c0df6582c)
+fetched. All 20 local patches applied in order to the affected source
+files. No executable pin changed. These upstream changes remain unshipped.
+
+- BirchWoodGod [074bae55](https://github.com/ChupathingyCE/chupathingyce/commit/074bae55e83b24668f97f28db893361e3b198f0b)
+  [#4267](https://github.com/ChupathingyCE/chupathingyce/pull/4267)
+  reuses inflated MCC pages on desktop. Default 1024 MiB budget in
+  h3_cache.c. No Forerunner load-time comparison yet.
+- BirchWoodGod [aaeca2d2](https://github.com/ChupathingyCE/chupathingyce/commit/aaeca2d2e6878dae3b8a7b6b7ef1d2bb97d5c1c1)
+  [#4273](https://github.com/ChupathingyCE/chupathingyce/pull/4273)
+  limits recovery to the current BSP when a switch fails.
+  [be68ef8a](https://github.com/ChupathingyCE/chupathingyce/commit/be68ef8a792c76d8fefe8d985cebbcbca92d104d)
+  [#4274](https://github.com/ChupathingyCE/chupathingyce/pull/4274)
+  prioritizes required parts on zone changes.
+  [519a1f91](https://github.com/ChupathingyCE/chupathingyce/commit/519a1f91267270255d70bf6d17f867ec88f8a278)
+  [#4272](https://github.com/ChupathingyCE/chupathingyce/pull/4272)
+  handles H3 credits camera and skip.
+- Milenko [4f98c5b3](https://github.com/ChupathingyCE/chupathingyce/commit/4f98c5b3c0be2a492bacf4e26d27a0e47eed21f4)
+  [#4255](https://github.com/ChupathingyCE/chupathingyce/pull/4255)
+  uses H2 menu sounds on shared screens. The Ark director uses Backspace
+  for view cycling and middle mouse for flight. CE Alt+M, Alt+V and
+  Machinima recording are separate from these upstream controls.
+- OpenH1/goath1 master af139068780e66d85a6f53fe79944521b836cf9b
+  contains lt2/objects-rt 35c361ffe4d4c43c5c8339a1bcd5df727f1144a3.
+  No additional branch commits. Paul Hontz's
+  [8961f182](https://github.com/OpenH1/goath1/commit/8961f1829431f9c711202897b26309e097ee6644)
+  changes LT2 wavefront resources and shaders. Forerunner's OpenRemix
+  tests do not verify that implementation or either Ark renderer.
+
 ## CE extended host rules, private d8f9fab524
 
 PC Custom selection rendered Arena 37 [FILE] and read the named SWAT file.
 Six local Blood Gulch sessions verified actual targets and SWAT vehicle
 spawns. The previous Infection two-client result remains separate. See
 TEST_EVIDENCE.md for limits. Game Setup file reload passed privately, including failure recovery.
-Guest agreement remains open.
+Battle Creek Hardcore Oddball synchronized possession ticks and time expiry.
+Gun Game ammo diverged. Full guest agreement remains open.
 
 ## Earlier CE extended host rules, source checks
 

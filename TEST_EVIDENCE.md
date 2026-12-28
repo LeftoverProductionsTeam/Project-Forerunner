@@ -1,5 +1,74 @@
 # Forerunner test evidence
 
+## Installed Ark Preview campaign verification — level 12
+
+Private copies of Latest/Ark/forerunner-odst.exe (SHA-256
+c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766)
+and pinned SDL3 used isolated saves, cache and configuration with MCC.
+640×480 at 30 FPS, dummy audio. Frame percentiles exclude 150 mission frames.
+Direct renderer value vulkan selected OpenGL fallback. The launcher
+already translates Vulkan to bgfx.
+
+- Cairo Station 01b_spacestation rendered 1858 level frames.
+  P95/P99/worst 34.592/35.016/35.546 ms. Six living actors, three deaths,
+  1914 script calls including 90 no-ops. No player kill proved.
+- Outskirts 03a_oldmombasa rendered 1267 level frames. The @h2run request
+  produced no timeline. Five @pos samples from tick 90 through 1080
+  stayed at (-592.15,-629.94,1.55), BSP 0 leaf 3318. No movement credit.
+- Crow's Nest 020_base stayed on the menu under HALO_NETWORK_TEST=log.
+  Ark's front_end_testing bypasses direct launch under that setting.
+  Without it the mission saved scripts and checkpoint at tick 33,
+  entered BSP 5 at tick 42 and returned to BSP 0 at tick 1674.
+  2572 frames, P95/P99/worst 33.334/33.348/170.244 ms. Still waiting
+  on cin_base_insertion at 86 seconds. No conclusion about a hang.
+  Peak process commit 3043.5 MiB. Paired workspace measured 1753883844
+  bytes before disposal. No reload or mission-end proof.
+
+Using the launcher's bgfx renderer value confirmed bgfx-vulkan on both.
+Direct mission starts on private copies, no CE network logger.
+
+- Crow's Nest 020_base, Normal, opening cinematic disabled, play:59
+  automated walking with the harness's infinite ammo and deathless aids.
+  Zero forced waits, 16 jumps, cave_a_marines01 placed five at 45.3 s.
+  Checkpoint saved at tick 1391 with scripts, zone set 0 and BSP 0.
+  Door control targeted at 56 s. The highway trigger was still pending.
+  1756 mission frames, P95/P99/worst 37.473/48.583/89.189 ms.
+  Wall 95.55 s, peak commit 5351.4 MiB, bgfx reported 2046 MB.
+- Outskirts 03a_oldmombasa, controller bot seed 9 and two cutscene skip
+  inputs. Five @pos observations reached leaves 3318 and 3316. Position
+  (-592.10,-629.92,1.53) at tick 90 to (-589.17,-629.41,2.25) at tick
+  1080. Movement only. No checkpoint logged. 1180 mission frames,
+  P95/P99/worst 35.182/39.908/67.037 ms. Wall 49.22 s, peak commit
+  3946.2 MiB, bgfx reported 1352 MB.
+- Both exited 0. Peak sampled workspace 1774198298 bytes, disposed.
+  Minimum available RAM/commit 12503/16239 MiB, peak observed desktop
+  VRAM delta 1406 MiB. No claim of full missions, human play, parity,
+  checkpoint restoration or validation of a new companion build.
+
+## Private CE d8f9fab524 — matched host-only file games
+
+Two local Win64 clients, D3D11 640×480 at 30 FPS, separate profiles.
+Only the host had hostrules.toml. Both clients reported playing and game
+over with the same limit, 67 samples each through tick 2010. First game
+over sample at tick 1830 in all three games. These were loopback matches.
+
+- Battle Creek Hardcore Oddball, file SHA prefix 68816d6efdd821f9. The
+  existing pickup test positioned the last player at the ball and held
+  action on the guest. Both credited player 1 with 148 possession ticks.
+  net_compare paired 60 playing samples, two transient score mismatches,
+  one position mismatch, zero persistent divergences. Time victory only.
+- Wizard Gun Game, 27ab80f2d5e50496. Both applied target 8 from score
+  38. Two players, no kills, no evidence of live level changes on guest.
+  82 ammo discrepancies and five sustained ammo divergences over 60
+  playing samples. Tick 120 player 0 pistol 50 vs 79. Not a sync pass.
+- Battle Creek Hardcore CTF, 1adc371f13f5ff3e. Both logged flag 0 attached
+  to object 43 at tick 180. Final individual scores zero. Capture unproven.
+
+Elapsed 82.0, 80.3 and 80.2 seconds respectively. Largest process commit
+2606.6 MiB. Minimum free RAM/commit 12135/16379 MiB. Peak observed desktop
+VRAM delta 340 MiB. Largest sampled test tree 1819934083 bytes. Cleanup
+confirmed. No change to installed releases or focused test count.
+
 ## Wizard file matches — private Win64 d8f9fab524
 
 Wizard e782ad19071efa1c73f30be44feb6b7e073e15f00337e23d877a8e9776f2f3ad,

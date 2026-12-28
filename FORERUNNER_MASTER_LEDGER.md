@@ -1,5 +1,14 @@
 # Forerunner engineering checkpoint
 
+## Installed Ark Preview level 12
+
+Private copies ran MCC Cairo Station scripts, Vulkan Outskirts movement
+and Crow's Nest early progression. With the opening cinematic disabled,
+the play harness reached the cave encounter and saved at tick 1391.
+See TEST_EVIDENCE.md for automation aids, timing and the separate
+cinematic BSP transitions. Checkpoint restoration, full campaign play
+and Forerunner camera parity remain open. No release or case count change.
+
 ## Private CE batch b922c6bd5a
 
 Native file cursor, legacy import and private Win64 discovery passed on
@@ -15,8 +24,12 @@ callbacks passed score progression and demotion checks. Private D3D11
 Wizard Gun Game passed live eight-level weapon progression and local match
 end at tick 1380. SWAT and all four Hardcore bases passed local timed
 endings at tick 1830. The three objective variants ended with zero player
-scores. Objective scoring, score-limit wins there and guest replication
-remain open.
+scores on Wizard. In the paired Battle Creek run, Hardcore Oddball
+possession scoring replicated to both players through the timed ending.
+CTF flag pickup replicated but no capture scored. Gun Game agreed on the
+target while ammunition diverged. Score-limit wins, King scoring and
+remaining guest checks stay open. These gameplay runs are outside the
+scoped case count.
 Keep installed CE unchanged.
 
 Latest CE 9bc47e24d0 includes Infection combat forms and direct OpenCE
