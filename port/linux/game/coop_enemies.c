@@ -2869,6 +2869,38 @@ static void coop_enemies_restore_riders(long restored_tick)
 	}
 }
 
+/* Preserve the campaign session's scaling policy across host Continue.
+   These four reserved words travel in both checksummed copies of the game
+   header. The local campaign marker and the rider queues stay independent. */
+boolean coop_enemies_host_checkpoint(long *header, boolean restore)
+{
+	enum { HOST_BATTLES_SIGNATURE = 0x46434231 };
+	if (!coop_enemies_host() || firefight.enabled)
+		return TRUE;
+	if (!restore)
+	{
+		header[0] = HOST_BATTLES_SIGNATURE;
+		header[1] = coop_enemies.mode;
+		header[2] = coop_enemies.percent;
+		header[3] = coop_enemies.multiplier;
+		return TRUE;
+	}
+	/* Older profiles used the current lobby's choices. */
+	if (header[0] != HOST_BATTLES_SIGNATURE)
+		return TRUE;
+	if (header[1] < _coop_enemies_none || header[1] > _coop_enemies_multiplier ||
+		header[2] < COOP_ENEMIES_MINIMUM_PERCENT || header[2] > COOP_ENEMIES_MAXIMUM_PERCENT ||
+		header[3] < COOP_ENEMIES_MINIMUM_MULTIPLIER || header[3] > COOP_ENEMIES_MAXIMUM_MULTIPLIER)
+	{
+		coop_enemies.mode = _coop_enemies_none;
+		return FALSE;
+	}
+	coop_enemies.mode = (short)header[1];
+	coop_enemies.percent = (short)header[2];
+	coop_enemies.multiplier = (short)header[3];
+	return TRUE;
+}
+
 /* Local campaign checkpoints keep the level choice in four reserved header
  * words. Only pending passengers need storage beyond the HUD extension.
  * No sidecar, pointer, change to allocation sizes or host profile writes. */

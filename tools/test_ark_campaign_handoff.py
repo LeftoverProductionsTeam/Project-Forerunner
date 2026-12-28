@@ -1,6 +1,8 @@
 """Host-only continuation across the Ark network campaign lobby."""
 import subprocess
 
+import pytest
+
 from test_ark_firefight import PATCHES, compiler, patched_function
 
 
@@ -314,23 +316,34 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
-def test_campaign_guest_reserve(compiler, tmp_path):
-    """A campaign grant survives replication, with the usual limits elsewhere."""
-    text, limit = patched_function("0026-campaign-reserve.patch",
-                                   "static short distributed_campaign_reserve_limit(")
-    start = text.index("#ifdef HALO_HALO2", text.index("short loaded = inventory->"))
+@pytest.mark.parametrize("component", ["ark", "ce"])
+def test_campaign_guest_reserve(compiler, tmp_path, component):
+    """Both campaign receivers preserve the authored allowance, subject to prediction."""
+    signature = "static short distributed_campaign_reserve_limit("
+    if component == "ark":
+        text, limit = patched_function("0026-campaign-reserve.patch", signature)
+        start = text.index("#ifdef HALO_HALO2", text.index("short loaded = inventory->"))
+        capacity = 32
+    else:
+        text = (PATCHES.parents[1] / "port/linux/game/network_objects.c").read_text()
+        start = text.index(signature)
+        limit = text[start:text.index("\n}\n", start) + 3]
+        start = text.index("if (!predicting", text.index("short loaded = inventory->", start))
+        capacity = 256
     apply_ammo = text[start:text.index("\n\t\t}", start)]
     source, exe = tmp_path / "reserve.c", tmp_path / "reserve.exe"
-    source.write_text(r"""
+    source.write_text(f"#define PROFILE_CAP {capacity}\n" + r"""
 #include <assert.h>
 #include <stddef.h>
 #define HALO_HALO2 1
 #define NONE (-1)
 #define MIN(a,b) ((a)<(b)?(a):(b))
 #define MAX(a,b) ((a)>(b)?(a):(b))
+#define distributed_client_own_settled(time) 0
+static int predicting;
 struct grant { struct { long index; } weapon; short rounds_loaded, rounds_total; };
 struct scenario_starting_profile { struct grant primary_weapon, secondary_weapon; };
-struct scenario { struct { long count; struct scenario_starting_profile rows[32]; } starting_profiles; };
+struct scenario { struct { long count; struct scenario_starting_profile rows[PROFILE_CAP]; } starting_profiles; };
 static struct scenario map, *active = &map;
 static int ark=1, coop=1, reads;
 static int halo2_mode_active(void) { return ark; }
@@ -357,7 +370,11 @@ int main(void) {
     assert(receive(1,RIFLE,1,480,32,352,32)==384);
     assert(receive(NONE,RIFLE,0,480,32,352,32)==384);
     assert(receive(1,RIFLE,0,480,32,0,0)==0);
+#if PROFILE_CAP == 32
     ark=0; assert(AR(480)==384);
+#else
+    predicting=1; assert(AR(480)==0); predicting=0;
+#endif
     ark=1; coop=0; assert(AR(480)==384);
     assert(reads==0);
     coop=1;
@@ -367,7 +384,10 @@ int main(void) {
     assert(receive(1,0x20062a,0,480,32,352,32)==384);
     assert(receive(1,4,0,200,36,108,36)==180);
     assert(receive(1,4,0,140,36,108,36)==176);
-    map.starting_profiles.count=33; assert(AR(480)==384);
+    map.starting_profiles.count=PROFILE_CAP;
+    map.starting_profiles.rows[PROFILE_CAP-1].primary_weapon=(struct grant){{5},4,64};
+    assert(receive(1,5,0,64,4,24,4)==68 && receive(1,5,0,99,4,24,4)==68);
+    map.starting_profiles.count=PROFILE_CAP+1; assert(AR(480)==384);
     map.starting_profiles.count=0; assert(AR(480)==384);
     active=NULL; assert(AR(480)==384);
     return 0;
@@ -766,6 +786,66 @@ int main(void) {
     assert(attached==6 && !seats);
     attached=0; observe(1); assert(attached==1 && seats==1);
     observe(1); assert(seats==1);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_shot_camera(compiler, tmp_path):
+    """Use the active game's camera, preserving ordinary script shots when no track is playing."""
+    lines = (PATCHES / "0036-campaign-shot-camera.patch").read_text().splitlines(True)
+    code = "".join(line[1:] for line in lines if line.startswith("+") and not line.startswith("+++"))
+    block = code[:code.index("switch (camera_script_globals.mode)")]
+    source, exe = tmp_path / "shots.c", tmp_path / "shots.exe"
+    source.write_text(r"""
+#include <assert.h>
+#define HALO2(...) __VA_ARGS__
+#define NONE (-1)
+typedef unsigned char boolean;
+typedef float real;
+typedef struct { real x,y,z; } real_point3d, real_vector3d;
+enum { _camera_script_mode_point = 3 };
+static struct {
+    int mode, camera_point_index, relative_object_index;
+    real_point3d point;
+    real_vector3d forward, up;
+    real field_of_view, timer;
+} camera_script_globals;
+static int title3, playing, reads[2];
+boolean halo3_mode_active(void) { return title3; }
+static boolean read_frame(int game, real_point3d *p, real_vector3d *f, real_vector3d *u, real *v) {
+    reads[game]++;
+    *p=(real_point3d){1,game,reads[game]};
+    *f=(real_vector3d){1,0,0}; *u=(real_vector3d){0,0,1};
+    *v=1.25f;
+    return playing;
+}
+boolean h2_cinematics_camera_frame(real_point3d *p, real_vector3d *f, real_vector3d *u, real *v) {
+    return read_frame(0,p,f,u,v);
+}
+boolean h3_cinematics_camera_frame(real_point3d *p, real_vector3d *f, real_vector3d *u, real *v) {
+    return read_frame(1,p,f,u,v);
+}
+static void shot(void) {
+""" + block + r"""
+}
+int main(void) {
+    for (title3=0;title3<2;title3++) {
+        camera_script_globals.camera_point_index=7;
+        camera_script_globals.relative_object_index=5;
+        camera_script_globals.timer=2;
+        playing=0; shot();
+        assert(camera_script_globals.camera_point_index==7 && camera_script_globals.relative_object_index==5);
+        assert(camera_script_globals.timer==2);
+        playing=1; shot(); shot();
+        assert(camera_script_globals.point.y==title3 && camera_script_globals.point.z==3);
+        assert(camera_script_globals.mode==3 && camera_script_globals.forward.x==1 && camera_script_globals.up.z==1);
+        assert(camera_script_globals.field_of_view==1.25f && camera_script_globals.timer==0);
+        assert(camera_script_globals.camera_point_index==NONE && camera_script_globals.relative_object_index==NONE);
+    }
+    assert(reads[0]==3 && reads[1]==3);
     return 0;
 }
 """, encoding="utf8")

@@ -4873,6 +4873,35 @@ short network_objects_client_grenade_count(
 	return count;
 }
 
+/* A campaign profile can issue more reserve than the pickup limit (A50).
+   As in Ark patch 0026, bound magazine zero by grants for this exact tag.
+   Never add ammo to the host count or change what a pickup can grant. */
+static short distributed_campaign_reserve_limit(
+	long player_index, long definition_index, short magazine, short maximum)
+{
+	struct scenario *scenario;
+	long i;
+
+	if (magazine != 0 || player_index == NONE || definition_index == NONE ||
+		!network_coop_active())
+		return maximum;
+	scenario = global_scenario_get();
+	/* Match the starting profile bound in tag_schema_scenario.c. */
+	if (!scenario || scenario->starting_profiles.count > 256)
+		return maximum;
+	for (i = 0; i < scenario->starting_profiles.count; i++)
+	{
+		struct scenario_starting_profile const *profile = TAG_BLOCK_GET_ELEMENT(
+			&scenario->starting_profiles, i, struct scenario_starting_profile);
+
+		if (profile->primary_weapon.weapon.index == definition_index)
+			maximum = MAX(maximum, profile->primary_weapon.rounds_total);
+		if (profile->secondary_weapon.weapon.index == definition_index)
+			maximum = MAX(maximum, profile->secondary_weapon.rounds_total);
+	}
+	return maximum;
+}
+
 /* the unit carries what the host's does */
 static void distributed_client_apply_inventory(
 	struct distributed_inventory const *inventory)
@@ -4991,7 +5020,12 @@ static void distributed_client_apply_inventory(
 			short loaded = inventory->rounds_loaded[weapon_slot][magazine];
 
 			if (!predicting || distributed_client_own_settled(own->reserve_times[weapon_slot][magazine]))
+			{
+				if (total > total_maximum && magazine_definition->rounds_loaded_maximum > 0)
+					total_maximum = distributed_campaign_reserve_limit(
+						unit->unit.player_index, weapon->definition_index, magazine, total_maximum);
 				state->rounds_total = total < 0 ? 0 : MIN(total, total_maximum);
+			}
 			if (!predicting || distributed_client_own_settled(own->weapon_times[weapon_slot]))
 				state->rounds_loaded = loaded < 0 ? 0 : MIN(loaded, magazine_definition->rounds_loaded_maximum);
 		}

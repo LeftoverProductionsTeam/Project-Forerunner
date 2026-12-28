@@ -1,0 +1,45 @@
+Subject: Drive the scripted camera from the playing campaign's shot track
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner dispatch for BirchWoodGod's Halo 3 camera and Halo 2 director hook
+5462ce06ac5f1d880e214940bf0f9c71ce536506
+f66586ce95ebb71bdb4e92956edc57a200d35813
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+The native camera reader already composes the shot and scene anchor.
+
+diff --git a/source/camera/camera_scripting.c b/source/camera/camera_scripting.c
+--- a/source/camera/camera_scripting.c
++++ b/source/camera/camera_scripting.c
+@@ -655,7 +655,29 @@
+ 		result->flags &= ~FLAG(5);
+ 	}
+ 
+-	HALO2({ real_point3d h2_point; real_vector3d h2_forward, h2_up; real h2_field_of_view; if (h2_cinematics_camera_frame(&h2_point, &h2_forward, &h2_up, &h2_field_of_view)) { camera_script_globals.mode = _camera_script_mode_point; camera_script_globals.camera_point_index = NONE; camera_script_globals.relative_object_index = NONE; camera_script_globals.point = h2_point; camera_script_globals.forward = h2_forward; camera_script_globals.up = h2_up; camera_script_globals.field_of_view = h2_field_of_view; camera_script_globals.timer = 0.f; } }) switch (camera_script_globals.mode)
++	HALO2({
++		boolean halo3_mode_active(void);
++		boolean h3_cinematics_camera_frame(real_point3d *, real_vector3d *, real_vector3d *, real *);
++		real_point3d point;
++		real_vector3d forward, up;
++		real fov;
++
++		/* Use the playing title's track. An idle reader leaves script commands intact. */
++		if (halo3_mode_active()
++			? h3_cinematics_camera_frame(&point, &forward, &up, &fov)
++			: h2_cinematics_camera_frame(&point, &forward, &up, &fov))
++		{
++			camera_script_globals.mode = _camera_script_mode_point;
++			camera_script_globals.camera_point_index = NONE;
++			camera_script_globals.relative_object_index = NONE;
++			camera_script_globals.point = point;
++			camera_script_globals.forward = forward;
++			camera_script_globals.up = up;
++			camera_script_globals.field_of_view = fov;
++			camera_script_globals.timer = 0.f;
++		}
++	})
++	switch (camera_script_globals.mode)
+ 	{
+ 	case _camera_script_mode_point:
+ 		if (camera_script_globals.relative_object_index != NONE)

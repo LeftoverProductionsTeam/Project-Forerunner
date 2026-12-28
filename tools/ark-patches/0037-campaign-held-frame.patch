@@ -1,0 +1,37 @@
+Subject: Bound held shot samples and convert authored camera lens angles
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner correction to BirchWoodGod's cinematic reader and BSP hold
+5462ce06ac5f1d880e214940bf0f9c71ce536506
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -2313,7 +2313,9 @@
+ 	if (h3cin.playing == NONE)
+ 		return NULL;
+ 	c = &h3cin.list[h3cin.playing];
+-	left = h3cin.frame;
++	/* During the first BSP request the clock holds one tick before zero.
++	   Pin the shot lookup only. Do not advance the mission or skip frame zero. */
++	left = MAX(0L, h3cin.frame);
+ 	for (k = 0; k < c->scene_count; k++)
+ 	{
+ 		struct h3cin_scene const *scene = c->scenes[k];
+@@ -2488,8 +2490,11 @@
+ 	up->i = c * f->up[0] - s * f->up[1];
+ 	up->j = s * f->up[0] + c * f->up[1];
+ 	up->k = f->up[2];
+-	*field_of_view = f->fov > 0.05f && f->fov < 3.0f ? f->fov : 70.0f * 3.14159265f / 180.0f;
+-	return fabsf(position->x) < 5000.0f && fabsf(position->y) < 5000.0f && fabsf(position->z) < 5000.0f;
++	/* The cisc lens angle is in degrees. The observer consumes radians
++	   and permits at most a right angle. Leave invalid axes out of it. */
++	*field_of_view = (f->fov > 0.1f && f->fov < 180.f ? MIN(f->fov, 90.f) : 70.f) * (3.14159265f / 180.f);
++	return fabsf(position->x) < 5000.0f && fabsf(position->y) < 5000.0f && fabsf(position->z) < 5000.0f &&
++		valid_real_vector3d_axes2(forward, up);
+ }
+ 
+ /* (main.c's cutscene skip: the accept button, START) the cinematic ended

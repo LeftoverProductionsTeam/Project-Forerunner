@@ -427,7 +427,7 @@ static boolean game_state_local_battles(void *storage, unsigned long available, 
 {
 	unsigned long reserved = hud_nav_points_storage_size();
 	if (game_connection() != _game_connection_local)
-		return TRUE;
+		return coop_enemies_host_checkpoint(game_state_globals.header->unused, restore);
 	return coop_enemies_local_checkpoint(game_state_globals.header->unused,
 		storage && available > reserved ? (byte *)storage + reserved : NULL,
 		storage && available > reserved ? (long)(available - reserved) : 0, restore);
