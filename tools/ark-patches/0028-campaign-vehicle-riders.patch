@@ -1,0 +1,32 @@
+Subject: Seat each named co-op rider in the vehicle chosen by the campaign
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner connects BirchWoodGod's scripted boarding and seat kinds
+3aefc4c4018f392c266d8db492e081e23bb4e358
+7bd68450c33f1df659de6a9291f0604528df33f8
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+to BirchWoodGod's existing co-op player expression resolver
+74ff192479dfd80e631136c44d083650d35a3bbe
+https://github.com/ChupathingyCE/chupathingyce/pull/3995
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -6072,12 +6072,13 @@
+ 				vehicle_unload(vehicle, seat_name, s->name);
+ 			/* (the player loaded - 040's start, the Chief in Johnson's Warthog -: put in its seat) */
+ 			else if (loaded && expression_is_player(loaded, 0) && vehicle != NONE && !h3sv.vehicles[vehicle].dropship &&
+ 				vehicle_there(&h3sv.vehicles[vehicle]))
+ 			{
+-				long player = local_player_get_player_index(0);
+-				long unit = player != NONE ? player_get(player)->unit_index : NONE;
++				/* Use the same roster slot as vehicle_test_seat. A scripted
++				   convoy may name a different player for each vehicle. */
++				long unit = expression_player_unit(loaded);
+ 
+ 				if (unit != NONE && object_try_and_get(unit) && object_get(unit)->object.parent_object_index == NONE)
+ 				{
+ 					/* (the made vehicle's seat of that kind - Halo 3's warthog_p is the kit Warthog's W-passenger:
+ 					by its label alone the enter failed and he was put in the driver's seat, and 040's intro Warthog,
