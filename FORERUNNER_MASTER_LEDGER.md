@@ -1,5 +1,15 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 f5771198dc — dedicated Halo 3 MCC Preview
+
+Guardian and Sandbox generated identical host and guest object tables.
+Guardian's persistent clock divergence cleared with bounded catch-up.
+Local dedicated server, two bots and one rendered client. Scores agreed.
+Preview 57 reports network stamp 4. Default Nightly unchanged. Both
+executable names, map smoke checks, attribution and Spark discovery
+passed. Cold entry stalls, transient startup differences and independent
+online acceptance remain open. [Evidence](TEST_EVIDENCE.md).
+
 ## Halo CE A50 — combat and late joining after Continue
 
 Two private Win64 runs verified ordinary host and guest weapon input
@@ -389,10 +399,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 890 distinct scoped cases passed across revisions.**
+**Grouped verification — 895 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-877 distinct focused cases plus thirteen integrated Windows campaign cases.
+882 distinct focused cases plus thirteen integrated Windows campaign cases.
+Preview 57 adds five upstream network stamp cases. Existing credit checks,
+expanded discovery and private gameplay comparisons are not counted again.
 A50 added one combat comparison check with negative controls and two
 local gameplay cases, host firing and guest firing with late join.
 Only the new combat windows count. Earlier recovery checks remain

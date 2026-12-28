@@ -1,5 +1,87 @@
 # Forerunner test evidence
 
+## Installed Win64 f5771198dc — Ark Preview 57
+
+Latest/forerunner.exe and Latest/halo.exe both SHA-256
+961cc77d539b3b3630d269b6a659351e585754d0d707e629da8bdf619f452295,
+identical discovery. Installed checks passed on the default 0b53ca8218
+Nightly, SDL, both Preview and both ODST declarations, contributor
+references, bundled notices and Spark authoring catalog. Preview
+network stamp 4 tracks the upstream patch. Companion notices SHA-256
+3b7f57c677048727f9eb3e2689d4e39f86578151a36b8e7f89602c303b93260d.
+Checked the installed references to Milenko's #4381 and #3917 and
+erin.cena's GoatH1 flashlight and structure visibility contributions.
+No new LT2 integration. Rendered load and simulation checks passed on
+MegaWorld c0837526 / 3ebc17a6 (30.95 s) and restored Zombie Apocalypse
+941c55ae / 10ff8461 (30.86 s). No new mission completion claim.
+
+Win64 incremental build 8.05 s at four workers, 203.7 MiB tree peak
+commit. Update elapsed 259.09 s including shared lease wait. Bytes
+before → after: Latest 3,389,341,869 → 3,389,345,076, Previous
+2,507,067,452 unchanged, build/windows64 470,781,158 → 470,781,155,
+build/downloads 11,011,364 and build/bgfx 271,372,479 unchanged.
+Largest observed scratch admission usage 7,599,278,395 B against
+34,359,738,368 B budget. Disposable build and match workspace removed
+after installed hash verification. No change to cache policy.
+
+## Ark Preview 57 — Halo 3 MCC dedicated Slayer
+
+Milenko's [#4381](https://github.com/ChupathingyCE/chupathingyce/pull/4381)
+is 0056. The guest clock change is Forerunner 0057. All 57 patches
+applied in order against f901146bd0. Verified the five affected files
+against the build tree. Five upstream build stamp tests and three
+Forerunner attribution tests passed. No Halo CE packet change.
+
+One PC. Separate saves, private loopback dedicated server with two
+bots, one 640×480 Vulkan client capped at 30 FPS, automated input.
+Compared all numeric rows from HALO_H2_TAG_MAP_DUMP, ordered and
+joined with LF. Host and guest agreed on stamp 4 and on all rows.
+These are normalized table hashes, not map file hashes.
+
+- Guardian, 7,583 entries, e396aaddd47ea5d4f6edf00b35d2d999b89a0ba9e0f30a12499ef1e849ffb1a4.
+- Sandbox, 8,422 entries, 531ce0fe9c1562fb2ad17cb86fc972fd42d85c4d1a4304b58a2cd4e95c8a4e7b.
+
+Guardian comparison, same playlist and input settings, through guest
+tick 570. With patch 0056 alone (9b40a8c48b4cce80ec89374900b78ffc8c893c3bf7b52f88ddea5525284857d9)
+the guest remained 19 ticks behind. 11 persistent position or aim
+failures. With 0057 (966ede6987a8d118542622711b9d42963786c35b75af045648718f2f78998a87)
+the lag dropped to 0–1 by tick 180, no persistent failures. Over
+the same 42 paired live player observations from tick 180 onward,
+mean distance fell from 0.992 to 0.102 world units, max from 1.622
+to 0.209. Different bot trajectories, no deterministic replay claim.
+The additional strict weapon identity check failed once on the first
+0057 run. At tick 150 the guest already saw player 1 carrying b7c,
+with its latest host tick at 160. Both saw it at 180. Do not count
+that run as exact item parity.
+
+Sandbox with that build reached 570, 36 paired live observations.
+Weapon identities matched and both recorded two kills by player 1
+and deaths for 0 and 2. No persistent differences. Inspected frame
+9822d8de419497eb08057059000ae1b5050ecbec32c69b3322b1fc53836dcd97.
+The 57 build label was then refreshed in build_identity, updater and
+port_config. No gameplay object rebuilt.
+
+Final Guardian companion c659792a111b80b0346a6edf03e42814179108aadc9c71f0fd6ff3c4a1ce2d35.
+Through tick 1380, zero persistent divergences, 119/119 paired live
+weapon identities matched. Five ammunition differences. Both recorded
+one kill and death each for players 0 and 1. Lag fell from 12 to 1 by
+guest tick 151 and stayed within one. Peak separation 3.016 units at
+tick 90, 0.3505 from 180 onward. Inspected Vulkan frame
+18a8f3d990b9f3e3a4b7bfb8b78b0fda07a0dc3c7ba666769bc030a6d9d5ec91.
+No external online, other playlist, campaign or scale claim.
+
+First guest sample at 51.89 s on Guardian and 56.17 s on Sandbox,
+including both launches and load. After excluding the first 100 map
+frames, Guardian 1,150 frames 30.00 FPS, P95/P99/max 33.337/33.399/33.675 ms.
+Sandbox 275 frames 30.02 FPS, 33.714/37.864/48.998 ms. Full map maxima
+including entry 3,445.897 and 4,915.88 ms respectively. Entry stalls
+remain open. No uncapped speedup claim. Four workers, configure 80.94 s,
+FFmpeg 91.05 s, Win64 171.45 s, peak tree commit 899 MiB. Incremental
+links 2.55 and 2.69 s. Across matches largest process tree commit
+5,379.6 MiB, largest desktop VRAM delta 1,721 MiB, minimum free RAM
+11,410 MiB. Largest measured disposable LAN staging 294,673,990 B,
+private tree 1,351,047,291 B before disposal.
+
 ## Halo CE A50 — gunfire against restored campaign AI
 
 Private Win64 397832a540f7db69064c98fdfd80c8a9f1f204a8b51c561f779d93c03dee19ad.
