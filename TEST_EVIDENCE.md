@@ -1,5 +1,29 @@
 # Forerunner test evidence
 
+## Halo 2 Preview — natural solo campaign opening on MCC
+
+Isolated copy of installed Latest/Ark/forerunner-odst.exe, SHA-256
+c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766.
+--mode=halo2_mcc, HALO_H2_BETA_MENU=0, HALO_H2_CAMPAIGN=1,
+HALO_H2_ALL_LEVELS=0. This fresh profile offered Select Level and
+Cooperative. The first attempt used the absent solo row and stopped
+at the menu. Correct test path HALO_H2_MENU_PATH=campaign,restart_solo_campaign,!,!
+picked The Heretic and Normal. No skip, win command, rotation, bot,
+profile injection or manual map request. Offline, bgfx Vulkan 640×480,
+30 FPS cap, dummy audio. 00a_introduction progressed to 01a_tutorial.
+The latter rendered 1432 frames. One living actor, four command
+scripts, difficulty 1, campaign_h2.txt present (32 bytes) at exit.
+
+Reviewed frames 1440 and 3960 in the opening, 5760 over Cairo,
+6480 showing One Size Fits All and the profile update, and 7200 with
+the illuminated target and look-up prompt. Last two BMP SHA-256
+020d826af822ec56724606c1fe3cb6d880929e92bcb507bbeef0ff4b3b690141
+and e8595297be5f66a4071990d10a4ea336fb9541515ff3079139e5ae211a9e7bcf.
+Exit 0 at the test time limit, 255.23 s, 4416.1 MiB peak commit.
+Minimum free RAM/commit 12537/16940 MiB, desktop VRAM delta 1241 MiB.
+920,931,047 logical bytes before disposal. No tutorial completion,
+saved unlock after restart, audio, multiplayer or full campaign credit.
+
 ## Halo 2 Preview — uninterrupted Outskirts co-op opening
 
 Private 44cb11c6 below, same two-process setup, halo2_mcc on Normal.

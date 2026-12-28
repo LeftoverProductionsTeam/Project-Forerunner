@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## Installed Halo 2 Preview — new solo profile
+
+[The Heretic → The Armory](TEST_EVIDENCE.md) passed with the fresh
+MCC profile, All Levels off and no skip or forced win on c1df9d55.
+The first look-up prompt rendered on Normal. This is gameplay evidence,
+not an additional automated case. Calibration and permanent unlock
+after restart remain separate.
+
 ## Private Halo 2 uninterrupted opening
 
 Outskirts on Win64 44cb11c6 entered co-op gameplay without a skip.
