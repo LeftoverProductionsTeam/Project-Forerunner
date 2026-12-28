@@ -1,5 +1,56 @@
 # Forerunner test evidence
 
+## CE installed campaign — stock B40 win, host credit and playable C10
+
+Installed 9bc47e24d0 and the unchanged caches identified in the dedicated
+entry below. Run tools/test_coop_checkpoint.py::test_windows_campaign_sessions
+with FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_COOP_ENDING=1 and
+FORERUNNER_TEST_EXECUTABLE set to the absolute Latest/forerunner.exe path.
+Use the isolated test profile with ten clear mission masks. The check
+works on a disposable copy and launches a private listen host and one
+Vulkan guest on the same PC. Only B40 was requested. No rotation, forced
+win or next-map command.
+
+Assisted setup bypassed the combat route. After the opening insertion
+the host switched BSP at tick 1336, moved both players to extraction
+flags and activated control_door_d at tick 1486. Both voted to skip the
+ending at tick 1740. The stock script completed B40. The profile's fifth
+mission byte changed from 0 to 2 (Normal), the other nine stayed zero
+and the solo save hash was unchanged after both processes exited.
+The guest had no saved profile and logged the expected missing-profile
+message. This run does not verify guest credit.
+
+Both clients loaded 343 Guilty Spark. Pilot dialogue events were logged
+at ticks 468/467 and 781/781. Both players were alive, armed and on foot
+on both machines at ticks 840, 870 and 900. Guest frame 2970, SHA-256
+ec0419c0f403bd9adb34ea4f00ca8e9c540a4ea55bd0bc55e4af2e3a65b2583d,
+showed the swamp, rifle, reticle, ammo, shields and motion tracker.
+103.86 s, 3,262,977,353 staged bytes, 497 MiB peak desktop VRAM delta.
+Minimum free RAM 12,744 MiB and commit headroom 16,929 MiB. Test-only
+changes. No full combat route, WAN, sound output or unskipped finale credit.
+
+## CE installed campaign — B40 stock ending to C10 on a dedicated server
+
+Installed 9bc47e24d0 forerunner.exe SHA-256
+f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f.
+Two local guests and a private dedicated host used unchanged Xbox caches
+b40 0a7b26d6d828e7b773d36d9d5c798b9bf4b143332301a0c0e7a3d685782eab48 and
+c10 d65683f92e2f78cf8ba4d31c26b212869652b5d5ec037add480865a49e18434e.
+One-off variant of tools/test_dedicated_server.py run_coop_rotation.
+After both clients showed the insertion landing on Easy, the host
+switched BSP 3 to 2, placed players at the extraction flags, powered
+control_door_d and requested it open. Both guests sent A for cinematic
+skip. The shipped game_win_script watches that door and issues the win.
+No test game_won, round-end or direct next-map command. Server ended
+by score. The rotation started 343 Guilty Spark on Heroic with the same
+two distinct players. Both reported tick 90. Broadcast, private notices
+and clean shutdown passed. Vulkan guest 640×480, 30 FPS cap. B40 HUD
+frame 1350 SHA-256 87b4bcd9c14458f5e7f1c3902859d535a7b5169e85299bf9d0af3d16f8b031be.
+C10 intro frame 2070 e6f8693efb1273dc87c0e1d642af79755848f32e4b4e2ecd5633b83ce550286c.
+78.8 s, 4,374,439,263 logical bytes before cleanup, 477 MiB peak desktop
+VRAM delta. Assisted mission ending only. No profile, full cinematic,
+unassisted traversal or remote-machine credit. Separate from case count.
+
 ## CE dedicated server — six guests, two missions and graceful shutdown
 
 Private Win64 30669535a2, executable SHA-256

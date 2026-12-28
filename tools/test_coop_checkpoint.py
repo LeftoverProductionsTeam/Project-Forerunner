@@ -11,8 +11,65 @@ from test_hud_button_style import run_c
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False):
-    """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "gameplay")."""
+def _control_room_handoff(net, logs, debug, processes, profile, frames, startup_frames):
+    """Use the map's own win script. No variant rotation, game_won or next-level command."""
+    import re
+    import time
+    from forerunner_playtest import complete_native_frame
+
+    deadline = time.monotonic() + 200
+    vote = flags = None
+    landed = False
+    paired = []
+    while time.monotonic() < deadline and all(p.poll() is None for p in processes):
+        time.sleep(.5)
+        ticks = [net.latest_tick(log) or 0 for log in logs]
+        if vote is None:
+            door = re.search(r"cue at tick (\d+):\s+\(device_set_position control_door_d 1\)",
+                             logs[0].read_text(errors="replace"))
+            if not door or min(ticks) < int(door[1]) + 240:
+                continue
+            vote = ticks
+            for log in logs:
+                (log.parent / "input").write_text("a")
+        if flags is None:
+            # Win64 player_profile_file_block starts with player_profile, then the checksum.
+            # Twelve UTF-16 name units and two shorts precede the ten mission masks.
+            saved = profile.read_bytes()[28:38]
+            if not any(saved):
+                continue
+            flags = saved
+            assert flags == bytes([0, 0, 0, 0, 2, 0, 0, 0, 0, 0]), list(flags)
+        # Wait out the C10 insertion. A new clock, precache or flying camera alone is insufficient.
+        if (min(ticks) < 90 or max(ticks) >= min(vote) or
+                not all("levels\\c10\\c10" in f.read_text(errors="replace").lower() for f in debug)):
+            continue
+        samples = []
+        for log in logs:
+            rows, _, errors = net.parse_log(log)
+            assert not errors, errors[:2]
+            samples.append(rows)
+        paired = []
+        for h, g in net.pair_ticks(*samples):
+            views = (samples[0][h], samples[1][g])
+            if ({s["local"] for s in views} == {0, 1} and all(
+                    s["playing"] and set(s["players"]) == {0, 1} and
+                    all(p["alive"] and p["body"] > 0 and p["weapons"] and not p["riding"]
+                        for p in s["players"].values()) for s in views)):
+                paired.append((h, g))
+        if not paired:
+            continue
+        if not landed:
+            startup_frames.update(frames.glob("*.bmp"))
+            landed = True
+        if len(paired) >= 3 and any(complete_native_frame(p) for p in set(frames.glob("*.bmp")) - startup_frames):
+            return {"vote": vote, "completion": list(flags), "paired": paired, "last": ticks}
+    raise AssertionError(("B40 handoff timed out", vote, list(profile.read_bytes()[28:38]), paired,
+                          [f.read_text(errors="replace")[-650:] for f in logs + debug]))
+
+
+def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False):
+    """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
     import hashlib
@@ -54,14 +111,20 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
     def text(path):
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
+    mission = r"levels\b40\b40" if ending else r"levels\b30\b30"
+    profile_file = solo.with_name("blam.sav")
+    if ending:
+        assert not scaled and not multiple
+        assert profile_file.stat().st_size == 512 and not any(profile_file.read_bytes()[28:38])
+
     def launch(continuing):
         phase = "continue" if continuing else "save"
         host_ip, guest_ip = "127.0.0.215", "127.0.0.216"
         logs, debug, processes = [], [], []
         with ExitStack() as cleanup:
-            for copy, address, peer, action in ((host, host_ip, guest_ip, r"host:levels\b30\b30:coop"),
+            for copy, address, peer, action in ((host, host_ip, guest_ip, f"host:{mission}:coop"),
                                                 (guest, guest_ip, host_ip, "join")):
-                render = continuing and copy is guest
+                render = (ending or continuing) and copy is guest
                 options = SimpleNamespace(start=8, skip=0, seconds=90, events=False, window=render, display=None)
                 folder = copy["folder"] / phase
                 folder.mkdir()
@@ -71,13 +134,22 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 env.pop("HALO_TEST_INPUT", None)
                 env.update(HALO_LOG_ROOT=str(folder), HALO_NO_AUDIO="1", HALO_VR="0",
                            HALO_NET_ONLINE="0", HALO_NET_COOP_PUBLIC="0", HALO_NETWORK_TEST_PUBLIC="0")
+                if ending:
+                    env["HALO_TEST_INPUT_FILE"] = str(folder / "input")
+                    env["HALO_EXIT_AFTER"] = "240"
                 if scaled:
                     env["HALO_NETWORK_TEST_ACTORS"] = "1"
                 if copy is host:
                     if scaled:
                         env.update(HALO_NET_COOP_ENEMIES_MODE="multiplier", HALO_NET_COOP_ENEMIES_MULTIPLIER="3")
                     env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
-                    if continuing:
+                    if ending:
+                        # Cues count from both players having units, after the insertion.
+                        env["HALO_NETWORK_TEST_CUES"] = (
+                            "9 (switch_bsp 2)|11 (object_teleport (unit (list_get (players) 0)) player0_extraction_safe)|"
+                            "11.5 (object_teleport (unit (list_get (players) 1)) player1_extraction_safe)|"
+                            "13 (device_set_power control_door_d 1)|14 (device_set_position control_door_d 1)")
+                    elif continuing:
                         env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
                     else:
                         # The stock intro may be holding its skippable checkpoint. Respect
@@ -91,7 +163,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env.pop("SDL_VIDEO_DRIVER", None)
                     env.update(HALO_RENDERER="vulkan", HALO_DISPLAY_MODE="windowed", HALO_FULLSCREEN="0",
                                HALO_WINDOW_SIZE="640x480", HALO_MAX_FPS="30", HALO_NO_VSYNC="1",
-                               HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="90", HALO_SCREENSHOT_LIMIT="20")
+                               HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="90", HALO_SCREENSHOT_LIMIT="65" if ending else "20")
                 output = cleanup.enter_context(logs[-1].open("w", encoding="utf-8"))
                 process = net.start(copy["command"], cwd=copy["folder"], env=env, stdout=output,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
@@ -100,6 +172,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 if copy is host:
                     time.sleep(1)
 
+            if ending:
+                return _control_room_handoff(net, logs, debug, processes, profile_file, frames, startup_frames)
             marker = r"co-op: " + ("continued" if continuing else "saved") + r" host checkpoint at tick (\d+)"
             baseline = None
             deadline = time.monotonic() + 120
@@ -170,6 +244,12 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
         return result
 
     saved = launch(False)
+    if ending:
+        assert hashlib.sha256(solo.read_bytes()).hexdigest() == solo_hash
+        assert list(profile_file.read_bytes()[28:38]) == saved["completion"]
+        frame = next(p for p in sorted(set(frames.glob("*.bmp")) - startup_frames, reverse=True)
+                     if complete_native_frame(p))
+        return {"ending": saved, "guest_frame": str(frame), "work": str(root)}
     resumed = launch(True)
     assert resumed["tick"] == saved["tick"], (saved, resumed)
     if scaled:
@@ -480,6 +560,7 @@ def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=Fa
 def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
 
+    FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
     """
     import os
@@ -500,8 +581,9 @@ def test_windows_campaign_sessions():
     tank_phases = ("tank", "takeover", "restore", "restore-loss")
     hijack = boarding in ("1", "late", "historical", "interrupt", *tank_phases)
     six = os.environ.get("FORERUNNER_TEST_COOP_SIX") == "1"
-    reserve = 12 if six else 8 if boarding in ("late", "historical") else 6 if hijack else 5
-    with net.qa_batch(qa, "multiplayer" if hijack or six else "gameplay"), build.scratch_admission(
+    ending = os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
+    reserve = 12 if six else 8 if boarding in ("late", "historical") else 6 if hijack or ending else 5
+    with net.qa_batch(qa, "multiplayer" if hijack or six or ending else "gameplay"), build.scratch_admission(
             ROOT, reserve * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
@@ -512,12 +594,16 @@ def test_windows_campaign_sessions():
         if six:
             assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
             phases = ("rotation",)
+        if ending:
+            assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
+            phases = ("ending",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
                 maps = work / "fixture" / "maps"
                 maps.mkdir(parents=True)
-                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b40" if phase in tank_phases else "b30")):
+                names = {"rotation": ("ui", "b30", "a30"), "ending": ("ui", "b40", "c10")}
+                for name in names.get(phase, ("ui", "b40" if phase in tank_phases else "b30")):
                     shutil.copyfile(ROOT / "Latest/maps" / (name + ".map"), maps / (name + ".map"))
                 started = time.monotonic()
                 if phase == "rotation":
@@ -533,7 +619,7 @@ def test_windows_campaign_sessions():
                                                     lossy=phase == "restore-loss")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled",
-                                                   multiple=phase == "profiles")
+                                                   multiple=phase == "profiles", ending=ending)
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary

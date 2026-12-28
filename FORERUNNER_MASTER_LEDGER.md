@@ -155,10 +155,12 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 844 distinct scoped cases passed across revisions.**
+**Grouped verification — 845 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-840 distinct focused cases plus four integrated Windows campaign cases.
+840 distinct focused cases plus five integrated Windows campaign cases.
+The fifth covers the stock B40 final door, host completion mask and C10
+landing on two local processes. The dedicated variant is separate evidence.
 The fourth integrated case is the six-guest dedicated rotation, including
 three shared armed-roster samples on each mission and graceful shutdown.
 The six-process listen-host check remains separate gameplay evidence.
@@ -486,7 +488,13 @@ All six original guests were alive and armed for three shared samples
 on B30 Easy and A30 Heroic. Both levels rendered on a Vulkan guest, all
 six received broadcast and private notices and returned on shutdown.
 The win was scripted and the missions came from the configured playlist.
-Natural campaign progression remains open.
+Installed 9bc47e24d0 also passed the [B40 final-door check](TEST_EVIDENCE.md).
+The stock script ended the round and the same two guests entered C10
+through the dedicated rotation. Setup skipped combat and pressed skip.
+The listen host also passed the same assisted ending without a playlist.
+Only B40 gained Normal credit. The solo checkpoint stayed byte-identical.
+Both clients showed two armed players on foot in C10 at ticks 840, 870
+and 900. Full unassisted progression remains open.
 
 ### Installed Windows x64 cde21677d3
 
