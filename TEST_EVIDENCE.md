@@ -1,5 +1,54 @@
 # Forerunner test evidence
 
+## CE co-op — automatic wipe and vehicle home after Continue
+
+Expanded FORERUNNER_TEST_COOP_DROPSHIP, same installed f7dfe566 and
+controlled B30 setup below. Extra Vehicles per_player at 200%, two
+players, static enemy 2x. The test created beach_ghost_3 at 1141.
+The tick 1471 save included a settled Ghost on vehicle row 21 and
+a Spirit with 16 passengers still queued. The two original scripted
+rewinds passed. Continue from disk used no explicit revert command.
+The host killed both players via unit_kill. Both peers showed both dead
+at 1770, 1800 and 1830. The host rewound 364 ticks at 1835 to the
+saved world. The zero-delta load notification is excluded. The host
+and guest saw all 16 pending releases again. Viewers recovered and
+both players were alive for 13 paired samples through tick 2340.
+
+After the wipe, vehicle_load_magic seated a player (both logs showed
+player 1 riding at 2040). object_teleport moved the occupied Ghost to
+temp_pelican_flag. Both logs showed replacement 1022 from 2100 for nine
+shared samples, within 0.25 world units of the saved pad with the
+original over five units away. No proof of driving away under player
+control, budget exhaustion, a second restart or independent PCs.
+
+- Save/Continue compared 110/169 AI snapshots, 6309/10080 units.
+  Common moving 48/50, damaged 12/20, deaths 5/8, zero attachment
+  mismatches. Max sampled AI position differences 0.2075/0.3896
+  rounded up, player differences 0/0.0837. Both comparisons passed.
+- Unchanged test solo save bbbdc64f9fb78662951f921d557e7f91d4904c4ed7d4803264827067e2f510d1
+- Rendered guest frame 8c1cbd8a5210ceffc0bda1a73d59a26cfe6a56275240c88deadcb02275041a13
+- 124.69 s. Largest process tree peak commit 2605.2 MiB. Minimum
+  free RAM/commit 12820/16890 MiB. Desktop VRAM delta 403 MiB.
+  Stage 2,685,581,243 bytes at final sample, disposed. No new build.
+
+Two diagnostic attempts stopped on a missing reader import and a
+health lookup on a dead row. The integrated case uses the alive flag.
+In-memory controls rejected missing, displaced, inconsistent and
+duplicate vehicles, a living teammate and missing boarding.
+
+### Dense log progress
+
+The running campaign used the old progress reader. At tick 1740,
+57 sampled read endpoints per log, spaced 65536 bytes apart within
+the last 4 MiB. Against the last complete tick number at each endpoint,
+the old reader found 18/57 host and 29/57 guest, the revised reader
+57/57 each on the same bytes. Host marker spacing reached 300039 bytes
+at tick 1410. The reader now starts with 64 KiB and searches backward
+up to 1 MiB on misses. No change to simulation or comparison tolerances.
+Six focused cases passed in 0.26 s including one new case for dense
+output, split markers, incomplete writes and clock rewind.
+
+
 ## CE co-op — B30 Spirit passenger recovery across two rewinds and Continue
 
 Installed Win64 SHA-256 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f

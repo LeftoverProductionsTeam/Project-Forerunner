@@ -31,6 +31,22 @@ def line(tick, players, drift=(30, 0, 0.0, 0.0), local=0):
             f"(1.0 2.0 3.0) respawn 0 | drift {drift[0]} {drift[1]} {drift[2]:.6f} {drift[3]:.6f}\n")
 
 
+def test_latest_tick_dense_campaign(tmp_path):
+    log = tmp_path / "host.txt"
+    assert net_compare.latest_tick(log) is None
+    trace = b"network test: actor 1472 host\n" * 10000
+    log.write_bytes(line(1620, []).encode() + line(1472, []).encode() + trace + b"network test: tick 17")
+    assert net_compare.latest_tick(log) == 1472
+    # Split both the prefix and the number, then leave a malformed later marker.
+    marker = b"network test: tick 1740 player 0: dead\n"
+    for split in (6, marker.index(b"40")):
+        tail = marker[split:] + b"network test: tick invalid\n"
+        log.write_bytes(marker[:split] + tail.ljust(65536, b"x"))
+        assert net_compare.latest_tick(log) == 1740
+    log.write_bytes(trace)
+    assert net_compare.latest_tick(log) is None
+
+
 def write_logs(tmp_path, seconds=40, client_shift=0.0, drift=lambda second: (30, 0, 0.0, 0.0),
                client_player_1=None):
     host = tmp_path / "host.log"

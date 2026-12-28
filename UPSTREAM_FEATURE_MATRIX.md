@@ -348,7 +348,8 @@ excluded. Native timing and gameplay qualification pending.
 Partial adaptation of erin.cena's [OpenH1/goath1 91ee2090d7](https://github.com/OpenH1/goath1/commit/91ee2090d7e40c8456dd149202e3cbc4668a7afa).
 Installed f7dfe566 verified the queue on B30 in two local processes.
 All 16 remaining units appeared on both peers on two rewinds and
-host Continue. Scripted command-list filtering still needs a live clear.
+host Continue and the subsequent automatic team-wipe recovery. A saved
+Ghost placement produced the same replacement on both loopback peers. Scripted command-list filtering still needs a live clear.
 Forerunner tracks each placed unit separately so a scaled swarm member
 cannot hide an authored member sharing its actor.
 Forerunner rebases release delays on each rewind and keeps host rules.

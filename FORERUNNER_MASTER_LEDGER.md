@@ -243,10 +243,13 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 853 distinct scoped cases passed across revisions.**
+**Grouped verification — 854 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-846 distinct focused cases plus seven integrated Windows campaign cases.
+847 distinct focused cases plus seven integrated Windows campaign cases.
+The new focused case covers dense campaign telemetry across read boundaries.
+The expanded seventh case adds a post-Continue team wipe and vehicle
+replacement. It is counted once.
 The seventh, FORERUNNER_TEST_COOP_DROPSHIP, matched the B30 host's
 remaining squad manifest on the original timeline, two rewinds and
 a fresh Continue. All new handles reached the guest. [Evidence](TEST_EVIDENCE.md).
@@ -442,8 +445,11 @@ require its death for the combat clear. Native passenger profiles,
 capacity, retry timing, repeated reverts and old host records passed.
 Installed f7dfe566 B30 2x saved during disembarkation. Each timeline
 delivered all 16 pending units on both peers, including two scripted
-rewinds and a fresh Continue. The solo save was unchanged. Verify a
-subsequent party wipe and vehicle homes separately.
+rewinds, fresh Continue and automatic recovery after a team wipe.
+The host retained vehicle row 21 and both peers observed the same
+replacement Ghost on the saved pad in nine samples. Solo save intact.
+The first replacement used scripted boarding and relocation. Ordinary
+driving and the spent replacement budget across restart remain open.
 
 CE page batching on top of 8e87b58057. The native page, cut, glow,
 depth and sprite fixtures passed in the [75-case group](TEST_EVIDENCE.md)

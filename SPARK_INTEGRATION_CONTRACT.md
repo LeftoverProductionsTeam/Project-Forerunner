@@ -362,8 +362,11 @@ a queue discard. Verify the host Continue tick and actual disembarkation
 on both peers. The Continue tick alone cannot confirm the queue.
 On stock B30 with 2x, two scripted rewinds and fresh host Continue
 each delivered the 16 pending units to the guest. This verifies a
-controlled drop on one PC. Vehicle homes and a subsequent party
-wipe still require separate checks.
+controlled drop on one PC. On f7dfe566 the private host also restored
+the remaining squad after both players died following Continue.
+With Extra Vehicles set to per_player and the percentage at 200,
+both peers saw a replacement Ghost at the saved launch point after
+scripted departure. This does not verify a second budget request.
 
 ### Custom Edition multi-page particle effects (source only)
 

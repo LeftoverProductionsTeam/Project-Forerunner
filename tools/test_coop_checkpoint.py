@@ -68,7 +68,48 @@ def _control_room_handoff(net, logs, debug, processes, profile, frames, startup_
                           [f.read_text(errors="replace")[-650:] for f in logs + debug]))
 
 
-def _check_spirit_drop(checkpoint, host, guest, tick, rewinds, initial):
+def _check_beach_recovery(data, tick, rewind, logs, players):
+    """One saved Ghost pad, two dead players, one replacement on each machine."""
+    from collections import defaultdict
+    import math
+    import struct
+    from item_sync_check import ITEM
+
+    # FRCOOP02 appends the native home table after the variable rider section.
+    saved_tick, count = struct.unpack_from("<ii", data)
+    assert saved_tick == tick and 0 < count <= 256
+    stride, remainder = divmod(len(data) - 8, count)
+    assert not remainder and stride >= 36
+    rows = [struct.unpack_from("<iII5h2x3f", data, 8 + i * stride) for i in range(count)]
+    # Stock B30 scenario vehicle 21 is beach_ghost_3. It settled before saving.
+    home, = (row for row in rows if row[0] == 21)
+    assert home[3:5] == (0, 15), home
+    original = home[1] & 0xffff
+    dead, driving, replaced = [], [], []
+    for log, samples in zip(logs, players):
+        dead.append({t for t, row in samples.items() if tick < t < rewind and set(row["players"]) == {0, 1}
+                     and all(not p["alive"] for p in row["players"].values())})
+        driving.append({(t, i) for t, row in samples.items() if t > rewind
+                        for i, player in row["players"].items() if player.get("riding")})
+        ghosts = defaultdict(dict)
+        with log.open(errors="replace") as stream:
+            for line in stream:
+                item = ITEM.search(line.rstrip())
+                if item and item[8] == r"vehicles\ghost\ghost":
+                    ghosts[int(item[1])][int(item[2])] = tuple(map(float, item.group(3, 4, 5)))
+        origin = home[-3:]
+        assert any(rewind < t and original in units and math.dist(units[original], origin) < 0.25
+                   for t, units in ghosts.items()), (original, origin)
+        replaced.append({(t, idx) for t, units in ghosts.items()
+                         if t > rewind and len(units) == 2 and original in units
+                         and math.dist(units[original], origin) > 5
+                         for idx, pos in units.items() if idx != original and math.dist(pos, origin) < 0.25})
+    deaths, rides, copies = set.intersection(*dead), set.intersection(*driving), set.intersection(*replaced)
+    assert deaths and rides and len(copies) >= 3 and len({idx for _, idx in copies}) == 1, (dead, driving, replaced)
+    return dict(dead=sorted(deaths), riding=min(rides), replacement=min(copies), samples=len(copies))
+
+
+def _check_spirit_drop(checkpoint, host, guest, tick, rewinds, initial, recovery=None):
     """Match B30's saved Spirit manifest to new live unit handles on each timeline."""
     from collections import Counter
     import struct
@@ -105,7 +146,10 @@ def _check_spirit_drop(checkpoint, host, guest, tick, rewinds, initial):
                 seen.update(sample.actors)
         assert Counter(arrived.values()) == expected, (start, end, expected, Counter(arrived.values()))
         assert not arrived.keys() - seen, (start, arrived.keys() - seen)
-    return dict(starts=starts, released=released, pending=pending, delay=delay)
+    result = dict(starts=starts, released=released, pending=pending, delay=delay)
+    if recovery:
+        result["recovery"] = _check_beach_recovery(data[words * 4:], tick, rewinds[0], *recovery)
+    return result
 
 
 def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
@@ -189,7 +233,12 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env["HALO_EXIT_AFTER"] = "240"
                 if scaled:
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.1" if dropship else "1"
+                if dropship and continuing:
+                    env["HALO_NETWORK_TEST_ITEMS"] = "1"
                 if copy is host:
+                    if dropship:
+                        # Two players at 200% allow one replacement. AI stays at static 2x.
+                        env.update(HALO_NET_COOP_VEHICLES="per_player", HALO_NET_COOP_ENEMIES="200")
                     if scaled:
                         env.update(HALO_NET_COOP_ENEMIES_MODE="multiplier", HALO_NET_COOP_ENEMIES_MULTIPLIER="2" if dropship else "3")
                     env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
@@ -201,9 +250,16 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             "13 (device_set_power control_door_d 1)|14 (device_set_position control_door_d 1)")
                     elif continuing:
                         env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
+                        if dropship:
+                            # No explicit revert here. The private host must recognize the
+                            # restored roster, rewind on a wipe and still own the saved pad.
+                            env["HALO_NETWORK_TEST_CUES"] = (
+                                '5 (unit_kill (unit (list_get (players) 1)))|5 (unit_kill (unit (list_get (players) 0)))|'
+                                '14 (vehicle_load_magic beach_ghost_3 "" (players))|'
+                                '16 (object_teleport beach_ghost_3 temp_pelican_flag)')
                     elif dropship:
                         env["HALO_NETWORK_TEST_CUES"] = (
-                            '39 (object_create_anew lid_cship)|40 (vehicle_load_magic lid_cship "cd-passenger" '
+                            '38 (object_create_anew beach_ghost_3)|39 (object_create_anew lid_cship)|40 (vehicle_load_magic lid_cship "cd-passenger" '
                             '(ai_actors beach_lz))|43 (object_teleport lid_cship beach_lz_banshee_flag)|'
                             '44 (unit_open lid_cship)|46 (vehicle_unload lid_cship "cd-passenger")|'
                             '49 (game_save_totally_unsafe)|54 (game_revert)|59 (game_revert)')
@@ -259,13 +315,18 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                         # Periodic screenshots also run in the lobby and loading screens.
                         # Only consider frames submitted after both peers reached gameplay.
                         startup_frames.update(frames.glob("*.bmp"))
-                    if dropship and not continuing:
-                        rewinds = re.findall(r"co-op: reverted (\d+) ticks, clock kept at (\d+)", host_log)
-                        if len(rewinds) < 2:
+                    if dropship:
+                        # Continue itself logs a zero-tick clock adjustment. It is not a wipe.
+                        rewinds = re.findall(r"co-op: reverted ([1-9]\d*) ticks, clock kept at (\d+)", host_log)
+                        expected = 1 if continuing else 2
+                        if len(rewinds) < expected:
                             continue
+                        assert len(rewinds) == expected, rewinds
                         assert all(int(now) - int(delta) == int(writes[-1]) for delta, now in rewinds)
-                    baseline = max(ticks)
-                if min(ticks) >= baseline + (10 if scaled else 5) * net.TICKS_PER_SECOND:
+                    baseline = int(rewinds[-1][1]) if dropship else max(ticks)
+                # Leave time for boarding, clearing the pad and replicated replacement samples.
+                seconds = 16 if dropship and continuing else 10 if scaled else 5
+                if min(ticks) >= baseline + seconds * net.TICKS_PER_SECOND:
                     break
             else:
                 details = "\n".join(f"{path}\n{text(path)[-1300:]}" for path in logs + debug)
@@ -282,9 +343,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
             for directory in (other, solo.parent):
                 assert b"u:\\udata\\" + directory.name.lower().encode() + b"\\blam.sav" in rows, rows[:5]
             assert {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other.iterdir()} == untouched
-        samples = []
+        samples, timeline = [], []
         for log in logs:
             ticks, _, errors = net.parse_log(log)
+            timeline.append(ticks)
             assert not errors, errors[:2]
             samples.append({tick: row for tick, row in ticks.items() if tick > baseline})
         divergences, figures = net.compare_pair(*samples, net.TOLERANCES, 0)
@@ -309,9 +371,9 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 if not continuing:
                     before = max(k for k in traces[0] if k <= result["tick"])
                     initial.update(traces[0][before].actors)
-                    assert len(rewinds) == 2, rewinds
-                clocks = [] if continuing else [int(now) for _, now in rewinds]
-                result["drop"] = _check_spirit_drop(checkpoint, *traces, result["tick"], clocks, initial)
+                clocks = [int(now) for _, now in rewinds]
+                result["drop"] = _check_spirit_drop(checkpoint, *traces, result["tick"], clocks, initial,
+                                                    (logs, timeline) if continuing else None)
             windows = [{k: v for k, v in rows.items() if baseline < k <= paired[-1][0] + 2} for rows in traces]
             result["actors"] = actors.compare(*windows, require_damage=True)
         return result
@@ -639,7 +701,7 @@ def test_windows_campaign_sessions():
 
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
-    FORERUNNER_TEST_COOP_DROPSHIP=1 checks B30 mid-drop rewinds and host Continue with a guest.
+    FORERUNNER_TEST_COOP_DROPSHIP=1 checks B30 mid-drop rewinds, Continue, a party wipe and a Ghost replacement.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
     """
     import os

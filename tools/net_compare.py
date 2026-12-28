@@ -609,22 +609,34 @@ def copy_environment(copy, address, broadcast, test, seed, args, extra):
     return environment
 
 
+_TICK_MARKER = re.compile(re.escape(LOG_PREFIX.encode("ascii")) + rb"([0-9]{1,10})\s")
+
+
 def latest_tick(path):
-    """the last per-second tick a copy's log has, and whether it plays"""
-    tick = None
+    """Last complete tick number, including after a checkpoint clock reset."""
+    # B30 actor traces can write 293 KB per second between player lines.
+    # Keep the usual single 64 KiB read and extend backwards only on a miss.
+    # Bound work even when a failed launch produces no progress markers.
+    block = 65536
     try:
         with open(path, "rb") as log:
-            log.seek(max(0, os.path.getsize(path) - 65536))
-            for line in log.read().decode(errors="replace").splitlines():
-                position = line.find(LOG_PREFIX)
-                if position >= 0:
-                    try:
-                        tick = int(line[position + len(LOG_PREFIX):].split(" ", 1)[0])
-                    except ValueError:
-                        pass
+            end = log.seek(0, os.SEEK_END)
+            overlap = b""
+            for _ in range(16):
+                if not end:
+                    break
+                start = max(0, end - block)
+                log.seek(start)
+                data = log.read(end - start) + overlap
+                matches = _TICK_MARKER.findall(data)
+                if matches:
+                    return int(matches[-1])
+                # A label, ten digits and the separator may straddle a read.
+                overlap = data[:len(LOG_PREFIX) + 11]
+                end = start
     except OSError:
         pass
-    return tick
+    return None
 
 
 # ---------- the copies' processes
