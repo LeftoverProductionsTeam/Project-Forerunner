@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+## CE installed aaedfc25dc — B30 evacuation to B40
+
+Stock script after assisted objective and boarding setup. Both peers
+confirmed distinct seats on the same ship, both votes, B40 play and
+Normal credit for B30 alone. Local session. [Evidence](TEST_EVIDENCE.md).
+
 ## CE installed aaedfc25dc — A50 hangar through B30 landing
 
 Assisted setup. The stock ending credited only A50 on both Normal
@@ -443,10 +449,11 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 899 distinct scoped cases passed across revisions.**
+**Grouped verification — 901 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-884 distinct focused cases plus fifteen integrated Windows campaign cases.
+885 distinct focused cases plus sixteen integrated Windows campaign cases.
+B30 evacuation adds one negative control and one integrated transition.
 A50 hangar to B30 landing adds one. The earlier mid-flight Continue
 case does not include the handoff.
 One new compiled Halo 2 cache and prop lifecycle case across 61–63.

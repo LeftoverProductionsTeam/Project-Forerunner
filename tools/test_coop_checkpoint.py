@@ -53,18 +53,45 @@ def _campaign_seats(log):
             re.findall(r"network test: seated (\d+) (\d+) ([0-9a-f]{8}) seat (\d+)", log)}
 
 
-def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_frames, finale, rescue=False):
+def _paired_evacuation(host, guest, boarded):
+    """The pickup must be one vehicle with both riders, after the last boarding cue."""
+    paired = []
+    for (tick, slot), (vehicle, seat) in host.items():
+        if slot or tick < boarded or guest.get((tick, slot)) != (vehicle, seat):
+            continue
+        other = host.get((tick, 1))
+        if other and other[0] == vehicle and other[1] != seat and guest.get((tick, 1)) == other:
+            paired.append((tick, vehicle, seat, other[1]))
+    return paired
+
+
+def test_evacuation_requires_both_players_on_the_same_ship():
+    seats = {(30, 0): ("e6040003", 1), (30, 1): ("e6040003", 2)}
+    assert _paired_evacuation(seats, seats, 29) == [(30, "e6040003", 1, 2)]
+    assert not _paired_evacuation(seats, seats, 31)
+    assert not _paired_evacuation(seats, {(30, 0): seats[30, 0]}, 29)
+    for wrong in (("e6040003", 1), ("e6030001", 2)):
+        invalid = {**seats, (30, 1): wrong}
+        assert not _paired_evacuation(invalid, invalid, 29)
+        assert not _paired_evacuation(seats, invalid, 29)
+
+
+def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_frames, level):
     """Use the map's own win script. No variant rotation, game_won or next-level command."""
     import re
     import time
     from forerunner_playtest import complete_native_frame
 
-    deadline = time.monotonic() + (450 if finale else 200)
-    level, following = ("d40", "a10") if finale else ("b40", "c10")
-    last_cue = ("object_teleport (unit (list_get (players) 0)) flood1_hangar_base_r" if finale
-                else "device_set_position control_door_d 1")
-    if rescue:
-        level, following, last_cue = "a50", "b30", "device_set_position hangar_door_b 1"
+    finale = level == "d40"
+    deadline = time.monotonic() + (450 if finale else 240 if level == "b30" else 200)
+    following, credit, last_cue = {
+        "a50": ("b30", 2, "device_set_position hangar_door_b 1"),
+        "b30": ("b40", 3, 'vehicle_load_magic extraction_pelican "p-riderrf" (unit (list_get (players) 1))'),
+        "b40": ("c10", 4, "device_set_position control_door_d 1"),
+        "d40": ("a10", 9, "object_teleport (unit (list_get (players) 0)) flood1_hangar_base_r"),
+    }[level]
+    moved = False
+    extraction = []
     intro_vote = None
     finish = flags = None
     resumed = None
@@ -75,6 +102,18 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
     while time.monotonic() < deadline and all(p.poll() is None for p in processes):
         time.sleep(.5)
         ticks = [net.latest_tick(log) or 0 for log in logs]
+        if level == "b30" and finish is None:
+            # Skip the map-room shot when it becomes skippable, then
+            # walk through the entrance volume to call the extraction.
+            if intro_vote is None and min(ticks) >= 46 * 30 and debug[0].exists():
+                if "the cutscene can be skipped" in debug[0].read_text(errors="replace"):
+                    intro_vote = ticks
+                    for log in logs:
+                        (log.parent / "input").write_text("a")
+            if not moved and min(ticks) >= 60 * 30:
+                for log in logs:
+                    (log.parent / "input").write_text("hold:S " * 9)
+                moved = True
         if finale and intro_vote is None:
             # Do not let the escape cinematic overlap the opening cinematic.
             # Otherwise the vote rewinds into the opening checkpoint.
@@ -100,6 +139,11 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
             else:
                 for log in logs:
                     (log.parent / "input").write_text("a")
+            if level == "b30":
+                seats = [_campaign_seats(log.read_text(errors="replace")) for log in logs]
+                assert intro_vote and debug[0].read_text(errors="replace").count("skipping the cutscene (2 of 2 voted)") >= 1
+                extraction = _paired_evacuation(*seats, int(cue[1]))
+                assert extraction, (intro_vote, [list(s.items())[-6:] for s in seats])
             finish = ticks
         if flags is None:
             # Win64 player_profile_file_block starts with player_profile, then the checksum.
@@ -109,7 +153,7 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                 continue
             flags = saved
             expected = bytearray(10)
-            expected[2 if rescue else 9 if finale else 4] = 2
+            expected[credit] = 2
             assert flags == expected, list(flags)
             if finale:
                 startup_frames.update(frames.glob("*.bmp"))
@@ -141,7 +185,7 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
                     all(p["alive"] and p["body"] > 0 and (finale or p["weapons"]) and not p["riding"]
                         for p in s["players"].values()) for s in views)):
                 paired.append((h, g))
-        if rescue:
+        if level == "a50":
             # parse_log retains only the new level. Require both players
             # aboard two different aircraft before accepting a beach spawn.
             flight = [(h, g) for h, g in net.pair_ticks(*samples)
@@ -162,7 +206,9 @@ def _campaign_handoff(net, logs, debug, processes, profile, frames, startup_fram
             landed = True
         if len(paired) >= 3 and any(complete_native_frame(p) for p in set(frames.glob("*.bmp")) - startup_frames):
             result = {"completion": list(flags), "paired": paired, "last": ticks}
-            if rescue:
+            if level == "b30":
+                result.update(extraction=extraction[-4:], map_vote=intro_vote)
+            if level == "a50":
                 seats = [_campaign_seats(log.read_text(errors="replace")) for log in logs]
                 expected = [seats[0][flight[0][0], i] for i in (0, 1)]
                 assert expected[0][0] != expected[1][0], expected
@@ -443,7 +489,7 @@ def _check_hangar_active(host, guest, wake, saved, net):
 
 
 def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
-                      guest_credit=False, finale=False, rescue=False, dropship=False, hangar=False, late_hangar=False, live_hangar=False, combat_hangar=False, airborne=False):
+                      guest_credit=False, ending_level="b40", dropship=False, hangar=False, late_hangar=False, live_hangar=False, combat_hangar=False, airborne=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -488,13 +534,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
     def text(path):
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
-    mission = r"levels\b40\b40" if ending else r"levels\b30\b30"
-    if finale:
+    mission = fr"levels\{ending_level}\{ending_level}" if ending else r"levels\b30\b30"
+    finale = ending and ending_level == "d40"
+    if ending_level != "b40":
         assert guest_credit and ending
-        mission = r"levels\d40\d40"
-    if rescue:
-        assert guest_credit and ending and not finale
-        mission = r"levels\a50\a50"
     hangar_saved = {}
     seats = {}
     late = net.prepare_copy(root, "late", executable, data_root) if late_hangar else None
@@ -546,10 +589,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                            HALO_NET_ONLINE="0", HALO_NET_COOP_PUBLIC="0", HALO_NETWORK_TEST_PUBLIC="0")
                 if ending:
                     env["HALO_TEST_INPUT_FILE"] = str(folder / "input")
-                    env["HALO_EXIT_AFTER"] = "475" if finale else "240"
+                    env["HALO_EXIT_AFTER"] = "475" if finale else "260" if ending_level == "b30" else "240"
                 if scaled:
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.1" if dropship or hangar else "1"
-                if airborne or rescue:
+                if airborne or (ending and ending_level in ("a50", "b30")):
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.2"
                 if combat and (not late_hangar or copy is guest):
                     env.update(HALO_NETWORK_TEST_AIM_AI="1", HALO_NETWORK_TEST_AIM_AI_TICK=str(fire_tick))
@@ -592,7 +635,22 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                                 f"|{t+10} (ai true)|{t+10} (ai_force_active {encounter} true)"
                                 f"|{t+10} (ai_magically_see_players {encounter})"
                                 f"|{t+10} (ai_attack {encounter})")
-                    elif rescue:
+                    elif ending and ending_level == "b30":
+                        # Stock map control and objective script place the
+                        # extraction Pelican. Only stage the walk and boarding.
+                        env["HALO_NETWORK_TEST_CUES"] = (
+                            "43 (wake obj_shafta_goal)|"
+                            "44 (device_group_set_immediate map_position 1)|"
+                            "58 (if global_shafta_switched (object_cannot_take_damage (players)))|"
+                            # The skipped return corridor contains bsp1,0.
+                            "59 (if global_shafta_switched (switch_bsp 0))|"
+                            "59 (object_teleport (unit (list_get (players) 0)) shafta_entrance_flag)|"
+                            "59 (object_teleport (unit (list_get (players) 1)) shafta_inv_cship_flag)|"
+                            # Allow the entrance trigger, counterattack and
+                            # 818 ticks of extraction_pelican_1 before boarding.
+                            '111 (vehicle_load_magic extraction_pelican "p-riderlf" (unit (list_get (players) 0)))|'
+                            '115 (vehicle_load_magic extraction_pelican "p-riderrf" (unit (list_get (players) 1)))')
+                    elif ending and ending_level == "a50":
                         # Begin at the return to the hangar. Exercise the stock
                         # switch wait and cinematic, never issue a level change.
                         # Bind cues to A50 names because B30 restarts the clock.
@@ -648,7 +706,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env.pop("SDL_VIDEO_DRIVER", None)
                     env.update(HALO_RENDERER="vulkan", HALO_DISPLAY_MODE="windowed", HALO_FULLSCREEN="0",
                                HALO_WINDOW_SIZE="640x480", HALO_MAX_FPS="30", HALO_NO_VSYNC="1",
-                               HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="90", HALO_SCREENSHOT_LIMIT="155" if finale else "65" if ending else "20")
+                               HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="90", HALO_SCREENSHOT_LIMIT="155" if finale else "90" if ending and ending_level == "b30" else "65" if ending else "20")
                 output = cleanup.enter_context(logs[-1].open("w", encoding="utf-8"))
                 process = net.start(copy["command"], cwd=copy["folder"], env=env, stdout=output,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
@@ -660,7 +718,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     time.sleep((4 if continuing else 0) if live_hangar or airborne else 1)
 
             if ending:
-                result = _campaign_handoff(net, logs, debug, processes, profile_file, frames, startup_frames, finale, rescue)
+                result = _campaign_handoff(net, logs, debug, processes, profile_file, frames, startup_frames, ending_level)
                 if guest_credit:
                     assert "network test: guest profile selected" in text(logs[1])
                 return result
@@ -1217,6 +1275,7 @@ def test_windows_campaign_sessions():
 
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
+    FORERUNNER_TEST_COOP_EVAC=1 checks the B30 map room, Pelican extraction and B40.
     FORERUNNER_TEST_COOP_RESCUE=1 checks the A50 hangar ending, both profiles and B30 insertion.
     FORERUNNER_TEST_COOP_FINALE=1 checks The Maw, both profiles and the return to A10.
     FORERUNNER_TEST_COOP_FLIGHT=1 checks B30 seat continuity through a process restart and beach landing.
@@ -1248,8 +1307,9 @@ def test_windows_campaign_sessions():
     six = os.environ.get("FORERUNNER_TEST_COOP_SIX") == "1"
     finale = os.environ.get("FORERUNNER_TEST_COOP_FINALE") == "1"
     rescue = os.environ.get("FORERUNNER_TEST_COOP_RESCUE") == "1"
-    assert not (rescue and finale)
-    guest_credit = rescue or finale or os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
+    evac = os.environ.get("FORERUNNER_TEST_COOP_EVAC") == "1"
+    assert sum((rescue, finale, evac)) <= 1
+    guest_credit = evac or rescue or finale or os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
     airborne = os.environ.get("FORERUNNER_TEST_COOP_FLIGHT") == "1"
     dropship = os.environ.get("FORERUNNER_TEST_COOP_DROPSHIP") == "1"
@@ -1290,6 +1350,8 @@ def test_windows_campaign_sessions():
                 names = {"rotation": ("ui", "b30", "a30"), "ending": ("ui", "b40", "c10"), "hangar": ("ui", "a50")}
                 if finale:
                     names["ending"] = ("ui", "d40", "a10")
+                if evac:
+                    names["ending"] = ("ui", "b30", "b40")
                 if rescue:
                     names["ending"] = ("ui", "a50", "b30")
                 for name in names.get(phase, ("ui", "b40" if phase in tank_phases else "b30")):
@@ -1310,7 +1372,7 @@ def test_windows_campaign_sessions():
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase in ("scaled", "dropship", "hangar"),
                                                    dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
                                                    combat_hangar=combat_hangar, airborne=airborne,
-                                                   multiple=phase == "profiles", ending=ending, guest_credit=guest_credit, finale=finale, rescue=rescue)
+                                                   multiple=phase == "profiles", ending=ending, guest_credit=guest_credit, ending_level=names["ending"][1])
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary

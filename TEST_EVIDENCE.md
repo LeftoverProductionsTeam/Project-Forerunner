@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Stock B30 evacuation → B40, Windows aaedfc25dc
+
+Installed forerunner.exe 358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f.
+B30 a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
+B40 0a7b26d6d828e7b773d36d9d5c798b9bf4b143332301a0c0e7a3d685782eab48.
+tools/test_coop_checkpoint.py with FORERUNNER_TEST_EXECUTABLE set to the
+installed path, FORERUNNER_TEST_COOP=1 and FORERUNNER_TEST_COOP_EVAC=1.
+test_evacuation_requires_both_players_on_the_same_ship and
+test_windows_campaign_sessions passed. Assisted map room switch,
+BSP return, player protection, positioning and scripted passenger loading.
+Two local clients voted at ticks 1380 and 3720. Both observed e9c803ae
+seats 4 and 1 at 3630, 3660, 3690, 3720. Three matched B40 samples
+at 1080–1140. Both copied profiles credited only B30 on Normal.
+Guest frame 0da4255f4a1eaa64b0c31e7c88325970bd5d5414bf02d1ca4bc03cb94532d64c.
+181.98 s session, 3413670991 staged bytes, 2724.4 and 1628.2 MiB
+peak commit per client tree, 493 MiB desktop VRAM delta. QA disposed.
+No unaided mission, independent machine or public session claim.
+
 ## A50 hangar → B30 insertion and landing, Windows aaedfc25dc
 
 Installed forerunner.exe 358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f.
