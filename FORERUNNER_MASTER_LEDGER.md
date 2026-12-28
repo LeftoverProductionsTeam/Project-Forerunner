@@ -1,5 +1,24 @@
 # Forerunner engineering checkpoint
 
+## Installed Win64 da63c6c612 — Ark campaign Preview 35
+
+Select Game → Halo 2 + 3 Build → Preview, then Halo 3. Use the
+same build on both PCs. Nightly remains the default. No change to
+Halo CE gameplay. [Results and hashes](TEST_EVIDENCE.md).
+
+The Storm MCC two-process System Link opening now gives the guest
+a body and a seat. Both players were alive, riding and equipped on
+both peers in 32/33 matched snapshots through tick 990. The first
+snapshot differed. No persistent divergence. This closes the local
+network convoy opening only. Guest camera clipping, cold entry,
+other timing conditions and full campaign co-op remain open.
+
+Preview 33 also held the Floodgate door floor in a forced tour and
+advanced to The Ark. No ordinary victory or checkpoint claim. The
+script gaps and multi-second crossing stalls remain. Page reuse is
+opt-in because it slowed this campaign workload. Prior checkpoints
+below describe their own installed or private builds.
+
 ## Installed Win64 eb05ef639c — Ark campaign checkpoint, Preview 29
 
 Latest has matching forerunner.exe and halo.exe, the unchanged default
@@ -292,10 +311,14 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 858 distinct scoped cases passed across revisions.**
+**Grouped verification — 862 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-851 distinct focused cases plus seven integrated Windows campaign cases.
+855 distinct focused cases plus seven integrated Windows campaign cases.
+The scripted first spawn, section recovery with queue ordering and
+page eviction tests add three compiled cases in test_ark_campaign_handoff.
+The first rider camera attachment test in the same file adds one more.
+The attribution rerun and rendered comparisons add no duplicate credit.
 test_campaign_driver_orders adds one compiled case. The 15 other
 checks in this batch and rendered sessions add no duplicate credit.
 test_campaign_fall_marker and test_campaign_clock_recovery add two

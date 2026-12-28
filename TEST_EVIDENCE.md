@@ -1,5 +1,160 @@
 # Forerunner test evidence
 
+## Latest da63c6c612 — installed Win64, Preview 35
+
+forerunner.exe and halo.exe SHA-256
+c7af86f6e836ff53f95ab66611de7e42b8fafe6d65921d0dae01ad412283dcfb.
+Ark Preview 35 is the exact 7b816a85 companion below, source 7bea027cf4.
+Notices ff8530f0c0c202fa21a92d387820efd210913bf4a8d9ceaa69a4586c4820fdc9
+carry the patch sources and unchanged upstream license block.
+Default Nightly unchanged. Both executable names returned identical
+catalogs with build da63c6c6. All four compatibility fields reported
+35 and package verification found no issues. The native Spark
+authoring catalog check passed in 0.70 s.
+
+Four-worker update 80.75 s including incremental compilation
+9.44 s, peak build commit 204.4 MiB. Pinned MegaWorld c0837526 /
+3ebc17a6 and original forest 941c55ae / 10ff8461 passed rendered
+hidden load and simulation checks in 30.95 and 30.94 s, exit 0.
+Peak check commit 2347.6 MiB, desktop VRAM delta 137 MiB.
+These are package checks, not additional campaign or mode acceptance.
+
+Directory bytes before → after update, before QA cleanup.
+Latest 3,389,287,850 → 3,389,297,894. Previous 2,507,067,452
+unchanged. build/windows64 470,754,527 → 470,754,530.
+build/bgfx 271,372,479 and build/downloads 11,011,364 unchanged.
+playtest-data 2,560,619,255 at both boundaries. Largest observed
+managed storage at update admission 7,599,204,402 bytes of
+34,359,738,368. These are sampled values, not hard peak bounds. The verified QA directory
+was removed, leaving playtest-data at 1,175,320,923 bytes.
+
+## Halo 3 co-op first view — Preview 34 and 35
+
+In the opt-in reader comparison, a delayed first frame left the
+one-second logs permanently out of phase. Private 33 dfb3a20f reproduced
+that gap even with 61 scheduled position probes per player. The first
+11 probes were delivered during catch-up. They are not 11 independent
+failures. The host saw both riders 33/33, guest 27/28. No paired credit.
+
+Patch 0034 samples on simulation-second boundaries and retains the real
+tick, existing two-tick pairing limit and action cadence. With 2af2e257
+on the same two-process convoy and 15-tick position probes, this gave
+30 paired samples. The client at 121 showed its own passenger at
+(-0.116, -0.159, 0.150), 207.697 units from the host's position at
+123. Both player position checks failed over the first two pairs.
+The prediction grace was applied to a first seat assignment although
+the rider had no previous seat or local input to predict.
+
+Patch 0035 handles that case through the existing host seat assignment
+and native validation before attaching the local view. No new protocol
+fields. Applying 35 patches to a disposable upstream index reproduced
+all six changed source files byte-for-byte. The full network QA suite
+was interrupted at the simulated busy slot. The fixture now clears its
+inherited queue setting only in the simulated PC. The focused follow-up
+passed 13 cases, including the remaining cleanup and busy-slot tests.
+No full-suite claim. Only the first-seat compiled case adds ledger credit.
+Final incremental FFmpeg / Win64 0.36 / 4.61 seconds. Peak build commit
+206.3 MiB. Build tree 1,271,964,147 bytes.
+
+Private 35 7b816a852387063c365c389d0445d20d1ec97dae7d41eb71d7c6e858d69f40d0.
+The first attempt inherited the preceding test's removed temporary
+directory. Both peers failed kit creation and showed the menu with
+zero campaign frames. No credit. With TMP, TEMP and TMPDIR scoped to
+each active client and no binary change, both reached 990. Same
+Vulkan setup and position schedule as Preview 34. Host gave the guest
+a body at tick 8. Of 33 matched pairs at offsets -1 or 0, the first
+(tick 31) had only received host tick 1. That pair disagreed on the
+first player by 6.341 units and lacked the guest body on the client.
+All remaining 32 pairs from tick 60 had both riders alive, seated,
+with both weapon IDs and 512 / 48 rounds matching. Maximum position
+difference after the first pair was 0.667. No persistent divergences.
+No claim of repeatability under every load skew. Host capture data
+and the guest image show normal arrival at the yard. No on-foot
+prediction or complete mission claim.
+
+| Role | Loading s | Samples after 150 | Mean FPS | P95 / P99 / max ms | Max incl. entry ms | Peak commit MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Host | 55.725 | 758 | 29.61 | 46.27 / 56.10 / 82.77 | 4027.10 | 5594.6 |
+| Guest | 53.702 | 796 | 30.00 | 33.75 / 37.32 / 55.18 | 3964.52 | 4470.4 |
+
+Guarded session 92.59 s, QA tree sampled at 3,160,358,106 bytes,
+desktop VRAM delta 2924 MiB, minimum RAM / commit headroom
+9092 / 11198 MiB. The test was capped at 30 FPS. No overall
+speedup claimed.
+
+## The Storm network opening and Floodgate section changes — Win64
+
+Private Preview 33 SHA-256
+c17070ae9e1c49d9c13b12dbd4971b53daaf23951ba98ecd68d58d0c910aa7c5
+against installed Preview 29 d757d12b. Guarded two-process System Link,
+one PC, MCC 040_voi, Vulkan 640×480, 30 FPS cap, no input or cinematics,
+separate fresh game directories and profiles, seeds 9 and 12. OS and
+driver caches were not flushed. One run per configuration. Frame
+statistics omit the first 150 map frames. Loading is measured from
+the loading screen through the first frame.
+
+| Build | Host / guest load s | Peer | Frames | Mean FPS | P95 / P99 / max ms | Peak commit MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| 29 | 55.379 / 53.401 | host | 765 | 29.63 | 38.41 / 52.08 / 101.07 | 5625.7 |
+| 29 | | guest | 802 | 30.00 | 33.35 / 33.56 / 34.02 | 5211.3 |
+| 33, reuse | 61.803 / 59.782 | host | 752 | 29.49 | 38.98 / 55.04 / 97.80 | 5689.9 |
+| 33, reuse | | guest | 791 | 30.00 | 33.52 / 34.21 / 60.31 | 4479.4 |
+| 33, reuse disabled | 55.098 / 57.096 | host | 705 | 29.46 | 38.14 / 56.50 / 113.29 | 5794.6 |
+| 33, reuse disabled | | guest | 683 | 30.00 | 33.34 / 33.72 / 46.35 | 4473.4 |
+
+Both old peers agreed the guest had no body across 33 observations.
+A comparison against the host alone would miss that failure. With page reuse on, the new
+host reported a guest body at tick 8. Both peers saw both passengers
+alive, seated and carrying 512 / 48 rounds in 32 of 33 samples through
+ticks 992 / 991. The first snapshot disagreed on seats, body and ammo.
+The peak player distance was 6.341 units at tick 31, then at most
+0.667. No persistent differences with the existing comparator. Guard
+stopped both at the test deadline. Captures showed the convoy and
+HUD, but the guest camera could see past a map edge. No late join,
+on-foot combat, public online, mission win or independent PC claim.
+Workspace sampled at 3,117,362,971 bytes including build. Desktop
+VRAM delta 3121 MiB. Minimum available RAM / commit 8960 / 10723 MiB.
+
+The disabled run used HALO_H3_PAGE_KEEP_MB=0. Host read-to-gather
+fell from 7843 to 2417 ms. Host logged both riders 33/33 and the
+guest 29/30. **No paired timing credit** for this control run. The
+one-second snapshots missed the two-tick alignment window. Neither
+on-foot drift nor an absence of network mismatches can be inferred
+from empty pairs. Since default reuse regressed load time, the
+final build retains the established range reader. The optional
+reader accepts 1–1024 MiB per open cache. The expanded compiled
+case verified disabled, invalid, excessive and boundary inputs
+plus stream eviction. It and credits passed in 0.59 s. Reusing the
+build tree took 0.38 s for FFmpeg and 3.52 s for Windows, peak job
+commit 204.6 MiB. Final tree 1,271,957,986 bytes.
+
+
+Forced MCC Floodgate tour with three seconds per stop, Vulkan at
+640×480 capped to 30. At ticks 1190 and 1210 the test placed the
+player at the BSP 4 door. Height settled to 0.10 at both points
+and stayed there through tick 1257, then the tour moved to BSP 5.
+All 22 scripted stops processed across 9 zone sets, including skips
+for unnamed destinations. The tour forced a win, then 070_waste
+loaded and rendered. No refused switch, obsolete job cancellation
+or live queue promotion was established. Their branches are covered
+by a compiled test. Missing campaign script functions remain in
+the log, including game_revert. The tour does not validate normal
+mission completion, campaign saves or unrestricted traversal.
+
+050_floodvoi loaded in 20.791 s. After 150 frames, 2625 frames
+averaged 25.02 FPS, P95 / P99 / max 35.52 / 47.72 / 3220.30 ms.
+Two section waits were 1054 and 1897 ms. 070_waste loaded in
+29.229 s. The next 875 measured frames averaged 22.27 FPS with
+38.11 / 318.04 / 2019.16 ms. The run exited 0 after 186.56 s.
+Peak job commit 7880.3 MiB, desktop VRAM delta 2050 MiB, temporary
+session measured 935,287,284 bytes before cleanup. These forced
+jumps are a stress test and still show major stalls.
+
+Checkout 3.83 s, configure 71.97 s, FFmpeg 83.66 s, four-worker
+Windows build 137.67 s with peak job commit 907.1 MiB. Build tree
+1,272,102,055 bytes. Three new compiled cases and the existing
+credit check passed in 0.56 s. See [contributors](CONTRIBUTORS.md).
+
 ## Latest eb05ef639c — installed Win64, Preview 29
 
 forerunner.exe and halo.exe SHA-256
