@@ -1,5 +1,40 @@
 # Forerunner test evidence
 
+## Latest eb05ef639c — installed Win64, Preview 29
+
+forerunner.exe and halo.exe SHA-256
+1c0b1a90d51e560ad4616c4faf168af7b79fcce88ca83c7432f930bfad2de43b.
+Both returned matching build eb05ef63 and discovery catalogs. All four
+patch fields (Halo 2, Halo 3, ODST and offline Firefight) reported 29.
+Ark package verification returned no issues. Default Nightly remains
+0b53ca8218. The 16 focused cases passed in 1.36 s and the compiled
+authoring catalog check passed in 0.70 s. Only the new driver-order
+case increments the ledger. The installed companion matches the
+four-player gameplay binary below.
+
+Rendered hidden load and simulation passed with both pinned pairs
+and exit 0. MegaWorld c0837526 / 3ebc17a6 ran for 30.92 s, original
+Zombie Apocalypse 941c55ae / 10ff8461 for 30.91 s. This checks installed
+content and simulation startup only. Smoke peak commit 2,347.6 MiB
+and desktop VRAM delta 136 MiB. Incremental build 9.23 s with four
+workers, peak commit 204.6 MiB. Total guarded update 246.22 s including
+the shared queue. No earlier gameplay result counts as a new run.
+
+Storage in bytes, before → after update. Latest 3,388,472,358 →
+3,389,287,850. Previous unchanged at 2,507,067,452. Win64 build
+470,753,981 → 470,754,527. Download cache 11,011,364 and bgfx
+271,372,479 unchanged. Peak observed managed scratch 7,599,194,357
+of 34,359,738,368 bytes at promotion. Temporary Ark tree peaked at
+1,271,406,415 bytes measured before extracting its binary, largest
+isolated gameplay snapshot 929,174,682 bytes before disposal. Removed
+the remaining 1,310,169,648-byte owned workspace after validation. Playtest data
+fell from 2,485,490,571 to 1,175,320,923 bytes.
+
+Preview 28 configure / media / Win64 took 65.86 / 85.11 / 137.67 s,
+peak 899.5 MiB job commit. Patch 29 reused that tree. Incremental
+Win64 link and compile 4.27 s, peak 205.5 MiB. Label refresh 3.52 s
+configure and 3.72 s rebuild. No separate install of 27 or 28.
+
 ## Ark campaign boarding, convoy and checkpoint — Preview 29
 
 Source 9eb1a90c41. Win64 companion SHA-256 d757d12becf17556ec26e24c2aa4286d6e37a1808e61c095f199ca0e8c9cf2b5.

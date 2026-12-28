@@ -1,6 +1,13 @@
 # Forerunner engineering checkpoint
 
-## Ark campaign checkpoint — Preview 29, private Win64 d757d12b
+## Installed Win64 eb05ef639c — Ark campaign checkpoint, Preview 29
+
+Latest has matching forerunner.exe and halo.exe, the unchanged default
+Ark Nightly, and Preview d757d12b. Select Game → Halo 2 + 3 Build →
+Preview. ODST uses the offline component. Both installed executables
+returned the same catalog. Package and credits verified, and the
+MegaWorld and original Zombie packages passed load and simulation.
+See [the exact scope](TEST_EVIDENCE.md).
 
 [The Storm, MCC Normal](TEST_EVIDENCE.md) now seats all four local
 players and dispatches all three AI drivers to the scripted volumes.
