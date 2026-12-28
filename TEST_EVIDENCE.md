@@ -1,5 +1,124 @@
 # Forerunner test evidence
 
+## Halo 2 Ark Preview 61–63 — map loading and prop lifetime
+
+ChupathingyCE f901146bd0, network stamp 4. See [contributor credits](CONTRIBUTORS.md)
+for Milenko’s #4382, #4384 and the earlier prop implementation.
+The files after 61 and 62 matched upstream development d64429e555.
+Forerunner 63 shares the deletion path with clients before scripted
+spawns. Four checks passed, including a compiled test for cache bounds,
+240 prop recycling cycles, a reused object index and stale body ownership.
+The expanded case counts once. Release refs unchanged at this check,
+including GoatH1 2574. No new LT2 rendering claim.
+
+Private 62 SHA-256 55d6f57efb65a8a1be92f46fb2a8d01ac4fb21fdbda0e18df9e387797636a839.
+Four workers, configure 91.06 s, FFmpeg 90.59 s and Win64 172.84 s
+(904 MiB peak commit for the Win64 step). Incremental 63 reused this
+tree and took 5.00 s with 203.5 MiB peak commit, 1,280,500,836 bytes
+in the tree before cleanup. Candidate 63 SHA-256
+12545166345ccc729566773525d13600b147566e2f35376111c46e229b86ce8d.
+
+### Lockout, owner’s original Xbox-format map on Windows
+
+Map 14c54046f259842bdac765526e7fe2d991369502041647f47db409ce845987a9.
+Isolated comparison of the two C lookup paths on the same file.
+All 9,623 nonempty strings agreed at output capacities 2, 32 and 129.
+19246 file helper calls per full scan became 2 with a 204732-byte
+cache. Fallback, cached, cached, fallback took 41.7208, 0.2092,
+0.2035 and 43.4288 ms. These are lookup measurements only.
+
+Local dedicated Slayer with two bots and one Vulkan guest at 640×480,
+30 FPS cap, public listing off. Both Preview 60 and 62 reached tick
+570. All 6,475 tag rows matched across both peers and both builds
+(18f0c4e2c35f48a0). Tick 30 on guest at 36.97 and 27.17 s from launch.
+Menu shader preparation alone varied from 2670 to 445 ms, so the
+elapsed difference cannot be attributed to the change. No persistent
+comparison differences. On 62, 57/57 living weapon IDs agreed, one
+ammo difference. Reviewed weapon and HUD in frame 1050, SHA-256
+8f97198bcdb4ad8d26f9f55b0261115ec1b915c47b871f510fa52c9b838fc7d8.
+
+### Elongation MCC and Guardian MCC
+
+Same private dedicated setup. Elongation used particle physics, 215 s
+of gameplay, props stats from tick 300 then every 600 ticks to 6300.
+The count is the high-water slot count, not the live object count.
+Preview 62 ended with 39 slots on the host and 49 on the guest.
+The host had 121 wakes, 107 sleeps, zero lost, 33200 states sent,
+33187 received on guest. The guest returned before host deletion
+cleanup. Both peers reached 6450, with 6917 identical tag rows, 582
+live weapon ID matches and matching final score/kills/deaths.
+HUD frame f7b74d766c016109b51795ff457df3f96ffd1f1d13a08c869ac6ffb2b24ab1e0.
+
+Preview 63 ended with 38 slots on both peers. All eleven samples
+agreed (26, 30, 32, 36, 36, 37, 37, 38, 38, 38, 38). The host had
+172 wakes, 146 sleeps, zero lost and 41094 states sent vs 41073
+received. Seventeen distinct crates woke off the belts. No duplicate
+name warnings in this run. That does not settle the belt contact issue.
+The two sessions had different combat sequences.
+
+Both peers reached 6450 with matching tag fingerprint 16088962fce3ba73
+and ending score/kills/deaths 5/6/2, 3/3/3, 0/0/5. No persistent
+comparison errors. The stricter all-samples weapon check **failed**
+at tick 360. The host had added af4, the guest had received host tick
+358 and showed it at the next sample, tick 390. 576/577 living samples
+agreed on weapon IDs. A 209.4 ms guest hitch followed first death and
+font creation. The trace does not establish a cause. Peak process
+tree commit 1973.1 MiB host, 3826.2 MiB guest, desktop VRAM delta
+1079 MiB. Guest HUD and world image 7050 reviewed, SHA-256
+afb15e2acf8e4d25a734a47672f5311f94c3d0424b45038185a99bf5d0e78db4.
+
+A separate 50 s check of 63 at 60 FPS through tick 1500 used less
+frequent screenshots and more frequent slot logging. All nine slot
+counts agreed. Host and guest both recorded player 1 adding af4
+at 1050, with guest host_tick 1050. 140/140 live weapon IDs agreed
+and final scores matched. Temporary ammo and aim differences persisted
+in the trace. These observations do not prove zero replication latency.
+No public network or independent PC test.
+
+Guardian 62 passed the short local comparison through tick 600,
+7583 matching tag rows and 48 live weapon ID matches. Entry remains
+slow. Enumeration across six fog variants reported 2641 ms, 43877
+duplicate submissions avoided, 1651 draws and no space skips. The
+262 pipelines and 177 shaders took 508 and 781 ms in aggregate,
+including earlier work. These intervals overlap. Another 1144 ms
+frame followed the largest stall.
+
+Guest frame times from map rows, first 100 excluded from FPS and
+percentiles, full maximum includes entry. One run per condition.
+
+| Map / Preview | FPS | P95 ms | P99 ms | Later max ms | Full max ms |
+|---|---:|---:|---:|---:|---:|
+| Lockout 60 | 30.00 | 33.337 | 33.360 | 34.148 | 1716.9 |
+| Lockout 62 | 30.00 | 33.338 | 33.391 | 33.476 | 1169.0 |
+| Elongation 62 | 29.98 | 33.339 | 33.435 | 71.188 | 1747.3 |
+| Elongation 63 | 29.97 | 33.899 | 38.636 | 209.351 | 1756.7 |
+| Elongation 63, 60 cap | 60.00 | 19.382 | 21.383 | 55.454 | 1716.7 |
+| Guardian 62 | 28.51 | 52.300 | 70.454 | 83.901 | 3606.5 |
+
+### Installed Windows x64 aaedfc25dc
+
+Guarded updater 78.86 s, including 8.31 s incremental compilation
+(four workers, 206.3 MiB peak commit). Both executable names returned
+identical discovery and SHA-256
+358f68aeb07fda74f8eb219dde9ddb1682632c7e65fe7ee813a3ba4f82bb842f.
+Default Ark 0b53ca8218 retained. Optional Preview 63 matched the
+private executable, notices 4c5479d1885c935a7758398c9e9a80a94fc19e6cd95e4636a48077d4a0ac9a5b.
+Installed contributor references and Spark catalog passed. Patch 63
+reported on Halo 2 and 3 Preview and the two offline ODST entries.
+
+Unchanged MegaWorld 19 Extraction Supply c0837526/3ebc17a6 and
+original Zombie Apocalypse 941c55ae/10ff8461 passed hidden rendered
+load and simulation advancement in 30.98 and 30.89 s. These checks
+do not cover full missions. Peak commit 2348.0 and 1982.9 MiB.
+Observed desktop VRAM delta 136 MiB during these two checks.
+
+Byte counts before and after the update. Latest 3389348770 to
+3389352143. Previous 2507067452 and original executable hash unchanged.
+Windows build 470783377, downloads 11011364, bgfx 271372479 unchanged.
+Largest observed scratch sample during update 7599287684 of 34359738368.
+Owned test tree 1354581076 before disposal. Playtest data returned
+from 2529901999 to 1175320923 bytes. No retained map copies.
+
 ## Dedicated Halo 2 and Halo 3 MCC Preview 60 on Win64 13cedb6698
 
 Private Ark Preview on ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca,

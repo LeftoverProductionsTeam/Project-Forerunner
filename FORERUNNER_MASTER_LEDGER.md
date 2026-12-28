@@ -1,6 +1,12 @@
 # Forerunner engineering checkpoint
 
-## Ark Preview 63 — Halo 2 map lookup and scripted prop recycling
+## Installed Win64 aaedfc25dc — Ark Preview 63
+
+Both runtime names, notices, installed Spark discovery and protected
+map pairs verified. Rendered startup and simulation advanced on both
+CE fixtures. Previous preserved. No new campaign completion claim.
+
+### Halo 2 map lookup and scripted prop recycling
 
 One new focused case. Local dedicated Elongation compared Preview 62
 with 63 on MCC maps. At tick 6300 host and guest prop slot counts went
