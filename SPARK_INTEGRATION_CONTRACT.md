@@ -1803,6 +1803,23 @@ sinc or linear). The adapter maps the last key to HALO_AUDIO_RESAMPLING
 in Ark 0b53ca82180a. Unspecified values retain each renderer's or
 mixer's defaults. These options do not modify title data or host rules.
 
+Select Game → Use Forerunner Settings in Ark is off by default.
+Check `session_preferences` and `session_preference_rules` on the
+component before offering session transfer. With the option enabled,
+Halo 2, Halo 3 and offline ODST also accept explicit booleans for
+`display.interpolation`, `display.high_res_text`, `display.high_res_hud`,
+`audio.reverb` and `audio.doppler`. Headphone 3D (`audio.hrtf`) accepts
+`on`, `off` and `auto`. CE's measured Xbox mode has no equivalent in
+these Ark mixers. Keep that choice local. The Ark mixer treats an
+unknown value as off.
+
+The child receives these as launch overrides at next play or join,
+excluding setup. Explicit environment values win. Individual titles
+still control which HUD elements and audio outputs support the choice.
+No map rebuild, network authority, live edit or file conversion is
+involved. Discovery identifies supported keys, not the child's active
+values. Check the child display and audio output separately.
+
 For CE gamepads, input.gyro_aim takes "false", "true" or "zoom".
 input.gyro_horizontal_axis is "yaw" or "roll". Horizontal and vertical
 sensitivity range from 0.25 to 10 with default 1. Inversion defaults off.

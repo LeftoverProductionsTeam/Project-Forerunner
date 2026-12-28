@@ -433,6 +433,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
                 shared = set(component["session_preferences"])
                 assert {"display.max_fps", "audio.volume", "input.gyro_aim", "input.gyro_deadzone"} <= shared
                 assert {"display.anisotropic_filtering", "display.vrr", "audio.channels", "audio.resampler"} <= shared
+                assert {"display.interpolation", "display.high_res_text", "display.high_res_hud",
+                        "audio.hrtf", "audio.reverb", "audio.doppler"} <= shared
+                assert "on, off or auto" in component["session_preference_rules"]
                 assert all(k.startswith(("display.", "audio.", "input.")) for k in shared)
                 assert len(component["sha256"]) == len(component["sdl_sha256"]) == 64
     if "--spark-authoring" not in features["process_entrypoints"]:

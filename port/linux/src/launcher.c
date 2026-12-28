@@ -1797,7 +1797,7 @@ static void build_rows(void)
 					snprintf(row->key, sizeof(row->key), "launcher.share_ark_settings");
 					settings_key_value(row->key, row->value, sizeof(row->value));
 					row->cycles = 1;
-					snprintf(row->help, sizeof(row->help), "Share frame cap, VRR, AA, filtering, sound, mouse and gyro choices. Ark keeps its saves.");
+					snprintf(row->help, sizeof(row->help), "Share graphics, motion, HUD, sound, mouse and gyro choices. Ark keeps its saves.");
 					int preview = config_boolean("launcher.ark_preview");
 					if (launcher.ark_odst_available || preview)
 					{
@@ -3418,6 +3418,24 @@ static int ark_renderer_environment(SDL_Environment *env, int pick)
 	return !backend || SDL_SetEnvironmentVariable(env, "HALO_RENDERER", backend, true);
 }
 
+static int ark_preference_environment(SDL_Environment *env)
+{
+	for (int i = 0; i < (int)SDL_arraysize(ark_preferences); ++i)
+	{
+		const char *key = ark_preferences[i].key;
+		char value[80];
+		if (!config_chosen(key) || !config_text(key, value, sizeof(value)))
+			continue;
+		/* Both pinned Ark mixers interpret CE's measured Xbox profile as
+		 * off. Only forward the binaural modes the child understands. */
+		if (!strcmp(key, "audio.hrtf") && strcmp(value, "on") && strcmp(value, "off") && strcmp(value, "auto"))
+			continue;
+		if (!SDL_SetEnvironmentVariable(env, ark_preferences[i].environment, value, false))
+			return 0;
+	}
+	return 1;
+}
+
 /* Project Ark h3_frame.c, BirchWoodGod, ChupathingyCE f8265a563f (#3017).
  * Keep numeric overrides local to this child. The frame reads them once. */
 static int ark_frame_environment(SDL_Environment *env, const char *title, int pick)
@@ -3701,17 +3719,8 @@ static void play_ark(int index, int action)
 		goto done;
 	if (preview && !ark_preview_environment(env, ark_games[index].mode))
 		goto done;
-	if (config_boolean("launcher.share_ark_settings") && pick != 3)
-	{
-		for (i = 0; i < (int)SDL_arraysize(ark_preferences); ++i)
-		{
-			const char *key = ark_preferences[i].key;
-			char value[80];
-			if (config_chosen(key) && config_text(key, value, sizeof(value)) &&
-				!SDL_SetEnvironmentVariable(env, ark_preferences[i].environment, value, false))
-				goto done;
-		}
-	}
+	if (config_boolean("launcher.share_ark_settings") && pick != 3 && !ark_preference_environment(env))
+		goto done;
 	if (!SDL_SetEnvironmentVariable(env, "HALO_UPDATE_AUTO", "false", true) ||
 		!SDL_SetEnvironmentVariable(env, "HALO_PACK_MENUS", mode, true) ||
 		(SDL_GetEnvironmentVariable(env, "HALO_FILES_SET") && !SDL_UnsetEnvironmentVariable(env, "HALO_FILES_SET")) ||

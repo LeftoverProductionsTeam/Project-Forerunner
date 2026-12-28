@@ -535,6 +535,8 @@ static void print_spark_capabilities(void)
 		server_json_string(&json, "readback", "Ark may fall back. Check renderer= and bgfx: in the child debug.txt.");
 		server_json_object_end(&json);
 		server_json_string(&json, "share_setting", "launcher.share_ark_settings");
+		server_json_string(&json, "session_preference_rules", "Off by default. Explicit choices on next play or join. "
+			"Existing environment overrides win. audio.hrtf transfers on, off or auto only. No profile edits.");
 		server_json_array_begin(&json, "session_preferences");
 		for (size_t i = 0; i < sizeof(ark_preferences) / sizeof(ark_preferences[0]); ++i)
 			server_json_string(&json, NULL, ark_preferences[i].key);

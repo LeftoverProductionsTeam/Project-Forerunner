@@ -763,6 +763,67 @@ int main(void) {
     subprocess.run([program], check=True, timeout=5)
 
 
+def test_ark_session_preferences(tmp_path):
+    launch = body("static void play_ark(int index, int action)")
+    assert 'config_boolean("launcher.share_ark_settings") && pick != 3 && !ark_preference_environment(env)' in launch
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "preferences.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include "ark_component.h"
+#define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
+typedef struct { int writes, fail; } SDL_Environment;
+static const char *key, *value, *variable;
+static int config_chosen(const char *name) { return !strcmp(name, key); }
+static int config_text(const char *name, char *text, size_t size)
+{
+    assert(config_chosen(name) && strlen(value) < size);
+    strcpy(text, value);
+    return 1;
+}
+static int SDL_SetEnvironmentVariable(SDL_Environment *env, const char *name, const char *text, bool overwrite)
+{
+    assert(!overwrite && !strcmp(name, variable) && !strcmp(text, value));
+    env->writes++;
+    return !env->fail;
+}
+""" + body("static int ark_preference_environment(") + r"""
+int main(void)
+{
+    const char *cases[][3] = {
+        { "display.interpolation", "false", "HALO_INTERPOLATION" },
+        { "display.high_res_text", "true", "HALO_HIGH_RES_TEXT" },
+        { "display.high_res_hud", "false", "HALO_HIGH_RES_HUD" },
+        { "audio.hrtf", "on", "HALO_AUDIO_HRTF" },
+        { "audio.hrtf", "auto", "HALO_AUDIO_HRTF" },
+        { "audio.hrtf", "off", "HALO_AUDIO_HRTF" },
+        { "audio.doppler", "true", "HALO_AUDIO_DOPPLER" },
+        { "audio.reverb", "false", "HALO_REVERB" },
+        { "audio.resampler", "xbox", "HALO_AUDIO_RESAMPLING" },
+        { "audio.hrtf", "xbox", NULL },
+        { "audio.hrtf", "true", NULL },
+        { "display.renderer", "vulkan", NULL },
+        { "network.host_cheats", "true", NULL }
+    };
+    for (int i = 0; i < (int)SDL_arraysize(cases); ++i)
+    {
+        key = cases[i][0]; value = cases[i][1]; variable = cases[i][2];
+        SDL_Environment normal = {0, 0}, failed = {0, 1};
+        assert(ark_preference_environment(&normal));
+        assert(normal.writes == (variable != NULL));
+        assert(ark_preference_environment(&failed) == (variable == NULL));
+    }
+    return 0;
+}
+""")
+    program = tmp_path / "preferences.exe"
+    subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(program), str(source)], check=True)
+    subprocess.run([str(program)], check=True)
+
+
 def test_ark_renderer_launch_overrides(tmp_path):
     rows = body("static void build_rows(void)")
     assert 'row_add(_action_setting_key, "ARK RENDERER")' in rows
