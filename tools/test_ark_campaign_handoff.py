@@ -793,11 +793,62 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_campaign_object_filters(compiler, tmp_path):
+    """Keep held inventory through death and lift only gravity-driven projectiles."""
+    _, armed = patched_function("0039-armed-bodies.patch", "static boolean recycling_body_holds_weapon(")
+    _, thrown = patched_function("0044-lift-grenades.patch", "static struct projectile_definition const *h2_phantoms_thrown(")
+    source, exe = tmp_path / "filters.c", tmp_path / "filters.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stddef.h>
+#define NONE (-1)
+#define TRUE 1
+#define FALSE 0
+#define MAXIMUM_WEAPONS_PER_UNIT 4
+typedef int boolean;
+struct unit_datum { struct { long weapon_object_indices[MAXIMUM_WEAPONS_PER_UNIT]; } unit; };
+enum { _object_type_projectile = 5 };
+struct object_datum { struct { int type; } object; int definition_index; };
+static struct projectile_definition { struct { float air_gravity_scale; } projectile; } tag;
+static int lookups;
+#define tag_get(group, index) (++lookups, (index) == NONE ? NULL : &tag)
+""" + armed + thrown + r"""
+int main(void) {
+    struct unit_datum body = {{{NONE,NONE,NONE,NONE}}};
+    assert(!recycling_body_holds_weapon(&body));
+    for (int i=0; i<MAXIMUM_WEAPONS_PER_UNIT; i++) {
+        body.unit.weapon_object_indices[i]=0;
+        assert(recycling_body_holds_weapon(&body));
+        body.unit.weapon_object_indices[i]=NONE;
+        assert(!recycling_body_holds_weapon(&body));
+    }
+    struct object_datum item={{0},NONE};
+    assert(!h2_phantoms_thrown(&item) && lookups==0);
+    item.object.type=_object_type_projectile;
+    assert(!h2_phantoms_thrown(&item));
+    item.definition_index=1;
+    assert(!h2_phantoms_thrown(&item));
+    tag.projectile.air_gravity_scale=0.5f;
+    assert(h2_phantoms_thrown(&item)==&tag);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_campaign_shot_camera(compiler, tmp_path):
     """Use the active game's camera, preserving ordinary script shots when no track is playing."""
     lines = (PATCHES / "0036-campaign-shot-camera.patch").read_text().splitlines(True)
     code = "".join(line[1:] for line in lines if line.startswith("+") and not line.startswith("+++"))
-    block = code[:code.index("switch (camera_script_globals.mode)")]
+    credits = "0038-campaign-credits.patch"
+    delta = (PATCHES / credits).read_text(encoding="utf8").split("+++ b/source/camera/camera_scripting.c\n")[1]
+    hunk = delta.splitlines(True)[1:]
+    before = "".join(line[1:] for line in hunk if line.startswith((" ", "-")))
+    after = "".join(line[1:] for line in hunk if line.startswith((" ", "+")))
+    assert before in code
+    block = code.replace(before, after).split("switch (camera_script_globals.mode)")[0]
+    _, point_camera = patched_function(credits, "boolean h3_campaign_camera_frame(real_point3d *position,")
     source, exe = tmp_path / "shots.c", tmp_path / "shots.exe"
     source.write_text(r"""
 #include <assert.h>
@@ -805,7 +856,15 @@ def test_campaign_shot_camera(compiler, tmp_path):
 #define NONE (-1)
 typedef unsigned char boolean;
 typedef float real;
-typedef struct { real x,y,z; } real_point3d, real_vector3d;
+#include <math.h>
+#define FALSE 0
+typedef struct { real x,y,z; } real_point3d;
+typedef union { struct { real x,y,z; }; struct { real i,j,k; }; } real_vector3d;
+static struct { int set, control, ticks, from_clock; float from_position[3], position[3],
+    yaw, pitch, from_yaw, from_pitch; } h3cam;
+static struct { int clock; } h3s;
+static struct { int playing; } h3cin;
+""" + point_camera + r"""
 enum { _camera_script_mode_point = 3 };
 static struct {
     int mode, camera_point_index, relative_object_index;
@@ -846,6 +905,26 @@ int main(void) {
         assert(camera_script_globals.camera_point_index==NONE && camera_script_globals.relative_object_index==NONE);
     }
     assert(reads[0]==3 && reads[1]==3);
+    h3cam.set=h3cam.control=1;
+    h3cam.position[0]=20;
+    h3cam.ticks=20;
+    h3s.clock=10;
+    h3cin.playing=NONE;
+    title3=0; playing=0; shot();
+    assert(camera_script_globals.point.x==1); /* no Halo 3 fallback in Halo 2 */
+    title3=1; playing=1; shot();
+    assert(camera_script_globals.point.x==1); /* scene wins */
+    playing=0; shot();
+    assert(camera_script_globals.point.x==10);
+    assert(fabsf(camera_script_globals.field_of_view-1.2217305f)<0.0001f);
+    h3s.clock=25; h3cin.playing=1; shot();
+    assert(camera_script_globals.point.x==10); /* scene held while loading */
+    h3cin.playing=NONE; shot();
+    assert(camera_script_globals.point.x==20);
+    h3cam.position[0]=NAN; shot();
+    assert(camera_script_globals.point.x==20);
+    h3cam.position[0]=5; h3cam.control=0; shot();
+    assert(camera_script_globals.point.x==20);
     return 0;
 }
 """, encoding="utf8")

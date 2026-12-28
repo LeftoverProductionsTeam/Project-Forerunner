@@ -1,0 +1,248 @@
+Subject: Halo 3 mode: a level's make starts as its load begins
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 05:25:50 -0500
+Original-Commit: 1c8b8d4b736569d9f47afaba30848861b5ae4772
+https://github.com/ChupathingyCE/chupathingyce/pull/4365
+
+diff --git a/port/linux/game/halo2/h2_loading.c b/port/linux/game/halo2/h2_loading.c
+index c9a87bb718..848b0c560c 100644
+--- a/port/linux/game/halo2/h2_loading.c
++++ b/port/linux/game/halo2/h2_loading.c
+@@ -835,7 +835,8 @@ void game_loading_screen_h3_begin(char const *name)
+ 		return;
+ 	snprintf(h3e.name, sizeof(h3e.name), "%s", name ? name : "");
+ 	h3_load_progress_begin();
+-	/* (the lobby's wait before the load, then its first steps: a little of the bar) */
++	/* (up as the load begins - halo2_mode_level_load, not over the lobby's
++	countdown -, its first steps before the make: a little of the bar) */
+ 	h3_load_step("open", 0.0f, 0.01f, 3000.0f);
+ 	h2e.began = system_milliseconds();
+ 	h2e.last_frame = 0;
+@@ -876,9 +877,17 @@ the 16 ms between frames - the first frame takes seconds, and the screen
+ shows what it last drew */
+ void h3_loading_first_frame_shown(void)
+ {
++	int k;
++
+ 	h3_load_step("first frame", H3LP_FIRST_FRAME, H3LP_FIRST_FRAME, 1.0f);
+-	h2e.last_frame = 0;
+-	game_loading_screen_frame(h3_load_progress());
++	/* (shown twice: bgfx puts a frame on the screen as the next one begins -
++	shown once, the screen kept the wait's last frame over the whole first
++	frame, the bar at 83% on an MCC map for as long as its shaders took) */
++	for (k = 0; k < 2; k++)
++	{
++		h2e.last_frame = 0;
++		game_loading_screen_frame(h3_load_progress());
++	}
+ }
+ 
+ /* (halo2_mode.c, a window's HUD) the level's first frame: the screen drawn
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+index 133625b092..70961922bb 100644
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -30085,8 +30085,8 @@ void h3_load_progress_end(char const *name)
+ {
+ 	pthread_mutex_lock(&h3lp.lock);
+ 	if (h3lp.on)
+-		platform_log("h3 loading: %s: the steps began at (ms since the screen went up) %s; the first frame %.0f", name, h3lp.report,
+-			(double)(vita_host_time_us() - h3lp.began) / 1000.0);
++		platform_log("h3 loading: %s: the steps began at (ms since the screen went up) %s; the first frame drawn, the screen gone, at %.0f",
++			name, h3lp.report, (double)(vita_host_time_us() - h3lp.began) / 1000.0);
+ 	h3lp.on = FALSE;
+ 	pthread_mutex_unlock(&h3lp.lock);
+ }
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+index 99afcfb15e..529fc1eefc 100644
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -509,6 +509,38 @@ boolean halo3_mode_tag_cache_fill(
+ }
+ #endif
+ 
++#ifdef HALO_HALO2
++/* (game.c) a map's blocking load under way: the game's start, not the
++lobby's precache before it */
++static boolean halo2_mode_level_loading;
++#endif
++
++void halo2_mode_level_load(
++	char const *map_name,
++	boolean on)
++{
++#ifdef HALO_HALO2
++	static unsigned char probe[0x800];
++	char const *name;
++	char file[64];
++
++	halo2_mode_level_loading = on;
++	/* (a level whose header the lobby's precache read: Halo 3's loading
++	screen up now, as its load begins - in the lobby it stood over the host's
++	countdown, 10 s of a bar at 0%, h2_loading.c) */
++	if (on && halo3_mode_active() && (name = halo2_mode_file_name(map_name, file, sizeof(file))) != NULL &&
++		h3_level_direct_header(name, probe))
++	{
++		void game_loading_screen_h3_begin(char const *name);
++
++		game_loading_screen_h3_begin(name);
++	}
++#else
++	(void)map_name;
++	(void)on;
++#endif
++}
++
+ boolean halo2_mode_direct_header(
+ 	char const *map_name,
+ 	void *header)
+@@ -525,8 +557,11 @@ boolean halo2_mode_direct_header(
+ 
+ 		if (!h3_level_direct_header(name, header))
+ 			return FALSE;
+-		/* (its load begins: Halo 3's loading screen up for it, h3_loading_ui.inc) */
+-		game_loading_screen_h3_begin(name);
++		/* (its load begins: Halo 3's loading screen up for it, h3_loading_ui.inc -
++		for a blocking load alone, halo2_mode_level_load: the lobby's precache
++		reads the header too, long before its load) */
++		if (halo2_mode_level_loading)
++			game_loading_screen_h3_begin(name);
+ 		return TRUE;
+ 	}
+ 	if (!h2_level_direct_header(name, header))
+diff --git a/port/linux/include/halo2_mode.h b/port/linux/include/halo2_mode.h
+index 39b8c20a23..29ef4fb805 100644
+--- a/port/linux/include/halo2_mode.h
++++ b/port/linux/include/halo2_mode.h
+@@ -128,6 +128,11 @@ by its resolve (halo2_mode_map_path) and made in memory as it loads: no
+ file holds it. FALSE outside the mode or for any other map */
+ boolean halo2_mode_direct_header(char const *map_name, void *header);
+ 
++/* (game.c) a map's blocking load begun (on) and over (off): a Halo 3
++level's loading screen goes up for it, not for the lobby's precache, which
++reads the level's header while the host's countdown runs */
++void halo2_mode_level_load(char const *map_name, boolean on);
++
+ /* (cache_files_windows.c) size bytes at offset of the loading level's
+ virtual file (its kit's data, BSP stubs, pixels), into buffer */
+ boolean halo2_mode_direct_read(unsigned long offset, unsigned long size, void *buffer);
+diff --git a/source/game/game.c b/source/game/game.c
+index bc362b8946..6c6d9b2a7a 100644
+--- a/source/game/game.c
++++ b/source/game/game.c
+@@ -1180,11 +1180,29 @@ static boolean game_precache_map(
+ 	return TRUE;
+ }
+ 
++/* port: a blocking precache - a map's load - marked for Halo 3 mode, whose
++level's own loading screen goes up for it and not for the lobby's precache
++before it, which reads the level's header while the host's countdown runs
++(halo2_mode.c) */
++static boolean game_precache_map_marked(
++	char *map_name,
++	boolean blocking,
++	boolean refusable)
++{
++	boolean result;
++
++	HALO2(void halo2_mode_level_load(char const *map_name, boolean on); if (blocking) halo2_mode_level_load(map_name, TRUE);)
++	result = game_precache_map(map_name, blocking, refusable);
++	HALO2(if (blocking) halo2_mode_level_load(map_name, FALSE);)
++
++	return result;
++}
++
+ boolean game_precache_new_map(
+ 	char *map_name,
+ 	boolean blocking)
+ {
+-	return game_precache_map(map_name, blocking, FALSE);
++	return game_precache_map_marked(map_name, blocking, FALSE);
+ }
+ 
+ /* port: a map precached, blocking, as game_precache_new_map does, but a map
+@@ -1194,7 +1212,7 @@ Based on work by goatbutt and the OpenH1 team. */
+ boolean game_precache_new_map_refusable(
+ 	char *map_name)
+ {
+-	return game_precache_map(map_name, TRUE, TRUE);
++	return game_precache_map_marked(map_name, TRUE, TRUE);
+ }
+ 
+ void game_dispose_from_old_map(
+@@ -1371,6 +1389,10 @@ static unsigned long game_loading_screen_hold_milliseconds(
+ 	loads its main menu between games with no wait (else three holds, one for each of its precaches, about 12 s of
+ 	black after a network game) */
+ 	HALO2(if (HALO2_MODE() && !_stricmp(map_name, HALO2_SHELL_MAP("levels\\ui\\ui"))) return 0;)
++	/* port: nor a Halo 3 level: made as it loads, for seconds, its own screen
++	up over the make (h2_loading.c), as Halo 3's was, with no wait of the disc's
++	before it - held, the 4 s came before the make began, the network silent */
++	HALO2(if (__extension__ ({ boolean halo3_mode_active(void); halo3_mode_active(); })) return 0;)
+ #ifdef HALO_GAME_BROWSER
+ 	{ boolean dedicated_server_active(void);
+ 	  boolean probe_active(void);
+diff --git a/tools/halo2_hooks_reviewed.txt b/tools/halo2_hooks_reviewed.txt
+index 71fd42e964..623c93e390 100644
+--- a/tools/halo2_hooks_reviewed.txt
++++ b/tools/halo2_hooks_reviewed.txt
+@@ -152,8 +152,11 @@ source/game/game.c 00019d1dbdc765ac
+ source/game/game.c 1089121baad70acb
+ source/game/game.c 39d882df7808c320
+ source/game/game.c 4aa36f7f44a43342
++source/game/game.c 62e97c56d4e5ccb6
+ source/game/game.c 8422fd73ae13bf09
++source/game/game.c 9b35dd2539912d26
+ source/game/game.c a28a214cf336e3be
++source/game/game.c c87ac87ada2ca31f
+ source/game/game.c d8775a6c511b642b
+ source/game/game_allegiance.c 99dee8b10ac3fdfd
+ source/game/game_engine.c 0345de4170c25d2b
+diff --git a/tools/test_halo2_mode.py b/tools/test_halo2_mode.py
+index 86b080a1ef..c2aaee2852 100644
+--- a/tools/test_halo2_mode.py
++++ b/tools/test_halo2_mode.py
+@@ -265,6 +265,40 @@ def test_the_main_menu_between_games_has_no_held_loading_screen():
+     assert 'game_precache_new_map(HALO2_SHELL_MAP("levels\\\\ui\\\\ui"), TRUE);' in load[:load.index("\n}\n")]
+ 
+ 
++def test_a_halo3_load_starts_its_make_at_once():
++    # (#4355: a joined Halo 3 game's loading screen went up as the lobby's
++    # precache read the level's header, 10 s before the host's countdown
++    # ended, then Halo 1's multiplayer wait held it 4 s more before the make
++    # began; and the bar showed 83% over the first frame on bgfx)
++    game = read(ROOT / "source" / "game" / "game.c")
++    hold = game[game.index("static unsigned long game_loading_screen_hold_milliseconds(\n\tchar const *map_name)\n{"):]
++    hold = hold[:hold.index("\n}\n")]
++    # (no Halo 1 wait for a Halo 3 level, asked of the mode alone)
++    h3 = hold.index("HALO2(if (__extension__ ({ boolean halo3_mode_active(void); halo3_mode_active(); })) return 0;)")
++    assert h3 < hold.index('config_real("display.loading_screen_multiplayer_seconds")')
++    # (a blocking precache, the load, is marked around; the lobby's is not)
++    marked = game[game.index("static boolean game_precache_map_marked("):]
++    marked = marked[:marked.index("\n}\n")]
++    assert "if (blocking) halo2_mode_level_load(map_name, TRUE);" in marked
++    assert "if (blocking) halo2_mode_level_load(map_name, FALSE);" in marked
++    assert "return game_precache_map_marked(map_name, blocking, FALSE);" in game
++    assert "return game_precache_map_marked(map_name, TRUE, TRUE);" in game
++    mode = read(MODE)
++    header = mode[mode.index("boolean halo2_mode_direct_header(\n"):]
++    header = header[:header.index("\n}\n")]
++    # (the header read alone puts no screen up: only within a load)
++    assert "if (halo2_mode_level_loading)\n\t\t\tgame_loading_screen_h3_begin(name);" in header
++    load = mode[mode.index("void halo2_mode_level_load(\n"):]
++    load = load[:load.index("\n}\n")]
++    assert "h3_level_direct_header(name, probe)" in load and "game_loading_screen_h3_begin(name);" in load
++    # (the bar's frame before the first frame shown twice: bgfx shows a frame
++    # as the next begins)
++    loading = read(ROOT / "port" / "linux" / "game" / "halo2" / "h2_loading.c")
++    shown = loading[loading.index("void h3_loading_first_frame_shown(void)\n{"):]
++    shown = shown[:shown.index("\n}\n")]
++    assert "for (k = 0; k < 2; k++)" in shown and "game_loading_screen_frame(h3_load_progress());" in shown
++
++
+ def test_quit_goes_back_to_the_game_picker():
+     # (Halo 2 mode's main menu has no hub behind it: its QUIT starts the game
+     # again on the setup screen's PLAY, the game picker, as the Guide's SWITCH

@@ -2,8 +2,7 @@
 
 ## CE authored multiplayer rules
 
-The shared vehicle-rule handling builds on MrBruh’s dedicated game-type
-builder in [OpenCE 815d3a0ca551aa82c4c17d132866217583b36c05](https://github.com/OpenCommunityEdition/OpenCE/commit/815d3a0ca551aa82c4c17d132866217583b36c05)
+The shared vehicle-rule handling builds on MrBruh’s dedicated game-type builder in [OpenCE 815d3a0ca551aa82c4c17d132866217583b36c05](https://github.com/OpenCommunityEdition/OpenCE/commit/815d3a0ca551aa82c4c17d132866217583b36c05)
 ([#490](https://github.com/OpenCommunityEdition/OpenCE/pull/490)).
 The desktop loader retains Milenko’s ChupathingyCE file selection work
 credited below (#2967). Forerunner adds the deferred vehicle selection,
@@ -15,8 +14,7 @@ Adapted Sergio Villanueva’s combat form animation selection, pose blending and
 
 ## CE import resampling
 
-Adapted the Kaiser-windowed sinc filter by erin.cena in
-[OpenH1/goath1 85847b823eb02454d8a207e4e7dd9e9d0e79f840](https://github.com/OpenH1/goath1/commit/85847b823eb02454d8a207e4e7dd9e9d0e79f840),
+Adapted the Kaiser-windowed sinc filter by erin.cena in [OpenH1/goath1 85847b823eb02454d8a207e4e7dd9e9d0e79f840](https://github.com/OpenH1/goath1/commit/85847b823eb02454d8a207e4e7dd9e9d0e79f840),
 [PR #1156](https://github.com/OpenH1/goath1/pull/1156), AGPL-3.0.
 Forerunner shares the filter between CE Vorbis and mod conversion, using
 the existing resampler choice and native buffer ownership. This portion
@@ -24,78 +22,53 @@ does not introduce the upstream mixer stream format switches.
 
 ## Expire one-shot co-op audio on dedicated hosts and retain pending stops
 
-Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
-[#3124](https://github.com/ChupathingyCE/chupathingyce/pull/3124) [b816b6d280](https://github.com/ChupathingyCE/chupathingyce/commit/b816b6d28069f2129b3b4b0b9b9facc37d2d30fc),
-[#2926](https://github.com/ChupathingyCE/chupathingyce/pull/2926) [65acbafe01](https://github.com/ChupathingyCE/chupathingyce/commit/65acbafe012baa9aed5b9da2aec319e2c9eb5081),
-[#2790](https://github.com/ChupathingyCE/chupathingyce/pull/2790) [cc0fe180bc](https://github.com/ChupathingyCE/chupathingyce/commit/cc0fe180bc4320bcb8b0861243eedbef3fd96ade).
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later) [#3124](https://github.com/ChupathingyCE/chupathingyce/pull/3124) [b816b6d280](https://github.com/ChupathingyCE/chupathingyce/commit/b816b6d28069f2129b3b4b0b9b9facc37d2d30fc), [#2926](https://github.com/ChupathingyCE/chupathingyce/pull/2926) [65acbafe01](https://github.com/ChupathingyCE/chupathingyce/commit/65acbafe012baa9aed5b9da2aec319e2c9eb5081), [#2790](https://github.com/ChupathingyCE/chupathingyce/pull/2790) [cc0fe180bc](https://github.com/ChupathingyCE/chupathingyce/commit/cc0fe180bc4320bcb8b0861243eedbef3fd96ade).
 Milenko's dedicated detection builds on Guven's [OpenCE #579](https://github.com/OpenCommunityEdition/OpenCE/pull/579) [server work](https://github.com/OpenCommunityEdition/OpenCE/commit/d72e78368e65b0eaf2db3eadc08fd8b596055ed5) under the GPL grant cited in #3124. Forerunner keeps its own retry queue and timing. The dead speaker and idle chatter changes retain Milenko's authorship in 4b217d39e5 and 9466db0df1.
 
 ## Bring Delta Guide mouse selection, offline prompts and voice hints to CE
 
-Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
-[#3362](https://github.com/ChupathingyCE/chupathingyce/pull/3362) [89971ebc39](https://github.com/ChupathingyCE/chupathingyce/commit/89971ebc3901d4ad1ba06764ee14b00339cc98e0),
-[#3649](https://github.com/ChupathingyCE/chupathingyce/pull/3649) [2159a9e101](https://github.com/ChupathingyCE/chupathingyce/commit/2159a9e101aa45d48ce1eb582e73d74d19bc6b92),
-[#2808](https://github.com/ChupathingyCE/chupathingyce/pull/2808) [dd77a91227](https://github.com/ChupathingyCE/chupathingyce/commit/dd77a91227269a87dd8801a61d1a343f12344e6d),
-[#3188](https://github.com/ChupathingyCE/chupathingyce/pull/3188) [35c7a34131](https://github.com/ChupathingyCE/chupathingyce/commit/35c7a341310f7b7e3b2e08ac08de8370ccd9a6b1),
-[#3360](https://github.com/ChupathingyCE/chupathingyce/pull/3360) [21ba989937](https://github.com/ChupathingyCE/chupathingyce/commit/21ba98993730a9ccc412dabf66d1c01e63b1894e).
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later) [#3362](https://github.com/ChupathingyCE/chupathingyce/pull/3362) [89971ebc39](https://github.com/ChupathingyCE/chupathingyce/commit/89971ebc3901d4ad1ba06764ee14b00339cc98e0), [#3649](https://github.com/ChupathingyCE/chupathingyce/pull/3649) [2159a9e101](https://github.com/ChupathingyCE/chupathingyce/commit/2159a9e101aa45d48ce1eb582e73d74d19bc6b92), [#2808](https://github.com/ChupathingyCE/chupathingyce/pull/2808) [dd77a91227](https://github.com/ChupathingyCE/chupathingyce/commit/dd77a91227269a87dd8801a61d1a343f12344e6d), [#3188](https://github.com/ChupathingyCE/chupathingyce/pull/3188) [35c7a34131](https://github.com/ChupathingyCE/chupathingyce/commit/35c7a341310f7b7e3b2e08ac08de8370ccd9a6b1), [#3360](https://github.com/ChupathingyCE/chupathingyce/pull/3360) [21ba989937](https://github.com/ChupathingyCE/chupathingyce/commit/21ba98993730a9ccc412dabf66d1c01e63b1894e).
 OpenRift reported missing hover audio. Forerunner guards stale sections, modal input and the offline local-site exception. Only the Guide portions are adapted here.
 
 ## CE rejoining and failed join notifications
 
-Milenko, ChupathingyCE, GPL-3.0-or-later.
-[#2745](https://github.com/ChupathingyCE/chupathingyce/pull/2745)
-[ac4e95bb58](https://github.com/ChupathingyCE/chupathingyce/commit/ac4e95bb5877726f02c8a40d65d3b1e951d8f263)
-was cherry-picked as dd7180e23a with original authorship.
-[#3643](https://github.com/ChupathingyCE/chupathingyce/pull/3643)
-[85d89ff62d](https://github.com/ChupathingyCE/chupathingyce/commit/85d89ff62d11cfcf7a0aaa3c73e0b132f964113d)
+Milenko, ChupathingyCE, GPL-3.0-or-later. [#2745](https://github.com/ChupathingyCE/chupathingyce/pull/2745) [ac4e95bb58](https://github.com/ChupathingyCE/chupathingyce/commit/ac4e95bb5877726f02c8a40d65d3b1e951d8f263) was cherry-picked as dd7180e23a with original authorship. [#3643](https://github.com/ChupathingyCE/chupathingyce/pull/3643) [85d89ff62d](https://github.com/ChupathingyCE/chupathingyce/commit/85d89ff62d11cfcf7a0aaa3c73e0b132f964113d)
 supplied the host notification and test. Forerunner also refreshes
 invite visibility for a promoted probe connection, defers notification
 on lock contention and clears pending counts when hosting ends.
 
 ## Skip a single Workshop map only when the exact row is focused
 
-Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
-[#2966](https://github.com/ChupathingyCE/chupathingyce/pull/2966) [1615a415a3](https://github.com/ChupathingyCE/chupathingyce/commit/1615a415a38fc93f033be9de13b145d72b56aec4),
-[#3620](https://github.com/ChupathingyCE/chupathingyce/pull/3620) [24f1af7722](https://github.com/ChupathingyCE/chupathingyce/commit/24f1af77221117f6c10c29561f717be3d55e0433),
-[#2700](https://github.com/ChupathingyCE/chupathingyce/pull/2700) [200f800238](https://github.com/ChupathingyCE/chupathingyce/commit/200f8002382e679d87f578811c24b063caf03d42),
-[#2758](https://github.com/ChupathingyCE/chupathingyce/pull/2758) [a96048c8d7](https://github.com/ChupathingyCE/chupathingyce/commit/a96048c8d751f3e54614f949578c5ce77716a316).
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later) [#2966](https://github.com/ChupathingyCE/chupathingyce/pull/2966) [1615a415a3](https://github.com/ChupathingyCE/chupathingyce/commit/1615a415a38fc93f033be9de13b145d72b56aec4), [#3620](https://github.com/ChupathingyCE/chupathingyce/pull/3620) [24f1af7722](https://github.com/ChupathingyCE/chupathingyce/commit/24f1af77221117f6c10c29561f717be3d55e0433), [#2700](https://github.com/ChupathingyCE/chupathingyce/pull/2700) [200f800238](https://github.com/ChupathingyCE/chupathingyce/commit/200f8002382e679d87f578811c24b063caf03d42), [#2758](https://github.com/ChupathingyCE/chupathingyce/pull/2758) [a96048c8d7](https://github.com/ChupathingyCE/chupathingyce/commit/a96048c8d751f3e54614f949578c5ce77716a316).
 Forerunner adapts navigation, history and button dispatch to a mixed installed catalog. PR #2758 supplied the map locator reference.
 
 ## Recover desktop Internet play when the requested UDP port is busy
 
-Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
-[#3030](https://github.com/ChupathingyCE/chupathingyce/pull/3030) [db4f8cb7d7](https://github.com/ChupathingyCE/chupathingyce/commit/db4f8cb7d7e444455db09d9483c1fe7db28d0206).
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later) [#3030](https://github.com/ChupathingyCE/chupathingyce/pull/3030) [db4f8cb7d7](https://github.com/ChupathingyCE/chupathingyce/commit/db4f8cb7d7e444455db09d9483c1fe7db28d0206).
 Forerunner distinguishes bind errors from other failures and keeps dedicated endpoints fixed.
 
 ## CE Online Games mouse selection
 
-Adapted the game-list portions of Milenko's ChupathingyCE
-[#3122](https://github.com/ChupathingyCE/chupathingyce/pull/3122)
-[79b6ff15dc](https://github.com/ChupathingyCE/chupathingyce/commit/79b6ff15dc237d4099f778846dfeef47c04eb067)
-and [#3649](https://github.com/ChupathingyCE/chupathingyce/pull/3649)
-[2159a9e101](https://github.com/ChupathingyCE/chupathingyce/commit/2159a9e101aa45d48ce1eb582e73d74d19bc6b92)
+Adapted the game-list portions of Milenko's ChupathingyCE [#3122](https://github.com/ChupathingyCE/chupathingyce/pull/3122) [79b6ff15dc](https://github.com/ChupathingyCE/chupathingyce/commit/79b6ff15dc237d4099f778846dfeef47c04eb067) and [#3649](https://github.com/ChupathingyCE/chupathingyce/pull/3649) [2159a9e101](https://github.com/ChupathingyCE/chupathingyce/commit/2159a9e101aa45d48ce1eb582e73d74d19bc6b92)
 (GPL-3.0-or-later, sound issue reported by OpenRift). Forerunner checks
 the displayed invite before mouse selection, joining and pinning.
 
 ## CE controller password entry
 
-Adapted from Milenko's [ChupathingyCE #3235](https://github.com/ChupathingyCE/chupathingyce/pull/3235),
-[0867554342215b0148c6cbaf064267356ffb4ac4](https://github.com/ChupathingyCE/chupathingyce/commit/0867554342215b0148c6cbaf064267356ffb4ac4),
+Adapted from Milenko's [ChupathingyCE #3235](https://github.com/ChupathingyCE/chupathingyce/pull/3235), [0867554342215b0148c6cbaf064267356ffb4ac4](https://github.com/ChupathingyCE/chupathingyce/commit/0867554342215b0148c6cbaf064267356ffb4ac4),
 GPL-3.0-or-later. Forerunner adds masked display, full-length input
 and validation before submitting to the existing join flow.
 
 ## CE multiplayer title separation
 
-Adapted from Milenko, [ChupathingyCE #4108](https://github.com/ChupathingyCE/chupathingyce/pull/4108),
-[51fc1dedfc3173a21dab9e2384fc5fe8bc714fb5](https://github.com/ChupathingyCE/chupathingyce/commit/51fc1dedfc3173a21dab9e2384fc5fe8bc714fb5)
-and [1b55d876ef941c09a3b7095acdebb09767127031](https://github.com/ChupathingyCE/chupathingyce/commit/1b55d876ef941c09a3b7095acdebb09767127031),
+Adapted from Milenko, [ChupathingyCE #4108](https://github.com/ChupathingyCE/chupathingyce/pull/4108), [51fc1dedfc3173a21dab9e2384fc5fe8bc714fb5](https://github.com/ChupathingyCE/chupathingyce/commit/51fc1dedfc3173a21dab9e2384fc5fe8bc714fb5) and [1b55d876ef941c09a3b7095acdebb09767127031](https://github.com/ChupathingyCE/chupathingyce/commit/1b55d876ef941c09a3b7095acdebb09767127031),
 GPL-3.0-or-later. Forerunner applies the explicit Ark identifiers at
 CE intake and tests compatibility with its own vehicle marker.
 
 ## Windows Ark companion changes
 
-Source for [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) with Forerunner patches
-0001–0037. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
+Milenko’s ChupathingyCE merge [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) with Forerunner patches
+0001–0045. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
 determine which changes are available. Matchmaking server fixes require a
 matching server and do not establish live service or player count support.
 
@@ -111,13 +84,7 @@ matching server and do not establish live service or player count support.
 
 ## PC medal artwork and test tooling
 
-- **Milenko**, ChupathingyCE, GPL-3.0-or-later. Forerunner adapted
-  [mod medal artwork, packer and tests](https://github.com/ChupathingyCE/chupathingyce/commit/2aa1448ee0bebf367a691b92e0aa0ff20a3d4e51)
-  ([#4256](https://github.com/ChupathingyCE/chupathingyce/pull/4256))
-  and the [bounded image decoder](https://github.com/ChupathingyCE/chupathingyce/commit/dfced3572213305a688ee58e0f441134a2390576)
-  ([#3598](https://github.com/ChupathingyCE/chupathingyce/pull/3598)).
-  The [network fixture compiler selection](https://github.com/ChupathingyCE/chupathingyce/commit/2a6e92968f9242576d1f8800c90b86f714f592fb)
-  retains his original authorship ([#4244](https://github.com/ChupathingyCE/chupathingyce/pull/4244)).
+- **Milenko**, ChupathingyCE, GPL-3.0-or-later. Forerunner adapted [mod medal artwork, packer and tests](https://github.com/ChupathingyCE/chupathingyce/commit/2aa1448ee0bebf367a691b92e0aa0ff20a3d4e51) ([#4256](https://github.com/ChupathingyCE/chupathingyce/pull/4256)) and the [bounded image decoder](https://github.com/ChupathingyCE/chupathingyce/commit/dfced3572213305a688ee58e0f441134a2390576) ([#3598](https://github.com/ChupathingyCE/chupathingyce/pull/3598)). The [network fixture compiler selection](https://github.com/ChupathingyCE/chupathingyce/commit/2a6e92968f9242576d1f8800c90b86f714f592fb) retains his original authorship ([#4244](https://github.com/ChupathingyCE/chupathingyce/pull/4244)).
   The Spark catalog and PC-specific integration are Forerunner work.
 
 ## Halo and runtime foundations
@@ -269,13 +236,21 @@ The preview network layout and ballot tests reference two OpenCE snapshots. ches
 | Ark patch 0035 resolves the initial local co-op rider seat before attaching the camera. Forerunner integration. | MrBruh [391e83b11f](https://github.com/ChupathingyCE/chupathingyce/commit/391e83b11f195721b6c3dd919bc9be295936e68d), [8fcfe9e653](https://github.com/ChupathingyCE/chupathingyce/commit/8fcfe9e653b393c113e8ec353b98b5184d46e0cb), [0d548798e5](https://github.com/ChupathingyCE/chupathingyce/commit/0d548798e51ef174636be8a881cf86d4a5fa0d06) |
 | Ark patch 0036 connects the playing campaign’s shot reader to the scripted camera. Forerunner dispatch, using both native camera tracks. | BirchWoodGod [5462ce06ac](https://github.com/ChupathingyCE/chupathingyce/commit/5462ce06ac5f1d880e214940bf0f9c71ce536506), [f66586ce95](https://github.com/ChupathingyCE/chupathingyce/commit/f66586ce95ebb71bdb4e92956edc57a200d35813) [#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017) |
 | Ark patch 0037 handles frame zero during section loading and converts lens angles to the observer’s units. Forerunner correction to the Ark shot reader. | BirchWoodGod [5462ce06ac](https://github.com/ChupathingyCE/chupathingyce/commit/5462ce06ac5f1d880e214940bf0f9c71ce536506) [#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017) |
+| Ark patch 0038 uses the scenario camera and permits skipping the original Halo 3 credits block. Forerunner routes it after the title’s cinematic track and validates the frame. | BirchWoodGod [519a1f9126](https://github.com/ChupathingyCE/chupathingyce/commit/519a1f91267270255d70bf6d17f867ec88f8a278) [#4272](https://github.com/ChupathingyCE/chupathingyce/pull/4272) |
+| Ark patch 0039 keeps a body carrying a weapon or flag out of Halo 3 recycling. | BirchWoodGod [e04283c2e1](https://github.com/ChupathingyCE/chupathingyce/commit/e04283c2e1ce495b3f6703d220e40ea26080c0df) [#4265](https://github.com/ChupathingyCE/chupathingyce/pull/4265) |
+| Ark patch 0040 corrects Halo 3 wheeled vehicle hulls and mass points. | BirchWoodGod [0d64415d97](https://github.com/ChupathingyCE/chupathingyce/commit/0d64415d97447de5880b4d4be28f94633e3a9525) [#4266](https://github.com/ChupathingyCE/chupathingyce/pull/4266) |
+| Ark patch 0041 reads Halo 3 MCC pickup prompts. | BirchWoodGod [f1a89a4e95](https://github.com/ChupathingyCE/chupathingyce/commit/f1a89a4e95d4394faa26c6f1b8ba1c96a59e18e2) [#4261](https://github.com/ChupathingyCE/chupathingyce/pull/4261) |
+| Ark patch 0042 clips Halo 3 particles against scene depth. | BirchWoodGod [e499d01612](https://github.com/ChupathingyCE/chupathingyce/commit/e499d0161214a0fcbf167ff8b064288102e33be5) [#4262](https://github.com/ChupathingyCE/chupathingyce/pull/4262) |
+| Ark patch 0043 keeps Halo 2 scope masks circular across aspect ratios. | Milenko [e59c0054db](https://github.com/ChupathingyCE/chupathingyce/commit/e59c0054dbe1fcfdd1ae91574ec271dc6cb8f223) [#4354](https://github.com/ChupathingyCE/chupathingyce/pull/4354) |
+| Ark patch 0044 filters Halo 2 lift projectiles for grenades. | Milenko [c0e51c4c07](https://github.com/ChupathingyCE/chupathingyce/commit/c0e51c4c075def4a2bbb0e3de57485c088a742dd) [#4369](https://github.com/ChupathingyCE/chupathingyce/pull/4369) |
+| Ark patch 0045 starts the Halo 3 load screen at blocking load and removes the Halo CE hold for that title. | Milenko [1c8b8d4b73](https://github.com/ChupathingyCE/chupathingyce/commit/1c8b8d4b736569d9f47afaba30848861b5ae4772) [#4365](https://github.com/ChupathingyCE/chupathingyce/pull/4365) |
 | CE co-op starting reserves reuse Forerunner’s Ark 0026 validation with the CE profile limit and existing client prediction. | MrBruh [8fcfe9e653](https://github.com/ChupathingyCE/chupathingyce/commit/8fcfe9e653b393c113e8ec353b98b5184d46e0cb), [0d548798e5](https://github.com/ChupathingyCE/chupathingyce/commit/0d548798e51ef174636be8a881cf86d4a5fa0d06) |
 | Forerunner’s network comparison tool reads both counts or all four from the ChupathingyCE player log. The parser and regression tests are local. | Log format by Milenko [1fd892105d](https://github.com/ChupathingyCE/chupathingyce/commit/1fd892105d3781f47e10733734acd3f14a8697ee) [#2690](https://github.com/ChupathingyCE/chupathingyce/pull/2690) |
 | Ark patch 0014 retries rejected ODST Firefight routes through guard selection. Private build, wave clear pending. | BirchWoodGod [05c00995e4](https://github.com/ChupathingyCE/chupathingyce/commit/05c00995e44462d80a34b5bb652b207df6486c39), Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728) |
 | Ark patch 0013 keeps Firefight navigation consistent between menu and direct starts. Private build, menu play pending. | Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728), [23a402337e](https://github.com/ChupathingyCE/chupathingyce/commit/23a402337e5bb531fb3df6b3c06b51d84b1208dc) [#3780](https://github.com/ChupathingyCE/chupathingyce/pull/3780) |
 | Ark patch 0007 uses the saved mission and difficulty, local roster and ODST mission selection. Forerunner lets the active player restart the last solo mission from the beginning. | BirchWoodGod [ccacc6b520](https://github.com/ChupathingyCE/chupathingyce/commit/ccacc6b520752643ae489f9b0e613888cc158946) [#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017), [74ff192479](https://github.com/ChupathingyCE/chupathingyce/commit/74ff192479dfd80e631136c44d083650d35a3bbe) [#3995](https://github.com/ChupathingyCE/chupathingyce/pull/3995), Milenko [23a402337e](https://github.com/ChupathingyCE/chupathingyce/commit/23a402337e5bb531fb3df6b3c06b51d84b1208dc) [#3780](https://github.com/ChupathingyCE/chupathingyce/pull/3780) |
 
-Ark Nightly uses [0b53ca8218](https://github.com/ChupathingyCE/chupathingyce/commit/0b53ca82180a897d584881acdf241f2add0f3d03) [#3851](https://github.com/ChupathingyCE/chupathingyce/pull/3851). The companion for Preview and offline ODST uses [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) with 35 local patches. Previous bases were [0077d8bb27](https://github.com/ChupathingyCE/chupathingyce/commit/0077d8bb275c70a923f28a67047b15edc0068d35) [#4175](https://github.com/ChupathingyCE/chupathingyce/pull/4175) with seven local patches, [6bdc6f6648](https://github.com/ChupathingyCE/chupathingyce/commit/6bdc6f6648a45dba820f35b89c82e0ba27f1c098) [#4155](https://github.com/ChupathingyCE/chupathingyce/pull/4155) and [095e5b9676](https://github.com/ChupathingyCE/chupathingyce/commit/095e5b9676b95f78f47444cd65c10ddfbf147ea9) [#4086](https://github.com/ChupathingyCE/chupathingyce/pull/4086). Milenko recorded all five merges. The bundled licenses and [supplemental notices](THIRD_PARTY_NOTICES.md) apply. The [kirklandsig research](https://github.com/kirklandsig/halo2-decompiled) and [Assembly layouts](https://github.com/XboxChaos/Assembly) are Ark references.
+Ark Nightly uses [0b53ca8218](https://github.com/ChupathingyCE/chupathingyce/commit/0b53ca82180a897d584881acdf241f2add0f3d03) [#3851](https://github.com/ChupathingyCE/chupathingyce/pull/3851). The companion for Preview and offline ODST uses [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) with 45 local patches. Previous bases were [0077d8bb27](https://github.com/ChupathingyCE/chupathingyce/commit/0077d8bb275c70a923f28a67047b15edc0068d35) [#4175](https://github.com/ChupathingyCE/chupathingyce/pull/4175) with seven local patches, [6bdc6f6648](https://github.com/ChupathingyCE/chupathingyce/commit/6bdc6f6648a45dba820f35b89c82e0ba27f1c098) [#4155](https://github.com/ChupathingyCE/chupathingyce/pull/4155) and [095e5b9676](https://github.com/ChupathingyCE/chupathingyce/commit/095e5b9676b95f78f47444cd65c10ddfbf147ea9) [#4086](https://github.com/ChupathingyCE/chupathingyce/pull/4086). Milenko recorded all five merges. The bundled licenses and [supplemental notices](THIRD_PARTY_NOTICES.md) apply. The [kirklandsig research](https://github.com/kirklandsig/halo2-decompiled) and [Assembly layouts](https://github.com/XboxChaos/Assembly) are Ark references.
 
 See [additional OpenH1 and GoatH1 source credits](THIRD_PARTY_NOTICES.md#openh1-and-goath1-source-credits) for rendering, audio, input, platform and test provenance.
 

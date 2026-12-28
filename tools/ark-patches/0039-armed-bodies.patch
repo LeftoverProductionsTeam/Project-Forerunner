@@ -1,0 +1,142 @@
+Subject: Halo 3: a body still holding its weapon is not recycled
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Original-Author: BirchWoodGod <122767749+BirchWoodGod@users.noreply.github.com>
+Original-Date: Sat, 26 Dec 2026 13:17:16 -0600
+Original-Commit: e04283c2e1ce495b3f6703d220e40ea26080c0df
+https://github.com/ChupathingyCE/chupathingyce/pull/4265
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+index e280278250..e253ab5e0f 100644
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -11128,6 +11128,25 @@ static boolean objective_item(long object_index, struct object_datum const *obje
+ 	return object->object.type == _object_type_weapon && weapon_is_flag(object_index);
+ }
+ 
++/* a body still holding a weapon: not garbage yet. The weapon in a unit's
++hands drops some way into its death animation (units.c,
++weapon_drop_delay_ticks: a quarter to three quarters of its frames), the
++rest of its weapons as it dies. A flag carrier's body taken in that time
++took the flag with it, which the engine refuses (objects.c #829,
++object_delete_initial_recursive: a halt; Orbital's volume holds the whole
++level). Its weapon drops, and a later pass takes the body */
++static boolean recycling_body_holds_weapon(struct unit_datum const *unit)
++{
++	long slot;
++
++	for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
++	{
++		if (unit->unit.weapon_object_indices[slot] != NONE)
++			return TRUE;
++	}
++	return FALSE;
++}
++
+ /* what lies in the level's recycling volume past the number it keeps -
+ loose weapons and equipment, bodies no player watches - taken, every ten
+ seconds as the level's script asks. Vehicles are not: one past the edge
+@@ -11151,7 +11170,8 @@ static void recycling_update(void)
+ 			long player_index = ((struct unit_datum *)object)->unit.player_index;
+ 
+ 			if (!TEST_FLAG(object->object.damage_flags, _object_dead_bit) ||
+-				(player_index != NONE && player_get(player_index)->unit_index == iterator.index))
++				(player_index != NONE && player_get(player_index)->unit_index == iterator.index) ||
++				recycling_body_holds_weapon((struct unit_datum *)object))
+ 			{
+ 				continue;
+ 			}
+@@ -11170,6 +11190,62 @@ static void recycling_update(void)
+ 	}
+ }
+ 
++/* (tests only) "@equip recycle flag": the first local player put where the
++first other team's CTF flag no one holds lies, which he picks up as he
++would walking over it; "@equip recycle now [KEEP]": the recycling volume's
++pass on this tick, keeping KEEP (else the level's number) of what it
++holds. A repro of a carrier's body taken with the flag: the flag, "@equip
++gp die", then a pass a few ticks on */
++boolean h3_recycling_test_command(char const *command)
++{
++	int keep = -1;
++
++	if (!command || strncmp(command, "@equip recycle ", 15))
++		return FALSE;
++	command += 15;
++	if (!strcmp(command, "flag"))
++	{
++		long player_index = local_player_get_player_index(0);
++		struct player_datum *player = player_index != NONE ? player_try_and_get(player_index) : NULL;
++		struct object_iterator iterator;
++		struct object_datum *object;
++		long flag_index = NONE;
++
++		object_iterator_new(&iterator, _object_mask_weapon, 0);
++		while (player && flag_index == NONE && (object = (struct object_datum *)object_iterator_next(&iterator)) != NULL)
++		{
++			if (weapon_is_flag(iterator.index) && object->object.parent_object_index == NONE &&
++				object->object.owner_team_index != player->team_index)
++			{
++				flag_index = iterator.index;
++			}
++		}
++		if (flag_index != NONE && player->unit_index != NONE)
++		{
++			real_point3d at = object_get(flag_index)->object.position;
++
++			at.z += 0.1f;
++			object_set_position(player->unit_index, &at, NULL, NULL);
++		}
++		platform_log("h3 level: recycle test: flag %08lx%s", (unsigned long)flag_index, flag_index != NONE ? ", the player put at it" : "");
++		return TRUE;
++	}
++	if (!strcmp(command, "now") || sscanf(command, "now %d", &keep) == 1)
++	{
++		short most = h3k.recycling_most;
++		long recycled = h3k.recycled;
++
++		if (keep >= 0)
++			h3k.recycling_most = (short)keep;
++		h3k.recycling_tick = (long)game_time_get() + 1;
++		recycling_update();
++		h3k.recycling_most = most;
++		platform_log("h3 level: recycle test: %s, %ld taken", h3k.recycling_set ? "a pass" : "no recycling volume", h3k.recycled - recycled);
++		return TRUE;
++	}
++	return FALSE;
++}
++
+ void h3_kill_volumes_update(void)
+ {
+ 	enum { PLAYERS = 16 };
+@@ -11620,6 +11696,12 @@ void h3_kill_volumes_gather(struct h3_cache *cache, unsigned long scenario)
+ 	(void)scenario;
+ }
+ 
++boolean h3_recycling_test_command(char const *command)
++{
++	(void)command;
++	return FALSE;
++}
++
+ void h3_kill_volumes_update(void)
+ {
+ }
+diff --git a/port/linux/game/halo2/h3_gameplay.c b/port/linux/game/halo2/h3_gameplay.c
+index 1deffefd33..8a9d71c110 100644
+--- a/port/linux/game/halo2/h3_gameplay.c
++++ b/port/linux/game/halo2/h3_gameplay.c
+@@ -4540,8 +4540,9 @@ void h3_gameplay_update(void)
+ boolean h3_gameplay_test_command(char const *command)
+ {
+ 	boolean h3_vehicle_stall_test_command(char const *command);
++	boolean h3_recycling_test_command(char const *command);
+ 
+-	return gp_test_command(command) || h3_vehicle_stall_test_command(command);
++	return gp_test_command(command) || h3_vehicle_stall_test_command(command) || h3_recycling_test_command(command);
+ }
+ 
+ /* (tests only: Halo 2 mode's tick - "gp hold"'s count and the virtual
