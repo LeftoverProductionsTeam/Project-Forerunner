@@ -11,10 +11,10 @@
 #define ARK_ODST_REVISION "f901146bd0d360575d3b602ae7c751ab5a0723ca"
 /* Last numbered patch included in the verified executable pinned below.
  * Advance only with a qualified companion and matching notices. */
-#define ARK_ODST_PATCH_LEVEL 29
+#define ARK_ODST_PATCH_LEVEL 35
 #define ARK_ODST_EXE "forerunner-odst.exe"
-#define ARK_ODST_NOTICES_SHA256 "10b018d00651113f1c8e8b3b15112498c46536c4e387984d55f2a257940a1d71"
-#define ARK_ODST_SHA256 "d757d12becf17556ec26e24c2aa4286d6e37a1808e61c095f199ca0e8c9cf2b5"
+#define ARK_ODST_NOTICES_SHA256 "ff8530f0c0c202fa21a92d387820efd210913bf4a8d9ceaa69a4586c4820fdc9"
+#define ARK_ODST_SHA256 "7b816a852387063c365c389d0445d20d1ec97dae7d41eb71d7c6e858d69f40d0"
 #define ARK_SDL_SHA256 "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
 static const struct {
 	const char *title, *mode, *formats;

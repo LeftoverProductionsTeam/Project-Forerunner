@@ -1,5 +1,27 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview 35 — an opening campaign ride
+
+Select Game → Halo 2 + 3 Build → Preview. Read patch_level at
+compatibility_components → Halo 3 → preview_component and compare
+the executable and notices hashes. Nightly remains the default.
+For the MCC Halo 3 campaign, preserve the scenario’s existing
+vehicle_load_magic target, passenger seat label and explicit guest
+expression. A network host can now spawn that roster member for the
+opening ride before the ordinary join delay expires. This exception
+requires a connected guest with no body and no death. It does not
+replace ordinary respawns or override native seat occupancy checks.
+For an initial local rider, the client waits for the host vehicle
+and resolves its seat before attaching the view. Existing players
+keep their normal vehicle prediction. No new authored fields.
+
+No new editable properties, save fields, packets or LiveLink commands.
+Recompile changed scenario content, start the mission again on matching
+builds, then verify both player bodies, seats and loadouts on both peers.
+Section recovery and page storage are runtime-only. See the bounded
+[The Storm comparison](TEST_EVIDENCE.md). This does not certify
+arbitrary Halo 3 scenario compilation or online co-op.
+
 ## Ark campaign co-op and build selection — patches 0028 and 0029
 
 Use Select Game → Halo 2 + 3 Build → Preview on PC. Nightly stays

@@ -1,5 +1,22 @@
 # Forerunner upstream feature matrix
 
+## Ark Preview 35 — Halo 3 campaign on PC
+
+[Patch origins, authors, revisions and pull requests](CONTRIBUTORS.md)
+are preserved against ChupathingyCE f901146bd0.
+
+| Work | Status | Verified scope |
+| --- | --- | --- |
+| 0030, OpenCE #89 and Ark #3995 / #3017 | Adapted with a Forerunner first-spawn exception | The Storm, two matched Windows processes. The host supplies the scripted rider before boarding prevents a normal spawn. Both seats persisted from sample two. |
+| 0031, Ark #4273 | Integrated | Compiled refusal test. Forced Floodgate door placement retained the BSP 4 floor. An ordinary traversal of the refusal case remains open. |
+| 0032, Ark #4274 | Integrated | Compiled queue ordering and stale work cancellation. No claim of hitch-free crossings. |
+| 0033, Ark #4267 | Partial | Opt-in MCC page reader only. Forerunner keeps live zlib streams stationary during eviction. The separate multiplayer gather change is excluded. See [timing and memory](TEST_EVIDENCE.md). |
+| 0034, distributed network test | Forerunner instrumentation | Sample on game-second boundaries while keeping the real tick and the existing comparison tolerance. Test actions retain their own schedule. |
+| 0035, distributed rider state | Forerunner adaptation | Apply the first host seat before attaching the local Halo 3 campaign view. Keep existing seat validation and ordinary player prediction. |
+
+These results concern the compatibility component. They do not change
+Halo CE or qualify the full campaign, WAN play or other games.
+
 ## Ark campaign vehicle loading — Preview patches 0028–0029
 
 [BirchWoodGod’s scripted seat selection](https://github.com/ChupathingyCE/chupathingyce/pull/3017)
