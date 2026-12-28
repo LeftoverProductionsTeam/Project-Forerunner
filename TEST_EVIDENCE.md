@@ -1,5 +1,80 @@
 # Forerunner test evidence
 
+## Halo 2 Preview — uninterrupted Outskirts co-op opening
+
+Private 44cb11c6 below, same two-process setup, halo2_mcc on Normal.
+Host scenarios\solo\03a_oldmombasa\03a_oldmombasa:coop and guest
+join. 185 s target, no bots, skip, death or checkpoint commands.
+The earlier 44 s observation was during the cinematic. The guest was
+first observed alive at host 2553 / guest 2551 (about 85 s). Host logged
+copying two weapons. All 102 live guest and 186 live host pairs matched
+f5d:144 and f72:180 through ticks 5583/5581. Maximum position difference
+0.256, one aim mismatch and no persistent disagreement. Both rendered
+the street, HUD and rifle at capture 6300. Host and guest BMP SHA-256
+bf1b33487661476017236e20873c5c2b4f7a706402c082cecf9530570c90004d
+and 7efb3330e054979fef34c1b143f3cbbbd9a49fc0bd541a123086de68c1c03183.
+
+**Cinematic presentation remains open.** Guest 1500 showed a Marine
+sideways against the sky, clipped into the vehicle, with the skip prompt.
+Host 1500 showed the Pelican interior. Capture numbers are per process,
+not matched simulation clocks. Guest BMP SHA-256
+f88dfc851a7d09ae90158b655755572c66e8f05e225e4f0cb4790cc6dff18543.
+No audio, full mission, or remote online acceptance. Wall 220.19 s.
+Processes still running at target. Peak host/guest commit 4989.5/5114.0
+MiB. Minimum available RAM/commit 10190/11492 MiB. Peak desktop VRAM
+delta 2789 MiB. Temporary session 1,807,833,569 bytes, disposed.
+
+## Halo 3 Preview — private Crow’s Nest late guest and checkpoint
+
+ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca and 0023 on top
+of the 0022 handoff stack. Private Win64 executable SHA-256
+44cb11c66f496460d638086052299001083eb8687b3f96c46a5d4555bf70aaab.
+Same portable build settings, SDL3 and FFmpeg setup as 0021. Four
+workers. Configure 78.53 s, media 81.86 s, compile and link 136.50 s.
+Peak tree commit by phase 121.9 / 207.4 / 908.9 MiB. Minimum free RAM
+and commit 13,479 / 20,151 MiB. Disposable build 1,271,587,376 bytes.
+Late join and player credits checks passed in 0.25 s. One new focused
+case. No change to the installed component.
+
+**Armed guest and saved roster passed.** Private MCC 020_base, Windows
+System Link loopback, one host and one guest. Vulkan 640×480 capped at
+30, idle players, cinematic off, dummy audio, HALO_TEST_FRONT_END=2.
+Compared with the installed c1df9d55 unarmed control below. This check
+omits the earlier relocation. Host logged one slot 1 grant, profile 15,
+two weapons. Both traces had 62d:64 and 642:108 in 38/38 live guest
+samples from tick 151. Host requested game_save_no_timeout at 555.
+Saved at 588. Host issued unit_kill for players 1 and 0 at 730.
+Both dead at 751, 781 and 811. Host reverted at 822, restoring AI tasks
+and script clock 588. Both clients saw both inventories match in all
+17 paired samples from 180–690 and all 14 from 900–1320. Final 1351
+also matched. One transient on the guest at 31 showed player 0 empty
+and 14.251 units away. Weapons populated at 61. No persistent
+disagreement across 45 paired samples. Inspected both frame 2850 views,
+rifles showing 32, radar, reticle and scenery. BMP SHA-256 host
+086ef9ce2f98259625072ad6bf4d8d11a7754152ea9540bb047bb62fb0f34ae8
+and guest 5e160974ff7105059522eb0e009a60b72bc6de834c771d2a6644ebfa483aadb4.
+Both running when stopped by the harness at target. Wall 103.39 s.
+Peak host/guest commit 4207.2/4273.0 MiB. Minimum free RAM/commit
+10001/12495 MiB, desktop VRAM peak delta 2278 MiB. Session 1,813,785,891
+logical bytes, disposed. No public online or complete campaign claim.
+
+**Guest absent at checkpoint.** Same private 44cb11c6 setup. No manual
+save. Tick 71 checkpoint preceded the slot 1 profile 15 grant. Host
+saw the armed guest by 150, before the guest saw its own live unit.
+The host killed both players at 170. Both traces showed both dead at
+210 and 240. Reverted at 262 to clock 71, restored AI tasks, granted
+profile 15 again to the new body, saved at 398 (clock 207). The same
+two weapons and counts matched on both players at all seven paired
+samples from 420 through 600. Guest view 1950 showed rifle, HUD and
+teammate, BMP SHA-256
+6ce1654da3f31aa313a9b0c10e0239afe1a531bfc338dd6945f0f2a9589303e4.
+Across 17 paired samples alive flags differed five times, deaths and
+friendly-fire counts four times each. No persistent comparator failure.
+Wall 78.66 s to target, peak host/guest commit 4417.3/4328.9 MiB, peak
+desktop VRAM delta 2534 MiB. Session 1,799,840,176 logical bytes,
+disposed. This verifies in-session recovery with a pre-join save,
+not network reconnection or persistence after an application restart.
+
 ## Halo 3 Preview — co-op mission handoff
 
 **Installed level 12 failure.** Private copies of c1df9d55 with SDL3

@@ -144,3 +144,62 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_late_join_profile(compiler, tmp_path):
+    """Late guests use the selected scenario profile, without touching armed players."""
+    _, join = patched_function("0023-h3-campaign-join-profile.patch",
+                               "void h3_campaign_join_equipment(long player_index)\n{\n\tshort slot;")
+    source, exe = tmp_path / "join.c", tmp_path / "join.exe"
+    source.write_text(r"""
+#include <assert.h>
+#define TRUE 1
+#define NONE -1
+#define _game_connection_network_server 2
+#define platform_log(...) ((void)0)
+static struct { short spawn_profile; } h3s;
+static int active = 1, connection = 2, weapons, grants;
+static long body = 93;
+static short guest = 1;
+static int h3_coop_active(void) { return active; }
+static int game_connection(void) { return connection; }
+static short h3_coop_player_slot(long player) { assert(player == 17); return guest; }
+static long player_slot_unit(short index) { assert(index == guest && guest > 0); return body; }
+static int unit_get_weapon_count(long id) { assert(id != NONE && id == body); return weapons; }
+static void equipment_step(long packed, int reset, const char *reason) {
+    assert((packed >> 16) == guest && (packed & 0xffff) == 7 && reset);
+    ++grants;
+    weapons = 2;
+}
+""" + join + r"""
+int main(void) {
+    h3_campaign_join_equipment(17); /* No mission fallback. */
+    h3s.spawn_profile = 7;
+    active = 0;
+    h3_campaign_join_equipment(17);
+    active = 1;
+    connection = 1;
+    h3_campaign_join_equipment(17);
+    connection = 2;
+    guest = 0;
+    h3_campaign_join_equipment(17);
+    guest = NONE;
+    h3_campaign_join_equipment(17);
+    guest = 1;
+    body = NONE;
+    h3_campaign_join_equipment(17);
+    body = 93;
+    weapons = 1;
+    h3_campaign_join_equipment(17);
+    assert(grants == 0 && weapons == 1);
+    for (guest = 1; guest <= 3; ++guest) {
+        weapons = 0;
+        h3_campaign_join_equipment(17);
+        h3_campaign_join_equipment(17);
+        assert(grants == guest && weapons == 2);
+    }
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

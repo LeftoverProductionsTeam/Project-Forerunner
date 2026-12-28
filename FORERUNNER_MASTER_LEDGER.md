@@ -1,5 +1,24 @@
 # Forerunner engineering checkpoint
 
+## Private Halo 2 uninterrupted opening
+
+Outskirts on Win64 44cb11c6 entered co-op gameplay without a skip.
+The [longer check](TEST_EVIDENCE.md) saw the guest alive at about
+85 seconds with both weapons matching through 102 paired samples.
+The earlier 44-second observation ended during the opening. Guest
+cinematic clipping remains unresolved.
+
+## Private Halo 3 campaign guest equipment
+
+[Patch 0023](tools/ark-patches/0023-h3-campaign-join-profile.patch)
+on f901146bd0, Win64 44cb11c6. Crow’s Nest now grants the selected
+mission profile to late unarmed guests. Both peers saw the guest
+armed on every live sample through a wipe and recovery from tick 588.
+Reverting to a tick 71 save that predated the guest’s first body also
+restored both weapons. Life-state differences were transient.
+[Evidence](TEST_EVIDENCE.md) includes the initial remote host readback
+transient. This is separate from Sierra 117’s ammunition disagreement.
+
 ## Private Halo 3 campaign handoff
 
 Patch 0021 on f901146bd0, Win64 b628f10a. Two local processes passed
@@ -172,10 +191,12 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 847 distinct scoped cases passed across revisions.**
+**Grouped verification — 848 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-842 distinct focused cases plus five integrated Windows campaign cases.
+843 distinct focused cases plus five integrated Windows campaign cases.
+One new focused case exercises the late guest profile grant in Ark 0023,
+including all three guest slots and already armed players.
 Two focused cases compile the Ark 0021 continuation and 0022 prefetch
 bounds. They check readiness, cancellation and initial bitmap ownership.
 The private forced transitions remain separate gameplay evidence.

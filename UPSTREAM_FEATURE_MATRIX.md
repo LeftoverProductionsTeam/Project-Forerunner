@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## Private Ark campaign starting equipment — verified on Crow’s Nest
+
+[0023](tools/ark-patches/0023-h3-campaign-join-profile.patch) reuses
+[BirchWoodGod’s Halo 3 profile selection](https://github.com/ChupathingyCE/chupathingyce/commit/8a43114bc9d44ebb6f12eee9897b86b6e1f96ba3)
+at [Milenko’s host join point](https://github.com/ChupathingyCE/chupathingyce/pull/3991).
+[Loopback evidence](TEST_EVIDENCE.md) confirms both starting weapons
+and checkpoint restoration. The upstream refresh from 1c83578690 to
+3b07f009a4 changed RecompLauncher only. No new campaign grant upstream.
+The installed level 12 still predates this correction.
+The same private build retained the Halo 2 teammate weapon copy through
+the uninterrupted Outskirts opening. Guest cinematic clipping remains.
+
 ## Private Ark Halo 3 continuation — partial
 
 [Patch 0021](tools/ark-patches/0021-h3-campaign-handoff.patch) adapts

@@ -1,0 +1,108 @@
+Subject: Give an unarmed late campaign guest the mission's starting profile
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner adaptation of BirchWoodGod's Halo 3 campaign profile selection
+8a43114bc9d44ebb6f12eee9897b86b6e1f96ba3
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+at Milenko's host join boundary for Halo 2 co-op
+ced6d60bd47c89a11346f39273ffc13947a130cd
+https://github.com/ChupathingyCE/chupathingyce/pull/3991
+Use the level's chosen fallback only for a new, unarmed Halo 3 guest.
+Keep ordinary starting profiles, respawns and existing inventories.
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -740,6 +740,8 @@
+ 	unsigned char group_initial_known[H3S_MAXIMUM_DEVICE_GROUPS];
+ 	long group_initial_count;
++	boolean spawn_profile_checked;
++	short spawn_profile; /* nonzero only when profile zero needed the mission fallback */
+ 	/* a starting profile the scripts gave the player before his unit was there: its index + 1, its reset */
+ 	short equipment_pending;
+ 	boolean equipment_pending_reset;
+ 	long equipment_given;
+@@ -11624,6 +11626,11 @@
+ {
+ }
+ 
++void h3_campaign_join_equipment(long player_index)
++{
++	(void)player_index;
++}
++
+ boolean h3_campaign_encounter_commanded(short encounter)
+ {
+ 	(void)encounter;
+
+diff --git a/port/linux/game/halo2/h3_campaign_devices.inc b/port/linux/game/halo2/h3_campaign_devices.inc
+--- a/port/linux/game/halo2/h3_campaign_devices.inc
++++ b/port/linux/game/halo2/h3_campaign_devices.inc
+@@ -2422,14 +2422,12 @@
+ 	char names[400];
+ 	size_t at = 0;
+ 
+-	static char done_for[64];
+-
+ 	if (!scenario || scenario->starting_profiles.count < 1 || (HALO_ENV_TICK("HALO_H3_SPAWN_PROFILE") && !atoi(HALO_ENV_TICK("HALO_H3_SPAWN_PROFILE"))))
+ 		return;
+ 	/* (once a mission: its clock starts again with a level made again, and a revert) */
+-	if (!strcmp(done_for, h3s.map))
+-		return;
+-	snprintf(done_for, sizeof(done_for), "%s", h3s.map);
++	if (h3s.spawn_profile_checked)
++		return;
++	h3s.spawn_profile_checked = TRUE;
+ 	names[0] = 0;
+ 	for (k = 0; k < scenario->starting_profiles.count; k++)
+ 	{
+@@ -2444,6 +2442,7 @@
+ 	if (TAG_BLOCK_GET_ELEMENT(&scenario->starting_profiles, 0, struct scenario_starting_profile)->primary_weapon.weapon.index == NONE &&
+ 		chosen != NONE)
+ 	{
++		h3s.spawn_profile = (short)chosen;
+ 		/* (co-op: every player, h3_coop.c) */
+ 		if (h3_coop_active())
+ 			equipment_step(chosen | (4L << 16), TRUE, "the start (its first profile has no weapon)");
+@@ -2451,3 +2450,24 @@
+ 			equipment_give((short)chosen, TRUE, "the start (its first profile has no weapon)");
+ 	}
+ }
++
++/* The host can finish equipment_spawn_check before a joiner's first
++   unit exists. Use the same mission profile and the same slot path as
++   the scripted grant. Never replace a loadout or poll empty hands. */
++void h3_campaign_join_equipment(long player_index)
++{
++	short slot;
++	long unit;
++
++	if (h3s.spawn_profile <= 0 || !h3_coop_active() || game_connection() != _game_connection_network_server)
++		return;
++	slot = h3_coop_player_slot(player_index);
++	if (slot <= 0)
++		return;
++	unit = player_slot_unit(slot);
++	if (unit == NONE || unit_get_weapon_count(unit) != 0)
++		return;
++	equipment_step(h3s.spawn_profile | ((long)slot << 16), TRUE, "the co-op join");
++	platform_log("h3 campaign: co-op join slot %d profile %d weapons %d", (int)slot,
++		(int)h3s.spawn_profile, (int)unit_get_weapon_count(unit));
++}
+
+diff --git a/source/game/players.c b/source/game/players.c
+--- a/source/game/players.c
++++ b/source/game/players.c
+@@ -5033,6 +5033,10 @@
+ 						{
+ 							player_spawn(iterator.datum_index);
+ 							HALO2({ /* port: a Halo 2 campaign's co-op player who joins in progress carries a teammate's weapons (h2_rules.c) */ extern void h2_rules_coop_join_weapons(long, long); h2_rules_coop_join_weapons(iterator.datum_index, NONE); })
++							HALO2({
++								extern void h3_campaign_join_equipment(long player_index);
++								h3_campaign_join_equipment(iterator.datum_index);
++							})
+ 							if (!HALO2_ELSE(h2_coop_start_teleport(iterator.datum_index, NONE), FALSE))
+ 								player_place_beside_teammate(iterator.datum_index);
+ 						}
