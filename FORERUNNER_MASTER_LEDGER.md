@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+## Windows 6f0f54a1b71 — Preview 66 installed
+
+Halo 3 MCC dedicated Guardian and Sandbox matched every network tag
+with a Vulkan guest through local tick 600. The Sandbox comparison
+reduced host peak working set by 131.28 MiB. Entry hitches, transient
+ammunition differences and prolonged online qualification remain open.
+Both executable names, credits, Spark readback, approved map hashes
+and rendered CE simulation checks passed. [Evidence](TEST_EVIDENCE.md).
+The existing model request case now has paired gameplay evidence.
+No additional focused checks counted.
+
 ## CE installed d1909f1910d — co-op facing and empty dedicated matches
 
 The controlling guest now receives host-scripted turns. Both peers

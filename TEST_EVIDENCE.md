@@ -1,6 +1,82 @@
 # Forerunner test evidence
 
-## Halo 3 dedicated model reads, patch 0066 — component source only
+## Win64 6f0f54a1b71 — installed Ark Preview 66
+
+Latest/forerunner.exe and Latest/halo.exe SHA-256
+`c8a3bcc089c3802d58878d621340063b0adecc465387bd3518204a02a2a30bc0`.
+Both returned matching discovery. Official Nightly 0b53ca8218 unchanged.
+Preview and offline component `b2dd1025e8702aa020e5645d7a8e020f69278629180ca9c86f3a4aedc380cdb1`,
+notices `e1477112a0f13a6f8270e18114d51a08d708b92550836d68d7031900a1f4be6c`.
+Verified Halo 2 and 3 Preview and ODST offline and Firefight pins.
+The model texture policy is returned for Halo 3 only. Installed
+authoring discovery passed. No claim of ODST online play.
+Four package and attribution checks passed. See Milenko's
+[original contribution](https://github.com/ChupathingyCE/chupathingyce/pull/4389)
+and [credits](CONTRIBUTORS.md).
+
+### Native Halo 3 MCC local dedicated matches
+
+Patch set 0001–0066 at 05fd6f280b2 on f901146bd0d3. Full build,
+including FFmpeg, SDL3 and upstream-pinned bgfx. Two bots and one
+Vulkan guest with ordinary test input, 640×480, 30 FPS cap, Slayer,
+through tick 600 on both processes. Private loopback, stamp 4.
+HALO_H2_HEADLESS unset, host logged skipped rendering work and
+guest full preparation. Fresh per-process data. One earlier helper
+failed before launch and a second omitted the host settings, leaving
+the guest in menus. Both excluded. No change to comparison tolerances.
+
+| Map and Preview | Host peak working set MiB | Host peak commit MiB | First host page report KiB inflated | First guest sample s (tick) | Max entry frame ms | HUD interval hitch ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Guardian 66 | 738.34 | 2122.17 | 1311079 | 39.78 (106) | 3580.62 | 1149.7 |
+| Sandbox 65 | 939.41 | 2122.25 | 1702892 | 44.53 (150) | 4920.50 | 1105.6 |
+| Sandbox 66 | 808.13 | 2122.35 | 1413746 | 43.92 (153) | 5141.72 | 1086.2 |
+
+Sandbox baseline then candidate. Peak resident memory fell 131.28 MiB
+and first page inflation fell 289146 KiB. Commit essentially unchanged.
+First sample includes startup and joining and is not a first-input measure.
+Entry stalls remain, including shader preparation and a frame spanning
+the initial HUD, scoreboard and font load. First guest inflation identical
+on Sandbox (2835063 KiB). Page measurements are logical, not disk bytes.
+
+| Last 280 map frames | Mean FPS | Slowest 1% FPS | P95 ms | P99 ms | Max ms |
+|---|---:|---:|---:|---:|---:|
+| Guardian 66 | 30.00 | 25.40 | 33.338 | 37.199 | 42.335 |
+| Sandbox 65 | 29.97 | 21.75 | 39.067 | 43.920 | 49.428 |
+| Sandbox 66 | 30.00 | 29.43 | 33.339 | 33.659 | 34.388 |
+
+Mean of the three longest frame times inverted for 1% low. One
+short session each, unscripted combat differences and warm caches.
+No general FPS or entry improvement inferred.
+
+Guardian 7583 rows, fingerprint 866b12e005aac8bc, digest
+`e396aaddd47ea5d4f6edf00b35d2d999b89a0ba9e0f30a12499ef1e849ffb1a4`.
+Sandbox 8422 rows, fingerprint ff64d13eb0844134, digest
+`531ce0fe9c1562fb2ad17cb86fc972fd42d85c4d1a4304b58a2cd4e95c8a4e7b`
+on both releases. Identical host and guest rows. All living weapon IDs
+matched (48, 39, 36 comparisons in table order). One-round discrepancies
+in 1, 4, 5 samples respectively. Sandbox 66 had one grenade mismatch.
+No persistent comparison failures. Preview 66 ended with matching
+ammunition on both maps. Reviewed guest world, weapon and HUD frames
+Guardian `eb803872746758741a41eb7888a1ca508783dfb90fda597b7eb427d63d93d4e2`
+and Sandbox `07236767876b2f0091c9647cde221f8fb3c8ee33d26f95686f9ec3d45fee95ca`.
+Public join, sustained combat, Xbox and split-screen remain separate.
+
+### Installation and resource accounting
+
+Guarded four-worker configure 5.72 s, FFmpeg 88.53 s, Win64 143.23 s,
+peak build tree commit 905.3 MiB, temporary tree 1,279,898,282 bytes
+before disposal. Largest session stage 285,586,197 bytes. Guest tree peak
+4623.8 MiB, largest desktop VRAM delta 1196 MiB. Incremental CE build
+6.73 s, updater 122.08 s including queue. MegaWorld c0837526/3ebc17a6
+and restored forest 941c55ae/10ff8461 passed rendered startup and
+simulation advancement (30.97 and 30.94 s) with unchanged hashes.
+Previous executable unchanged. Bytes before → after: Latest 3389359618
+→ 3389366459, Previous 2507067452 unchanged, build/windows64 470796114
+→ 470797596. Downloads 11011364, bgfx 271372479 unchanged.
+Updater admission high 7599316217 of 34359738368. QA payload
+68019847 removed and playtest-data returned to 1175320923.
+
+## Halo 3 dedicated model reads, patch 0066 — initial isolated checks
 
 [Milenko, ChupathingyCE #4389](https://github.com/ChupathingyCE/chupathingyce/pull/4389),
 [original commit](https://github.com/ChupathingyCE/chupathingyce/commit/c348b08122c965695dc9cc3d2dda487e3c3d83b1).
@@ -26,7 +102,7 @@ covered full clients, compact encoding, explicit DXT settings and
 restoring top-only, chain-only and paired alpha-dependent requests.
 Three credits checks passed after grouping Milenko's two CE links with
 the byline. The installed CE notices already carried the name and both
-full hashes. Ark Preview 65 stays pinned pending grouped qualification.
+full hashes. Subsequent paired results and promotion to Preview 66 appear above.
 
 ## Standalone Halo 2 MCC tag comparison, Windows x64
 
