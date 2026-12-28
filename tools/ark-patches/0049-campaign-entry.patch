@@ -1,0 +1,186 @@
+Subject: Exclude blocking load work from the first Halo 3 co-op simulation step
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner integration of Milenko's loading cover and MrBruh's frame clock.
+3297549eddf036a7476c7ef1687fce931ad6d8fa
+https://github.com/ChupathingyCE/chupathingyce/pull/3641
+a06ef74eec12de7b0abe4b3e6e9e60eab963f26c
+Bitmap completion accounting extends BirchWoodGod's 0046. Count completions
+during enqueue and wait for outstanding worker writes to finish.
+
+diff --git a/port/linux/game/halo2/h2_loading.c b/port/linux/game/halo2/h2_loading.c
+--- a/port/linux/game/halo2/h2_loading.c
++++ b/port/linux/game/halo2/h2_loading.c
+@@ -810,11 +810,28 @@
+ 	shaders are drawn through first, render_enumerate.c - and when the
+ 	frame after it began: the cover held a little past it) */
+ 	long cover_frame;
++	boolean loaded_since_clock;
+ 	unsigned long cover_shown_ms;
+ } h3e;
+ 
+ /* (the 100% held over the level's first frames: long enough to be seen) */
+ #define H3E_COVER_MS 250
++
++/* The frame timer spans both the blocking map load and the first draw's
++shader preparation. On either boundary, let a network campaign start with
++one ordinary step instead of simulating a second before receiving input.
++Do not pace later gameplay, including the rest of the 100% cover. */
++real h3_loading_coop_seconds(real elapsed)
++{
++	if (!h3e.in || !h3e.loaded_since_clock)
++		return elapsed;
++	h3e.loaded_since_clock = FALSE;
++	if (elapsed <= 1.f / TICKS_PER_SECOND)
++		return elapsed;
++	if (getenv("HALO_H3_SEAT_LOG"))
++		platform_log("h3 loading: %s took %.1f ms before co-op update", h3e.cover_frame == NONE ? "map load" : "first draw", elapsed * 1000.f);
++	return 1.f / TICKS_PER_SECOND;
++}
+ 
+ static void h3e_end(void)
+ {
+@@ -857,6 +874,7 @@
+ 		return;
+ 	}
+ 	h3e.in = TRUE;
++	h3e.loaded_since_clock = TRUE;
+ 	h3e.frame = render.frame_index;
+ 	h3e.in_ms = system_milliseconds();
+ 	h3e.cover_frame = NONE;
+@@ -901,7 +919,10 @@
+ 	/* (the first frame's every pass covered - the unseen ones first, the
+ 	frame's own last -, then a few frames more) */
+ 	if (h3e.cover_frame == NONE)
++	{
+ 		h3e.cover_frame = render.frame_index;
++		h3e.loaded_since_clock = TRUE;
++	}
+ 	else if (render.frame_index != h3e.cover_frame && !h3e.cover_shown_ms)
+ 		h3e.cover_shown_ms = now ? now : 1;
+ 	if (!h3_loading_active() || (h3e.cover_shown_ms && now - h3e.cover_shown_ms >= H3E_COVER_MS))
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -32460,7 +32460,7 @@
+ H3_ALIGN void h3_level_native_bitmaps_warm(void)
+ {
+ 	char const *setting = getenv("HALO_H3_NATIVE_WARM");
+-	long i, count, asked = 0;
++	long i, count, asked = 0, first, copies, failed;
+ 
+ 	if ((setting && !atoi(setting)) || !h3_level_direct_loaded() || !native.count || !native_workers_start())
+ 		return;
+@@ -32475,6 +32475,12 @@
+ 		if (count > parts.initial_native_count)
+ 			count = parts.initial_native_count;
+ 	}
++	/* Workers may finish reads during the loop that requests them. */
++	pthread_mutex_lock(&native_workers.lock);
++	first = native.reads + native.failures + native.copies;
++	copies = native.copies;
++	failed = native.failures;
++	pthread_mutex_unlock(&native_workers.lock);
+ 	for (i = 0; i < count; i++)
+ 	{
+ 		unsigned char const *group;
+@@ -32499,24 +32505,22 @@
+ 	a texture the cache did not read again is not waited for past it) */
+ 	{
+ 		unsigned long long began = vita_host_time_us();
+-		long done = 0, target, first, counted = NONE;
++		long done = first, target = first + asked, counted = NONE;
+ 		float from = h3_load_make_done() + 0.02f;
+ 
+ 		/* (a read is served by being made, by failing, or by a copy of bytes kept from an earlier read - two
+ 		bitmaps of the level sharing a record's pixels: counted too, else the wait ran its whole 10 s for them) */
+-		pthread_mutex_lock(&native_workers.lock);
+-		target = native.reads + native.failures + native.copies + asked;
+-		first = native.reads + native.failures + native.copies;
+-		pthread_mutex_unlock(&native_workers.lock);
+ 		/* (the loading screen still up over the wait - h2_loading.c -, its bar
+ 		on by the bitmaps made, a frame of it each 16 ms at most) */
+ 		h3_load_step("bitmaps", from, H3LP_FIRST_FRAME, 6000.0f);
+ 		while (vita_host_time_us() - began < 10000000ULL)
+ 		{
++			boolean idle;
+ 			pthread_mutex_lock(&native_workers.lock);
+ 			done = native.reads + native.failures + native.copies;
++			idle = !native_workers.running && !native_workers.head;
+ 			pthread_mutex_unlock(&native_workers.lock);
+-			if (done >= target)
++			if (done >= target && idle)
+ 				break;
+ 			/* (on by the count, and on by the time to the wait's end where the
+ 			last few are not read again) */
+@@ -32531,8 +32535,12 @@
+ 		}
+ 		/* (then the first frame, its shaders made as it draws: the bar held) */
+ 		h3_loading_first_frame_shown();
+-		platform_log("h3 level: native bitmaps: %ld asked of the texture cache as the level starts, %ld made in %.0f ms", asked,
+-			asked - (target - done), (vita_host_time_us() - began) / 1e3);
++		pthread_mutex_lock(&native_workers.lock);
++		copies = native.copies - copies;
++		failed = native.failures - failed;
++		pthread_mutex_unlock(&native_workers.lock);
++		platform_log("h3 level: native bitmaps: %ld asked of the texture cache as the level starts, %ld served in %.0f ms (%ld copies, %ld failed)", asked,
++			done - first, (vita_host_time_us() - began) / 1e3, copies, failed);
+ 	}
+ }
+ 
+diff --git a/source/main/main.c b/source/main/main.c
+--- a/source/main/main.c
++++ b/source/main/main.c
+@@ -5018,6 +5018,7 @@
+ 
+ 			MAIN_STAGE("main_update_time");
+ 			main_update_time();
++			HALO2(if (!main_globals.movie && halo3_mode_active() && network_coop_active()) { real h3_loading_coop_seconds(real); main_globals.seconds_elapsed = h3_loading_coop_seconds(main_globals.seconds_elapsed); })
+ 			MAIN_STAGE("process_ui_widgets");
+ 			process_ui_widgets();
+ #ifdef HALO_GAME_BROWSER
+diff --git a/tools/halo2_hooks_reviewed.txt b/tools/halo2_hooks_reviewed.txt
+--- a/tools/halo2_hooks_reviewed.txt
++++ b/tools/halo2_hooks_reviewed.txt
+@@ -100,6 +100,7 @@
+ source/cache/xbox_sound_cache.c 7555a619c9c535fc
+ source/cache/xbox_sound_cache.c b54ecb5a60942f90
+ source/camera/camera_scripting.c 6e034e7b0682a6e1
++source/camera/camera_scripting.c cff955e19f98fc62
+ source/camera/director.c 3d6ba113f8b9fc85
+ source/camera/director.c 891cbc7a022a3f97
+ source/camera/director.c 90240c669098de7c
+@@ -259,6 +260,7 @@
+ source/game/game_time.c 1583f9b38aa84108
+ source/game/game_time.c 9c2b6172e6b33ca8
+ source/game/game_time.c c6641e7710fdfc6c
++source/game/game_time.c f1dee2d9e1acbff7
+ source/game/player_control.c 33f5a28cd59be83f
+ source/game/player_control.c 34508caad0dd1087
+ source/game/player_control.c 3cb58955a2e9e036
+@@ -298,6 +300,7 @@
+ source/game/players.c aef29edc66257a2d
+ source/game/players.c cd623f3b2f25170b
+ source/game/players.c ce4f4d5c4e5099d9
++source/game/players.c cff955e19f98fc62
+ source/game/players.c d94f3cba3308f1d5
+ source/game/players.c dd5e7bb2eeb4c323
+ source/game/players.c ddb2627d2e47a723
+@@ -410,6 +413,7 @@
+ source/interface/ui_widget.c 73a6bb33460b1b43
+ source/interface/ui_widget.c 7b8f9aa9e81badbd
+ source/interface/ui_widget.c 9dafa00b53669989
++source/interface/ui_widget.c a25e613844125e54
+ source/interface/ui_widget.c bffdca907ab497f0
+ source/interface/ui_widget.c d2a746f43c6f3975
+ source/interface/ui_widget.c f1dee2d9e1acbff7
+@@ -492,6 +496,7 @@
+ source/main/main.c 2b57c068b261990b
+ source/main/main.c 2e935e87e2bbff08
+ source/main/main.c 34c9c636e77ca345
++source/main/main.c 365cf45fd449019a
+ source/main/main.c 3d2085239e1350df
+ source/main/main.c 44e5b0843bda50fe
+ source/main/main.c 478239c03e57f907

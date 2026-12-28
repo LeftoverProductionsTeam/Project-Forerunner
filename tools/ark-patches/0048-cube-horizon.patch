@@ -1,0 +1,39 @@
+Subject: Halo 3 mode: read an MCC cube's faces as the other cube readers do for its horizon light
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Original-Author: BirchWoodGod <122767749+BirchWoodGod@users.noreply.github.com>
+Original-Date: Sat, 26 Dec 2026 06:39:32 -0600
+Original-Commit: 09828eecc4f316e14ae4ea622ba881b4ab2c9ade
+https://github.com/ChupathingyCE/chupathingyce/pull/4270
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+index b56b9a9c7e..222e9d8517 100644
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -5426,8 +5426,7 @@ H3_ALIGN static unsigned char *bitmap_bytes_now(struct build *build, long tag, u
+ H3_ALIGN static boolean water_cube_readable(unsigned char const *image);
+ 
+ /* a cube map's light toward the horizon: the mean of its four side faces' top levels (linear: its
+-colours squared, as this engine draws a map), read as the water's cube is (bitmap_water_cube_write: six face
+-chains). FALSE when it is not read. HALO_H3_MENU_CUBE_PPM=1: each face written, cube-NAME-N.ppm, in the data folder */
++colours squared, as this engine draws a map), read as the water's cube is (bitmap_water_cube_write). FALSE when it is not read. HALO_H3_MENU_CUBE_PPM=1: each face written, cube-NAME-N.ppm, in the data folder */
+ H3_ALIGN static boolean menu_cube_light(struct build *build, long tag, float light[3])
+ {
+ 	unsigned char image[0x30];
+@@ -5478,7 +5477,12 @@ H3_ALIGN static boolean menu_cube_light(struct build *build, long tag, float lig
+ 				continue;
+ 			}
+ 		}
+-		else if (!image_decode(format, side, side, bytes + (unsigned long)face * chain, chain, rgba))
++		/* (an MCC map's cube: the six faces' top levels one after another, then the next level's six, the faces in
++		MCC's order +x, +y, -x, -y, +z, -z - as the water's and the level cubes' readers take them. Read as six face
++		chains in D3D's order, every face after the first of a cube with smaller levels came out as a mix of faces and
++		levels) */
++		else if (!image_decode(format, side, side, bytes + (unsigned long)(face == 1 ? 2 : face == 2 ? 1 : face) * mip_bytes(format, side, side),
++				chain, rgba))
+ 			continue;
+ 		for (n = 0; n < side * side; n++)
+ 			for (k = 0; k < 3; k++)

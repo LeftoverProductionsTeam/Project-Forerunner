@@ -148,6 +148,90 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_campaign_entry_clock(compiler, tmp_path):
+    """Only the two blocking Halo 3 network campaign boundaries consume a load marker."""
+    patch = "0049-campaign-entry.patch"
+    text, clock = patched_function(patch, "real h3_loading_coop_seconds(real elapsed)")
+    hook = next(line for line in text.splitlines() if "main_globals.seconds_elapsed = h3_loading_coop_seconds" in line)
+    assert text.count("h3e.loaded_since_clock = TRUE;") == 2
+    source, exe = tmp_path / "entry.c", tmp_path / "entry.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#define HALO2(...) __VA_ARGS__
+#define FALSE 0
+#define NONE (-1)
+#define TICKS_PER_SECOND 30
+#define platform_log(...) ((void)0)
+typedef float real;
+static struct { int in, loaded_since_clock, cover_frame; } h3e;
+static int h3, coop;
+static struct { int movie; real seconds_elapsed; } main_globals;
+#define halo3_mode_active() h3
+#define network_coop_active() coop
+""" + clock + r"""
+static real frame(real seconds_elapsed) {
+    main_globals.seconds_elapsed=seconds_elapsed;
+""" + hook + r"""
+    return main_globals.seconds_elapsed;
+}
+int main(void) {
+    h3e.loaded_since_clock=1;
+    h3e.in=1;
+    coop=1;
+    assert(frame(.25f)==.25f);
+    h3=1; coop=0;
+    assert(frame(.25f)==.25f);
+    coop=1; main_globals.movie=1;
+    assert(frame(.25f)==.25f);
+    main_globals.movie=0;
+    assert(frame(18.f)==1.f/30);
+    assert(frame(.25f)==.25f);
+    h3e.loaded_since_clock=1;
+    assert(frame(3.9f)==1.f/30);
+    assert(frame(.12f)==.12f);
+    h3e.loaded_since_clock=1;
+    assert(frame(.008f)==.008f && !h3e.loaded_since_clock);
+    h3e.in=0; h3e.loaded_since_clock=1;
+    assert(frame(.25f)==.25f);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_campaign_mcc_cube_faces(compiler, tmp_path, monkeypatch):
+    """Compare the actual MCC reflection and horizon offsets with all six tagged faces."""
+    _, mapping = patched_function("0047-cube-reflection.patch", "H3_ALIGN static int h3cube_mcc_face(")
+    horizon = (PATCHES / "0048-cube-horizon.patch").read_text(encoding="utf8")
+    offset = next(line.split("bytes + ", 1)[1].rstrip(",") for line in horizon.splitlines()
+                  if line.startswith("+") and "bytes + " in line and "mip_bytes(" in line)
+    source, exe = tmp_path / "cube.c", tmp_path / "cube.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#define H3_ALIGN
+#define mip_bytes(format, w, h) ((w)*(h)*4)
+""" + mapping + r"""
+int main(int argc, char **argv) {
+    unsigned long side=16;
+    const int faces[]={0,2,1,3,4,5};
+    for (int face=0; face<6; face++) {
+        unsigned long at=""" + offset + r""";
+        assert(at==1024UL*faces[face]);
+        assert(h3cube_mcc_face(face)==(argc==1 ? faces[face] : face));
+    }
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    monkeypatch.delenv("HALO_H3_MCC_CUBE_FACES", raising=False)
+    subprocess.run([exe], check=True, timeout=5)
+    monkeypatch.setenv("HALO_H3_MCC_CUBE_FACES", "0")
+    subprocess.run([exe, "stored"], check=True, timeout=5)
+
+
 def test_campaign_late_join_profile(compiler, tmp_path):
     """Late guests use the selected scenario profile, without touching armed players."""
     _, join = patched_function("0023-h3-campaign-join-profile.patch",
