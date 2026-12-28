@@ -1,5 +1,48 @@
 # Forerunner test evidence
 
+## Installed CE — Silent Cartographer death camera and co-op rewind
+
+Private System Link on one Windows PC. Staged both installed names from
+9bc47e24d0, SHA-256 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f.
+Xbox b30.map a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
+Forerunner.exe hosted without graphics. Halo.exe joined at 640×480 Vulkan
+capped to 30 FPS, isolated [display] death_camera = "coop_eyes". Idle inputs,
+audio off. Cues after both spawned were game_save_totally_unsafe at 38 s,
+unit_kill on one member of (players) at 42 s and game_revert at 53 s.
+Identify the victim by the network player sample, since list order differs.
+
+Host death (list index 1). Save at 1141, player 0 killed at 1261,
+450 ticks restored without resetting the 1591 clock. Guest retained its own
+(-61.6, 39.7, 1.8) eye position during the host death and after the revert.
+Guest frame 1635 showed first-person rifle, HUD and beach combat. Both were
+alive at 1620 through 1950. Comparator matched 65 seconds, no sustained
+divergence. Two transient position and seat mismatches, worst 227.692 world
+units. Do not count this as clean vehicle sync. Guest frame intervals after
+the first 150 of 1,919 B30 records were 33.339 / 33.357 / 33.790 ms
+(P95 / P99 / max). This was capped functional capture. 78.86 s elapsed,
+2,702,801,337 bytes before disposal, host and guest peak job commit
+1,628.2 and 2,705.3 MiB, desktop VRAM delta 515 MiB. Cleanup confirmed.
+
+Guest death (list index 0). Both binaries advertised coop_eyes under
+campaign_coop["display.death_camera"] via --spark-authoring 1. The runtime
+capabilities overview alone does not contain this entry. Death at 1261,
+own body visible in frame 1605, then frames 1710 and 1845 showed Player's
+rifle, SPECTATING Player and Waiting to return to combat. Guest camera at
+ticks 1380–1590 was (-66.9, 33.7, 1.1) compared with host camera
+(-66.8, 33.7, 1.1) at logged precision. After the 450-tick rewind at 1591
+guest camera returned to (-61.6, 39.7, 1.8) by 1620. Frame 1980 restored
+rifle, reticle, radar, shields and ammo without the spectating overlay.
+BMP SHA-256 prefixes in that order: 8ce80783, 39cb8be8, 2be84a82, ad0618bc.
+Both alive through tick 1950. 65 matched seconds, 54 guest-alive samples,
+no sustained divergences. At 1110 guest still reported riding as the host
+reported on foot, 2.074 units apart. Resolved by the next sample. This does
+not explain the first run's larger outlier. After 150 of 1,917 B30 records,
+P95 / P99 / max were 33.339 / 33.351 / 33.699 ms. 78.84 s elapsed,
+2,715,985,628 bytes before cleanup, peak job commit 1,628.6 / 2,704.8 MiB,
+desktop VRAM delta 373 MiB. Both disposable environments removed.
+Session-only checkpoints, stationary ally, one PC. No credit for profile
+persistence, natural completion, moving targets, six-player or WAN play.
+
 ## Private ODST 20 — ONI Alpha Site checkpoint and Chasm Ten
 
 Local main 42d409cc94. Private Win64 companion SHA-256

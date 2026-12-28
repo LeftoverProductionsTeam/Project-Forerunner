@@ -426,17 +426,20 @@ Ghost, Warthog gunner, hovering Banshee, tank melee and jump, blocked
 landing and checkpoint recovery during the vault. Verify the Action prompt,
 actual seat change and camera recovery. Keep network hijacking unavailable.
 
-In the next grouped Windows qualification after streaming, include the CE
-campaign checks below. During co-op, spectate a moving teammate on foot and
-in a turning Ghost. Check rider ejection and vehicle removal during the
-camera transition. Check target changes, respawn and the initial body view
-with interpolation on and off. Test Death Camera → Co-op Eyes in profile
-and pause settings, saved choice, aim smoothing, zoom, per-view body and
-marker hiding, and return to external view when boarding. Watch a local
-and remote ally fire, reload and switch weapons. Verify owner controls,
-zoom and audio stay independent. Check Spark discovery for `coop_eyes`.
-Verify both executable names and discovery
-before promotion. No change to the installed baseline.
+Installed CE 9bc47e24d0 passed [B30 co-op death and session rewind](TEST_EVIDENCE.md)
+for each role. The surviving guest retained its view. With Co-op Eyes in
+guest TOML, Vulkan showed the dead guest's body, then the stationary host's
+rifle and spectator label, then the guest's own HUD and viewpoint after
+revert. Both players were alive on both peers at 1620–1950. Both exe names
+advertised coop_eyes via --spark-authoring 1. Transient position and seat
+differences remain open, including a 227.692-unit outlier.
+
+Remaining camera checks include moving teammates on foot and in a turning
+Ghost, rider ejection, vehicle removal, target changes, normal respawn and
+interpolation on/off. Check Death Camera → Co-op Eyes in profile and pause
+menus, save and restart, aim smoothing, zoom, per-view body and marker
+hiding, seated fallback, firing, reload, weapon switches and independent
+owner controls and audio.
 
 ### CE co-op campaign recovery in source
 
