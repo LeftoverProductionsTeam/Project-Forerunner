@@ -269,7 +269,7 @@ def _check_hangar_active(host, guest, wake, saved, net):
 
 
 def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
-                      guest_credit=False, dropship=False, hangar=False, late_hangar=False, live_hangar=False):
+                      guest_credit=False, dropship=False, hangar=False, late_hangar=False, live_hangar=False, airborne=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -316,6 +316,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
 
     mission = r"levels\b40\b40" if ending else r"levels\b30\b30"
     hangar_saved = {}
+    seats = {}
     late = net.prepare_copy(root, "late", executable, data_root) if late_hangar else None
     if hangar:
         mission = r"levels\a50\a50"
@@ -356,6 +357,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     env["HALO_EXIT_AFTER"] = "240"
                 if scaled:
                     env["HALO_NETWORK_TEST_ACTORS"] = "0.1" if dropship or hangar else "1"
+                if airborne:
+                    env["HALO_NETWORK_TEST_ACTORS"] = "0.2"
                 if dropship and continuing:
                     env["HALO_NETWORK_TEST_ITEMS"] = "1"
                 if copy is host:
@@ -366,7 +369,12 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                         env.update(HALO_NET_COOP_ENEMIES_MODE="multiplier",
                                    HALO_NET_COOP_ENEMIES_MULTIPLIER="2" if dropship or hangar else "3")
                     env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
-                    if hangar:
+                    if airborne:
+                        if continuing:
+                            env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
+                        else:
+                            env["HALO_NETWORK_TEST_CUES"] = "20 (game_save_totally_unsafe)"
+                    elif hangar:
                         # Freeze through population and rollback checks, then exercise the restored squad separately.
                         if continuing:
                             env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
@@ -434,7 +442,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                 if copy is host:
                     # Give the returning host time to register first. At save
                     # the guest can enter while the host profile is loading.
-                    time.sleep((4 if continuing else 0) if live_hangar else 1)
+                    time.sleep((4 if continuing else 0) if live_hangar or airborne else 1)
 
             if ending:
                 result = _control_room_handoff(net, logs, debug, processes, profile_file, frames, startup_frames)
@@ -458,7 +466,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                     if not writes or not checkpoint.is_file() or not checkpoint.stat().st_size:
                         continue
                     if not continuing:
-                        command = "game_save_totally_unsafe" if dropship or hangar else "game_save_no_timeout"
+                        command = "game_save_totally_unsafe" if dropship or hangar or airborne else "game_save_no_timeout"
                         cue = re.search(rf"network test: cue at tick (\d+):\s+\({command}\)", text(logs[0]))
                         if not cue or int(writes[-1]) < int(cue[1]):
                             continue
@@ -476,7 +484,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                         assert all(int(now) - int(delta) == int(writes[-1]) for delta, now in rewinds)
                     baseline = int(rewinds[-1][1]) if dropship or hangar else max(ticks)
                 # Leave time for boarding, clearing the pad and replicated replacement samples.
-                seconds = 16 if dropship and continuing else 10 if scaled else 5
+                seconds = 30 if airborne and continuing else 16 if dropship and continuing else 10 if scaled else 5
                 if min(ticks) >= baseline + seconds * net.TICKS_PER_SECOND:
                     break
             else:
@@ -547,6 +555,29 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                                    for peer in samples])
         result = {"tick": int(writes[-1]), "paired": len(paired), "last": paired[-1],
                   "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
+        if airborne:
+            result["host_slot"] = next(iter(roles[0]))
+            observed = [{(int(t), int(p)): (vehicle, int(seat)) for t, p, vehicle, seat in
+                         re.findall(r"network test: seated (\d+) (\d+) ([0-9a-f]{8}) seat (\d+)", text(log))}
+                        for log in logs]
+            flight = [(h, g) for h, g in paired if result["tick"] + 60 <= h < result["tick"] + 360]
+            assert len(flight) >= 3, (phase, paired, result)
+            if not continuing:
+                for slot in (0, 1):
+                    seats[slot == result["host_slot"]] = observed[0][flight[0][0], slot]
+                assert len({v for v, _ in seats.values()}) == 2
+            for h, g in flight:
+                for slot in (0, 1):
+                    expected = seats[slot == result["host_slot"]]
+                    assert observed[0].get((h, slot)) == observed[1].get((g, slot)) == expected, (
+                        phase, h, g, slot, expected, observed[0].get((h, slot)), observed[1].get((g, slot)))
+            result["flight"] = (len(flight), seats)
+            if continuing:
+                foot = [(h, g) for h, g in paired if h >= result["tick"] + 600 and
+                        all(not samples[i][now]["players"][slot]["riding"]
+                            for i, now in enumerate((h, g)) for slot in (0, 1))]
+                assert len(foot) >= 3, (phase, foot, result)
+                result["on_foot"] = foot[0]
         if scaled:
             import forerunner_actor_check as actors
             # Leave headroom beyond the requested actor window before stopping.
@@ -632,6 +663,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
         return {"ending": saved, "guest_frame": str(frame), "work": str(root)}
     resumed = launch(True)
     assert resumed["tick"] == saved["tick"], (saved, resumed)
+    if airborne:
+        assert saved["host_slot"] != resumed["host_slot"], ("lobby order unchanged", saved, resumed)
     if live_hangar and saved["host_slot"] != resumed["host_slot"]:
         assert sorted(resumed["start_moves"]) == [("0", "1", "2"), ("1", "0", "2")], resumed
     if scaled and not hangar:
@@ -944,6 +977,7 @@ def test_windows_campaign_sessions():
 
     FORERUNNER_TEST_COOP_ENDING=1 checks the assisted B40 ending and C10 listen-host handoff.
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
+    FORERUNNER_TEST_COOP_FLIGHT=1 checks B30 seat continuity through a process restart and beach landing.
     FORERUNNER_TEST_COOP_DROPSHIP=1 checks B30 mid-drop rewinds, Continue, a party wipe and a Ghost replacement.
     FORERUNNER_TEST_COOP_HANGAR=1 checks A50 scaled squads after a BSP change, rewind and Continue.
     FORERUNNER_TEST_COOP_HANGAR=live resumes enemy decisions after the second rewind.
@@ -970,12 +1004,13 @@ def test_windows_campaign_sessions():
     six = os.environ.get("FORERUNNER_TEST_COOP_SIX") == "1"
     guest_credit = os.environ.get("FORERUNNER_TEST_COOP_GUEST_CREDIT") == "1"
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
+    airborne = os.environ.get("FORERUNNER_TEST_COOP_FLIGHT") == "1"
     dropship = os.environ.get("FORERUNNER_TEST_COOP_DROPSHIP") == "1"
     late_hangar = os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "late"
     live_hangar = os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "live"
     hangar = live_hangar or late_hangar or os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "1"
     reserve = 12 if six else 8 if late_hangar or boarding in ("late", "historical") else 6 if hijack or ending else 5
-    operation = "multiplayer" if hijack or six or ending or dropship or hangar else "gameplay"
+    operation = "multiplayer" if hijack or six or ending or dropship or hangar or airborne else "gameplay"
     with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
@@ -995,6 +1030,9 @@ def test_windows_campaign_sessions():
         if hangar:
             assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
             phases = ("hangar",)
+        if airborne:
+            assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
+            phases = ("flight",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -1017,7 +1055,7 @@ def test_windows_campaign_sessions():
                                                     lossy=phase == "restore-loss")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase in ("scaled", "dropship", "hangar"),
-                                                   dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
+                                                   dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar, airborne=airborne,
                                                    multiple=phase == "profiles", ending=ending, guest_credit=guest_credit)
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
@@ -1411,6 +1449,7 @@ def test_continue_swapped_starts_scoped_to_saved_section(tmp_path):
 #define DATUM_INDEX_TO_ABSOLUTE_INDEX(i) ((i)&65535)
 #define csmemset memset
 #define _object_mask_biped 1
+#define _object_mask_vehicle 2
 #define _object_dead_bit 0
 #define TEST_FLAG(v,b) ((v)&(1<<(b)))
 #define arctangent(y,x) (x)
@@ -1418,12 +1457,24 @@ def test_continue_swapped_starts_scoped_to_saved_section(tmp_path):
 typedef int boolean;
 struct point {float x;};
 struct player_starting_location {struct point position; float facing;};
-struct object_datum {struct {int parent_object_index,damage_flags;struct point position; struct {float i,j;} forward;} object;};
+struct unit_datum {int definition_index; struct {short parent_seat_index;} unit;struct {int parent_object_index,damage_flags;struct point position; struct {float i,j;} forward;} object;};
 struct player_datum {int quit_out_of_game,unit_index,team_index;struct {int deaths;} statistics;
  struct {int machine_index,controller_index;} network_player_data;};
 struct data_iterator {int datum_index;};
 static struct player_datum p[2];
-static struct object_datum saved[2];
+static struct unit_datum saved[4];
+static struct {struct {struct {int count;} seats;} unit;} definition;
+static int occupied,refuse,entered,deleted;
+#define unit_definition_get(i) (&definition)
+#define object_get_origin(i,p) (*(p)=saved[i].object.position)
+#define unit_seat_filled(v,s) (occupied)
+#define network_player_detach_unit(i) (p[i].unit_index=NONE)
+#define object_delete(i) (deleted++)
+static int unit_enter_seat(long i,long v,short s){
+ assert(v==3-(i-100) && s==1);
+ entered++;
+ return !refuse;
+}
 static int current_bsp=2,movie,spawns;
 static struct player_datum *data_iterator_next(struct data_iterator *it){
  return ++it->datum_index<2 ? &p[it->datum_index] : 0;
@@ -1440,11 +1491,13 @@ static void player_spawn_at_location(long i,struct player_starting_location cons
  p[i].unit_index=100+i;spawns++;
 }
 ''' + function(source,"players_coop_continue_starts") + r'''
+static int flying;
 static void swap(void){
  int i;
  for(i=0;i<2;i++){
   saved[i].object.position.x=10+i;saved[i].object.forward.i=2+i;
-  saved[i].object.parent_object_index=NONE;
+  saved[i].object.parent_object_index=flying?2+i:NONE;
+  saved[i].unit.parent_seat_index=1;
   p[i].network_player_data.machine_index=i;p[i].team_index=1;p[i].unit_index=i;
  }
  players_coop_continue_starts(1);
@@ -1458,6 +1511,18 @@ int main(void){
  swap();p[0].team_index=2;p[1].network_player_data.machine_index=3;players_coop_continue_starts(0);
  swap();p[0].network_player_data.controller_index=1;p[1].statistics.deaths=1;players_coop_continue_starts(0);
  assert(spawns==2);
+ p[0].network_player_data.controller_index=p[1].statistics.deaths=0;
+ movie=1;swap();players_coop_continue_starts(0);assert(spawns==2);
+ flying=1;definition.unit.seats.count=1;
+ swap();players_coop_continue_starts(0);assert(spawns==2);
+ definition.unit.seats.count=2;occupied=1;
+ swap();players_coop_continue_starts(0);assert(spawns==2);
+ occupied=0;saved[2].object.damage_flags=saved[3].object.damage_flags=1;
+ swap();players_coop_continue_starts(0);assert(spawns==2);
+ saved[2].object.damage_flags=saved[3].object.damage_flags=0;refuse=1;
+ swap();players_coop_continue_starts(0);assert(spawns==4 && entered==2 && deleted==2);
+ assert(p[0].unit_index==NONE && p[1].unit_index==NONE);
+ refuse=0;swap();players_coop_continue_starts(0);assert(spawns==6 && entered==4 && deleted==2);
  return 0;
 }
 ''')
@@ -1837,7 +1902,19 @@ static struct player_datum *data_iterator_next(struct data_iterator *it){
 static struct player_datum *distributed_player(short i){return players[i].identifier?&players[i]:0;}
 static long distributed_player_from_byte(byte i){return (players[i].identifier<<16)|i;}
 static void network_player_detach_unit(long i){players[i&65535].unit_index=NONE;}
-static void object_delete(long i){assert(i==11 || i==14 || i==15 || i==17);deleted++;}
+#define HALO_HOST_CAMPAIGN_SAVE
+static int coop_reading_profile=1,captures,releases;
+static long released=NONE;
+static void players_coop_continue_starts(int capture){assert(capture);captures++;}
+static void unit_exit_seat_end_without_placement(long i){
+ assert(coop_reading_profile && players[i-10].unit_index==NONE && released==NONE);
+ released=i;releases++;
+}
+static void object_delete(long i){
+ assert(i==11 || i==14 || i==15 || i==17);
+ assert(released==(coop_reading_profile?i:NONE));
+ released=NONE;deleted++;
+}
 static int network_game_spawn_player(struct network_player *n){
  struct player_datum *p=&players[n->player_list_index];int i;
  assert(!p->identifier || (p->quit_out_of_game && p->unit_index==NONE));
@@ -1875,6 +1952,8 @@ int main(void){
  hosting=1;player_data->valid=0;network_coop_restore_players();assert(!spawned && !deleted);
  player_data->valid=1;network_coop_restore_players();
  assert(spawned==2 && deleted==4 && !errors);
+ assert(captures==1 && releases==4);
+ coop_reading_profile=0;
  assert(players[0].unit_index==10 && players[3].unit_index==13);
  assert(players[0].name[0]=='H' && players[3].name[0]=='L');
  assert(locals[0]==65536 && locals[1]==65539 && locals[2]==NONE && locals[3]==NONE);
@@ -1896,6 +1975,7 @@ int main(void){
  assert(players[1].unit_index==NONE && players[1].identifier==2 && machines[1][0]==131073);
  assert(players[0].unit_index==10 && players[3].unit_index==13);
  network_coop_restore_players();assert(spawned==3 && deleted==5 && !errors);
+ assert(captures==1 && releases==4);
  return 0;
 }
 ''')

@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Halo CE B30 — two-player Continue during the Pelican approach
+
+Private Win64, stock The Silent Cartographer, host and guest on one PC.
+FORERUNNER_TEST_COOP=1 and FORERUNNER_TEST_COOP_FLIGHT=1 in
+tools/test_coop_checkpoint.py. A timed game_save_totally_unsafe cue
+created the airborne checkpoint at tick 601. Both processes stopped,
+then the host used Continue with the lobby order reversed. No seat,
+position or landing commands. On adb308fb7c neither player was seated
+at 630, no paired living samples passed and the host reverted twice.
+Recreating players alone failed because object_delete keeps the
+retired riders attached until the deletion pass. The host now calls
+the native seat exit without placement before deleting a retired rider,
+then reuses native spawn and seat admission. No protocol or save change.
+
+Private 41d5d7b70be4c2d80a5c0c01b120aaa248d88cfced35b218293a7f6843706c56
+passed. Host slot 1 → 0, e6030001 seat 1. Guest slot 0 → 1, e6040003
+seat 1. Both logs confirmed both seats in three paired flight samples
+before shutdown and ten after restart. Both players were alive in
+31 paired samples after Continue through 1530. On foot at 1230.
+Maximum sampled position difference 0.358 world units, within the
+existing comparison tolerances. The guest wrote no host save.
+Solo sentinel unchanged. Checkpoint 21,290,356 bytes. Complete guest
+frame SHA-256 0f69ccc6a8c1ba30873476adf35dc4648705417e42f918abb6e837c0709d68a8.
+
+Four-worker incremental compile 7.28 s, peak commit 203.9 MiB.
+Private test 81.52 s, staged 2,579,671,011 logical bytes, largest
+single process peak commit 2583.8 MiB, minimum available RAM 12212 MiB,
+commit headroom 15553 MiB, desktop VRAM delta 344 MiB. Two expanded
+compiled tests cover roster retirement order, ordinary rewind isolation,
+refused boarding, occupied, invalid and destroyed seats. This verifies
+an assisted checkpoint and native disembarkation, not a natural
+mid-flight autosave, complete mission, inventory migration or WAN play.
+
 ## Installed Win64 adb308fb7c — Halo CE campaign recovery
 
 Latest/forerunner.exe and Latest/halo.exe returned identical discovery,

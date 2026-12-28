@@ -3273,13 +3273,14 @@ static boolean players_coop_unit_grounded(
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 /* A different lobby order can retire every saved player. Then the usual
  * first spawn falls back to the mission start, which can be outside the
- * restored BSP. Preserve only on-foot start points across roster repair.
+ * restored BSP. Carry start points or seat references across roster repair.
  * Never transfer a saved body, inventory or score to a replacement. */
 void players_coop_continue_starts(boolean capture)
 {
 	static struct
 	{
-		long slot, machine, controller, team;
+		long slot, machine, controller, team, vehicle;
+		short seat;
 		struct player_starting_location start;
 	} starts[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
 	static short count, bsp;
@@ -3291,25 +3292,36 @@ void players_coop_continue_starts(boolean capture)
 	{
 		count = 0;
 		bsp = global_structure_bsp_index_get();
-		if (bsp == NONE || cinematic_in_progress())
+		if (bsp == NONE)
 			return;
 		data_iterator_new(&it, player_data);
 		while ((player = data_iterator_next(&it)) != NULL && count < NUMBEROF(starts))
 		{
-			struct object_datum *body;
+			struct unit_datum *body;
+			long parent;
 			if (player->quit_out_of_game || player->unit_index == NONE)
 				continue;
-			body = object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
-			if (!body || body->object.parent_object_index != NONE ||
-				TEST_FLAG(body->object.damage_flags, _object_dead_bit) ||
-				!players_coop_unit_grounded(player->unit_index))
+			body = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
+			if (!body || TEST_FLAG(body->object.damage_flags, _object_dead_bit))
 				continue;
+			parent = body->object.parent_object_index;
+			if (parent == NONE)
+			{
+				if (cinematic_in_progress() || !players_coop_unit_grounded(player->unit_index))
+					continue;
+			}
+			else if (body->unit.parent_seat_index < 0 ||
+				!object_try_and_get_and_verify_type(parent, _object_mask_vehicle))
+				continue;
+			starts[count].vehicle = parent;
+			starts[count].seat = body->unit.parent_seat_index;
 			starts[count].slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(it.datum_index);
 			starts[count].machine = player->network_player_data.machine_index;
 			starts[count].controller = player->network_player_data.controller_index;
 			starts[count].team = player->team_index;
 			csmemset(&starts[count].start, 0, sizeof(starts[count].start));
-			starts[count].start.position = body->object.position;
+			/* A rider's local position is relative to the seat marker. */
+			object_get_origin(player->unit_index, &starts[count].start.position);
 			starts[count].start.facing = arctangent(body->object.forward.j, body->object.forward.i);
 			count++;
 		}
@@ -3318,7 +3330,7 @@ void players_coop_continue_starts(boolean capture)
 
 	available = count;
 	count = 0;
-	if (!available || bsp != global_structure_bsp_index_get() || cinematic_in_progress())
+	if (!available || bsp != global_structure_bsp_index_get())
 		return;
 	/* With a surviving teammate, keep the normal safe-join policy. */
 	data_iterator_new(&it, player_data);
@@ -3333,14 +3345,39 @@ void players_coop_continue_starts(boolean capture)
 		for (i = 0; i < available; i++)
 		{
 			struct player_starting_location const *start = &starts[i].start;
+			long vehicle = starts[i].vehicle;
+			short seat = starts[i].seat;
 			if (starts[i].slot == DATUM_INDEX_TO_ABSOLUTE_INDEX(it.datum_index) ||
 				starts[i].machine != player->network_player_data.machine_index ||
 				starts[i].controller != player->network_player_data.controller_index ||
-				starts[i].team != player->team_index ||
-				scenario_leaf_index_from_point(&start->position) == NONE ||
+				starts[i].team != player->team_index)
+				continue;
+			if (vehicle != NONE)
+			{
+				struct unit_datum *carrier = (struct unit_datum *)
+					object_try_and_get_and_verify_type(vehicle, _object_mask_vehicle);
+				if (!carrier || TEST_FLAG(carrier->object.damage_flags, _object_dead_bit) ||
+					seat >= unit_definition_get(carrier->definition_index)->unit.seats.count ||
+					unit_seat_filled(vehicle, seat))
+				{
+					error(_error_silent, "co-op: Continue vehicle %lx seat %d unavailable", vehicle, seat);
+					continue;
+				}
+			}
+			else if (cinematic_in_progress() || scenario_leaf_index_from_point(&start->position) == NONE ||
 				player_position_switches_bsp(&start->position))
 				continue;
 			player_spawn_at_location(it.datum_index, start);
+			if (vehicle != NONE && player->unit_index != NONE &&
+				!unit_enter_seat(player->unit_index, vehicle, seat))
+			{
+				/* Never leave the new player falling from a refused seat. */
+				long rejected = player->unit_index;
+				network_player_detach_unit(it.datum_index);
+				object_delete(rejected);
+				error(_error_silent, "co-op: Continue refused vehicle %lx seat %d", vehicle, seat);
+				break;
+			}
 			if (player->unit_index != NONE)
 				error(_error_silent, "co-op: Continue restored start from slot %ld to %ld in BSP %d",
 					starts[i].slot, (long)DATUM_INDEX_TO_ABSOLUTE_INDEX(it.datum_index), bsp);

@@ -1,5 +1,16 @@
 # Spark–Forerunner integration contract status
 
+## Halo CE campaign Continue — airborne passengers
+
+Stock Halo CE B30, Win64 host profile Continue. If lobby repair
+retires all saved players, a returning machine, controller and team
+in a changed slot can reclaim its vacant native vehicle seat in the
+restored section. A replacement uses native starting gear. Check
+both clients for matching vehicle handles, seats and disembarkation.
+No new editable property, cache field, live operation, network bit or
+authoring requirement. The host reads the existing checkpoint on load.
+Verified with two local processes. No custom campaign save claim.
+
 ## Ark Preview 49 — Halo 3 MCC campaign load and lighting
 
 Select Game → Halo 2 + 3 Build → Preview → Halo 3. Require matching

@@ -4285,7 +4285,15 @@ void network_coop_restore_players(void)
 			unit_index = player->unit_index;
 			network_player_detach_unit(iterator.datum_index);
 			if (unit_index != NONE)
+			{
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+				/* object_delete queues removal. Release a retired rider now,
+				 * before Continue checks the carrier for an empty seat. */
+				if (coop_reading_profile)
+					unit_exit_seat_end_without_placement(unit_index);
+#endif
 				object_delete(unit_index);
+			}
 			player->quit_out_of_game = TRUE;
 			player->quit_out_of_game_time = NONE;
 		}
