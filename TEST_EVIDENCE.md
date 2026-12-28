@@ -27,6 +27,22 @@ Exit 0, 219.27 s, 6059 mission frames, 4579 MiB peak commit, minimum
 RAM/commit available 11796/16644 MiB, desktop VRAM delta 1094 MiB.
 Workspace 1,091,320,853 bytes before automatic disposal.
 
+### First encounter approach — no combat credit
+
+A separate route through the security corridor reached (77.43, -19.12,
+5.00) then (76.63, -20.68, 5.00). The native object trace included a Marine at (75.79, -19.98, 5.00). The two hall boxes tv_1st_halla and tv_1st_hallb
+contain the earlier sampled point (70.78, -14.64, 5.00). The final
+approach stopped facing a wall. Read the installed MCC scenario's 52
+trigger boxes using ChupathingyCE f901146bd0 h2_cache.c and h2_level.c
+layout (0x108, 0x44-byte records). At (76.63, -20.68, 5.00) the foot
+point projected to (12.54, 9.59, 2.21) in tv_1st_all, whose extents
+are (16.53, 9.41, 4.24). No confirmed entry. Check the passage by
+the illuminated panels at (77.43, -19.12), not the weapon rack again.
+Six living, zero fighting in the last AI summaries. This does not
+establish a broken trigger. Exit 0 in 195.25 s, 5341 mission frames,
+4578.8 MiB peak commit, 1069 MiB desktop VRAM delta, minima RAM/commit
+11864/16674 MiB, 1,071,628,889 bytes before disposal.
+
 ## Installed Ark Preview level 12 — Halo 2 Cairo Station checkpoint across restart
 
 Isolated copy of Latest/Ark/forerunner-odst.exe c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766.
