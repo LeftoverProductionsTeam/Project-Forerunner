@@ -273,14 +273,21 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert preview["default"] is False and not preview["live_edit"]
                     assert preview["profile"] == "Ark/preview/" + component["mode"]
                     assert preview["notices"] == "Ark/odst/THIRD-PARTY-NOTICES.txt"
-                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 49
+                    assert type(preview["patch_level"]) is int and preview["patch_level"] >= 55
                     for pin in ("path", "revision", "sha256", "notices_sha256", "patch_level"):
                         assert preview[pin] == odm[pin]
+                    assert preview["network_build_stamp"] == 3
                     if component["mode"] == "halo2":
+                        import re
+                        patch = (Path(__file__).parent / "ark-patches/0053-h2-crossset.patch").read_text(encoding="utf8")
+                        allowlist = patch.split("delta_content_halo2_measured[]", 1)[1].split("};", 1)[0]
+                        maps = re.findall(r'"([a-z_]+)"', allowlist)
+                        assert len(set(maps)) == 12 and preview["xbox_mcc_multiplayer_maps"] == maps
                         option = preview["vehicle_physics"]
                         assert (option["setting"], option["environment"], option["off"], option["on"]) == (
                             "launcher.halo2_rukus", "HALO_H2_PHYSICS_ENGINE", "classic", "rukus")
                     else:
+                        assert "xbox_mcc_multiplayer_maps" not in preview
                         option = preview["menus"]
                         assert (option["setting"], option["environment"], option["off"], option["on"]) == (
                             "launcher.halo3_basic_menus", "HALO_H3_MENUS", "xbox360", "mcc")

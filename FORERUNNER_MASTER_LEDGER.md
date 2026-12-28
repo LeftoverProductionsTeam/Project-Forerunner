@@ -368,10 +368,15 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 876 distinct scoped cases passed across revisions.**
+**Grouped verification — 887 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-865 distinct focused cases plus eleven integrated Windows campaign cases.
+876 distinct focused cases plus eleven integrated Windows campaign cases.
+The eleven new focused cases cover damage feedback, indoor casting
+and all nine ChupathingyCE Halo 2 tag-map checks. The two-process
+mixed-file comparison, The Storm passenger regression, Cairo Station
+render, attribution and expanded clock and discovery checks add no
+separate credit.
 The eleventh is B30 Continue in flight after reversing lobby order.
 Only this new session counts. The two expanded compiled cases and
 the failed baseline earn no additional credit.

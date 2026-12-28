@@ -1778,7 +1778,12 @@ static void build_rows(void)
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->value, sizeof(row->value), "%s", pick == 1 ? "MCC" :
 							pick == 2 ? ark_games[game].console : "Auto");
-						snprintf(row->help, sizeof(row->help), "Copy the server's IPv4 address or host:port. Choose matching files, then Join to use the clipboard.");
+						const char *join_help = "Copy the server's IPv4 address or host:port. Choose matching files, then Join to use the clipboard.";
+						if (launcher.ark_odst_available && config_boolean("launcher.ark_preview"))
+							join_help = !strcmp(ark_games[game].mode, "halo2") ?
+								"Copy host:port. Match Preview builds. On 12 shared maps, PC players can mix Xbox and MCC map files." :
+								"Copy host:port. Use the same Preview build and Halo 3 map edition as the host.";
+						snprintf(row->help, sizeof(row->help), "%s", join_help);
 					}
 					const char *renderer_override = SDL_getenv("HALO_RENDERER");
 					row = row_add(_action_setting_key, "ARK RENDERER");

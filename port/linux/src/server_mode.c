@@ -275,7 +275,22 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "notices", "Ark/odst/THIRD-PARTY-NOTICES.txt");
 			server_json_string(&json, "notices_sha256", ARK_ODST_NOTICES_SHA256);
 			server_json_string(&json, "profile", h2 ? "Ark/preview/halo2" : "Ark/preview/halo3");
-			server_json_string(&json, "validation", "Requires matching Ark nightly, SDL and Preview files. Use the same title, files and build as the host.");
+			server_json_string(&json, "validation", h2 ?
+				"Match Preview builds. Xbox and MCC map files can mix only on the listed Halo 2 multiplayer maps. Both peers need local files. Different gameplay digests prevent joining." :
+				"Use the same Halo 3 map edition and Preview build as the host.");
+			server_json_integer(&json, "network_build_stamp", 3);
+			if (h2)
+			{
+				/* Ark 0053, Milenko #4372. Keep the host admission list authoritative. */
+				static char const *const maps[] = {
+					"ascension", "beavercreek", "burial_mounds", "coagulation", "colossus", "cyclotron",
+					"foundation", "headlong", "lockout", "midship", "waterworks", "zanzibar"
+				};
+				server_json_array_begin(&json, "xbox_mcc_multiplayer_maps");
+				for (size_t index = 0; index < sizeof(maps) / sizeof(maps[0]); ++index)
+					server_json_string(&json, NULL, maps[index]);
+				server_json_array_end(&json);
+			}
 			server_json_string(&json, "reload", "Launcher boolean. Next play, campaign or join. Disc setup always uses Nightly. No map change.");
 			server_json_string(&json, "readback", "Play > Select Game > Halo 2 + 3 Build. Check the launch revision in debug.txt and the title profile.");
 			server_json_boolean(&json, "live_edit", 0);

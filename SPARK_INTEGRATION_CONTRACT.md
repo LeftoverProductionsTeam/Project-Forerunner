@@ -1,5 +1,21 @@
 # Spark–Forerunner integration contract status
 
+## Ark Preview — Halo 2 multiplayer across content editions
+
+Play → Select Game → Halo 2 + 3 Build → Preview. Each Windows
+peer selects local files and the same Preview build. The Xbox label
+identifies a file format, not console connectivity. Copy the server
+IPv4 address or host:port and use Join Halo 2 by IP. Neither disc
+setup nor the default Nightly changes. In discovery use
+compatibility_components[mode=halo2].preview_component, compare
+sha256 and network_build_stamp (3), then consult
+xbox_mcc_multiplayer_maps. Only those 12 shared multiplayer scenarios
+are eligible. Both peers must pass the native gameplay digest check.
+Never compare cache-local item numbers between editions. The network
+uses tag group and name. Halo 3 still requires the same edition.
+This is launch-time selection without live editing. Lockout is the
+tested pairing, other combinations are not implied.
+
 ## Halo CE campaign Continue — airborne passengers
 
 Stock Halo CE B30, Win64 host profile Continue. If lobby repair

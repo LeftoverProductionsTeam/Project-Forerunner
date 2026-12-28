@@ -1,5 +1,49 @@
 # Forerunner test evidence
 
+## Ark Preview — Halo 2 and Halo 3 cross-edition checks
+
+### Native evidence by patch level
+
+- 53, SHA-256 4d3ee29f21044a83073b15a714d873267131498f5936d032e0d8b425c69600d1.
+  The Storm (040_voi, MCC), two local Windows processes through tick 990.
+  All 66 seat, carried weapon and ammo observations agreed. Maximum position
+  difference 0.667 world units. Scripted passengers only. Host P95/P99
+  43.764/60.530 ms after the first 150 frames, cold maximum 5723.507 ms.
+  No complete mission, independent PC or performance closure.
+- 53, Lockout, mixed original Xbox map files on Windows host and MCC
+  files on Windows guest. The guest ran 16 ticks behind the host. The raw
+  local weapon numbers also differed (9ce versus 9fd). Native dumps
+  identified both as weap h2\weapons\smg, network key 69708982.
+  Three persistent position differences required a timing fix.
+- 54, SHA-256 34694d94c4e623cd999332e35ada14f9a6d50bdf1b1693ad80ebc20785eb9750.
+  Same Lockout setup after bounded clock recovery. Both peers reported
+  gameplay digest 2a6c3f, build stamp 3. Guest timing error fell from 16
+  to 4 to 1 tick by tick 90. Movement and shooting through tick 990,
+  64 paired living player samples, all mapped weapons and ammo matched,
+  no unresolved translation or persistent mismatch. Max sampled position
+  difference 0.15024 units. Different combat and respawn histories prevent
+  an identical-frame speed comparison. Local bots, no consoles or WAN.
+- Lockout 54, Vulkan 640×480, 30 FPS cap. After 150 frames per client,
+  host 802 frames 30.00 FPS, P95/P99/max 33.350/33.556/33.838 ms,
+  guest 750 frames 29.95 FPS, 33.519/35.394/77.197 ms. Cold maxima
+  2189.348/2669.928 ms. Job commit peaks 3321.2 and 3442.1 MiB,
+  desktop VRAM delta 1401 MiB. Pair workspace observed 3,389,565,373 B.
+- 54, Cairo Station MCC solo, Vulkan 960×540, 1126 level frames.
+  Assisted intro skip and checkpoint write at tick 1, AI restoration
+  and live position through tick 800. The Max sun shader failed on a
+  combined sampler argument. This result did not qualify shadows.
+- 55, SHA-256 217b3c74fb0e09bf40f8f58ccf59894deeaae16dd5d62e27b696a6b5be13380e.
+  Same Cairo Station setup, shortened to 38 s. Vulkan shade pass submitted
+  with two 2048-pixel cascades and 10 casts, zero program failures.
+  656 level frames, HUD and marines visible, saved at tick 1 and restored
+  the encounter. After 150 frames at the 30 FPS cap, P95/P99 33.339/33.383
+  ms, worst 42.336 ms, cold maximum 2088.941 ms. Job peak commit 4904.4
+  MiB, desktop VRAM delta 1234 MiB. No pixel parity or outdoor claim.
+  Fresh patch replay matched all 36 files changed by 0050–0055.
+  Clean Preview 53 configure/FFmpeg/Win64 84.31/89.89/144.34 s.
+  Incremental Win64 54 and 55 took 3.73 and 4.81 s, respectively.
+  Preview build tree 1,279,108,577 B. Three credit checks passed.
+
 ## Installed Win64 249aa8b346 — Halo CE co-op passenger recovery
 
 Latest/forerunner.exe and Latest/halo.exe reported 249aa8b3, identical
