@@ -1,0 +1,61 @@
+Subject: Dispatch vehicle orders addressed to a scripted AI driver
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner connects the literal ai_get_driver command form to
+BirchWoodGod's campaign command and ground drive paths, excluding
+human drivers in every seat roster slot.
+af99e26dcb942505603ecd93ab85fea7cd1d9f14
+feb97f15d6ba864f2453e8958d63a09eb2f4fc65
+https://github.com/ChupathingyCE/chupathingyce/pull/3017
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -3806,7 +3806,7 @@
+ 
+ 	if (wanted < 0)
+ 		wanted = getenv("HALO_H3_RUN") && (!strncmp(getenv("HALO_H3_RUN"), "fast", 4) || !strncmp(getenv("HALO_H3_RUN"), "play", 4));
+-	if (!h3r.mode && !wanted)
++	if (!h3r.mode && !wanted && !(HALO_ENV_TICK("HALO_H3_SEAT_LOG") && (!strcmp(kind, "drive") || !strcmp(kind, "vehicle"))))
+ 		return;
+ 	va_start(arguments, format);
+ 	vsnprintf(text, sizeof(text), format, arguments);
+@@ -4373,6 +4373,18 @@
+ 			for (k = 0, index = NONE; k < h3s.script_count && index == NONE; k++)
+ 				if (!strcmp(h3s.scripts[k].name, expression_text(script)))
+ 					index = k;
++		}
++		/* The command may target (ai_get_driver squad/location).
++		   Keep the outer command argument and resolve only a literal
++		   starting location, not arbitrary script calls or globals. */
++		if (ai && expression_script(ai) != NONE && !strcmp(h3s.scripts[expression_script(ai)].name, "ai_get_driver"))
++		{
++			unsigned char const *call = expression_at(get32(ai + 0x10));
++			unsigned char const *location = call ? expression_at(expression_next(call)) : NULL;
++
++			if (location && (get16(location + 6) & 0xFF) == H3S_EXPRESSION_VALUE &&
++				(get32(location + 0x10) >> 29) == 4 && expression_next(location) == 0xFFFFFFFFUL)
++				ai = location;
+ 		}
+ 		if (ai && (get16(ai + 6) & 0xFF) == H3S_EXPRESSION_VALUE && index != NONE)
+ 			step_add(_step_cs_run, (long)get32(ai + 0x10), index);
+@@ -9837,8 +9849,6 @@
+ {
+ 	struct unit_datum *vehicle = (struct unit_datum *)object_get(object);
+ 	struct unit_definition *definition = unit_definition_get(vehicle->definition_index);
+-	long player = local_player_get_player_index(0);
+-	long player_unit = player != NONE ? player_get(player)->unit_index : NONE;
+ 	long child;
+ 
+ 	for (child = vehicle->object.first_child_object_index; child != NONE; child = object_get(child)->object.next_object_index)
+@@ -9846,7 +9856,7 @@
+ 		struct object_datum *o = object_get(child);
+ 		short seat;
+ 
+-		if (!(o->object.type == _object_type_biped) || child == player_unit || TEST_FLAG(o->object.damage_flags, _object_dead_bit))
++		if (!(o->object.type == _object_type_biped) || ((struct unit_datum *)o)->unit.player_index != NONE || TEST_FLAG(o->object.damage_flags, _object_dead_bit))
+ 			continue;
+ 		seat = ((struct unit_datum *)o)->unit.parent_seat_index;
+ 		if (seat >= 0 && seat < definition->unit.seats.count &&
