@@ -244,8 +244,32 @@ def _check_hangar_return(host, guest, tick, change, rewind, saved, net):
     return dict(hangar=len(restored), erased=len(saved["cleared"]), control=len(new), revert=rewind)
 
 
+def _check_hangar_active(host, guest, wake, saved, net):
+    """After Continue and the second rewind, verify live movement of the original units on both peers."""
+    pairs = [(a, b) for a, b in net.pair_ticks(host, guest) if min(a, b) >= wake]
+    assert len(pairs) >= 40 and pairs[-1][0] - pairs[0][0] >= 120, (wake, pairs)
+    origins = {}
+    moved = set()
+    peak = 0
+    for a, b in pairs:
+        left, right = host[a], guest[b]
+        assert left.bsp == right.bsp == 2
+        assert saved["cleared"].isdisjoint(left.actors.keys() | right.actors.keys())
+        for unit in saved["kept"]:
+            x, y = left.actors[unit], right.actors[unit]
+            assert x["definition"] == y["definition"] and not (x["dead"] or y["dead"])
+            start = origins.setdefault(unit, (x["position"], y["position"]))
+            distance = net.distance(x["position"], y["position"])
+            peak = max(peak, distance)
+            assert distance < .5, (a, b, unit, distance)
+            if min(net.distance(pos[:2], state["position"][:2]) for pos, state in zip(start, (x, y))) > .5:
+                moved.add(unit)
+    assert moved, (wake, pairs[-1], origins)
+    return dict(wake=wake, last=pairs[-1], samples=len(pairs), moved=len(moved), max_error=peak)
+
+
 def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
-                      guest_credit=False, dropship=False, hangar=False, late_hangar=False):
+                      guest_credit=False, dropship=False, hangar=False, late_hangar=False, live_hangar=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -343,7 +367,7 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                                    HALO_NET_COOP_ENEMIES_MULTIPLIER="2" if dropship or hangar else "3")
                     env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
                     if hangar:
-                        # Staging only. Freeze enemy decisions to isolate population and rollback from combat.
+                        # Freeze through population and rollback checks, then exercise the restored squad separately.
                         if continuing:
                             env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
                             env["HALO_NET_COOP_ENEMIES_MODE"] = "none"
@@ -359,6 +383,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                             f"{t+1} (object_teleport (unit (list_get (players) 0)) prison_player0_teleport)|"
                             f"{t+1} (object_teleport (unit (list_get (players) 1)) prison_player1_teleport)|"
                             f"{t+2} (ai_place control_prison_hall_cov/jackals_s)|{t+5} (game_revert)")
+                        if live_hangar and continuing:
+                            env["HALO_NETWORK_TEST_CUES"] += f"|{t+10} (ai true)"
                     elif ending:
                         # Cues count from both players having units, after the insertion.
                         env["HALO_NETWORK_TEST_CUES"] = (
@@ -555,6 +581,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                                 assert x["definition"] == y["definition"] and not (x["dead"] or y["dead"])
                                 assert net.distance(x["position"], y["position"]) < .5, (a, b, unit)
                     result["late"] = dict(after=cutoff, first=first, last=matched[-1], checks=len(together))
+                if live_hangar and continuing:
+                    wake = re.search(r"network test: cue at tick (\d+):\s+\(ai true\)", text(logs[0]))
+                    assert wake and int(wake[1]) >= baseline + 120, (baseline, wake)
+                    result["active"] = _check_hangar_active(*traces, int(wake[1]), hangar_saved, net)
                 return result
             if dropship:
                 if not continuing:
@@ -892,6 +922,7 @@ def test_windows_campaign_sessions():
     FORERUNNER_TEST_COOP_GUEST_CREDIT=1 runs that ending with independent saved profiles on both peers.
     FORERUNNER_TEST_COOP_DROPSHIP=1 checks B30 mid-drop rewinds, Continue, a party wipe and a Ghost replacement.
     FORERUNNER_TEST_COOP_HANGAR=1 checks A50 scaled squads after a BSP change, rewind and Continue.
+    FORERUNNER_TEST_COOP_HANGAR=live resumes enemy decisions after the second rewind.
     FORERUNNER_TEST_COOP_HANGAR=late also joins a fresh third machine after restoring the hangar.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
     """
@@ -917,7 +948,8 @@ def test_windows_campaign_sessions():
     ending = guest_credit or os.environ.get("FORERUNNER_TEST_COOP_ENDING") == "1"
     dropship = os.environ.get("FORERUNNER_TEST_COOP_DROPSHIP") == "1"
     late_hangar = os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "late"
-    hangar = late_hangar or os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "1"
+    live_hangar = os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "live"
+    hangar = live_hangar or late_hangar or os.environ.get("FORERUNNER_TEST_COOP_HANGAR") == "1"
     reserve = 12 if six else 8 if late_hangar or boarding in ("late", "historical") else 6 if hijack or ending else 5
     operation = "multiplayer" if hijack or six or ending or dropship or hangar else "gameplay"
     with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
@@ -961,7 +993,7 @@ def test_windows_campaign_sessions():
                                                     lossy=phase == "restore-loss")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase in ("scaled", "dropship", "hangar"),
-                                                   dropship=dropship, hangar=hangar, late_hangar=late_hangar,
+                                                   dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
                                                    multiple=phase == "profiles", ending=ending, guest_credit=guest_credit)
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
