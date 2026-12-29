@@ -586,6 +586,12 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert "ignores ASCII case" in rules and "rejects ambiguous filenames" in rules
         assert "local:<map>:file:<name>" in rules and "host:<map>:file:<name>" in rules
         assert "gametypes/<name>.toml" in rules and "HALO_SAVE_ROOT" in rules
+        if "gametype_rotation" in catalog["custom_mode"]:
+            rotation = catalog["custom_mode"]["gametype_rotation"]
+            assert rotation["launch"] == "HALO_NETWORK_TEST=host:<map>+<map>:file:<name>,file:<name>"
+            assert rotation["stem_bytes"] == 31 and rotation["path_bytes"] == 127
+            assert rotation["live_edit"] is False
+            assert "HALO_NETWORK_TEST_SCORE" in rotation["rules"]
         if os.name == "nt":
             assert catalog["custom_mode"]["opence_file_bases"].split("|") == [
                 "swat", "infection", "gun_game", "hardcore", "hardcore_ctf", "hardcore_oddball", "hardcore_king"]

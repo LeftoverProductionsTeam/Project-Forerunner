@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## CE private game rotation
+
+ChupathingyCE 9859ec2edb3 still copies the complete variant list into
+a single 64-byte field. Forerunner keeps the original configuration
+strings and validates each name and expanded path separately. Reuses
+[Milenko's file selection](https://github.com/ChupathingyCE/chupathingyce/pull/2967)
+and the existing server rules parser. [Host and file checks](TEST_EVIDENCE.md#ce-private-rotation-handoff)
+passed. Linked multiplayer verification remains open.
+
 ## CE tracing — authored levels under the texture budget
 
 Forerunner now considers a smaller native CE mip when a base, detail,

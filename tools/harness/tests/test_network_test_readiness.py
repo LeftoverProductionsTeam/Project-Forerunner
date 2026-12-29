@@ -74,15 +74,21 @@ def test_local_lobby_reads_selected_rules_on_first_frame():
 
 @pytest.mark.parametrize('case, expected', [
     ('lan-private', 0), ('lan-public', 0), ('lan-mcc', 0), ('lan-no-client', 2), ('lan-no-server', 2),
-    ('rotate', 0), ('classic', 0), ('mcc', 0), ('reject-map', 2),
+    ('rotate', 0), ('long-rotation', 0), ('rotation-limits', 0), ('override', 0),
+    ('classic', 0), ('mcc', 0), ('reject-map', 2),
     ('reject-coop', 2), ('missing', 2), ('invalid', 2),
 ])
 def test_host_selection(case, expected):
     source = read(TEST)
     code = '\n'.join(function(source, name) for name in
-                     ('network_test_variant', 'network_test_select_game', 'network_test_setup_host'))
+                     ('network_test_rotation', 'network_test_map', 'network_test_map_path',
+                      'network_test_variant', 'network_test_select_game', 'network_test_setup_host'))
     status, output = run(build('network_test_rules', (('under_test.inc', code),)), case)
     assert status == expected, output
+    if case == 'override':
+        assert 'game 1 score override 50 -> 5' in output
+    if case == 'long-rotation':
+        assert 'score override' not in output
 
 
 def test_membership_query_available_to_native_builds():

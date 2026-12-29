@@ -1,5 +1,22 @@
 # Spark–Forerunner integration contract status
 
+## CE private game rotations
+
+Check `--spark-authoring` for `custom_mode.gametype_rotation`. Requires
+the Windows CE host changes after 96df28fc001. Pending linked acceptance.
+Use installed multiplayer levels and host-only `gametypes/<stem>.toml`
+files under the private save root, using the existing `gametype_file`
+schema. For example, use `HALO_NETWORK_TEST=host:bloodgulch@ce+sidewinder@ce:file:arena1,file:arena2`
+and leave `HALO_NETWORK_TEST_SCORE` unset. Launch a guest normally.
+
+Use one map per variant for a strict pairing and verify every map is
+installed first. The engine skips missing maps and holds the last
+installed map for extra games. Each expanded map path fits 127 bytes,
+each saved stem 31. Empty entries fail before hosting. Rules are read
+when their game is selected. Verify the loaded title and active score,
+map and engine on both peers. No LiveLink mutation, new network fields
+or content recompilation. Restart the private session to change the list.
+
 ## CE traced material fallback — source after f8cb3f4f7d5
 
 For the Windows CE ray and path previews, retain valid native bitmap

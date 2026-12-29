@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## Streaming Mode — private CE rotations
+
+[Host and parser checks](TEST_EVIDENCE.md#ce-private-rotation-handoff)
+passed for full-length lists, individual entry limits, score overrides
+and host folder lookup. Four new focused cases. Include the two-game
+handoff and `custom_mode.gametype_rotation` in the next linked private
+CE group. No live rotation or installation claimed.
+
 ## Streaming Mode — traced CE texture selection
 
 [Native selection and upload checks](TEST_EVIDENCE.md#ce-traced-texture-budget)
@@ -623,10 +631,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 936 distinct scoped cases passed across revisions.**
+**Grouped verification — 940 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-916 distinct focused cases, nineteen integrated Windows campaign cases
+920 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. Two focused cases cover magazine
 evidence at the first mismatch and isolation across samples. The private tracing cases
 verify provider staging and scene-specific composition checks with

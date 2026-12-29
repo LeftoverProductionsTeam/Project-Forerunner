@@ -220,6 +220,9 @@ def import_menu(tmp_path_factory):
     code += "\n" + function(source, "gametype_files_read_game")
     menu = GAMETYPE_FILES.with_name("menu_functions.c").read_text(encoding="utf-8", errors="surrogateescape")
     code += "\n" + function(menu, "gametype_choose_file")
+    launch = GAMETYPE_FILES.with_name("network_test.c").read_text(encoding="utf-8")
+    for name in ("network_test_rotation", "network_test_map", "network_test_map_path", "network_test_variant"):
+        code += "\n" + function(launch, name)
     # The profile stub is seeded as if a previously saved game type were present.
     folder = tmp_path_factory.mktemp("blam-import")
     driver = folder / "menu.c"
@@ -268,6 +271,8 @@ static int mark(const char *folder, const char *line)
 }
 #define gametype_folder_blam_mark mark
 #define platform_log printf
+#include <limits.h>
+static struct { const char *map_list, *variant_name; short map_count; } network_test;
 long gametype_files_profile_find(const char *title) { return !strcmp(title, "Arena 2") ? 1 : NONE; }
 static long profile_write(const struct server_gametype *game, const char *title)
 {
@@ -306,6 +311,18 @@ int main(int argc, char **argv)
         assert(gametype_folder_create(root, "riders", "base = \"team_slayer\"\nscore_limit = 41\n"));
         assert(gametype_choose_file(0));
         assert(applied == 2 && score == 41 && !entry);
+    } else if (!strncmp(mode, "rotate:", 7)) {
+        char path[128], name[64];
+        assert(network_test_rotation(mode + 7));
+        for (short i = 0; network_test_variant(i, name, sizeof(name)); ++i) {
+            struct game_variant variant;
+            struct game_variant_options options;
+            network_test_map_path(i, path, sizeof(path));
+            assert(!strncmp(name, "file:", 5));
+            assert(gametype_files_read_game(name + 5, &variant, &options));
+            printf("\nselected %s %ls score=%d entry=%d\n", path, variant.human_readable_game_description,
+                   variant.universal_variant.score_to_win, options.entry);
+        }
     } else if (!strncmp(mode, "file:", 5)) {
         struct game_variant variant;
         struct game_variant_options options;
@@ -374,6 +391,24 @@ def test_file_launch_canonical_stem_and_authored_title(import_menu, tmp_path):
     assert "selected Team Ride score=37 entry=1" in import_menu(tmp_path, "file:RIDERS")
     assert "selected " not in import_menu(tmp_path, "file:../riders")
     assert list(tmp_path.iterdir()) == [saved]
+
+
+def test_rotation_resolves_long_stems_from_the_host_folder(import_menu, tmp_path):
+    stem = 'spark_' + 'a' * 24
+    first, second = stem + '1', stem + '2'
+    files = {
+        first: 'name = "First"\nbase = "team_slayer"\nscore_limit = 37\n[vehicles]\nenemy_vehicle_entry = true\n',
+        second: 'name = "Second"\nbase = "team_slayer"\nscore_limit = 61\n',
+    }
+    for key, rules in files.items():
+        (tmp_path / (key + '.toml')).write_text(rules)
+    route = 'rotate:' + first + '@ce+' + second + '@ce:file:' + first + ',file:' + second
+    log = import_menu(tmp_path, route)
+    assert [line for line in log.splitlines() if line.startswith('selected ')] == [
+        f'selected {first}@ce First score=37 entry=1',
+        f'selected {second}@ce Second score=61 entry=0',
+    ]
+    assert {p.stem: p.read_text() for p in tmp_path.iterdir()} == files
 
 
 def test_reload_keeps_last_valid_rules_until_repaired(import_menu, tmp_path):

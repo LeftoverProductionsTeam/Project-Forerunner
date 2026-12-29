@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## CE private rotation handoff
+
+After 96df28fc001, 29 host selection and rotation checks passed in
+2.69 s. Two file selection checks passed in 1.35 s using the Windows
+filesystem, native folder lookup and server TOML parser in a disposable
+save root. Two distinct 31-character stems shared their first 30
+characters. A 69-byte map list and a 73-byte variant list selected
+the matching maps and titles in order. The first game requested a
+score of 37 with enemy vehicle entry, the second 61 without it.
+Both source files were unchanged. The file harness substitutes the
+final variant builder and user interface. A separate host harness
+substitutes the loader and network boundary and checks the published
+engine, options and score. It also verified the explicit 50 to 5
+override and the absence of an override on the ordinary route.
+
+The isolated catalog entry round-tripped through server_json.c.
+Client and dedicated syntax checks passed for both changed C files.
+The three guarded checks used one worker each, sequentially. Peak
+recorded process tree commit 82 MiB, minimum available RAM 9,275 MiB
+and commit 4,717 MiB. Largest end-of-check scratch sample 277,210 bytes.
+No new executable installed. The next grouped CE session must verify
+the linked catalog, lobby transition and both clients' actual scores.
+
 ## CE traced texture budget
 
 The same compiled native layer planner and 11,260-byte allowance

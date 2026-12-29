@@ -5,6 +5,7 @@
    says so once. */
 #include "harness.h"
 #include <stdarg.h>
+#include <limits.h>
 #define _error_silent 0
 #define NETWORK_SERVER_MANAGER_FILE ""
 #define MAXIMUM_NETWORK_MACHINE_COUNT 4
@@ -65,7 +66,7 @@ static void platform_log(const char *format, ...)
 }
 
 /* the test host's state (port/linux/game/network_test.c) */
-static struct { char map_name[64]; short map_entry; short variant_index; } network_test;
+static struct { const char *map_list, *variant_name; short map_count, map_entry, variant_index; } network_test;
 
 /* a dedicated server's (server/src/dedicated.c) */
 #define DEDICATED_ENTRIES 4
@@ -109,7 +110,7 @@ static boolean mcc_ui_network_defer_map(struct network_game_server *server, cons
 
 static void set_list(const char *maps)
 {
-	snprintf(network_test.map_name, sizeof(network_test.map_name), "%s", maps);
+	CHECK(network_test_rotation(maps), "map list refused");
 	network_test.map_entry = 0;
 	network_test.variant_index = 0;
 }
@@ -118,7 +119,7 @@ static void set_list(const char *maps)
 static void next_game(void)
 {
 	network_test.variant_index++;
-	if (network_test.map_entry + 1 < network_test_map_count())
+	if (network_test.map_entry + 1 < network_test.map_count)
 		network_test.map_entry++;
 }
 

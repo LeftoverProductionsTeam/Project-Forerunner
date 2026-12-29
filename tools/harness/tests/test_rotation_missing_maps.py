@@ -43,7 +43,7 @@ def generated(control=None):
     dedicated = read('server/src/dedicated.c')
     code = '\n'.join(
         [f"#define NONE_PLAYABLE_MILLISECONDS {constant(dedicated, 'NONE_PLAYABLE_MILLISECONDS')}"] +
-        [function(test, name) for name in ('network_test_map', 'network_test_map_count', 'network_test_map_path',
+        [function(test, name) for name in ('network_test_rotation', 'network_test_map', 'network_test_map_path',
                                            'network_test_playable_map')] +
         [function(server, 'network_game_server_change_map_name'), function(dedicated, 'playlist_playable')])
     if control:

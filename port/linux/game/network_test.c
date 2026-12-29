@@ -199,6 +199,7 @@ static boolean network_test_direct_address(char const *text, struct direct_addre
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 
 /* players.c's (not in players.h) */
 boolean player_handle_powerup(long player_index, short powerup_type, short duration);
@@ -270,14 +271,16 @@ static struct
 #ifdef NETWORK_TEST_DIRECT
 	struct direct_address direct;
 #endif
-	char map_name[64];
-	char variant_name[64];
+	char map_name[64]; /* find, offer and download */
+	char const *map_list;
+	char const *variant_name;
+	short map_count;
 	/* "local:": a local (split screen) game, not a system link one */
 	boolean local;
 	/* ... the variant of this game, of variant_name's list; and the seconds
 	the last game's scores have been shown */
 	short variant_index;
-	/* ... and the map of this game, of map_name's list (a map that isn't
+	/* ... and the map of this game, of map_list (a map that isn't
 	installed skipped: network_test_playable_map) */
 	short map_entry;
 	real postgame_seconds;
@@ -409,31 +412,69 @@ int network_test_boarding_offer(int hosting)
 }
 #endif
 
-/* the map of the game at the index (of map_name's maps joined by "+", the
-last for the games past them), copied to name */
+/* Keep the complete lists in the immutable config string. config_set_from_text
+ * retains it across settings edits. Validate every entry before the host
+ * publishes the first lobby, so a long name never selects a different file. */
+static boolean network_test_rotation(char const *maps)
+{
+	char const *p = maps, *variants;
+	int count = 0;
+
+	for (;;)
+	{
+		size_t length = strcspn(p, "+:");
+		/* network_game_server_change_map_name takes a 128-byte path.
+		 * Bare multiplayer names expand to levels\test\<name>\<name>. */
+		++count;
+		if (!length || length >= 128 || count > SHRT_MAX ||
+			(!memchr(p, '\\', length) && !memchr(p, '@', length) &&
+			sizeof("levels\\test\\\\") + 2 * length > 128))
+		{
+			platform_log("network test: invalid map at rotation entry %d (empty or path too long)", count);
+			return FALSE;
+		}
+		p += length;
+		if (*p != '+')
+			break;
+		++p;
+	}
+	variants = *p ? p + 1 : "slayer";
+	p = variants;
+	for (int game = 1; ; ++game)
+	{
+		size_t length = strcspn(p, ",");
+		if (!length || length >= 64 || game > SHRT_MAX)
+		{
+			platform_log("network test: invalid game type at rotation entry %d (empty or too long)", game);
+			return FALSE;
+		}
+		p += length;
+		if (!*p)
+			break;
+		++p;
+	}
+	network_test.map_list = maps;
+	network_test.map_count = (short)count;
+	network_test.variant_name = variants;
+	return TRUE;
+}
+
+/* Hold the last map for subsequent variants. Stop before the rules
+ * delimiter, including when a saved rules file itself contains '+'. */
 static void network_test_map(
 	short index,
 	char *name,
 	size_t size)
 {
-	char const *map = network_test.map_name;
-	char const *next;
+	char const *map = network_test.map_list;
+	size_t length = strcspn(map, "+:");
 
-	for (; index > 0 && (next = strchr(map, '+')) != NULL; index--)
-		map = next + 1;
-	snprintf(name, size, "%.*s", (int)strcspn(map, "+"), map);
-}
-
-/* how many maps map_name names */
-static short network_test_map_count(
-	void)
-{
-	char const *map;
-	short count = 1;
-
-	for (map = network_test.map_name; (map = strchr(map, '+')) != NULL; map++)
-		count++;
-	return count;
+	while (index-- > 0 && map[length] == '+')
+	{
+		map += length + 1;
+		length = strcspn(map, "+:");
+	}
+	snprintf(name, size, "%.*s", (int)length, map);
 }
 
 /* a map of the list as the game loads it (copied to path): a level of its
@@ -443,7 +484,7 @@ static void network_test_map_path(
 	char *path,
 	size_t size)
 {
-	char map[64];
+	char map[128];
 
 	network_test_map(index, map, sizeof(map));
 	if (strchr(map, '\\') || strchr(map, '@'))
@@ -461,7 +502,7 @@ static boolean network_test_playable_map(
 	char *path,
 	size_t size)
 {
-	short count = network_test_map_count();
+	short count = network_test.map_count;
 	short entry;
 
 	for (entry = network_test.map_entry; entry < count; entry++)
@@ -507,6 +548,8 @@ static boolean network_test_variant(
 	{
 		size_t length = strcspn(variant, ",");
 
+		if (length >= size)
+			return FALSE;
 		snprintf(name, size, "%.*s", (int)length, variant);
 	}
 	return TRUE;
@@ -518,25 +561,12 @@ static void network_test_read_settings(
 	char const *setting = config_string("debug.network_test");
 
 	network_test.checked = TRUE;
-	if ((!strncmp(setting, "host:", 5) && setting[5]) || (!strncmp(setting, "local:", 6) && setting[6]))
+	if (!strncmp(setting, "host:", 5) || !strncmp(setting, "local:", 6))
 	{
-		char const *map = strchr(setting, ':') + 1;
-		size_t length = strcspn(map, ":");
-		char const *variants = map[length] ? map + length + 1 : "slayer";
-
-		/* Split first so a long map cannot truncate a file name to a
-		 * different valid game type, or silently revert it to Slayer. */
-		if (!length || length >= sizeof(network_test.map_name) || !*variants ||
-			strlen(variants) >= sizeof(network_test.variant_name) || variants[0] == ',' ||
-			strstr(variants, ",,") || variants[strlen(variants) - 1] == ',')
-		{
-			platform_log("network test: invalid map or variant list (empty or too long)");
+		if (!network_test_rotation(strchr(setting, ':') + 1))
 			exit(2);
-		}
 		network_test.mode = _network_test_host;
 		network_test.local = setting[0] == 'l';
-		snprintf(network_test.map_name, sizeof(network_test.map_name), "%.*s", (int)length, map);
-		snprintf(network_test.variant_name, sizeof(network_test.variant_name), "%s", variants);
 	}
 #ifdef NETWORK_TEST_DIRECT
 	else if (!strncmp(setting, "direct:", 7) || !strcmp(setting, "direct"))
@@ -2639,7 +2669,12 @@ static void network_test_select_game(char const *path)
 		platform_log("network test: game %d, %s", network_test.variant_index + 1, variant_name);
 		/* debug.network_test_score: a short game, to test the next */
 		if (network_test.score_to_win > 0)
+		{
+			long authored = variant.universal_variant.score_to_win;
 			variant.universal_variant.score_to_win = network_test.score_to_win;
+			platform_log("network test: game %d score override %ld -> %ld", network_test.variant_index + 1,
+				authored, (long)variant.universal_variant.score_to_win);
+		}
 		player_ui_set_game_variant(&variant);
 		if (has_options)
 			player_ui_set_game_variant_options(&options);
@@ -3336,7 +3371,7 @@ void network_test_update(
 		{
 			network_test.variant_index++;
 			/* (the list's next map; its last for the games past them) */
-			if (network_test.map_entry + 1 < network_test_map_count())
+			if (network_test.map_entry + 1 < network_test.map_count)
 				network_test.map_entry++;
 			network_test.started = FALSE;
 			network_test.played = FALSE; /* Retry the next lobby too (ChupathingyCE 35f118ec3f). */
@@ -3452,7 +3487,7 @@ void network_test_update(
 			/* (a rotation with no map installed here isn't started) */
 			if (!network_test_playable_map(map, sizeof(map)))
 			{
-				platform_log("network test: not hosted: none of the maps %s is installed here", network_test.map_name);
+				platform_log("network test: not hosted: none of the maps %.*s is installed here", (int)strcspn(network_test.map_list, ":"), network_test.map_list);
 				exit(2);
 			}
 			main_set_multiplayer_map_name(map);
@@ -3497,7 +3532,7 @@ void network_test_update(
 				one not installed here skipped) */
 				if (!network_test_playable_map(path, sizeof(path)))
 				{
-					platform_log("network test: not hosted: none of the maps %s is installed here", network_test.map_name);
+					platform_log("network test: not hosted: none of the maps %.*s is installed here", (int)strcspn(network_test.map_list, ":"), network_test.map_list);
 					exit(2);
 				}
 				network_test_select_game(path);
