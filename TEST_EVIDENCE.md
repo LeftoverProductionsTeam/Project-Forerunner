@@ -1,5 +1,39 @@
 # Forerunner test evidence
 
+## CE traced specular colors
+
+After 14d65206c43, patch 0014 applied to a disposable subset of
+OpenRemix 13c3a1001be4 with patches through 0013. The retained SDK
+and provider were not modified. Native CE tag offsets are 0x2A8
+and 0x2B4. The old single peak could not distinguish red and blue
+or recognize a highlight present only at the grazing angle.
+
+* Three focused cases passed in 1.58 s, covering the existing finish
+  and new binding with and without the optional SDK definition.
+  Checked invalid channels, grazing-only response, shared base texture
+  separation, extension chain restoration on failure and neutral fallback.
+* One additional CPU case passed in 0.71 s. Compiled the patch's color
+  packing and angular math in the existing C harness. Checked all 128
+  levels of each 7-bit stop, opposite red and blue endpoints, halfway
+  cosine, white bypass and unrelated flag bits. Count three new cases
+  total. The expanded native highlight case was already counted.
+* Win64 client and server source checks passed with the staged headers.
+  The client also passed with the previous SDK. Provider material,
+  diagnostics and path rendering translation units passed syntax checks.
+  The isolated native authoring block reported both bindings with the
+  staged headers and LiveLink editing disabled for these tags.
+* Unoptimized Vulkan 1.3 G-buffer fragment and standard tracing compute
+  stages compiled and passed SPIR-V validation. The largest observed
+  process-tree commit was 322.8 MiB. Minimum observed available RAM
+  and commit were 9,236 and 4,797 MiB. The largest sampled disposable
+  directory was 989,329 bytes. Temporary groups were removed.
+
+After streaming, include 0014 in the queued private provider and client
+build. Check linked discovery, temporal variants and side-by-side CE
+head-on and grazing views under ray and path modes. Include the existing
+white and striped masks, a neutral control and the baked page check.
+No GPU session, performance measurement or installation in this group.
+
 ## CE private rotation handoff
 
 After 96df28fc001, 29 host selection and rotation checks passed in

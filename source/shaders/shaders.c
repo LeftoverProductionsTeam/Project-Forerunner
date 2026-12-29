@@ -234,7 +234,8 @@ struct shader_environment_definition
 	real specular_brightness;
 	byte reserved_before_specular_color[0x14];
 	real_rgb_color specular_color;
-	byte reserved_before_reflection[0x1C];
+	real_rgb_color specular_parallel_color;
+	byte reserved_before_reflection[0x10];
 	word reflection_flags;
 	byte reserved_before_reflection_brightness[0x22];
 	real view_perpendicular_brightness;
@@ -269,6 +270,8 @@ typedef char shader_environment_specular_flags_offset[
 	offsetof(struct shader_environment_definition, specular_flags) == 0x27C ? 1 : -1];
 typedef char shader_environment_specular_brightness_offset[
 	offsetof(struct shader_environment_definition, specular_brightness) == 0x290 ? 1 : -1];
+typedef char shader_environment_specular_parallel_color_offset[
+	offsetof(struct shader_environment_definition, specular_parallel_color) == 0x2B4 ? 1 : -1];
 typedef char shader_environment_specular_color_offset[
 	offsetof(struct shader_environment_definition, specular_color) == 0x2A8 ? 1 : -1];
 typedef char shader_environment_reflection_flags_offset[
@@ -305,24 +308,40 @@ long shader_environment_base_bitmap_group(const struct shader *shader, boolean *
 	return environment->diffuse.base_map.index;
 }
 
-real shader_environment_specular_strength(const struct shader *shader, boolean *extra_shiny)
+real shader_environment_specular_strength(const struct shader *shader, boolean *extra_shiny, real_rgb_color colors[2])
 {
 	const struct shader_environment_definition *environment;
-	const real_rgb_color *tint;
-	real brightness, peak;
+	const real_rgb_color *tint[2];
+	real brightness, peak = 0.0f;
+	int i;
 
 	*extra_shiny = FALSE;
 	if (!shader || shader->base.type != _shader_type_environment)
 		return 0.0f;
 	environment = SHADER_GET_ENVIRONMENT(shader);
 	brightness = environment->specular_brightness;
-	tint = &environment->specular_color;
-	if (!(brightness > 0.0f && brightness <= FLT_MAX &&
-		tint->red >= 0.0f && tint->green >= 0.0f && tint->blue >= 0.0f))
+	if (!(brightness > 0.0f && brightness <= FLT_MAX))
 		return 0.0f;
-	peak = MAX(tint->red, MAX(tint->green, tint->blue));
+	tint[0] = &environment->specular_color;
+	tint[1] = &environment->specular_parallel_color;
+	for (i = 0; i < 2; ++i)
+	{
+		const real_rgb_color *c = tint[i];
+		if (!(c->red >= 0.0f && c->green >= 0.0f && c->blue >= 0.0f))
+			return 0.0f;
+		peak = MAX(peak, MAX(c->red, MAX(c->green, c->blue)));
+	}
 	if (!(peak > 0.0f && peak <= FLT_MAX))
 		return 0.0f;
+	/* The finish already includes the peak. Normalize both colors together
+	 * so differences in grazing intensity survive without applying gain twice. */
+	if (colors)
+		for (i = 0; i < 2; ++i)
+		{
+			colors[i].red = tint[i]->red / peak;
+			colors[i].green = tint[i]->green / peak;
+			colors[i].blue = tint[i]->blue / peak;
+		}
 	*extra_shiny = TEST_FLAG(environment->specular_flags, _shader_environment_extra_shiny_bit);
 	return MIN(1.0f, peak * brightness);
 }

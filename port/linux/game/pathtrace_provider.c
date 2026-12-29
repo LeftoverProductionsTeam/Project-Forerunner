@@ -163,7 +163,8 @@ static struct
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	int bump_supported;
 	int layer_gloss_supported;
-	int specular_mask_supported;
+	int specular_mask_supported, specular_tint_supported;
+	unsigned int tinted_materials;
 	unsigned int bump_textures, specular_mask_textures;
 #endif
 	char samples_setting[8];
@@ -433,6 +434,9 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 #endif
 #endif
 #endif
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT
+	preview.specular_tint_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_SPECULAR_TINT_BIT_EXT) != 0;
+#endif
 	preview.temporal_statistics = (PFN_remixapi_GetDenoisingStatisticsEXT)GetProcAddress(preview.module,
 		"remixapi_GetDenoisingStatisticsEXT");
 #ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
@@ -581,9 +585,26 @@ static unsigned int texture_size(const struct preview_texture *texture)
 	return texels * sizeof(pixel32);
 }
 
+static int material_has_tint(const struct shader *shader, real_rgb_color colors[2])
+{
+	boolean extra_shiny;
+	int i;
+
+	if (!preview.specular_tint_supported ||
+		shader_environment_specular_strength(shader, &extra_shiny, colors) <= 0.0f)
+		return FALSE;
+	for (i = 0; i < 2; ++i)
+		if (colors[i].red != 1.0f || colors[i].green != 1.0f || colors[i].blue != 1.0f)
+			return TRUE;
+	return FALSE;
+}
+
 static long detail_shader(const struct pathtrace_material *material, struct shader_environment_detail *detail)
 {
-	if (!shader_environment_get_detail(shader_definition_get(material->shader), detail))
+	const struct shader *shader = shader_definition_get(material->shader);
+	real_rgb_color colors[2];
+	/* Different colors can share the same bitmap, peak and roughness. */
+	if (!shader_environment_get_detail(shader, detail) && !material_has_tint(shader, colors))
 		return NONE;
 	/* OpenRemix's detail combiner keeps the base texel's alpha. The same
 	 * authored color layers can therefore be used on cutout materials. */
@@ -607,7 +628,7 @@ static void native_material_finish(const struct pathtrace_material *material, fl
 	int metal = type == _material_hollow_metal || type == _material_thin_metal || type == _material_thick_metal;
 
 	boolean extra_shiny;
-	float highlight = shader_environment_specular_strength(shader, &extra_shiny);
+	float highlight = shader_environment_specular_strength(shader, &extra_shiny, NULL);
 
 	/* Keep dry aggregate broad and preserve the base/detail masks. */
 	*metallic = metal ? 0.55f * reflection : 0.0f;
@@ -1386,6 +1407,36 @@ static void set_environment_sampler(remixapi_MaterialInfo *info)
 	info->wrapModeU = info->wrapModeV = 1;
 }
 
+/* Keep the chain alive until CreateMaterial returns. This also covers
+ * emitters and chart receivers, whose other extensions must stay intact. */
+static remixapi_ErrorCode create_surface_material(const struct pathtrace_material *material,
+	remixapi_MaterialInfo *info, remixapi_MaterialInfoOpaqueEXT *opaque, remixapi_MaterialHandle *handle)
+{
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT
+	real_rgb_color colors[2];
+	if (material_has_tint(shader_definition_get(material->shader), colors))
+	{
+		remixapi_MaterialSpecularTintEXT tint = {0};
+		remixapi_ErrorCode result;
+		tint.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT;
+		tint.pNext = opaque->pNext;
+		tint.perpendicular[0] = colors[0].red;
+		tint.perpendicular[1] = colors[0].green;
+		tint.perpendicular[2] = colors[0].blue;
+		tint.parallel[0] = colors[1].red;
+		tint.parallel[1] = colors[1].green;
+		tint.parallel[2] = colors[1].blue;
+		opaque->pNext = &tint;
+		result = preview.api.CreateMaterial(info, handle);
+		opaque->pNext = tint.pNext;
+		if (result == REMIXAPI_ERROR_CODE_SUCCESS)
+			++preview.tinted_materials;
+		return result;
+	}
+#endif
+	return preview.api.CreateMaterial(info, handle);
+}
+
 static remixapi_MaterialHandle emissive_material(const struct pathtrace_material *material,
 	const struct preview_texture *texture)
 {
@@ -1449,7 +1500,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 #endif
 	}
 	preview.emitters[i].handle = NULL;
-	if (!status(preview.api.CreateMaterial(&info, &preview.emitters[i].handle), "bind BSP radiosity material"))
+	if (!status(create_surface_material(material, &info, &opaque, &preview.emitters[i].handle), "bind BSP radiosity material"))
 		return NULL;
 	preview.masked_materials += MASK_BOUND(opaque, detail);
 	preview.emitters[i].shader = material->shader;
@@ -1531,7 +1582,7 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	}
 	set_environment_sampler(&info);
 	preview.baked_materials[i].handle = NULL;
-	if (status(preview.api.CreateMaterial(&info, &preview.baked_materials[i].handle), "bind native lightmap"))
+	if (status(create_surface_material(material, &info, &opaque, &preview.baked_materials[i].handle), "bind native lightmap"))
 		preview.masked_materials += MASK_BOUND(opaque, detail);
 	preview.baked_materials[i].shader = material->shader;
 	preview.baked_materials[i].chart = (short)chart;
@@ -1606,7 +1657,7 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
 #endif
 #endif
-		if (status(preview.api.CreateMaterial(&info, &texture->material[alpha]), "bind base bitmap"))
+		if (status(create_surface_material(material, &info, &opaque, &texture->material[alpha]), "bind base bitmap"))
 			preview.masked_materials += MASK_BOUND(opaque, detail);
 	}
 	*textured = texture->material[alpha] != NULL;
@@ -1760,7 +1811,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (preview.scene_unlit)
 	{
 		preview.texture_count = 0;
-		preview.layered_textures = preview.masked_materials = 0;
+		preview.layered_textures = preview.masked_materials = preview.tinted_materials = 0;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 		preview.bump_textures = preview.specular_mask_textures = 0;
 #endif
@@ -1817,6 +1868,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (mesh)
 	{
 		unsigned int polished = 0, metals = 0, shared_base = 0, terrain = 0;
+		platform_log("OpenRemix preview: native specular tints on %u materials (%s)", preview.tinted_materials,
+			preview.specular_tint_supported ? "view dependent" : "provider lacks tint binding, scalar finish only");
 		platform_log("OpenRemix preview: authored reflection masks on %u materials", preview.masked_materials);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		unsigned int cutout_layers = 0;
@@ -2245,6 +2298,15 @@ void pathtrace_provider_close(void)
 #endif
 
 /* Discovery must not initialize Vulkan or load a provider DLL. */
+int pathtrace_provider_has_tint_binding(void)
+{
+#if defined(HALO_OPENREMIX_SDK) && defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT)
+	return 1;
+#else
+	return 0;
+#endif
+}
+
 int pathtrace_provider_has_mask_binding(void)
 {
 #if defined(HALO_OPENREMIX_SDK) && defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT)

@@ -460,6 +460,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
             "halo1", "display.world_tracing", "HALO_WORLD_TRACING")
         assert tracing["default"] == "off" and tracing["values"] == "off|ray|path"
         assert isinstance(tracing["rgb_mask_binding_compiled"], bool) and tracing["live_edit"] is False
+        assert isinstance(tracing["specular_tint_binding_compiled"], bool)
         assert "senv" in tracing["formats"] and "provider support" in tracing["readback"]
         link = catalog["live_link"]
         camera = catalog["camera_recording"]

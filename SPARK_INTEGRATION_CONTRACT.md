@@ -87,6 +87,19 @@ Patch 0013 changes only local rendering of existing environment and
 lightmap tags. No Spark format or additional property is required.
 Verify sky contribution without local emitters as well as with them.
 
+Patch 0014 adds `world_tracing.specular_tint_binding_compiled`.
+Treat an absent or false value as unsupported. A true value needs a
+matching provider. Use the existing perpendicular and parallel specular
+RGB colors on opaque `senv` tags, including alpha-tested surfaces.
+Use finite nonnegative components and positive finite specular brightness.
+Both colors share the same peak. Equal white endpoints keep the scalar
+response. A black endpoint suppresses the highlight at that angle.
+The optional RGB mask multiplies the result. These are local display
+properties. Rebuild the map after tag edits. Check `native specular tints`
+for a nonzero material count and `view dependent` in the client log.
+`scalar finish only` means the provider binding is unavailable.
+Isolated discovery passed with 0014 headers. Linked readback is pending.
+
 * Use the existing `shader_environment` (`senv`) on opaque Halo 1 BSP
   surfaces. Set **Bump map is specular mask**, provide an RGB bitmap in
   the bump slot and use finite repeats from 0.0001 to 1024 per axis.

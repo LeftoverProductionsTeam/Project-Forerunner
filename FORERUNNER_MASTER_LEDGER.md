@@ -1,5 +1,12 @@
 # Forerunner engineering checkpoint
 
+## Streaming Mode — traced CE highlight color
+
+[Native color, binding and shader checks](TEST_EVIDENCE.md#ce-traced-specular-colors)
+passed for patch 0014. Three new focused cases. Include the updated
+provider and client in the existing traced-material group. Linked
+discovery, rendered colors and installation remain open.
+
 ## Streaming Mode — private CE rotations
 
 [Host and parser checks](TEST_EVIDENCE.md#ce-private-rotation-handoff)
@@ -631,10 +638,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 940 distinct scoped cases passed across revisions.**
+**Grouped verification — 943 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-920 distinct focused cases, nineteen integrated Windows campaign cases
+923 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. Two focused cases cover magazine
 evidence at the first mismatch and isolation across samples. The private tracing cases
 verify provider staging and scene-specific composition checks with

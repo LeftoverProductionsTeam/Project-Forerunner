@@ -252,6 +252,7 @@ def test_traced_native_highlights(tmp_path):
 #include <assert.h>
 #include <math.h>
 #include <float.h>
+#include <stddef.h>
 #define FALSE 0
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MIN(a,b) ((a)<(b)?(a):(b))
@@ -267,6 +268,7 @@ struct shader_environment_definition {
     float specular_brightness,view_perpendicular_brightness,view_parallel_brightness;
     real_rgb_color specular_color;
     unsigned specular_flags;
+    real_rgb_color specular_parallel_color;
 };
 struct shader { struct {int type; struct {short material_type;} physics;} base;
     struct shader_environment_definition environment; };
@@ -300,9 +302,159 @@ int main(void) {
     s.environment.specular_color.green=NAN;
     native_material_finish(&m,&r,&t);
     assert(t==0 && r==.85f);
+    s.environment.specular_color=(real_rgb_color){0};
+    s.environment.specular_parallel_color=(real_rgb_color){0,.25f,.5f};
+    real_rgb_color colors[2];
+    boolean shiny;
+    assert(shader_environment_specular_strength(&s,&shiny,colors)==.5f && shiny);
+    assert(colors[0].red==0 && colors[1].green==.5f && colors[1].blue==1);
+    s.environment.specular_parallel_color.red=INFINITY;
+    assert(!shader_environment_specular_strength(&s,&shiny,colors));
+    s.environment.specular_parallel_color.red=-1;
+    assert(!shader_environment_specular_strength(&s,&shiny,colors));
+    s.environment.specular_parallel_color.red=0;
     s.base.type=0;
     native_material_finish(&m,&r,&t);
     assert(t==0 && r==.85f);
+}
+""")
+
+
+@pytest.mark.parametrize("tint_sdk", [False, True])
+def test_specular_tint_binding(tmp_path, tint_sdk):
+    """Tinted single-layer materials stay distinct and retain the caller's chain."""
+    from harness import function
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    run_c(tmp_path, ("#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT 15\n" if tint_sdk else "") + r"""
+#include <assert.h>
+#include <stddef.h>
+#define TRUE 1
+#define FALSE 0
+#define NONE -1
+#define REMIXAPI_ERROR_CODE_SUCCESS 0
+typedef int boolean, remixapi_ErrorCode, remixapi_MaterialHandle;
+typedef struct { float red, green, blue; } real_rgb_color;
+typedef struct { const void *pNext; } remixapi_MaterialInfo, remixapi_MaterialInfoOpaqueEXT;
+typedef struct { int sType; const void *pNext; float perpendicular[3], parallel[3]; } remixapi_MaterialSpecularTintEXT;
+struct pathtrace_material {long shader;};
+struct shader_environment_detail {int layers;};
+struct shader {real_rgb_color stops[2];};
+static struct shader tag;
+static const struct shader *shader_definition_get(long id) {assert(id==27); return &tag;}
+static int shader_environment_get_detail(const struct shader *s,struct shader_environment_detail *d) {return d->layers;}
+static float shader_environment_specular_strength(const struct shader *s,boolean *extra,real_rgb_color colors[2]) {
+    colors[0]=s->stops[0]; colors[1]=s->stops[1]; return 1;
+}
+static int chart, colored, error;
+static int submit(remixapi_MaterialInfo *info, remixapi_MaterialHandle *handle) {
+    const remixapi_MaterialInfoOpaqueEXT *opaque=info->pNext;
+    if(colored) {
+        const remixapi_MaterialSpecularTintEXT *t=opaque->pNext;
+        assert(t->sType==15 && t->pNext==&chart && t->perpendicular[0]==1 && t->perpendicular[2]==0);
+        assert(t->parallel[0]==0 && t->parallel[1]==.25f && t->parallel[2]==1);
+    } else assert(opaque->pNext==&chart);
+    return error;
+}
+static struct { int specular_tint_supported,tinted_materials; struct {
+    int (*CreateMaterial)(remixapi_MaterialInfo*,remixapi_MaterialHandle*);
+} api; } preview;
+""" + function(provider,"material_has_tint") + function(provider,"detail_shader") + function(
+        provider,"create_surface_material") + r"""
+int main(void) {
+    struct pathtrace_material m={27};
+    struct shader_environment_detail detail={0};
+    remixapi_MaterialInfoOpaqueEXT opaque={&chart};
+    remixapi_MaterialInfo info={&opaque};
+    remixapi_MaterialHandle handle=0;
+    preview.api.CreateMaterial=submit;
+    tag.stops[0]=(real_rgb_color){1,0,0}; tag.stops[1]=(real_rgb_color){0,.25f,1};
+    assert(detail_shader(&m,&detail)==NONE);
+    assert(!create_surface_material(&m,&info,&opaque,&handle));
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT
+    preview.specular_tint_supported=colored=1;
+    assert(detail_shader(&m,&detail)==27);
+    assert(!create_surface_material(&m,&info,&opaque,&handle));
+    assert(preview.tinted_materials==1 && opaque.pNext==&chart);
+    error=3;
+    assert(create_surface_material(&m,&info,&opaque,&handle)==3);
+    assert(preview.tinted_materials==1 && opaque.pNext==&chart);
+    error=colored=0;
+#endif
+    tag.stops[1]=tag.stops[0]=(real_rgb_color){1,1,1};
+    assert(detail_shader(&m,&detail)==NONE);
+    assert(!create_surface_material(&m,&info,&opaque,&handle));
+    detail.layers=1;
+    assert(detail_shader(&m,&detail)==27);
+}
+""")
+
+
+def test_specular_tint_transport(tmp_path):
+    """Run the patch's packing, flag handling and shader math on the CPU."""
+    from test_hud_button_style import run_c
+    patch = ROOT / "tools/openremix-patches/0014-preserve-view-dependent-specular-colors.patch"
+    added = "\n".join(l[1:] for l in patch.read_text().splitlines()
+                      if l.startswith("+") and not l.startswith("+++"))
+    packing = added.split("auto pack = [](const float *rgb) {")[1].split("      };")[0]
+    fields = added.split("// detail indicator at bit 31 remain independent of the edge color.\n")[1].split("\n    }")[0]
+    stops = added.split("vec3 specularStop(uint code) {")[1].split("\n}")[0]
+    tint = added.split("vec3 tint=vec3(1);")[1].split("\n  }")[0]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+typedef uint32_t uint;
+typedef uint uvec3 __attribute__((ext_vector_type(3)));
+typedef float vec3 __attribute__((ext_vector_type(3)));
+#define finite(v,n) assert(isfinite((v)[0]) && isfinite((v)[1]) && isfinite((v)[2]))
+#define throw return
+#define invalid 0xffffffffu
+#define uint32_t(x) ((uint)(x))
+static uint pack(const float *rgb) {
+""" + packing + r"""
+}
+#define uvec3(x) ((uvec3)(x))
+#define vec3(x) __builtin_convertvector((x),vec3)
+static vec3 specularStop(uint code) {
+""" + stops.replace("uvec3(0u,7u,14u)", "((uvec3){0u,7u,14u})") + r"""
+}
+#undef vec3
+#define vec3(x) ((vec3)(float)(x))
+#define uint(x) ((uint)(x))
+#define float(x) ((float)(x))
+#define mix(a,b,w) ((a)+((b)-(a))*(w))
+#define min(a,b) fminf(a,b)
+#define pow(a,b) power(a,b)
+static vec3 power(vec3 v,vec3 e) {
+    return (vec3){powf(v.x,e.x),powf(v.y,e.y),powf(v.z,e.z)};
+}
+static vec3 shade(uint face,uint edge,float cosine) {
+    struct { uint specularFace,specularEdge; } material={face,edge};
+    float pbr[4]={0,0,1,0};
+    uint decodeOut[4]={0x800000e0u};
+""" + fields + r"""
+    }
+    assert((decodeOut[0]&0x800000ffu)==0x800000e0u);
+    struct { vec3 pbr; uvec3 material; } s={{0,0,pbr[2]},{decodeOut[0],0,0}};
+    vec3 tint=vec3(1);
+""" + tint + r"""
+    }
+    return tint;
+}
+int main(void) {
+    uint face=pack((float[]){1,0,0}),edge=pack((float[]){0,0,1}),white=pack((float[]){1,1,1});
+    assert(white==0x1fffffu && pack((float[]){2,1,1})==invalid);
+    vec3 a=shade(face,edge,1),b=shade(face,edge,0),c=shade(face,edge,.5f);
+    assert(a.x==1 && a.y==0 && a.z==0 && b.x==0 && b.y==0 && b.z==1);
+    assert(fabsf(c.x-powf(.0625f,2.2f))<1e-6f && fabsf(c.z-powf(.9375f,2.2f))<1e-6f);
+    assert(shade(0,white,1).x==0 && shade(white,white,.3f).z==1);
+    for(uint i=0;i<128;i++) {
+        uint triple=i|(i<<7)|(i<<14);
+        assert(fabsf(shade(triple,0,1).x-powf(i/127.f,2.2f))<1e-6f);
+        assert(fabsf(shade(white,triple,0).y-powf(i/127.f,2.2f))<1e-6f);
+    }
+    return 0;
 }
 """)
 

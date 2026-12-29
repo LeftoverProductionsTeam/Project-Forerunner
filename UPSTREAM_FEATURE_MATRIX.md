@@ -122,6 +122,14 @@ temporal inputs when no rays are needed. The matching Win64
 package and rendered comparisons remain open. This does not establish
 LT2 parity, unrestricted per-channel reflectance or dynamic model parity.
 
+[Patch 0014](tools/openremix-patches/0014-preserve-view-dependent-specular-colors.patch)
+implements two specular color stops for traced CE BSP materials.
+[LT2 reference and credits](THIRD_PARTY_NOTICES.md)
+cover the angular response. The provider uses the incident ray at each
+hit and reuses the specular mask path. It does not reproduce LT2's
+entire classic direct-light calculation. CPU and shader checks passed.
+[Provider linkage and visual comparison remain open](TEST_EVIDENCE.md#ce-traced-specular-colors).
+
 ## Development e8c7453806f → aeb8099a8f0
 
 Stable v0.9.3 eda0408063 and Nightly 0b53ca8218 were unchanged at review.

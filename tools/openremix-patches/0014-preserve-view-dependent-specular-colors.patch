@@ -1,0 +1,162 @@
+Subject: Carry authored highlight colors through traced material masks
+Base: https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb
+Upstream: The OpenRemix contributors, Apache-2.0
+
+Forerunner changes after 0001-0013. The optional opaque-material extension
+uses the existing specular-mask history and surface record. The two color
+stops follow Halo CE's shader_environment constants. Independent implementation.
+Behavior reference: g0atbutt, OpenH1/goath1 PR #1763, LT2 specular albedo
+https://github.com/OpenH1/goath1/commit/e00ec7c2f0b8c41bbf997615c707fc4fe2b95464
+--- a/public/include/remix/remix_native_ext.h
++++ b/public/include/remix/remix_native_ext.h
+@@ -1269,6 +1269,17 @@
+ #define REMIXAPI_BACKEND_SPECULAR_MASK_BIT_EXT 0x80000u
+ #define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT ((remixapi_StructType)0x7fff1043)
+ 
++// Forerunner: optional normalized RGB stops for opaque PBR specular
++// response, in display space. Both white is equivalent to omission.
++#define REMIXAPI_BACKEND_SPECULAR_TINT_BIT_EXT 0x100000u
++#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT ((remixapi_StructType)0x7fff1044)
++typedef struct remixapi_MaterialSpecularTintEXT {
++  remixapi_StructType sType;
++  const void *pNext;
++  float perpendicular[3];
++  float parallel[3];
++} remixapi_MaterialSpecularTintEXT;
++
+ #define REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_SCROLL_EXT ((remixapi_StructType)0x7fff101b)
+ typedef struct remixapi_MaterialNormalScrollEXT {
+   remixapi_StructType sType;
+--- a/src/native/api/diagnostics.cpp
++++ b/src/native/api/diagnostics.cpp
+@@ -106,7 +106,8 @@
+                                REMIXAPI_BACKEND_REPEATED_NORMAL_BIT_EXT |
+                                // Modified by Forerunner for Halo CE RGB specular masks.
+                                REMIXAPI_BACKEND_LAYER_GLOSS_BIT_EXT |
+-                               REMIXAPI_BACKEND_SPECULAR_MASK_BIT_EXT;
++                               REMIXAPI_BACKEND_SPECULAR_MASK_BIT_EXT |
++                               REMIXAPI_BACKEND_SPECULAR_TINT_BIT_EXT; // Forerunner
+     return REMIXAPI_ERROR_CODE_SUCCESS;
+   } catch (...) {
+     return REMIXAPI_ERROR_CODE_GENERAL_FAILURE;
+--- a/src/native/scene/types.h
++++ b/src/native/scene/types.h
+@@ -126,6 +126,7 @@
+       bool hasRepeatedNormal = false;
+       // Modified by Forerunner for Halo CE RGB specular masks.
+       bool specularMask = false;
++      uint32_t specularFace = 0x1fffffu, specularEdge = 0x1fffffu; // Forerunner RGB777
+       float normalRepeat[2] = {1.f, 1.f};
+       uint32_t detailFlags = 0;
+       std::shared_ptr<Texture> detailTextures[3];
+--- a/src/native/scene/materials.cpp
++++ b/src/native/scene/materials.cpp
+@@ -193,6 +193,24 @@
+         (opaque && (pbr ? pbr->enabled != 0
+                        : material->roughness > 0 || material->metallic > 0 || material->roughnessTexture ||
+                              material->metallicTexture || (material->normalTexture && !material->hasRepeatedNormal)));
++    // Forerunner: quantize only after validating both opaque PBR color stops.
++    if (const auto *tint = static_cast<const remixapi_MaterialSpecularTintEXT *>(
++            extension(info.pNext, REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT))) {
++      if (!opaque || !material->pbr)
++        throw invalid;
++      auto pack = [](const float *rgb) {
++        finite(rgb, 3);
++        uint32_t bits = 0;
++        for (unsigned i = 0; i < 3; ++i) {
++          if (rgb[i] < 0 || rgb[i] > 1)
++            throw invalid;
++          bits |= uint32_t(rgb[i] * 127.f + .5f) << (7 * i);
++        }
++        return bits;
++      };
++      material->specularFace = pack(tint->perpendicular);
++      material->specularEdge = pack(tint->parallel);
++    }
+     finite(&info.emissiveColorConstant.x, 3);
+     finite(&info.emissiveIntensity, 1);
+     if (info.emissiveIntensity < 0 || info.emissiveColorConstant.x < 0 || info.emissiveColorConstant.y < 0 ||
+@@ -244,6 +262,7 @@
+              a.selfIlluminationScale == b.selfIlluminationScale && a.roughnessTexture == b.roughnessTexture &&
+              a.metallicTexture == b.metallicTexture && a.normalTexture == b.normalTexture &&
+              a.hasRepeatedNormal == b.hasRepeatedNormal && a.specularMask == b.specularMask &&
++             a.specularFace == b.specularFace && a.specularEdge == b.specularEdge &&
+              a.bakedIrradiance == b.bakedIrradiance && a.detailFlags == b.detailFlags &&
+              std::equal(a.detailTextures, a.detailTextures + 3, b.detailTextures) &&
+              std::equal(a.detailRepeat, a.detailRepeat + 3, b.detailRepeat,
+--- a/src/native/pathtrace/frame_tables.h
++++ b/src/native/pathtrace/frame_tables.h
+@@ -78,6 +78,13 @@
+     pbr[2] = material.pbr ? 1.f : 0.f;
+     const auto decode = scene::materialDecode(material);
+     decodeOut[0] = decode.flags;
++    // Forerunner: retain the exact 0/1 PBR flag for uncolored surfaces.
++    // Otherwise pbr.z is an exact integer 2..2097153. Flags 0..7 and the
++    // detail indicator at bit 31 remain independent of the edge color.
++    if (material.specularFace != 0x1fffffu || material.specularEdge != 0x1fffffu) {
++      pbr[2] = float(material.specularFace + 2u);
++      decodeOut[0] |= material.specularEdge << 8;
++    }
+     // A translucent body: its refractive index and measurement distance, half
+     // floats in pbr[3] (scene.glsl thickSheet); zero for everything else.
+     if (material.transmission && material.transmittanceDistance > 0) {
+--- a/src/native/pathtrace/shaders/scene.glsl
++++ b/src/native/pathtrace/shaders/scene.glsl
+@@ -237,11 +237,23 @@
+ // Modified by Forerunner for Halo CE RGB specular masks.
+ // Halo shader_environment uses either a tangent normal or a repeated RGB
+ // specular map, in addition to the independent diffuse gloss combiner.
+-vec3 materialSpecularMask(Surface s,vec2 uv) {
++// Forerunner: recover the two stops from the existing surface record.
++// Interpolate authored colors before linearization. Mask texels are linear.
++vec3 specularStop(uint code) {
++  return vec3((uvec3(code) >> uvec3(0u,7u,14u)) & 127u) / 127.;
++}
++vec3 materialSpecularMask(Surface s,vec2 uv,float cosine) {
++  vec3 tint=vec3(1);
++  if(s.pbr.z>=2.) {
++    vec3 face=specularStop(uint(s.pbr.z)-2u);
++    vec3 edge=specularStop(s.material.x>>8);
++    float c2=min(cosine*cosine,1.);
++    tint=pow(mix(edge,face,c2*c2),vec3(2.2));
++  }
+   uint slot=s.textureState.y;
+-  if((slot&0x80000000u)==0u)return vec3(1);
++  if((slot&0x80000000u)==0u)return tint;
+   vec2 repeat=unpackHalf2x16(floatBitsToUint(s.pbr.w));
+-  return clamp(textureGrad(textures[nonuniformEXT((slot&0x7fffffffu)-1u)],
++  return tint*clamp(textureGrad(textures[nonuniformEXT((slot&0x7fffffffu)-1u)],
+                            uv*repeat,uvGradX*repeat,uvGradY*repeat).rgb,0.,1.);
+ }
+ // primaryPrevious is RGBA32F. White retains the original 0/1 history bit.
+--- a/src/native/pathtrace/shaders/gbuffer.frag
++++ b/src/native/pathtrace/shaders/gbuffer.frag
+@@ -96,7 +96,9 @@
+   outPbr=vec4(s.pbr.z!=0?rm.x:-1,rm.y,encodeGeometricNormal(n));
+   outAlbedo=vec4(albedo.rgb+self,albedo.a);
+   // Modified by Forerunner for Halo CE RGB specular masks.
+-  outPrevious=vec4(previousPosition,packMaskHistory(materialSpecularMask(s,uv),s.previousVertices!=0));
++  // Forerunner: the authored tint uses the smooth surface before bump perturbation.
++  vec3 mask=materialSpecularMask(s,uv,dot(smoothNormal,normalize(-direction)));
++  outPrevious=vec4(previousPosition,packMaskHistory(mask,s.previousVertices!=0));
+   outEmission=vec4(emission,triangleIdentity>0?triangleIdentity:-selfShare(albedo.rgb,self));
+ #endif
+ }
+--- a/src/native/pathtrace/shaders/pathtrace.comp
++++ b/src/native/pathtrace/shaders/pathtrace.comp
+@@ -261,7 +261,6 @@
+   {
+     vec3 w=vec3(1-bary.x-bary.y,bary);
+     vec2 uv=s.vertices.v[s.indices.i[tri]].uv.xy*w.x+s.vertices.v[s.indices.i[tri+1]].uv.xy*w.y+s.vertices.v[s.indices.i[tri+2]].uv.xy*w.z;
+-    hit.specularMask=materialSpecularMask(s,uv);
+     hit.ng=hit.n;hit.wo=-direction;hit.rm=materialParameters(s,uv,hit.color.rgb,gloss);hit.pbr=s.pbr.z!=0;
+     vec2 ua=s.vertices.v[s.indices.i[tri]].uv.xy;
+     vec2 ub=s.vertices.v[s.indices.i[tri+1]].uv.xy;
+@@ -269,6 +268,7 @@
+     vec3 normal=vertexNormal(s.vertices.v[s.indices.i[tri]])*w.x+
+       vertexNormal(s.vertices.v[s.indices.i[tri+1]])*w.y+vertexNormal(s.vertices.v[s.indices.i[tri+2]])*w.z;
+     normal=shadingNormal(transpose(mat3(rayQueryGetIntersectionWorldToObjectEXT(query,true)))*normal,hit.ng,hit.wo);
++    hit.specularMask=materialSpecularMask(s,uv,dot(normal,hit.wo)); // Forerunner
+     hit.n=materialNormal(s,uv,materialBasis(normal,model*vec4(b-a,0),model*vec4(c-a,0),ub-ua,uc-ua),hit.wo);
+   }
+   hit.decal=enableDecals&&decalSurface(s);hit.decalMode=(s.state.w>>7)&3u;hit.blendedDraw=(s.state.w&2)!=0;hit.blended=blendedAtAlpha(s,hit.color.a);hit.cacheable=(s.state.w&16)!=0;

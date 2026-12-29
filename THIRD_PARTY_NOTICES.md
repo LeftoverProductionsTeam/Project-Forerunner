@@ -76,6 +76,14 @@ Forerunner's [patch 0012](tools/openremix-patches/0012-sample-halo-specular-mask
 adapts the pinned OpenRemix material and Vulkan shading code for Halo CE
 RGB reflection masks and correct material reuse. [Patch 0013](tools/openremix-patches/0013-keep-outdoor-light-on-baked-receivers.patch)
 corrects the lighting shortcut added by Forerunner in bc8d77cdc46.
+[Patch 0014](tools/openremix-patches/0014-preserve-view-dependent-specular-colors.patch)
+adds view-dependent CE specular color. Forerunner implemented the
+provider extension, packing and shading independently from the native
+CE color stops. The LT2 color response was checked against g0atbutt's
+[OpenH1/goath1 e00ec7c2f0b8c41bbf997615c707fc4fe2b95464](https://github.com/OpenH1/goath1/commit/e00ec7c2f0b8c41bbf997615c707fc4fe2b95464)
+([PR 1763](https://github.com/OpenH1/goath1/pull/1763), AGPL-3.0-or-later).
+No OpenH1 code was copied into OpenRemix.
+
 These are local modifications. Retain the original notices and modified-file credits.
 
 Before distributing any build, match the license materials and corresponding source to its actual components and modifications. Include the build scripts and applicable relinking materials for statically linked libraries such as FFmpeg. Private validation does not establish redistribution permission.
