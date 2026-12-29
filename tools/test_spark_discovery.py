@@ -1227,6 +1227,23 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
     assert launches[-1] == ("lighting tracing", "path", pin, b"isolatedOpenRemix-LICENSE.txt")
 
 
+def test_material_views_require_both_positions_in_order(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+
+    monkeypatch.setattr(p, "lighting_frame_stats", lambda *args: {"frames": 1500})
+    def check(first, second):
+        (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + "".join(
+            f"network test: tick {tick} player 0: | local 0 camera ({x} 18.2 -1.3)\n"
+            for tick, x in ((600, first), (1200, second))))
+        p.record_playtest_result(tmp_path, tmp_path, "vulkan", False, 0,
+                                 standalone=True, material_views=True)
+
+    for pair in ((-5.5, -3.7), (-3.7, -3.7), (0, -5.5)):
+        with pytest.raises(RuntimeError, match="Missing fixed material camera"):
+            check(*pair)
+    check(-3.7, -5.5)
+
+
 def test_trace_receipt_requires_matching_composite(tmp_path, monkeypatch):
     import forerunner_playtest as p
 

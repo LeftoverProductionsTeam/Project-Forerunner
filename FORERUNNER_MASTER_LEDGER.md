@@ -2,11 +2,11 @@
 
 ## CE Vulkan private provider
 
-[Patch 0014 build and rendered checks](TEST_EVIDENCE.md#ce-private-0014-rendering)
-passed linked tint discovery and combined mask/tint composition for
-striped Ray, white Ray and striped Path. White Path stopped under GPU
-pressure. Match the floor camera across Classic, Ray and Path before
-accepting visible channel response. Keep release pins unchanged.
+[Fixed floor comparison](TEST_EVIDENCE.md#ce-fixed-floor-comparison)
+passed on the private 0014 provider. Both Ray and Path showed channel
+response at matched overhead and grazing views against the Classic
+camera reference. White Path completed under guard. Release identity
+and wider material parity remain open. Keep release pins unchanged.
 
 ## CE Windows verification resumed
 

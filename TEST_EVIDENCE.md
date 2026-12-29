@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## CE fixed floor comparison
+
+Private Vulkan, 640x480 capped at 30 FPS, tick 1680 in all five runs.
+Use reflection_probes(fixed_views=True) on 59be0cda and --material-views
+during standalone lighting capture. Camera positions at ticks 600 and
+1500 matched (-3.7,18.2,-1.3) then (-5.5,18.2,-1.3) at log precision.
+Classic 81eb734fed21 verified manually from logs and frames. Four traced
+runs used the private client/provider identified below and checked both
+positions, live BSP composition, RGB upload and specular tints. Three
+focused tests passed including missed and reversed cameras.
+
+| Cache | Mode | Session | 1% low FPS | P99/max ms |
+| --- | --- | --- | ---: | --- |
+| 34583c05fbb0 | Classic | mfxfl60b | 29.46 | 33.78/34.57 |
+| 34583c05fbb0 | Ray | bnfzuaxx | 27.89 | 33.83/55.81 |
+| dd1051ee0c9b | Ray | i67atx_3 | 29.49 | 33.77/34.24 |
+| 34583c05fbb0 | Path | b3xffqyi | 29.45 | 33.80/34.29 |
+| dd1051ee0c9b | Path | f5r81wkf | 29.46 | 33.79/34.87 |
+
+Mean absolute RGB change between striped and white in 90,000 floor
+pixels [140,500) x [180,430), 8-bit BMP, top-down. Frame 600 overhead
+Ray 2.453/2.695/2.638 and Path 2.454/2.695/2.638. Frame 1500 grazing
+Ray 0.698/2.054/3.261 and Path 0.698/2.055/3.266. This verifies visible
+mask response on tag 2352, without isolating tint from all other shading.
+Peak traced job commit 3736.5 MiB, peak desktop VRAM delta 1008 MiB.
+No uncapped benchmark or installed parity claim.
+
 ## CE private 0014 rendering
 
 Win64 CE private link of bf3cddb98c objects (embedded identity 978bb046)

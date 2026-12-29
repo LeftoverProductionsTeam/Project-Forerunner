@@ -869,7 +869,7 @@ def spark_campaign_inputs(path, sources, inputs, parsed):
 
 def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False,
                      world_tracing=None, provider_sha=None, require_rgb_masks=False, require_specular_tints=False,
-                     private_tracing_build=None):
+                     private_tracing_build=None, material_views=False):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
@@ -916,6 +916,8 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
                 inputs[key] = target
     parsed = {}
     standalone = lighting and not selected_mode and not candidate and not os.path.lexists(sidecar)
+    if material_views and (not standalone or installed or renderer != "vulkan"):
+        raise ValueError("Material views require a standalone development Vulkan lighting capture")
     if campaign:
         del sources["mode"]
         chapters = spark_campaign_inputs(path, sources, inputs, parsed)
@@ -1031,6 +1033,10 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             if mode.get("runtimeMode", mode.get("mode")) != "extraction":
                 raise ValueError("The default trial requires the paired Extraction mode")
             receipt["sparkRevision"] = candidate.get("sparkRevision")
+    if material_views:
+        if folder != "maps_ce":
+            raise ValueError("Material views require CE609 camera points")
+        receipt["materialViews"] = ["qa_overhead", "qa_grazing"]
     if world_tracing:
         receipt["worldTracingRequested"] = world_tracing
         if require_rgb_masks:
@@ -1149,8 +1155,9 @@ def lighting_frame_stats(path, expected_ce):
 
 def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None,
                            *, standalone=False, campaign=None, package=None, world_tracing=None,
-                           require_rgb_masks=False, require_specular_tints=False):
+                           require_rgb_masks=False, require_specular_tints=False, material_views=False):
     actual = None
+    camera_ticks = {}
     last_tick = 0
     trace_events = []
     trace_scene = None
@@ -1204,6 +1211,14 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                     trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
                 last_tick = max(last_tick, int(tick[1]))
+                if material_views and (camera := re.search(r" local 0 camera \(([^)]+)\)", line)):
+                    xyz = camera[1].split()
+                    for name, x, low, high in (("qa_overhead", -3.66, 150, 600),
+                                                ("qa_grazing", -5.52, 820, 1500)):
+                        if low <= int(tick[1]) <= high and len(xyz) == 3 and all(
+                                abs(float(value) - target) <= 0.051
+                                for value, target in zip(xyz, (x, 18.2, -1.3))):
+                            camera_ticks[name] = int(tick[1])
             # Only a completed native tag load identifies the played package.
             match = re.search(r"(?:^|: )mcc: loaded (.+ \([1-9]\d* tags(?:, [1-9]\d* bytes of runtime tags)?\))\s*$", line)
             if match:
@@ -1213,6 +1228,10 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
     if trace_events:
         result["traceEvents"] = trace_events
     problems = []
+    if material_views:
+        result["materialCameraTicks"] = camera_ticks
+        if len(camera_ticks) != 2:
+            problems.append("Missing fixed material camera positions. Check qa_overhead and qa_grazing.")
     if standalone:
         result["lastPlayerTick"] = last_tick
         result["framesAfterWarmup"] = lighting_frame_stats(logs / "frames.csv", expected_ce)
@@ -1429,6 +1448,11 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                    HALO_FRAME_TIMES=str(logs / "frames.csv"), HALO_EXIT_AFTER="65",
                                    HALO_SCREENSHOT_EVERY="300", HALO_SCREENSHOT_LIMIT="7",
                                    HALO_NO_AUDIO="1", HALO_HIDDEN_WINDOW="1")
+                if receipt.get("materialViews"):
+                    environment.pop("HALO_TEST_INPUT", None)
+                    environment["HALO_NETWORK_TEST_CUES"] = (
+                        "1 (camera_control true)|1 (camera_set qa_overhead 0)|"
+                        "24 (camera_set qa_grazing 0)")
             if standalone or (watch and watch.compact):
                 environment.update(HALO_WINDOW_SIZE="640x480", HALO_DISPLAY_MODE="windowed",
                                    HALO_FULLSCREEN="0", HALO_MAX_FPS="30", HALO_NO_VSYNC="1")
@@ -1452,6 +1476,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                standalone=standalone, campaign=campaign, world_tracing=receipt.get("worldTracingRequested"),
                                require_rgb_masks=receipt.get("requireRgbMasks", False),
                                require_specular_tints=receipt.get("requireSpecularTints", False),
+                               material_views=bool(receipt.get("materialViews")),
                                package=sources["map"].parent.name if campaign else None)
 
 ARK_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
@@ -1559,6 +1584,8 @@ def main():
     parser.add_argument("--provider-sha256", type=str.lower, help="pin the private OpenRemix build for a tracing check")
     parser.add_argument("--private-tracing-build", type=Path,
                         help="use a matching isolated build/qa-remix-* client, DLL and notices with --provider-sha256")
+    parser.add_argument("--material-views", action="store_true",
+                        help="compare CE test cameras qa_overhead and qa_grazing during Vulkan lighting capture")
     parser.add_argument("--check-lighting", action="store_true", help="inspect first gameplay BSP and decoded lightmaps")
     parser.add_argument("--spark-map", type=Path, help="privately play a Spark map and mode pair or ordered CampaignInfo.json")
     parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
@@ -1567,6 +1594,8 @@ def main():
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
+    if args.material_views and (not args.spark_map or args.private_extraction or args.installed):
+        parser.error("--material-views requires a private development --spark-map capture")
     if args.private_tracing_build and (not args.provider_sha256 or not args.world_tracing or args.installed):
         parser.error("--private-tracing-build requires --provider-sha256 and --world-tracing without --installed")
     if args.require_specular_tints and not args.world_tracing:
@@ -1607,7 +1636,7 @@ def main():
             launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting, installed=args.installed,
                              world_tracing=args.world_tracing, provider_sha=args.provider_sha256,
                              require_rgb_masks=args.require_rgb_masks, require_specular_tints=args.require_specular_tints,
-                             private_tracing_build=args.private_tracing_build)
+                             private_tracing_build=args.private_tracing_build, material_views=args.material_views)
             return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file

@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def reflection_probes(source, tmp_path):
+def reflection_probes(source, tmp_path, *, fixed_views=False):
     """Make a matched white and striped pair for private CE rendering checks."""
     import hashlib
     import struct
@@ -30,6 +30,18 @@ def reflection_probes(source, tmp_path):
     paths = []
     for label, values in (("rgb", colors), ("white", (0xffff,) * 8)):
         builder = ce.Builder(cache)
+        if fixed_views:
+            # CE609 scnr.cutscene_camera_points. Look across the same
+            # horizontal 2352 floor at z=-2 from two incidence angles.
+            cameras = cache.tags[cache.by_id[cache.scenario]]["base"] + 0x4F0
+            assert builder.get(cameras) == 0
+            # With yaw zero the native camera pitches around the floor's Y axis.
+            points = b"".join(struct.pack("<4x32s4x7f36x", name, x, 18.2, -1.3,
+                                          0, pitch, 0, 1.22173)
+                              for name, x, pitch in ((b"qa_overhead", -3.66, -1.48),
+                                                     (b"qa_grazing", -5.52, -0.35)))
+            builder.put(cameras, 2)
+            builder.put(cameras + 4, builder.append_tags(points))
         pixels = b"".join(struct.pack("<H", value) * 8 for value in values) * 64
         offset = ce.HEADER_SIZE + len(builder.prefix)
         builder.prefix += pixels
