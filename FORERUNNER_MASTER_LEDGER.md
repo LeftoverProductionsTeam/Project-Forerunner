@@ -1,5 +1,14 @@
 # Forerunner engineering checkpoint
 
+## CE Windows verification resumed
+
+Build tooling 0b5cbfcb6d passed 22 tests with one symlink test skipped.
+Guarded Win64 compilation found the SDK and reported the compiler failure
+directly. Clang 23.1.5 crashed optimizing network_test_rotation in
+network_test.c at release settings. No parser experiment retained.
+Keep the private two-game handoff, linked discovery, rendered material
+checks and promotion open. No gameplay requirement closed by this check.
+
 ## Streaming Mode — Ark OpenGL exposure
 
 [Patch 0075 applied to the pinned files](TEST_EVIDENCE.md#ark-gl-meter-queue).
