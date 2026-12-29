@@ -4340,14 +4340,26 @@ static boolean main_loop_iteration(
 	int config_boolean(char const *name);
 	long config_integer(char const *name);
 	static int diagnostics_enabled = -1;
+	static double previous_loop_end, previous_present_end, diagnostic_tail;
+	static unsigned long skipped_loops, paused_loops;
+	static long hitch_threshold;
 	boolean frame_diagnostics;
+	boolean presented = FALSE;
 	double frame_start, stage_start;
 	double tick_ms = 0.0, render_ms = 0.0, throttle_ms = 0.0, present_ms = 0.0;
 
 	if (diagnostics_enabled < 0)
-		diagnostics_enabled = config_integer("debug.frame_hitches") > 0 || config_boolean("debug.gpu_stats");
+	{
+		hitch_threshold = config_integer("debug.frame_hitches");
+		diagnostics_enabled = hitch_threshold > 0 || config_boolean("debug.gpu_stats");
+	}
 	frame_diagnostics = diagnostics_enabled && !main_globals.main_menu_scenario_loaded;
 	frame_start = frame_diagnostics ? main_frame_diagnostic_time() : 0.0;
+	if (hitch_threshold > 0 && !frame_diagnostics)
+	{
+		previous_loop_end = previous_present_end = diagnostic_tail = 0.0;
+		skipped_loops = paused_loops = 0;
+	}
 #define MAIN_DIAGNOSTIC_BEGIN() if (frame_diagnostics) stage_start = main_frame_diagnostic_time()
 #define MAIN_DIAGNOSTIC_END(duration) if (frame_diagnostics) duration = main_frame_diagnostic_time() - stage_start
 #else
@@ -4923,6 +4935,9 @@ static boolean main_loop_iteration(
 				MAIN_DIAGNOSTIC_BEGIN();
 				profile_scope(main_present_section, main_present_frame();)
 				MAIN_DIAGNOSTIC_END(present_ms);
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+				presented = TRUE;
+#endif
 				HALO_PERF_END(_halo_perf_present);
 			}
 		}
@@ -4946,11 +4961,37 @@ static boolean main_loop_iteration(
 	/* Join and map initialization can stall before the first present. */
 	if (frame_diagnostics)
 	{
-		double total = main_frame_diagnostic_time() - frame_start;
+		double end = main_frame_diagnostic_time();
+		double total = end - frame_start;
+		/* A long interval between presents can span many update-only loops
+		 * or a blocking log write after the previous loop's final sample. */
+		if (hitch_threshold > 0)
+		{
+			if (previous_loop_end && frame_start - previous_loop_end >= hitch_threshold)
+				platform_log("gameplay loop gap: %.1f ms, previous diagnostic output %.1f ms",
+					frame_start - previous_loop_end, diagnostic_tail);
+			if (presented)
+			{
+				if (previous_present_end && end - previous_present_end >= hitch_threshold)
+					platform_log("gameplay present gap: %.1f ms, %lu skipped loops (%lu paused), current loop %.1f ms",
+						end - previous_present_end, skipped_loops, paused_loops, total);
+				previous_present_end = end;
+				skipped_loops = paused_loops = 0;
+			}
+			else
+			{
+				++skipped_loops;
+				if (shell_application_is_paused())
+					++paused_loops;
+			}
+			previous_loop_end = end;
+		}
 		if (total > 20.0)
 			platform_log("slow gameplay loop: %.1f ms; tick %.1f, render %.1f, throttle %.1f, present %.1f, other %.1f",
 				total, tick_ms, render_ms, throttle_ms, present_ms,
 				total - tick_ms - render_ms - throttle_ms - present_ms);
+		if (hitch_threshold > 0)
+			diagnostic_tail = main_frame_diagnostic_time() - end;
 	}
 #endif
 #undef MAIN_DIAGNOSTIC_BEGIN
