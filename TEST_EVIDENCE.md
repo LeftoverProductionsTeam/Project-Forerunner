@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## CE traced color fixture
+
+Read-only check after 9daabc5de81. The installed CE Fissurefall input
+`59be0cda8bc90d27bf0b2b66ca4fcedba81a0dcd91ea74f1270deac7341a6b77`
+has 11 environment tags. Eight have positive finite specular strength
+and distinct channels or endpoints. The existing mask comparison already
+provides two different floor responses. No new map copy is needed.
+
+| Tag | Perpendicular RGB | Parallel RGB |
+| --- | --- | --- |
+| 2352 geph_metal_plate_floor_ext | 0.867, 0.867, 0.867 | 0.396, 0.455, 0.988 |
+| 2361 timberland_metal_plate_floor | 0.439, 0.643, 0.663 | 0.443, 0.400, 0.318 |
+
+Both use brightness 1. Values are rounded authored colors before
+normalization, masking and lighting. Use 2352 on the white control
+to check the shift toward blue at grazing angles, then compare the
+striped mask. Keep 2361 as the independent normal-map control.
+Cache readback used 0.39 s and 26.9 MiB peak tree commit. This is
+input evidence only. No additional cases counted.
+
 ## CE traced specular colors
 
 After 14d65206c43, patch 0014 applied to a disposable subset of
