@@ -50,6 +50,14 @@ Verify sky contribution without local emitters as well as with them.
   A requested ray check requires zero and a path check requires one or
   two on the captured scene followed by composition. Without an explicit
   request a Vulkan capture alone still permits raster rendering.
+* For CE exports authored with an RGB reflection mask, add
+  `--require-rgb-masks` to the ray or path check. This optional
+  validation requires a positive, complete repeated-mask upload on
+  the captured map and BSP, then composition with visible BSP coverage.
+  `launch.json` records `requireRgbMasks`. Each `rgbMaskComposites` entry
+  in `result.json` reports map, BSP, indirect bounces and mask count.
+  Omit the switch for maps without these masks and for Classic.
+  It changes no asset, renderer setting or network behavior.
 * Require the provider's repeated-normal and RGB-mask capabilities.
   Check `traceEvents` for `native RGB reflection masks` uploaded/requested
   for the intended map and BSP, then check composition before the HUD.

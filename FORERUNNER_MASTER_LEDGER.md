@@ -19,7 +19,9 @@ After Streaming Mode ends, resume the pending checks under the shared guard.
   on Elongation, Guardian and Sandbox with the existing baselines.
 * Resume the [tracing build](TEST_EVIDENCE.md#ce-traced-materials--shader-build-stopped-by-the-memory-guard)
   with enough measured commit headroom for shader optimization.
-  Check both masks in Classic, Ray and Path with the matched provider.
+  Compare both inputs in Classic, Ray and Path. Use the matched
+  provider and [strict RGB receipt](TEST_EVIDENCE.md#ce-rgb-tracing-receipt--fixture-checks)
+  with `--require-rgb-masks` on the two traced modes only.
   Keep installed files unchanged until their acceptance gates pass.
 
 ## CE late-join count — software checks

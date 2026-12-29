@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## CE RGB tracing receipt — fixture checks
+
+Extended the private staging and tracing cases in
+`tools/test_spark_discovery.py`. Three passed in 0.78 s with
+synthetic logs and a synthetic frame. The one-worker job used
+53.6 MiB peak tree commit. Minimum available RAM 8,542 MiB,
+commit 4,465 MiB. Final scratch sample 16,627 bytes, disposed.
+The strict option accepted a complete 3/3 upload in Ray and Path.
+It rejected gloss fallback, partial and zero counts, stale uploads,
+wrong scenes, zero coverage and mismatched bounce modes. Ordinary
+checks still accept maps without these masks. This verifies the
+receipt only. The optimized provider and image comparison remain open.
+
 ## Private Win64 0eebd4dcab5
 
 Before the streaming hold, recompiled 80 client objects from the existing

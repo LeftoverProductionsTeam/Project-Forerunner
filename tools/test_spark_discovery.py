@@ -1171,6 +1171,7 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
         report = json.loads((Path(env["HALO_LOG_ROOT"]) / "launch.json").read_text())
         for name in p.OPENREMIX_FILES:
             assert p.file_checksum(cwd / name) == report[name]["sha256"]
+        assert report.get("requireRgbMasks", False) == (env.get("HALO_WORLD_TRACING") == "ray")
         launches.append((operation, env.get("HALO_WORLD_TRACING"), report["remix.dll"]["sha256"],
                          (cwd / p.OPENREMIX_FILES[1]).read_bytes()))
         return SimpleNamespace(returncode=0)
@@ -1187,7 +1188,9 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
     trial = p.file_checksum(candidate["remix.dll"])
     p.launch_spark_map(*args)
     p.launch_spark_map(*args, installed=True, world_tracing="path")
-    p.launch_spark_map(*args, provider_sha=trial, world_tracing="ray")
+    with pytest.raises(ValueError, match="requires --world-tracing"):
+        p.launch_spark_map(*args, require_rgb_masks=True)
+    p.launch_spark_map(*args, provider_sha=trial, world_tracing="ray", require_rgb_masks=True)
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         p.launch_spark_map(*args, provider_sha=approved, world_tracing="ray")
     with pytest.raises(ValueError, match="development tracing"):
@@ -1213,9 +1216,10 @@ def test_trace_receipt_requires_matching_composite(tmp_path, monkeypatch):
     done = "OpenRemix preview: live BSP composited before the HUD at 640x480 (2 BSP coverage draws)\n"
     start = "OpenRemix preview: trial@ce BSP 2 uses 1 indirect bounces at 1 samples per pixel\n"
 
-    def check(trace, mode="path"):
+    def check(trace, mode="path", *, masks=False):
         (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + trace)
-        p.record_playtest_result(tmp_path, tmp_path, "vulkan", True, 0, expected_ce="trial", world_tracing=mode)
+        p.record_playtest_result(tmp_path, tmp_path, "vulkan", True, 0, expected_ce="trial",
+                                 world_tracing=mode, require_rgb_masks=masks)
 
     for trace in ("", start, done + start, start + start.replace("trial", "other") + done,
                   start.replace("BSP 2", "BSP 0") + done, start.replace("1 indirect", "0 indirect") + done):
@@ -1224,6 +1228,23 @@ def test_trace_receipt_requires_matching_composite(tmp_path, monkeypatch):
     check(start + done)
     check(start.replace("1 indirect", "2 indirect") + done)
     check(start.replace("1 indirect", "0 indirect") + done, "ray")
+
+    upload = "OpenRemix preview: native RGB reflection masks 3/3 uploaded for TRIAL@ce BSP 2 (repeated mask)\n"
+    fallback = upload.replace("repeated mask", "provider lacks RGB masks, using gloss only")
+    for middle in ("", fallback, upload + fallback, upload.replace("3/3", "0/0"),
+                   upload.replace("3/3", "2/3"), upload.replace("TRIAL", "OTHER"),
+                   upload.replace("BSP 2", "BSP 3"), upload + start):
+        with pytest.raises(RuntimeError, match="No complete RGB mask"):
+            check(start + middle + done, masks=True)
+    for trace in (upload + start + done, start + done + upload,
+                  start + upload + done.replace("2 BSP", "0 BSP"),
+                  start.replace("1 indirect", "0 indirect") + upload + done + start + done):
+        with pytest.raises(RuntimeError, match="No complete RGB mask"):
+            check(trace, masks=True)
+    check(start + upload + done, masks=True)
+    result = json.loads((tmp_path / "result.json").read_text())
+    assert result["rgbMaskComposites"] == [["trial@ce", 2, 1, 3]]
+    check(start.replace("1 indirect", "0 indirect") + upload + done, "ray", masks=True)
 
 
 def test_vulkan_receipt_distinguishes_trace_from_native_fallback(tmp_path):
