@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+## Wizard timed multiplayer comparison
+
+[Host-only rules and magazine evidence](TEST_EVIDENCE.md#ce-wizard-magazine-comparison-and-installed-map-admission)
+passed the timed comparison without artificial ammo. One round differed
+during fire. Kill-driven peer progression remains open.
+
 ## CE tracing update gate
 
 [Explicit provider staging](TEST_EVIDENCE.md#ce-provider-staging-and-update-integrity)
@@ -115,7 +121,7 @@ After Streaming Mode ends, resume the pending checks under the shared guard.
   requested players, keeps the legacy timeout for an unknown count
   and requires matching private support for independent regions.
   Measure from the first admitted player through the host start tick.
-  Include the Wizard Gun Game comparison with magazine records and
+  Check Wizard Gun Game kill progression with magazine records and
   no artificial ammunition. Check SWAT, Hardcore and the combination
   with a Chupathingy host. Retain a legacy client control, verify
   host rules and ensure neither unqualified mode is advertised.

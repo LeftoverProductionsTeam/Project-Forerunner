@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## CE Wizard magazine comparison and installed map admission
+
+Private Win64 ddf3a52f SHA256 1bebc3944fb178c683b152e6f3426795ba18f3f963548bf7acac88cd1a6525bb.
+Native --spark-check-map accepted installed megaworld_19_extraction_supply
+(c0837526 / 3ebc17a6, extraction) and zombie_apocalypse_restored
+(941c55ae / 10ff8461, zombieSurvival). Admission only.
+
+Wizard e782ad19, two local D3D11 peers at 640x480 capped 30, profiles
+7 and 8, AIM and ITEMS enabled, no event injection or artificial ammo.
+New host-only file:hostrules SHA256 6476656514141b44d3bbb871e84eff83ee259fceb91cf6e5576c3fd3425b042a
+(Gun Game, 38, one minute, weakest_first, melee demotes). Prior file
+unavailable. Both resolved target 8 and game over at tick 1830.
+67 records each, net_compare 60 seconds at offset zero, 120 position
+pairs, max error 0.06525 world units, no comparison failures. At tick
+120 both pistols had reserve 48, loaded 2 on host vs 1 on guest,
+last shots 116/115 vs 118/118. No claim of exact magazine equality.
+No kills, deaths or weapon advancement. QA trees ran 80.89/79.97 s,
+peak commit 2545.2/2539.8 MiB, minimum free RAM/commit 18150/24491 MiB,
+desktop VRAM peak delta 284 MiB. Temporary match workspace disposed.
+
 ## CE provider staging and update integrity
 
 b220832707 passed 16 focused checks covering the private selection path
