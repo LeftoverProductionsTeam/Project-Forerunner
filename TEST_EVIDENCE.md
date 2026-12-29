@@ -1,5 +1,29 @@
 # Forerunner test evidence
 
+## CE Vulkan frame gap follow-up
+
+Win64 046c9be1ec, 0b4872d4907f8470b05378232d01407bf5147e12db0381e05660405bb448d94d
+against 355bd377, Path 34583c05fbb0, same 640x480 30 FPS capture. The new
+Win32 counters distinguish skipped/paused loops from time after loop-end
+measurement. Incremental build 11.27 s, peak job commit 201.1 MiB.
+
+- dk87w0nn tick 1680. Both camera frames at samples 390/1290. 1552 warm
+  frames, 30.00 FPS, 29.82 low 1%, P95/P99/max 33.411/33.463/33.657 ms.
+  Peak job commit 3752.9 MiB. No long gap in this run.
+- wlasifpj extended target 180 s stopped by guard at 84.45 s (99% GPU,
+  1268 MiB free). Partial only. Last tick 2250. 2098 warm frames, 29.96
+  FPS, 25.69 low 1%, P95/P99/max 33.415/33.500/140.502 ms. Peak commit
+  3706.5 MiB. Observed 22.77 CPU seconds over 67.83 s, sampled peak
+  working set 1183.8 MiB. Worst gap at 53.8 s had no skipped/paused
+  loops. Swap and pacing 124.3 ms of 135.1 ms Vulkan presentation.
+  Neither measurement explains the prior multi-second gaps.
+
+ddf3a52f39, 1bebc3944fb178c683b152e6f3426795ba18f3f963548bf7acac88cd1a6525bb
+built in 7.86 s, 223.4 MiB peak commit. At 67 ms, one of 3594 loop and
+present phase messages in dk87w0nn would qualify instead of logging each
+normal capped frame. Raw frame recording unchanged. No speed claim.
+8yhyokec stopped by the guard at 8.28 s (97% GPU). No gameplay pass.
+
 ## CE matched provider and stall hold
 
 Standard cef3d6bc (0b88d51eb3b3) with 0014 (355bd37709cb), Path mode,

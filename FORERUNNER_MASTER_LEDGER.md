@@ -7,8 +7,9 @@ reports both bindings and rendered scalar fallback with d3cfd526.
 [Matched private 0014 run](TEST_EVIDENCE.md#ce-matched-provider-and-stall-hold)
 passed the floor comparison with 355bd377. Hold promotion for 9.52 and
 17.61 second stalls. The second capture lacked the grazing frame and
-fails the corrected check. Isolate the time between gameplay loops and
-presentation before assigning a cause.
+fails the corrected check. [Frame gap follow-up](TEST_EVIDENCE.md#ce-vulkan-frame-gap-follow-up)
+saw one 124.3 ms swap/pacing delay but did not isolate the multi-second
+stalls. Resume the guarded 180 s run on ddf3a52f when contention clears.
 
 ## CE Vulkan private provider
 
