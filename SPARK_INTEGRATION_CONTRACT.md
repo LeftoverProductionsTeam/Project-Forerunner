@@ -131,6 +131,18 @@ Isolated discovery passed with 0014 headers. Linked readback is pending.
   in `result.json` reports map, BSP, indirect bounces and mask count.
   Omit the switch for maps without these masks and for Classic.
   It changes no asset, renderer setting or network behavior.
+* For a CE609 export with nonwhite specular colors, add
+  `--require-specular-tints` to the same private check. Use the client
+  containing the per-BSP tint log and the matching patch 0014 provider.
+  Rebuild the map for changes to native shader_environment colors.
+  Reload the map to test. No LiveLink override, host rule or new map field.
+  `requireSpecularTints` in launch.json requests a positive view-dependent
+  binding count for the captured scene. The result's `specularTintComposites`
+  records map, BSP, indirect bounces and tinted material count. With both
+  switches, `tracedMaterialComposites` records map, BSP, bounces, mask count
+  and tint count together. Separate visits cannot satisfy the combined check.
+  Both modes require a positive resolution and at least one coverage draw.
+  Older clients lacking the map-specific tint log cannot verify this check.
 * Require the provider's repeated-normal and RGB-mask capabilities.
   Check `traceEvents` for `native RGB reflection masks` uploaded/requested
   for the intended map and BSP, then check composition before the HUD.

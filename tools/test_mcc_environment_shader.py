@@ -681,6 +681,62 @@ int main(void) {
     subprocess.run([str(binary)], check=True)
 
 
+def test_trace_composite_per_residency(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    bg = (ROOT / "port/linux/src/d3d8_bgfx.inl").read_text()
+    submit = function(bg, "bg_pathtrace_composite")
+    assert submit.index("bgfx_submit(") < submit.index("pathtrace_provider_report_composite(")
+    assert submit.index("pathtrace_provider_report_composite(") < submit.index("if (!bg_pathtrace.shown)")
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+#define HALO_OPENREMIX_SDK
+#define REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+#define TRUE 1
+#define FALSE 0
+static int reports, releases;
+#define platform_log(...) (++reports)
+static void release(void *p) { assert(p); ++releases; }
+struct preview_texture { void *handle, *shared_base, *material[2]; };
+static struct {
+    void *mesh;
+    struct { void (*DestroyMesh)(void*), (*DestroyLight)(void*), (*DestroyMaterial)(void*), (*DestroyTexture)(void*); } api;
+    struct { void *handle; } emitters[1], local_lights[1];
+    struct preview_texture textures[2];
+    unsigned int emitter_count, texture_count, local_light_count, baked_sections, fixture_sections;
+    unsigned int generated_base_mips, fixture_triangles, bump_textures, specular_mask_textures;
+    unsigned int texture_bytes, mipmapped_textures, texture_levels, layered_textures;
+    unsigned int masked_materials, tinted_materials, composite_reported;
+    float fixture_weight;
+} preview;
+''' + function(provider, "retire_bsp") + function(provider, "pathtrace_provider_report_composite") + r'''
+int main(void) {
+    preview.api.DestroyMesh = preview.api.DestroyTexture = release;
+    preview.mesh = &preview;
+    preview.textures[0].handle = preview.textures[1].handle = &preview;
+    preview.textures[1].shared_base = preview.textures;
+    preview.texture_count = 2;
+    preview.masked_materials = preview.tinted_materials = preview.specular_mask_textures = 3;
+    pathtrace_provider_report_composite(640,480,0);
+    assert(!reports);
+    pathtrace_provider_report_composite(640,480,7);
+    pathtrace_provider_report_composite(640,480,8);
+    assert(reports==1);
+    retire_bsp();
+    assert(releases==2 && !preview.masked_materials && !preview.tinted_materials && !preview.specular_mask_textures);
+    pathtrace_provider_report_composite(640,480,2);
+    assert(reports==1);
+    preview.mesh = &preview;
+    pathtrace_provider_report_composite(640,480,2);
+    assert(reports==2);
+    return 0;
+}
+''')
+
+
 def test_trace_upload_plan(tmp_path):
     from harness import function, structure
     compiler = shutil.which("clang")
@@ -692,6 +748,7 @@ def test_trace_upload_plan(tmp_path):
 #include <assert.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
 #define TRUE 1
 #define FALSE 0
 #define NONE -1
@@ -707,6 +764,7 @@ typedef struct {
 } remixapi_TextureInfo;
 #define status(success,context) (success)
 #define terrain_relief(p,w,h) assert(0)
+#define platform_log(...) ((void)0)
 static int capture(remixapi_TextureInfo *info,int *handle) {
     assert(info->width==512 && info->height==1 && info->dataSize==2048 && info->mipLevels==1);
     assert(!info->pNext && *(unsigned int*)info->data==77);
@@ -766,7 +824,9 @@ static unsigned find_texture(const struct pathtrace_material *m, struct preview_
 """ + function(provider, "texture_level_texels") + function(provider, "texture_size") + function(
         provider, "base_bitmap_upload_size") + function(provider, "select_native_level") + function(
         provider, "plan_data_bitmap") + function(provider, "read_texture_pixels") + function(
-        provider, "plan_texture") + function(provider, "upload_texture") + function(provider, "can_bind_chart") + r"""
+        provider, "plan_texture") + function(provider, "upload_texture") + function(
+        provider, "fit_native_bases") + function(provider, "upload_planned_textures") + function(
+        provider, "can_bind_chart") + r"""
 int main(void) {
     struct preview_mesh mesh={0};
     struct pathtrace_material m={0};
@@ -792,6 +852,28 @@ int main(void) {
     reduced.width=4096; reduced.native_level=0; large.mipmap_count=1;
     assert(!select_native_level(&reduced,4096,FALSE));
     struct bitmap_data base={1024,1,1,1536,data};
+    /* Authored charts already take all but 3 KiB. The last base has no
+       smaller mip. Its 1 KiB must be reserved before the 4 KiB upload. */
+    struct bitmap_data fixed={256,1,0,256,data};
+    preview.texture_count=2;
+    preview.textures[0]=(struct preview_texture){.bitmap=&base,.width=1024,.height=1};
+    preview.textures[1]=(struct preview_texture){.bitmap=&fixed,.width=256,.height=1};
+    assert(fit_native_bases(maximum_preview_texture_bytes)==maximum_preview_texture_bytes);
+    assert(!preview.textures[0].native_level);
+    assert(fit_native_bases(maximum_preview_texture_bytes+2048)==maximum_preview_texture_bytes);
+    assert(preview.textures[0].native_level==1 && preview.textures[0].width==512);
+    assert(!preview.textures[1].native_level && base.width==1024 && fixed.width==256);
+    assert(fit_native_bases(maximum_preview_texture_bytes+1)==maximum_preview_texture_bytes+1);
+    preview.texture_bytes=maximum_preview_texture_bytes-3071;
+    assert(!upload_planned_textures()); /* no partial CreateTexture on an impossible plan */
+    assert(!preview.textures[0].handle && !preview.textures[1].handle);
+    preview.textures[0].native_level=0; preview.textures[0].width=1024;
+    preview.textures[0].shared_base=&preview.textures[1];
+    assert(fit_native_bases(maximum_preview_texture_bytes+1)==maximum_preview_texture_bytes+1);
+    preview.textures[0].shared_base=NULL; preview.textures[0].mcc_resource=data;
+    assert(fit_native_bases(maximum_preview_texture_bytes+1)==maximum_preview_texture_bytes+1);
+    memset(preview.textures,0,sizeof(preview.textures));
+    preview.texture_count=0;
     struct preview_texture fallback={.bitmap=&base,.width=1024,.height=1};
     preview.api.CreateTexture=capture;
     preview.texture_bytes=maximum_preview_texture_bytes-2048;

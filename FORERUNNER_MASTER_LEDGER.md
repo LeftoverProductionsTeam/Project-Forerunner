@@ -23,6 +23,16 @@ join session check a missing CE map and a verified playlist using Ask
 and Never, including each prompt's remembered answer. Keep the installed
 profile separate from the test profile.
 
+## Streaming Mode — CE material residency
+
+[Three existing offline Spark cases](TEST_EVIDENCE.md#ce-material-residency)
+passed with new negative controls. No new case counted. The source
+now budgets native base images before uploading and clears per-region
+material counts on retirement. Queue `test_trace_upload_plan` and
+`test_trace_composite_per_residency` with the next guarded native batch.
+Use both material flags on the existing Fissurefall check. Include a
+region change without a target resize. Native and rendered results pending.
+
 ## Streaming Mode — traced CE highlight color
 
 [Native color, binding and shader checks](TEST_EVIDENCE.md#ce-traced-specular-colors)

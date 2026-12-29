@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## CE material residency
+
+Offline on local main after dc39eac9008. Three existing
+`tools/test_spark_discovery.py` cases passed in 0.76 s using
+16,348 bytes of disposable fixture files. The shared lease was released
+and the workspace removed. Launch staging used a simulated process.
+The receipt requires nonzero coverage. It rejects unrelated tint
+reports, scalar fallback and masks and tints from separate visits.
+The shader and draw path were not executed in these checks.
+
+The pending native upload case reserves 3 KiB after charts for
+a 4 KiB CE base with a 2 KiB authored level and a fixed 1 KiB base.
+One byte less must decline before starting either upload. The
+retirement case checks two-region reporting and one destruction of
+a shared base. Both are source fixtures awaiting native execution.
+For the rendered group combine `--require-rgb-masks` and
+`--require-specular-tints` on the existing color fixture. Confirm
+the tint and neutral control visually, including after a BSP reload.
+
 ## CE traced color fixture
 
 Read-only check after 9daabc5de81. The installed CE Fissurefall input

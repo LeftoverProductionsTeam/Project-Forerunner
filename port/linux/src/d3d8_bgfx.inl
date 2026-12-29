@@ -5960,11 +5960,10 @@ static int bg_pathtrace_composite(void)
 	bg.view_used = TRUE;
 	target->written = ++bg.write_serial;
 
+	pathtrace_provider_report_composite(bg_pathtrace.width, bg_pathtrace.height, bg_pathtrace_coverage_draws);
 	if (!bg_pathtrace.shown)
 	{
 		bg_pathtrace.shown = TRUE;
-		platform_log("OpenRemix preview: live BSP composited before the HUD at %ux%u (%u BSP coverage draws)",
-			bg_pathtrace.width, bg_pathtrace.height, bg_pathtrace_coverage_draws);
 		if (*config_string("debug.screenshot_directory"))
 			halo_test_screenshot();
 	}

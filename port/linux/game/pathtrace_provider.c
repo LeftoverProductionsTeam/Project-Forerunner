@@ -163,10 +163,11 @@ static struct
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	int bump_supported;
 	int layer_gloss_supported;
-	int specular_mask_supported, specular_tint_supported;
-	unsigned int tinted_materials;
+	int specular_mask_supported;
 	unsigned int bump_textures, specular_mask_textures;
 #endif
+	int specular_tint_supported, composite_reported;
+	unsigned int tinted_materials;
 	char samples_setting[8];
 	remixapi_MeshHandle mesh;
 	int bsp_double_sided;
@@ -339,7 +340,9 @@ static void retire_bsp(void)
 		preview.api.DestroyTexture(preview.detail_bitmaps[i].handle);
 	preview.detail_bitmap_count = 0;
 #endif
-	preview.texture_count = preview.texture_bytes = preview.mipmapped_textures = preview.texture_levels = preview.emitter_count = preview.layered_textures = 0;
+	preview.texture_count = preview.texture_bytes = preview.mipmapped_textures = preview.texture_levels = preview.emitter_count = 0;
+	preview.layered_textures = preview.masked_materials = preview.tinted_materials = 0;
+	preview.composite_reported = FALSE;
 }
 
 void pathtrace_provider_invalidate_scene(void)
@@ -1316,9 +1319,40 @@ static void bind_texture_details(const struct preview_texture *texture,
 #define MASK_BOUND(opaque, detail) ((opaque).roughnessTexture != NULL)
 #endif
 
+/* CE images have one upload level. Unlike an MCC chain, reducing one
+ * changes the source view rather than its first GPU mip. Fit all owners
+ * before uploading any of them, including late images with no smaller
+ * level. Keep the original CE resolution whenever the bases already fit. */
+static uint64_t fit_native_bases(uint64_t total)
+{
+	while (total > maximum_preview_texture_bytes)
+	{
+		uint64_t before = total;
+		unsigned int i = preview.texture_count;
+
+		/* One level per owner per pass, in reverse upload order. */
+		while (i && total > maximum_preview_texture_bytes)
+		{
+			struct preview_texture *texture = &preview.textures[--i];
+			unsigned int size, smaller;
+			if (texture->shared_base || texture->mcc_resource)
+				continue;
+			size = texture_size(texture);
+			if (size <= sizeof(pixel32))
+				continue;
+			smaller = select_native_level(texture, size - 1, FALSE);
+			if (smaller)
+				total -= size - smaller;
+		}
+		if (before == total)
+			break;
+	}
+	return total;
+}
+
 /* Choose coarser mips for the largest images before the upload loop spends
  * the budget in BSP material order. */
-static void upload_planned_textures(void)
+static int upload_planned_textures(void)
 {
 	unsigned int i, base_budget = maximum_preview_texture_bytes;
 	uint64_t total = preview.texture_bytes;
@@ -1369,6 +1403,13 @@ static void upload_planned_textures(void)
 		++largest->mip;
 		total -= largest_size - texture_size(largest);
 	}
+	total = fit_native_bases(total);
+	if (total > maximum_preview_texture_bytes)
+	{
+		platform_log("OpenRemix preview: %s BSP %d needs %llu bytes for charts and minimum base images (budget %u); keeping native rendering",
+			preview.map, preview.bsp, (unsigned long long)total, (unsigned int)maximum_preview_texture_bytes);
+		return FALSE;
+	}
 	/* Reserve every planned base image before spending the remainder on
 	 * generated mips. Never trade a material's base texture for more mips. */
 	for (i = 0; i < preview.texture_count; ++i)
@@ -1383,7 +1424,15 @@ static void upload_planned_textures(void)
 		}
 	}
 	for (i = 0; i < preview.texture_count; ++i)
+	{
 		upload_texture(&preview.textures[i]);
+		if (!preview.textures[i].handle)
+		{
+			platform_log("OpenRemix preview: %s BSP %d base image %u unavailable; keeping native rendering",
+				preview.map, preview.bsp, i);
+			return FALSE;
+		}
+	}
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	/* Let authored normals have first choice, while leaving a share of
@@ -1397,6 +1446,7 @@ static void upload_planned_textures(void)
 	for (i = 0; i < preview.texture_count; ++i)
 		upload_texture_details(&preview.textures[i]);
 #endif
+	return TRUE;
 }
 
 static void set_environment_sampler(remixapi_MaterialInfo *info)
@@ -1820,7 +1870,13 @@ static int upload_bsp(const struct structure_bsp *structure)
 			preview.map, preview.bsp);
 		return TRUE;
 	}
-	upload_planned_textures();
+	if (!upload_planned_textures())
+	{
+		free(upload);
+		retire_bsp();
+		preview.native_only = TRUE;
+		return TRUE;
+	}
 	for (i = 0; i < upload->planned; ++i)
 		if (!upload_surface(upload, &upload->sections[i]))
 			break;
@@ -1868,7 +1924,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (mesh)
 	{
 		unsigned int polished = 0, metals = 0, shared_base = 0, terrain = 0;
-		platform_log("OpenRemix preview: native specular tints on %u materials (%s)", preview.tinted_materials,
+		platform_log("OpenRemix preview: native specular tints on %u materials for %s BSP %d (%s)",
+			preview.tinted_materials, preview.map, preview.bsp,
 			preview.specular_tint_supported ? "view dependent" : "provider lacks tint binding, scalar finish only");
 		platform_log("OpenRemix preview: authored reflection masks on %u materials", preview.masked_materials);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
@@ -2296,6 +2353,22 @@ void pathtrace_provider_close(void)
 {
 }
 #endif
+
+/* Only a submitted composite proves coverage. A new resident BSP can
+ * reuse the same shared frame and render target as the previous one. */
+void pathtrace_provider_report_composite(unsigned int width, unsigned int height, unsigned int draws)
+{
+#ifdef HALO_OPENREMIX_SDK
+	if (!preview.composite_reported && preview.mesh && width && height && draws)
+	{
+		platform_log("OpenRemix preview: live BSP composited before the HUD at %ux%u (%u BSP coverage draws)",
+			width, height, draws);
+		preview.composite_reported = TRUE;
+	}
+#else
+	(void)width; (void)height; (void)draws;
+#endif
+}
 
 /* Discovery must not initialize Vulkan or load a provider DLL. */
 int pathtrace_provider_has_tint_binding(void)

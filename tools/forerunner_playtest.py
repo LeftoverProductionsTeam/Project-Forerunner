@@ -868,10 +868,12 @@ def spark_campaign_inputs(path, sources, inputs, parsed):
 
 
 def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False,
-                     world_tracing=None, provider_sha=None, require_rgb_masks=False):
+                     world_tracing=None, provider_sha=None, require_rgb_masks=False, require_specular_tints=False):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
+    if require_specular_tints and not world_tracing:
+        raise ValueError("Specular tint validation requires --world-tracing ray or path")
     if require_rgb_masks and not world_tracing:
         raise ValueError("RGB reflection mask validation requires --world-tracing ray or path")
     if world_tracing is not None and (world_tracing not in ("ray", "path") or renderer != "vulkan"
@@ -1023,6 +1025,8 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         receipt["worldTracingRequested"] = world_tracing
         if require_rgb_masks:
             receipt["requireRgbMasks"] = True
+        if require_specular_tints:
+            receipt["requireSpecularTints"] = True
     run_private_pair(root, inputs, sources, pins, receipt, renderer, lighting,
                      pinned_trial=bool(candidate and "map" in fixed))
 
@@ -1135,14 +1139,14 @@ def lighting_frame_stats(path, expected_ce):
 
 def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None,
                            *, standalone=False, campaign=None, package=None, world_tracing=None,
-                           require_rgb_masks=False):
+                           require_rgb_masks=False, require_specular_tints=False):
     actual = None
     last_tick = 0
     trace_events = []
     trace_scene = None
     composites = []
-    rgb_uploaded = 0
-    rgb_composites = []
+    rgb_uploaded = tinted = 0
+    material_composites = []
     loaded = []
     incomplete = False
     with (logs / "runtime.log").open(encoding="utf-8", errors="replace") as stream:
@@ -1157,7 +1161,16 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                 scene = re.match(r"(.+) BSP (-?\d+) uses (\d+) indirect bounces at ", message)
                 if scene:
                     trace_scene = (scene[1].casefold(), int(scene[2]), int(scene[3]))
-                    rgb_uploaded = 0
+                    rgb_uploaded = tinted = 0
+                elif "continuing with the native raster" in message:
+                    trace_scene = None
+                    rgb_uploaded = tinted = 0
+                elif message.startswith("native specular tints "):
+                    tinted = 0
+                    tint = re.fullmatch(r"native specular tints on ([1-9]\d*) materials for "
+                                        r"(.+) BSP (-?\d+) \(view dependent\)", message)
+                    if tint and trace_scene and (tint[2].casefold(), int(tint[3])) == trace_scene[:2]:
+                        tinted = int(tint[1])
                 elif message.startswith("native RGB reflection masks "):
                     # Only count the current upload, never an earlier residency or a gloss fallback.
                     rgb_uploaded = 0
@@ -1166,14 +1179,17 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                     if (masks and trace_scene and (masks[3].casefold(), int(masks[4])) == trace_scene[:2]
                             and int(masks[1]) == int(masks[2])):
                         rgb_uploaded = int(masks[1])
-                elif trace_scene and message.startswith("live BSP composited before the HUD at "):
+                elif trace_scene and re.fullmatch(
+                        r"live BSP composited before the HUD at [1-9]\d*x[1-9]\d* \([1-9]\d* BSP coverage draws\)", message):
                     if len(composites) < 32 and trace_scene not in composites:
                         composites.append(trace_scene)
-                    if (rgb_uploaded and len(rgb_composites) < 32
-                            and re.search(r"at [1-9]\d*x[1-9]\d* \([1-9]\d* BSP coverage draws\)$", message)):
-                        rgb_composites.append((*trace_scene, rgb_uploaded))
+                    # Both bindings must precede this draw in the same residency.
+                    entry = (*trace_scene, rgb_uploaded, tinted)
+                    if (rgb_uploaded or tinted) and len(material_composites) < 32 and entry not in material_composites:
+                        material_composites.append(entry)
                 if len(trace_events) < 32 and (scene or any(term in message for term in (
-                        "native irradiance", "native RGB reflection masks", "composited before the HUD",
+                        "native irradiance", "native RGB reflection masks", "native specular tints",
+                        "composited before the HUD",
                         "keeping native", "continuing with the native raster", "path tracing status"))):
                     trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
@@ -1232,10 +1248,22 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
             if not any(matches_scene(*scene) for scene in composites):
                 problems.append(f"No {world_tracing} composite for the captured BSP. Check provider, GPU and runtime.log")
             if require_rgb_masks:
+                rgb_composites = [entry[:4] for entry in material_composites if entry[3]]
                 result.update(requireRgbMasks=True, rgbMaskComposites=rgb_composites)
                 if not any(matches_scene(*entry[:3]) for entry in rgb_composites):
                     problems.append("No complete RGB mask upload composited for the captured BSP. "
                                     "Check the authored mask flag, bitmap, UV repeats and provider support")
+            if require_specular_tints:
+                tints = [(*entry[:3], entry[4]) for entry in material_composites if entry[4]]
+                result.update(requireSpecularTints=True, specularTintComposites=tints)
+                if not any(matches_scene(*entry[:3]) for entry in tints):
+                    problems.append("No view-dependent specular tint composited for the captured BSP. "
+                                    "Check the authored reflection colors and provider tint support")
+                elif require_rgb_masks:
+                    both = [entry for entry in material_composites if entry[3] and entry[4]]
+                    result["tracedMaterialComposites"] = both
+                    if not any(matches_scene(*entry[:3]) for entry in both):
+                        problems.append("RGB masks and specular tints must be composited together in one BSP visit")
         if expected_map and "scene" in audit:
             if not header:
                 problems.append("Invalid lighting capture header. Check lighting.obj and the selected runtime")
@@ -1413,6 +1441,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         record_playtest_result(logs, stage, renderer, lighting, result.returncode, expected_mcc, expected_ce,
                                standalone=standalone, campaign=campaign, world_tracing=receipt.get("worldTracingRequested"),
                                require_rgb_masks=receipt.get("requireRgbMasks", False),
+                               require_specular_tints=receipt.get("requireSpecularTints", False),
                                package=sources["map"].parent.name if campaign else None)
 
 ARK_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
@@ -1513,6 +1542,8 @@ def main():
                         help="smoke the incremental Windows64 build on the installed maps and install it")
     parser.add_argument("--renderer", choices=("gl", "vulkan", "d3d11"), help="private Spark renderer")
     parser.add_argument("--world-tracing", choices=("ray", "path"), help="require a traced Vulkan lighting capture")
+    parser.add_argument("--require-specular-tints", action="store_true",
+                        help="require a view-dependent specular tint on the traced BSP before composition")
     parser.add_argument("--require-rgb-masks", action="store_true",
                         help="require full RGB reflection mask uploads on the traced BSP before composition")
     parser.add_argument("--provider-sha256", type=str.lower, help="pin the private OpenRemix build for a tracing check")
@@ -1524,6 +1555,8 @@ def main():
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
+    if args.require_specular_tints and not args.world_tracing:
+        parser.error("--require-specular-tints requires --world-tracing ray or path")
     if args.require_rgb_masks and not args.world_tracing:
         parser.error("--require-rgb-masks requires --world-tracing ray or path")
     if (args.world_tracing or args.provider_sha256) and (not args.spark_map or args.private_extraction):
@@ -1559,7 +1592,7 @@ def main():
                 parser.error("--spark-map takes only the Windows Spark export path")
             launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting, installed=args.installed,
                              world_tracing=args.world_tracing, provider_sha=args.provider_sha256,
-                             require_rgb_masks=args.require_rgb_masks)
+                             require_rgb_masks=args.require_rgb_masks, require_specular_tints=args.require_specular_tints)
             return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file
