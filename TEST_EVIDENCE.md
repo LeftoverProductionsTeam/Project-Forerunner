@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## CE standard Win64 tint negotiation
+
+cef3d6bc89115be2b360ce491c644d4fa1ca1c26 built with the normal cached
+SDK. Three compiled binding tests passed (legacy, 0013, 0014). Guarded
+incremental link and compilation took 11.91 s, four workers, 209.3 MiB
+peak job commit. Existing Expat LNK4217 warnings. Native Spark readback
+returned cef3d6bc and both compiled bindings true for halo.exe
+0b88d51eb3b3ca8d070cfd3fb4925464c377875fb84e0bab111f68095ea53330.
+
+Private Ray fc3akb2l on CE609 34583c05fbb0 with installed provider
+d3cfd526 showed scalar fallback. Zero of one RGB mask and zero tints.
+The mandatory RGB test correctly failed. Tick 1680, both cameras,
+16/16 native irradiance, live composition before HUD. 640x480 capped
+30 FPS, 28.31 low 1%, 33.635 ms P99, 56.9 ms worst. Peak job commit
+6987.5 MiB, desktop VRAM delta 1909 MiB. This is fallback evidence only.
+
 ## CE fixed floor comparison
 
 Private Vulkan, 640x480 capped at 30 FPS, tick 1680 in all five runs.

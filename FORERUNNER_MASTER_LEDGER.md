@@ -1,5 +1,12 @@
 # Forerunner engineering checkpoint
 
+## CE Win64 provider compatibility
+
+[Standard build cef3d6bc](TEST_EVIDENCE.md#ce-standard-win64-tint-negotiation)
+reports both bindings and rendered scalar fallback with d3cfd526.
+The RGB acceptance failed with that DLL. Pair the same executable with
+355bd377 before any promotion. Do not rerun the old DLL for color.
+
 ## CE Vulkan private provider
 
 [Fixed floor comparison](TEST_EVIDENCE.md#ce-fixed-floor-comparison)
