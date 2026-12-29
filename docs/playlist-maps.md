@@ -147,7 +147,7 @@ When you pick a game whose playlist has a manifest, before joining:
    a different version: it is never replaced, and is shown as such.
 3. If files are missing, it asks: "This playlist uses N maps. M aren't
    installed (X MB): ... Download from Chupathingy?", with Yes, No and
-   Don't ask again. `own` files are listed as "Needs your own copy of
+   Remember for maps and playlists. `own` files are listed as "Needs your own copy of
    <pack>".
 4. Yes downloads each missing file from its source into a temporary file,
    checks its size and SHA-256 against the manifest, and only then moves it
@@ -155,9 +155,16 @@ When you pick a game whose playlist has a manifest, before joining:
    manifest's folders and names is ever written.
 5. Then it joins the game. No still joins it, with whatever maps you have.
 
-`network.playlist_downloads` in config.toml decides: `"ask"` (the
-default), `"always"` (download without asking) or `"never"` (don't check
-playlists). It is separate from `network.map_downloads`, which is about a
-single missing Custom Edition map.
+**Map Downloads** in Network Setup applies to verified playlists and
+missing Custom Edition maps. Choose **Ask** (default), **Always** or
+**Never**. Remembering a response in either prompt updates the same
+setting. Map sharing controls outgoing transfers. Workshop downloads
+keep their own preference.
+
+If a profile still has `network.playlist_downloads`, that preference applies to
+playlists until you change or reset Map Downloads. If both preferences
+are set, Never takes priority over Ask, and Ask over Always. The explicit
+`HALO_NET_PLAYLIST_DOWNLOADS` environment override still takes precedence for
+playlists.
 
 Desktop and Android builds do this. Console builds don't yet.

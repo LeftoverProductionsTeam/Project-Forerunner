@@ -1,5 +1,21 @@
 # Forerunner engineering checkpoint
 
+## Streaming Mode — CE download policy
+
+Map Downloads now covers the verified playlist prompt in source.
+Menu XML and generator text match. The first compiled fixture expected
+an upstream host control this fork omits. The corrected case checks
+Map Sharing, seeding and Workshop independence, all 16 preference pairs,
+reset, overrides, restart and a locked profile. The guard deferred the
+corrected group at 3,308 and 3,902 MiB commit available. No count added.
+
+Use `tools/test_port_config.py` desktop cases `test_playlist_downloads`,
+`test_interrupted_write` and `test_new_file` in the next admitted group.
+Check browser, launcher and settings sources on Win64. In the scheduled
+join session check a missing CE map and a verified playlist using Ask
+and Never, including each prompt's remembered answer. Keep the installed
+profile separate from the test profile.
+
 ## Streaming Mode — traced CE highlight color
 
 [Native color, binding and shader checks](TEST_EVIDENCE.md#ce-traced-specular-colors)

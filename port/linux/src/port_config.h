@@ -44,6 +44,8 @@ char *config_file_read(const char *path, size_t *size);
 gives a setting its value, rather than its default */
 int config_chosen(const char *name);
 /* The active choice, including edits and resets since startup. */
+/* Effective MAP DOWNLOADS policy for a verified playlist. */
+const char *config_playlist_downloads(void);
 int config_setting_set(const char *name);
 /* a setting's default, as text; 0 if there is no such setting */
 int config_default(const char *name, char *text, size_t size);

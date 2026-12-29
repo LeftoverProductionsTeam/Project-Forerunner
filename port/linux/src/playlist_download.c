@@ -559,12 +559,12 @@ static int start(void *(*procedure)(void *))
 
 int playlist_download_setting(void)
 {
-	return map_archive_setting(config_string("network.playlist_downloads"));
+	return map_archive_setting(config_playlist_downloads());
 }
 
 void playlist_download_set_setting(int setting)
 {
-	config_write("network.playlist_downloads", map_archive_setting_word(setting));
+	config_write("network.map_downloads", map_archive_setting_word(setting));
 }
 
 int playlist_download_possible(void)

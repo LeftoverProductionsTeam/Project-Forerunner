@@ -229,6 +229,7 @@ def build(cc, kind, directory):
 	source = directory / "source"
 	(source / "SDL3").mkdir(parents=True, exist_ok=True)
 	shutil.copy(ROOT / "port/linux/src/port_config.c", source)
+	shutil.copy(ROOT / "port/linux/src/network_gate.h", source)
 	shutil.copy(ROOT / "port/linux/src/port_config.h", source)
 	shutil.copy(ROOT / "port/linux/src/packaged_install.h", source)
 	shutil.copy(ROOT / "port/linux/include/halo_port_limits.h", source)
@@ -360,6 +361,73 @@ def previous_release_file(case, kind):
 		text = re.sub(rf"^# {key} = .*$", f"# {key} = {old_value_text(name)}", text, flags=re.M)
 	case.path.write_text(text)
 	return text
+
+
+def test_playlist_downloads(program, directory, defaults, kind):
+	"""Milenko, ChupathingyCE #2504. Legacy pairs, explicit choices and resets."""
+	if kind != "desktop":
+		return
+	case = Case(program, directory / "playlist")
+	template = fresh_file(case, kind)
+	check(not re.search(r"^#? ?playlist_downloads\s*=", template, re.M), "new profiles need one setting")
+	for key, value in (("map_share", "false"), ("map_seed", "false"), ("workshop_downloads", '"never"')):
+		template, count = re.subn(rf"^# {key} = .*", f"{key} = {value}", template, flags=re.M)
+		check(count == 1, f"missing independent setting {key}")
+	marker = '# map_downloads = "ask"'
+	check(template.count(marker) == 1, "missing Map Downloads setting")
+
+	def profile(maps, playlist):
+		lines = [f'map_downloads = "{maps}"' if maps else marker]
+		if playlist:
+			lines.append(f'playlist_downloads = "{playlist}"')
+		lines.append("# Keep this profile comment.")
+		case.path.write_text(template.replace(marker, "\n".join(lines)))
+
+	def expect(maps, playlist, *action, env=None):
+		_, out = case.run("playlist", *action, environment_extra=env)
+		check(f"maps={maps} playlist={playlist} share=0 seed=0 workshop=never" in out,
+			f"playlist {maps}/{playlist} {action} {env}: {out}")
+
+	order = ("never", "ask", "always")
+	for maps in (None, *order):
+		for playlist in (None, *order):
+			profile(maps, playlist)
+			before = case.path.read_bytes()
+			want = min(filter(None, (maps, playlist)), key=order.index, default="ask")
+			expect(maps or "ask", want)
+			check(case.path.read_bytes() == before, "reading a legacy choice rewrote the profile")
+
+	profile("never", "always")
+	before = case.path.read_bytes()
+	expect("never", "always", env={"HALO_NET_PLAYLIST_DOWNLOADS": "always"})
+	expect("ask", "ask", env={"HALO_NET_MAP_DOWNLOADS": "ask"})
+	expect("always", "never", env={"HALO_NET_MAP_DOWNLOADS": "always", "HALO_NET_PLAYLIST_DOWNLOADS": "never"})
+	check(case.path.read_bytes() == before, "environment choices rewrote the profile")
+	for choice in (*order, "reset"):
+		profile(None, "never" if choice != "never" else "always")
+		word = "ask" if choice == "reset" else choice
+		expect(word, word, choice)
+		check(not value_lines(case.text(), "playlist_downloads")[0], "active legacy key after a choice")
+		check("# Keep this profile comment." in case.text(), "unrelated content changed")
+		expect(word, word)
+	profile("always", "never")
+	expect("ask", "ask", "reset")
+	expect("ask", "ask")
+	if os.name == "nt":
+		# A locked destination must leave both preferences intact.
+		profile("ask", "never")
+		before = case.path.read_bytes()
+		with case.path.open("rb"):
+			try:
+				case.run("playlist", "always")
+			except subprocess.CalledProcessError as error:
+				check(error.returncode == 1, f"playlist write returned {error.returncode}")
+			else:
+				check(False, "a locked profile was replaced")
+		check(case.path.read_bytes() == before, "partial playlist preference change")
+		check(not list(case.folder.glob("config.toml.new.*")), "playlist staging file left behind")
+		expect("ask", "never")
+
 
 
 def test_unique_settings(program, directory, defaults, kind):
@@ -1235,7 +1303,7 @@ def main():
 			if kind == "desktop32":
 				global OLD_SERVER_FILE
 				OLD_SERVER_FILE = make_old_server_file(program, directory / kind / "cases")
-			for test in (test_unique_settings, test_new_file, test_previous_release_file, test_answered_first_question,
+			for test in (test_unique_settings, test_playlist_downloads, test_new_file, test_previous_release_file, test_answered_first_question,
 				test_start_alone, test_answered_earlier, test_chosen_port_kept, test_file_without_the_settings,
 				test_readded_by_older_version, test_before_config_version, test_resampler_setting, test_renamed_setting,
 				test_retired_setting, test_delta_renamed, test_interrupted_write, test_layout, test_old_browser_address, test_packaged_install,

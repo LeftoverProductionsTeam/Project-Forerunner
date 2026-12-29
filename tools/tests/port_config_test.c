@@ -8,6 +8,7 @@ the C library (the test's SDL3/SDL.h and platform.h declare them).
 
 	port_config_test get <setting>...        prints "<setting>=<value>" each
 	port_config_test write <setting> <value> config_write, then as get
+	port_config_test playlist [word|reset]   show map, playlist, peer and Workshop policies
 	port_config_test pending                 prints "pending=<count>" and the
 	                                         changes the player would be asked about
 	port_config_test answer <new|keep>       config_new_defaults_answer
@@ -171,6 +172,16 @@ int main(int argc, char **argv)
 			printf("write failed\n");
 		index = 2;
 		argc = 3;
+	}
+	else if (argc >= 2 && !strcmp(argv[1], "playlist"))
+	{
+		if (argc >= 3 && (!strcmp(argv[2], "reset") ?
+			!config_reset("network.map_downloads") : !config_write("network.map_downloads", argv[2])))
+			return 1;
+		printf("maps=%s playlist=%s share=%d seed=%d workshop=%s\n", config_string("network.map_downloads"),
+			config_playlist_downloads(), config_boolean("network.map_share"), config_boolean("network.map_seed"),
+			config_string("network.workshop_downloads"));
+		return 0;
 	}
 	else if (argc >= 2 && !strcmp(argv[1], "pending"))
 	{

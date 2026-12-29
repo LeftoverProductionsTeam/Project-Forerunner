@@ -1949,7 +1949,7 @@ static void build_rows(void)
 			break;
 		case _family_custom_edition:
 			row_add(_action_add_halo_pc, "ADD THE CE INSTALLER");
-			row = row_add(_action_downloads, "DOWNLOADS");
+			row = row_add(_action_downloads, "MAP DOWNLOADS");
 			row->cycles = 1;
 			snprintf(row->value, sizeof(row->value), "%s", downloads_word());
 			break;

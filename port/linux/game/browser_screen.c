@@ -1632,7 +1632,7 @@ static void password_open(struct browser_game const *game);
 static void fetch_games(char const *priority, long length);
 
 /* a game's playlist's map set checked, if it has one this run has not
-answered and network.playlist_downloads is not "never": TRUE while it is
+answered and MAP DOWNLOADS allows it: TRUE while it is
 (the join waits) */
 static boolean playlist_offer_begin(
 	struct browser_game const *game)
@@ -1746,7 +1746,7 @@ static void playlist_offer_follow(
 
 /* the offer's buttons: while checking, B skips it; while asking, A
 downloads, B joins without, Y ticks "Don't ask again" (kept with the
-answer: network.playlist_downloads); while downloading, B cancels; once
+answer: network.map_downloads); while downloading, B cancels; once
 done with some not installed, A joins and B goes back */
 static void playlist_offer_button(
 	short button)
@@ -4243,23 +4243,27 @@ static void draw_link_profile(
 void console_ring_picture(float fraction);
 #endif
 
-/* the offer's "Don't ask again" at y, ticked or not (Y, or a click on it) */
+/* One remembered answer for CE maps and verified playlists (Milenko,
+ * ChupathingyCE #2504). Workshop has its own preference. */
+#define DONT_ASK_MAPS "REMEMBER FOR MAPS AND PLAYLISTS"
 static void draw_dont_ask(
-	float y)
+	float y,
+	boolean checked,
+	char const *label)
 {
 	float center = CONNECT_X + CONNECT_WIDTH / 2;
 	float glyph = 15.0f, box = 10.0f;
 	float width, x;
 
 	width = ui_overlay_button_width(UI_BUTTON_Y, glyph) + 6 + box + 6 +
-		ui_overlay_text_width(UI_FONT_MENU, 11.0f, "DON'T ASK AGAIN");
+		ui_overlay_text_width(UI_FONT_MENU, 11.0f, label);
 	x = center - width / 2;
 	x += ui_overlay_button(UI_BUTTON_Y, glyph, x, y, 0xFFFFFFFF) + 6;
 	ui_overlay_outline(x, y + (glyph - box) / 2, box, box, 2, 1.0f, COLOR_PROMPT);
-	if (browser_screen.offer_dont_ask)
+	if (checked)
 		ui_overlay_rect(x + 2.5f, y + (glyph - box) / 2 + 2.5f, box - 5, box - 5, 1, COLOR_PROMPT);
 	ui_overlay_text_glow(UI_FONT_MENU, 11.0f, x + box + 6, y + (glyph - 11.0f) / 2 + 0.5f, UI_ALIGN_LEFT,
-		COLOR_PROMPT, 0x3D8BFF60, "DON'T ASK AGAIN");
+		COLOR_PROMPT, 0x3D8BFF60, label);
 	add_target(center - width / 2 - 6, y - 6, center + width / 2 + 6, y + glyph + 6, UI_BUTTON_Y);
 }
 
@@ -4330,7 +4334,7 @@ static void draw_map_offer(
 				dialog_prompts(NUMBEROF(workshop_buttons), workshop_buttons, workshop_words);
 				break;
 			}
-			draw_dont_ask(y);
+			draw_dont_ask(y, browser_screen.offer_dont_ask, "DON'T ASK AGAIN");
 			dialog_prompts(NUMBEROF(buttons), buttons, words);
 			break;
 		}
@@ -4343,7 +4347,7 @@ static void draw_map_offer(
 		ui_overlay_text_glow(UI_FONT_MENU, 15.0f, center, CONNECT_Y + 106, UI_ALIGN_CENTER, 0xFFFFFFFF, 0x3D8BFF90,
 			browser_screen.offer_ours ? "other players, the map archives or " MAP_REPO_TITLE "?" :
 			"other players and the map archives?");
-		draw_dont_ask(y);
+		draw_dont_ask(y, browser_screen.offer_dont_ask, DONT_ASK_MAPS);
 		dialog_prompts(NUMBEROF(buttons), buttons, words);
 		break;
 	}
@@ -4363,7 +4367,7 @@ static void draw_map_offer(
 			MAP_HOST_DISCLAIMER_FIRST);
 		ui_overlay_text(UI_FONT_MENU_SMALL, 10.0f, center, CONNECT_Y + 144, UI_ALIGN_CENTER, COLOR_WARN,
 			MAP_HOST_DISCLAIMER_SECOND);
-		draw_dont_ask(CONNECT_Y + 196);
+		draw_dont_ask(CONNECT_Y + 196, browser_screen.offer_dont_ask, "DON'T ASK AGAIN");
 		dialog_prompts(NUMBEROF(buttons), buttons, words);
 		break;
 	}
@@ -4602,21 +4606,9 @@ static void draw_playlist_offer(
 		}
 		if (status->missing)
 		{
-			float glyph = 15.0f, box = 10.0f, width, x;
-
 			ui_overlay_text_glow(UI_FONT_MENU, 14.0f, center, CONNECT_Y + 236, UI_ALIGN_CENTER, 0xFFFFFFFF, 0x3D8BFF90,
 				"Download from Chupathingy?");
-			y = CONNECT_Y + 262;
-			width = ui_overlay_button_width(UI_BUTTON_Y, glyph) + 6 + box + 6 +
-				ui_overlay_text_width(UI_FONT_MENU, 11.0f, "DON'T ASK AGAIN");
-			x = center - width / 2;
-			x += ui_overlay_button(UI_BUTTON_Y, glyph, x, y, 0xFFFFFFFF) + 6;
-			ui_overlay_outline(x, y + (glyph - box) / 2, box, box, 2, 1.0f, COLOR_PROMPT);
-			if (browser_screen.playlist_dont_ask)
-				ui_overlay_rect(x + 2.5f, y + (glyph - box) / 2 + 2.5f, box - 5, box - 5, 1, COLOR_PROMPT);
-			ui_overlay_text_glow(UI_FONT_MENU, 11.0f, x + box + 6, y + (glyph - 11.0f) / 2 + 0.5f, UI_ALIGN_LEFT,
-				COLOR_PROMPT, 0x3D8BFF60, "DON'T ASK AGAIN");
-			add_target(center - width / 2 - 6, y - 6, center + width / 2 + 6, y + glyph + 6, UI_BUTTON_Y);
+			draw_dont_ask(CONNECT_Y + 262, browser_screen.playlist_dont_ask, DONT_ASK_MAPS);
 			dialog_prompts(NUMBEROF(buttons), buttons, download_words);
 		}
 		else

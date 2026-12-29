@@ -110,6 +110,7 @@ enum
 	console settings they share with the original Xbox (ChupathingyCE's 16:
 	this fork's 16 and 32 are taken) */
 	_platform_console_gl = 64,
+	_platform_old = 128, /* read existing values without generating new entries */
 };
 
 struct config_setting
@@ -2090,9 +2091,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Ask your router to forward the internet play port (UPnP)." },
 	{ "network.map_downloads", _config_string, "\"ask\"", "HALO_NET_MAP_DOWNLOADS", _environment_value,
 		_platform_all,
-		"A Custom Edition map a game you join needs and you don't have: \"ask\"\n"
-		"offers to download it, \"always\" downloads it without asking, \"never\"\n"
-		"only says which map is missing. It comes from the host if the host\n"
+		"Missing Custom Edition maps and verified playlist maps on join.\n"
+		"\"ask\" prompts first, \"always\" downloads automatically and \"never\"\n"
+		"skips downloads. A missing CE map comes from the host if the host\n"
 		"shares it (network.map_share), else over BitTorrent (other players, the\n"
 		"trackers and web seeds: maps.torrents), else from the HaloNet and\n"
 		"HaloMaps archives (maps.archives), else from the community map\n"
@@ -2123,9 +2124,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"too. Leave it empty to turn it off: nothing is fetched from it and no\n"
 		"map is blocked." },
 	{ "network.playlist_downloads", _config_string, "\"ask\"", "HALO_NET_PLAYLIST_DOWNLOADS", _environment_value,
-		_platform_all,
-		"When you join a playlist's game, offer its missing maps from the\n"
-		"playlist's verified map set: \"ask\", \"always\" or \"never\"." },
+		_platform_all | _platform_old,
+		"Legacy playlist preference. Choose Map Downloads to replace it." },
 	{ "network.join_from_clipboard", _config_string, "\"never\"", "HALO_NET_JOIN_FROM_CLIPBOARD", _environment_value,
 		_platform_all,
 		"What to do with an invite link on the clipboard when Fractum Halo\n"
@@ -3945,7 +3945,7 @@ read, as on Android) */
 __attribute__((unused)) static int config_probe_mode;
 #define CONFIG_PLATFORM (CONFIG_BUILD_PLATFORM | (config_server_mode ? _platform_server : 0))
 
-/* whether the setting is written in the file: a new file has it, and an
+/* Legacy keys stay readable. For current settings, a new file has it, and an
 older one gets it when it is missing (config_add_missing). Every one of the
 build's is, but on the dedicated server only those it reads
 (_platform_server) */
@@ -3955,7 +3955,7 @@ static int config_setting_written(const struct config_setting *setting)
 	if (!(setting->platforms & _platform_server))
 		return 0;
 #endif
-	return (setting->platforms & CONFIG_PLATFORM) != 0;
+	return !(setting->platforms & _platform_old) && (setting->platforms & CONFIG_PLATFORM) != 0;
 }
 
 struct config_value
@@ -7232,6 +7232,33 @@ int config_set(const char *name, const char *value)
 /* the longest string config_write takes */
 #define CONFIG_MAXIMUM_WRITTEN_STRING 4096
 
+/* Retire the older playlist choice on the first explicit Map Downloads
+ * write or reset, including the Gearbox menu, launcher and browser prompts.
+ * Both keys belong to the same locked, atomic config file replacement. */
+static int config_retire_playlist_choice(const char *name)
+{
+	long older;
+
+	if (strcmp(name, "network.map_downloads"))
+		return 0;
+	older = config_setting_index("network.playlist_downloads");
+	if (older < 0)
+		return 0;
+	config_touched[older] = -1;
+	return 1;
+}
+
+static char *config_reset_playlist_line(char *text)
+{
+	if (text && config_text_has_key(text, "network.playlist_downloads", 0))
+	{
+		char *changed = config_text_with_line(text, "network.playlist_downloads", "# playlist_downloads = \"ask\"\n");
+		free(text);
+		return changed;
+	}
+	return text;
+}
+
 /* sets a setting, for now and in config.toml, from its value as text
 ("true", "60", "1.5", "all"): its line there is changed (or added, or the
 line at its default taken out of its comment, now that the player chose
@@ -7243,7 +7270,7 @@ int config_write(const char *name, const char *value)
 	char section[64], key[64], path[1024];
 	size_t size = 0, line_size;
 	char *text, *changed, *line_text;
-	int succeeded;
+	int succeeded, retire_playlist;
 
 	/* (a string as long as a server's rotation, server_rotation.h's
 	SERVER_ROTATION_MAXIMUM_TEXT; any other value is a word or a number) */
@@ -7271,6 +7298,7 @@ int config_write(const char *name, const char *value)
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_touched[index] = 1;
+	retire_playlist = config_retire_playlist_choice(name);
 	/* (a run that only answers its command line, a probe's too, writes
 	nothing: the value is this run's alone) */
 	if (config_answer_only)
@@ -7322,6 +7350,8 @@ int config_write(const char *name, const char *value)
 	config_path(path, sizeof(path));
 	text = config_read_settings(path, &size);
 	changed = size == (size_t)-1 ? NULL : config_text_with_line(text ? text : "", name, line_text);
+	if (retire_playlist)
+		changed = config_reset_playlist_line(changed);
 	succeeded = changed && config_write_file(path, changed, text == NULL);
 	config_change_count++;
 	pthread_mutex_unlock(&config_lock);
@@ -7707,7 +7737,7 @@ int config_setting_info(int index, struct config_setting_info *info)
 	config_default(setting->name, info->default_text, sizeof(info->default_text));
 	environment = config_environment(setting);
 	info->pinned = environment && (setting->environment_style == _environment_value || config_environment_set(environment));
-	info->written = (setting->platforms & CONFIG_PLATFORM) != 0;
+	info->written = !(setting->platforms & _platform_old) && (setting->platforms & CONFIG_PLATFORM) != 0;
 	return 1;
 }
 
@@ -7808,6 +7838,36 @@ int config_setting_set(const char *name)
 		(config_touched[index] > 0 || (!config_touched[index] && config_given[index]));
 	pthread_mutex_unlock(&config_lock);
 	return set;
+}
+
+/* Milenko, ChupathingyCE #2504. An explicit per-session playlist
+ * override still wins. A commented default is not a saved choice. */
+const char *config_playlist_downloads(void)
+{
+#ifndef HALO_XBOX_CONSOLE
+	if (config_getenv("HALO_NET_PLAYLIST_DOWNLOADS"))
+		return config_string("network.playlist_downloads");
+#endif
+	if (!config_setting_set("network.playlist_downloads"))
+		return config_string("network.map_downloads");
+	if (!config_setting_set("network.map_downloads"))
+		return config_string("network.playlist_downloads");
+	/* (both set: the stricter, never over ask over always, until MAP
+	DOWNLOADS is chosen again, config_write) */
+	{
+		static const char *const order[] = { "never", "ask", "always" };
+		const char *map = config_string("network.map_downloads"), *playlist = config_string("network.playlist_downloads");
+		int map_rank = 1, playlist_rank = 1, rank;
+
+		for (rank = 0; rank < 3; rank++)
+		{
+			if (!SDL_strncasecmp(map, order[rank], strlen(order[rank]) + 1))
+				map_rank = rank;
+			if (!SDL_strncasecmp(playlist, order[rank], strlen(order[rank]) + 1))
+				playlist_rank = rank;
+		}
+		return order[map_rank < playlist_rank ? map_rank : playlist_rank];
+	}
 }
 
 int config_default(const char *name, char *text, size_t size)
@@ -7954,7 +8014,7 @@ int config_reset(const char *name)
 	char value[300], line_text[400], path[1024];
 	size_t size = 0;
 	char *text, *changed = NULL;
-	int succeeded = 1;
+	int succeeded = 1, retire_playlist;
 
 	if (index < 0 || !dot || !config_default(name, value, sizeof(value)))
 		return 0;
@@ -7963,6 +8023,7 @@ int config_reset(const char *name)
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_touched[index] = -1;
+	retire_playlist = config_retire_playlist_choice(name);
 	/* (its value's line commented out at the default: it follows the
 	version's default again) */
 	snprintf(line_text, sizeof(line_text), "# %s = %s\n", dot + 1, config_settings[index].default_value);
@@ -7970,10 +8031,16 @@ int config_reset(const char *name)
 	text = config_read_settings(path, &size);
 	if (size == (size_t)-1)
 		succeeded = 0;
-	else if (text && config_text_has_key(text, name, 0))
+	else if (text)
 	{
-		changed = config_text_with_line(text, name, line_text);
-		succeeded = changed && config_write_file(path, changed, 0);
+		int present = config_text_has_key(text, name, 0);
+		if (present || (retire_playlist && config_text_has_key(text, "network.playlist_downloads", 0)))
+		{
+			changed = present ? config_text_with_line(text, name, line_text) : strdup(text);
+			if (retire_playlist)
+				changed = config_reset_playlist_line(changed);
+			succeeded = changed && config_write_file(path, changed, 0);
+		}
 	}
 	config_change_count++;
 	pthread_mutex_unlock(&config_lock);

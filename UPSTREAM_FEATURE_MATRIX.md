@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+## CE playlist downloads — source adaptation
+
+[Milenko's ChupathingyCE #2504](CONTRIBUTORS.md#ce-playlist-download-choices)
+ties verified playlists to Map Downloads. Explicit changes and resets
+use one locked settings write across both keys. Existing profiles use
+the stricter of two saved choices. The playlist environment override
+retains precedence. Forerunner's peer uploads and Workshop remain
+separate. The upstream Maps From Hosts transport is disabled here.
+The checked-in menu and generator agree. The corrected native policy
+matrix and paired browser check are pending.
+
 ## CE private game rotation
 
 ChupathingyCE 9859ec2edb3 still copies the complete variant list into

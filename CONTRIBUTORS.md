@@ -1,5 +1,17 @@
 # Contributors
 
+## CE playlist download choices
+
+Milenko's [ChupathingyCE PR 2504](https://github.com/ChupathingyCE/chupathingyce/pull/2504)
+combines the map and playlist preferences in
+[78273e272195065e682104af7944ce1334e559d3](https://github.com/ChupathingyCE/chupathingyce/commit/78273e272195065e682104af7944ce1334e559d3)
+and preserves stricter legacy preferences in
+[d460bf61fb8eda7e2917a1c160b39ba68bbf6a49](https://github.com/ChupathingyCE/chupathingyce/commit/d460bf61fb8eda7e2917a1c160b39ba68bbf6a49).
+The policy, prompts and test matrix are adapted under
+[GPL-3.0-or-later](https://github.com/ChupathingyCE/chupathingyce/blob/d460bf61fb8eda7e2917a1c160b39ba68bbf6a49/docs/license.md).
+Forerunner retires the old key in the same file replacement as a
+user choice and retains the local peer-sharing and Workshop controls.
+
 ## CE server sampling, object impacts and shared settings
 
 Milenko reset Delta server sampling between matches in
