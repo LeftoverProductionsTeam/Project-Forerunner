@@ -72,15 +72,33 @@ static struct unit_datum *unit_try_and_get(long index){return index==7?&killer_u
 enum { _unit_grenade_throw_idle=0 };
 struct object_placement_data { long definition; };
 static int creates,deletes;
-static boolean spent,reject;
+static boolean reject;
+struct weapon_magazine_definition {short rounds_loaded_maximum,rounds_total_maximum;};
+struct weapon_definition {
+ struct {struct {short count;struct weapon_magazine_definition entries[2];} magazines;} weapon;
+};
+struct weapon_datum {
+ long definition_index;
+ struct {real age; struct {short rounds_loaded,rounds_total;} magazines[2];} weapon;
+};
+static struct weapon_definition weapon_def;
+static struct weapon_datum held;
+#define TAG_BLOCK_GET_ELEMENT(block, i, type) (&(block)->entries[i])
 static struct unit_datum *unit_get(long index){return unit_try_and_get(index);}
-static boolean gun_game_weapon_empty(long index){(void)index;return spent;}
+static struct weapon_datum *weapon_try_and_get(long index){return index==held.definition_index?&held:NULL;}
+static struct weapon_definition *weapon_definition_get(long index){(void)index;return &weapon_def;}
 static boolean object_try_and_get(long index){return index!=NONE;}
 static void object_delete(long index){(void)index;deletes++;}
 static void object_placement_data_new(struct object_placement_data *p,long def,long owner){
  (void)owner;p->definition=def;
 }
-static long object_new(struct object_placement_data *p){creates++;return p->definition;}
+static long object_new(struct object_placement_data *p){
+ creates++;
+ memset(&held,0,sizeof(held));
+ held.definition_index=p->definition;
+ held.weapon.magazines[0].rounds_loaded=weapon_def.weapon.magazines.entries[0].rounds_loaded_maximum;
+ return p->definition;
+}
 static boolean gun_game_allow_pick_up(long unit_index,long weapon_index);
 static boolean unit_add_weapon_to_inventory(long index,long weapon,short mode){
  if(reject||mode!=2||!gun_game_allow_pick_up(index,weapon))return FALSE;
@@ -244,7 +262,11 @@ int main(int argc,char **argv)
   CHECK(!infection_state_valid(&state,3,0),"a score too large");
   state=valid_state();state.players[1].reserved[1]=1;
   CHECK(!infection_state_valid(&state,3,0),"reserved bytes set");
- } else if (!strcmp(case_name,"gun_game_inventory")||!strcmp(case_name,"gun_game_retry")) {
+ } else if (!strcmp(case_name,"gun_game_inventory")||!strcmp(case_name,"gun_game_retry")||
+            !strcmp(case_name,"gun_game_ammunition")) {
+  weapon_def.weapon.magazines.count=1;
+  weapon_def.weapon.magazines.entries[0].rounds_loaded_maximum=12;
+  weapon_def.weapon.magazines.entries[0].rounds_total_maximum=120;
   map_with_every_weapon();
   options.gun_game_order=_gun_game_order_weakest_first;
   gun_game_levels_build();
@@ -273,11 +295,48 @@ int main(int argc,char **argv)
    gun_game_player_update_each_tick(0);
    gun_game_player_update_each_tick(0);
    CHECK(creates==2&&deletes==2&&slots[0]==100+gun_game.levels[1],"advance once after kill");
+  } else if (!strcmp(case_name,"gun_game_ammunition")) {
+   held.weapon.magazines[0].rounds_loaded=1;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==1&&held.weapon.magazines[0].rounds_loaded==1,"keep the last shot");
+   held.weapon.magazines[0].rounds_loaded=0;
+   held.weapon.magazines[0].rounds_total=1;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==1&&held.weapon.magazines[0].rounds_total==1,"reserve is reloadable");
+   held.weapon.magazines[0].rounds_total=0;
+   weapon_def.weapon.magazines.count=2;
+   weapon_def.weapon.magazines.entries[1].rounds_loaded_maximum=2;
+   held.weapon.magazines[1].rounds_loaded=2;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==1,"second magazine still has ammunition");
+   held.weapon.magazines[1].rounds_loaded=0;
+   client=TRUE;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==1&&deletes==1,"guest never refills");
+   client=FALSE;
+   gun_game_player_update_each_tick(0);
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==2&&deletes==2&&held.weapon.magazines[0].rounds_loaded==12,"host replaces once with a full magazine");
+   memset(&weapon_def,0,sizeof(weapon_def));
+   weapon_def.weapon.magazines.count=1;
+   held.weapon.age=0.99f;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==2,"battery with an empty magazine slot is still charged");
+   held.weapon.age=1.0f;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==3&&deletes==3&&held.weapon.age==0.0f,"replace empty battery");
+   weapon_def.weapon.magazines.count=0;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==3,"charged battery without magazine");
+   held.weapon.age=1.0f;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==4&&deletes==4,"replace spent battery without magazine");
   } else {
-   spent=reject=TRUE;
+   held.weapon.magazines[0].rounds_loaded=0;
+   reject=TRUE;
    gun_game_player_update_each_tick(0);
    CHECK(creates==2&&deletes==3&&slots[0]==NONE&&!gun_game.equipping,"clean up rejected replacement");
-   spent=reject=FALSE;
+   reject=FALSE;
    gun_game_player_update_each_tick(0);
    CHECK(creates==3&&deletes==3&&slots[0]==100+gun_game.levels[0],"retry empty hand");
   }

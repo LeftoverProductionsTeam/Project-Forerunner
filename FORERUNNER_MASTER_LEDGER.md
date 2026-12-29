@@ -4,7 +4,8 @@
 
 [The Win64 client linked and Spark discovery ran](TEST_EVIDENCE.md#private-win64-0eebd4dcab5).
 Dedicated syntax and an in-process machine-slot reuse check passed.
-The regional test extends an existing case. The total stays at 925.
+The regional test extends an existing case. Gun Game adds one
+[ammunition case and a negative control](TEST_EVIDENCE.md#ce-gun-game--ammunition-boundary-and-test-input).
 Installation remains at 780a339e7ca with Ark Preview 68.
 
 After Streaming Mode ends, resume the pending checks under the shared guard.
@@ -14,7 +15,8 @@ After Streaming Mode ends, resume the pending checks under the shared guard.
   requested players, keeps the legacy timeout for an unknown count
   and requires matching private support for independent regions.
   Measure from the first admitted player through the host start tick.
-  Include Ark presentation handoff in the launcher check.
+  Include the Wizard Gun Game comparison with magazine records and
+  no artificial ammunition. Check Ark presentation in the launcher.
 * Resume the [private Ark 70 comparisons](TEST_EVIDENCE.md#elongation-conveyor)
   on Elongation, Guardian and Sandbox with the existing baselines.
 * Resume the [tracing build](TEST_EVIDENCE.md#ce-traced-materials--shader-build-stopped-by-the-memory-guard)
@@ -592,10 +594,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 925 distinct scoped cases passed across revisions.**
+**Grouped verification — 927 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-905 distinct focused cases, nineteen integrated Windows campaign cases
+907 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. The two new private tracing cases
 verify provider staging and scene-specific composition checks with
 fixtures. Rendered acceptance remains open. One additional compiled check covers

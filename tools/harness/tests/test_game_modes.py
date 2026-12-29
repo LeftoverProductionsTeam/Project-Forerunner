@@ -44,6 +44,7 @@ def generated(fault=None):
         function(slayer, 'slayer_engine_adjust_score'), function(slayer, 'game_engine_slayer_adjust_score'),
         function(slayer, 'slayer_engine_player_killed_player'),
         function(gun_game, 'gun_game_player_level'), function(gun_game, 'gun_game_player_killed_player'),
+        function(gun_game, 'gun_game_weapon_empty'),
         *(function(gun_game, name) for name in ('gun_game_delete_weapons', 'gun_game_equip', 'gun_game_postspawn',
                                                 'gun_game_player_update_each_tick', 'gun_game_allow_pick_up'))])
     if fault:
@@ -53,7 +54,7 @@ def generated(fault=None):
 
 CASES = ['options_default', 'hardcore_restore', 'hardcore_no_restore', 'sanitize_defaults', 'sanitize_range',
          'sanitize_keeps', 'variant_mode', 'round_result', 'state_valid', 'gun_game_order', 'gun_game_missing',
-         'gun_game_random', 'gun_game_kills', 'gun_game_demotion', 'gun_game_inventory', 'gun_game_retry',
+         'gun_game_random', 'gun_game_kills', 'gun_game_demotion', 'gun_game_inventory', 'gun_game_retry', 'gun_game_ammunition',
          'kind', 'kind_untrusted']
 
 
@@ -76,6 +77,7 @@ def test_case(case):
     (('&& !network_game_distributed_client()', ''), 'gun_game_random'),
     (('game_variant_options_get()->gun_game_melee_demotes &&', ''), 'gun_game_demotion'),
     (('network_game_distributed_client() || !VALID_INDEX(slot,', '!VALID_INDEX(slot,'), 'gun_game_inventory'),
+    (('|| weapon->weapon.magazines[magazine].rounds_total > 0', ''), 'gun_game_ammunition'),
     (('if (current != NONE && !gun_game_weapon_empty(current))', 'if (current == NONE || !gun_game_weapon_empty(current))'),
      'gun_game_retry'),
     (('game_engine_index == game_engine_slayer && mode > _game_mode_none', 'mode > _game_mode_none'),

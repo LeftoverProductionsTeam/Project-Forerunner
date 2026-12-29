@@ -1651,8 +1651,14 @@ two machines' views of one game can be compared. `debug.network_test_kill`,
 `debug.network_test_pickup` script kills, hits, a vehicle ride and a weapon
 swap the bots' wandering does not reach (the scripted hits are not aimed: a
 host of this fork refuses them as silent aim unless its `network.fair_play`
-is `log`; `debug.network_test_aim` instead has each player aim at the next
-and fire their weapon, real shots the host must deal) (`debug.network_test_pickup_weapon`
+is `log`). With `debug.network_test_aim`, players aim at the next
+player and fire through normal input. Gun Game pulses the trigger for
+semi-automatic weapons. The aiming helper leaves magazine and reserve
+counts to the game. Enabling `debug.network_test_items` also logs the
+player, local slot, held weapon and unit handles, first magazine,
+reserve, magazine state, last fired tick and battery age at each item
+sample. Match those fields before comparing weapons across a replacement.
+(`debug.network_test_pickup_weapon`
 picks the weapon: the first whose tag name has it in it, as "sniper"),
 `debug.network_test_chat` has each machine's player say a chat line to
 everyone, one to the team and one to the vehicle (the host seats the last

@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## CE Gun Game — ammunition boundary and test input
+
+Aiming at players used to overwrite magazine zero with 32 rounds
+whenever fewer than four remained. That could hide a genuine reload
+or replacement. The test now drives the trigger only. Player versus
+player in Gun Game uses the existing intermittent AI-test cadence.
+The original Wizard receipt does not establish which input flags were
+active. The 50 versus 79 discrepancy remains unresolved.
+
+Replaced the harness exhaustion stub with the native
+`gun_game_weapon_empty`. The fixture models the weapon, definitions
+and inventory. Tested the last round, remaining reserve, a second
+magazine, charged and depleted batteries with and without a magazine
+slot, host replacement once, and no client replacement. Removing the
+reserve check failed the new case as intended. Six focused tests
+passed including the earlier inventory and retry cases and their
+negative controls. Two tests are new.
+
+Both Windows client and server test-driver units compiled. The
+one-worker batch took 4.20 s, peak tree commit 58.2 MiB. Minimum RAM
+9,742 MiB, commit 5,460 MiB. Sample 470,055 bytes before disposal.
+No link, gameplay or release. For the next Wizard match retain the
+same file and host-only rule setup. Enable `HALO_NETWORK_TEST_ITEMS=1`
+on both peers, record aim settings and compare loaded, reserve, object
+identity and firing ticks with the existing aggregate samples. Require
+a real kill and a replicated level change before closing progression.
+
 ## CE RGB tracing receipt — fixture checks
 
 Extended the private staging and tracing cases in

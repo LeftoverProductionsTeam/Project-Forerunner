@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+## CE OpenSauce grenade counts — prerequisites missing
+
+Milenko's [ChupathingyCE #1978](https://github.com/ChupathingyCE/chupathingyce/pull/1978)
+([1a7919a07d2f](https://github.com/ChupathingyCE/chupathingyce/commit/1a7919a07d2fdffbaf7776bab323c5f2d47c88f2))
+supplies the extended inventory and map support assumed by
+[#2220](https://github.com/ChupathingyCE/chupathingyce/pull/2220).
+Forerunner's CE biped counts have two slots. The existing extended
+storage and replication path requires loaded MCC tags. Enabling
+message 42 alone cannot add live CE counts or checkpoint recovery.
+Unmarked older Forerunner peers can still interpret public bit 27 as
+Forge. Keep this bit off until protocol and inventory support agree.
+Existing MCC play and the CE admission checks are unchanged.
+
 ## CE late join — adapted and packet tested
 
 [Milenko, ChupathingyCE #2984](https://github.com/ChupathingyCE/chupathingyce/pull/2984)

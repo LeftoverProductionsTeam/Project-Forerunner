@@ -788,7 +788,7 @@ static void network_test_log_boarding(long player_index, long unit_index)
 
 /* every player's unit, as this machine sees it */
 static void network_test_log_players(
-	void)
+	boolean log_items)
 {
 	struct data_iterator iterator;
 	struct player_datum *player;
@@ -897,6 +897,16 @@ static void network_test_log_players(
 				{
 					struct weapon_datum *weapon = weapon_get(weapon_index);
 
+					/* Keep the aggregate tick format stable. A replacement can
+					 * have the same definition but a different object and reserve. */
+					if (log_items)
+						platform_log("network test: magazine %ld player %ld local %d slot %d unit %08lx weapon %08lx definition %08lx loaded %d reserve %d state %d fired %ld age %.4f",
+							game_time_get(), (long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index),
+							(int)player->local_player_index, (int)slot, (unsigned long)player->unit_index,
+							(unsigned long)weapon_index, (unsigned long)weapon->definition_index,
+							(int)weapon->weapon.magazines[0].rounds_loaded, (int)weapon->weapon.magazines[0].rounds_total,
+							(int)weapon->weapon.magazines[0].state, (long)weapon->weapon.game_time_last_fired,
+							(double)weapon->weapon.age);
 					network_test_append(line, (int)sizeof(line), &length, " %lx:%d",
 						(unsigned long)weapon->definition_index & 0xFFFF, weapon->weapon.magazines[0].rounds_total +
 						weapon->weapon.magazines[0].rounds_loaded);
@@ -1201,20 +1211,13 @@ static void network_test_aim(
 		if (normalize3d(&direction) == 0.0f)
 			continue;
 		player_control_set_facing(player->local_player_index, &direction);
-		/* (and the weapon kept loaded: the test's players may have none left) */
-		{
-			struct unit_datum *unit = unit_get(player->unit_index);
-			long weapon_index = unit->unit.current_weapon_index != NONE ?
-				unit->unit.weapon_object_indices[unit->unit.current_weapon_index] : NONE;
-
-			if (!encounter && weapon_index != NONE && weapon_get(weapon_index)->weapon.magazines[0].rounds_loaded < 4)
-				weapon_get(weapon_index)->weapon.magazines[0].rounds_loaded = 32;
-		}
 		firing = TRUE;
 	}
-	/* Exercise semi-automatic starting weapons through ordinary trigger
-	 * edges. This AI-only test never refills ammo or synthesizes damage. */
-	test_input_hold_fire(firing && (!network_test.aim_ai || game_time_get() % 6 < 4));
+	/* Drive only input. Magazine writes here used to bypass reloading
+	 * and prevent the host from replacing an exhausted Gun Game weapon.
+	 * Pulse the trigger for semi-automatic stages as in AI encounters. */
+	test_input_hold_fire(firing && ((!network_test.aim_ai && game_modes_mode() != _game_mode_gun_game) ||
+		game_time_get() % 6 < 4));
 }
 
 /* (this fork) debug.network_test_watch: this machine's player signs in to
@@ -2898,8 +2901,10 @@ void network_test_update(
 	if (game_in_progress() && !main_menu_loaded &&
 		game_time_get() / TICKS_PER_SECOND > network_test.logged_time / TICKS_PER_SECOND)
 	{
+		boolean log_items = network_test.items_interval > 0.0f &&
+			game_time_get() % MAX(1, (long)(network_test.items_interval * TICKS_PER_SECOND)) < TICKS_PER_SECOND;
 		network_test.logged_time = game_time_get();
-		network_test_log_players();
+		network_test_log_players(log_items);
 		if (network_test.logged_time % (5 * TICKS_PER_SECOND) < TICKS_PER_SECOND &&
 			global_scenario_try_and_get() && scenario_uses_regional_gameplay(global_scenario_get()))
 		{
@@ -2922,8 +2927,7 @@ void network_test_update(
 
 			network_test_gather(network_test.vehicle_time > 0.0f && game_time_get() >= vehicle_time - 2 * TICKS_PER_SECOND);
 		}
-		if (network_test.items_interval > 0.0f &&
-			game_time_get() % MAX(1, (long)(network_test.items_interval * TICKS_PER_SECOND)) < TICKS_PER_SECOND)
+		if (log_items)
 		{
 			network_test_log_items();
 		}
