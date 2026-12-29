@@ -7,7 +7,9 @@ the Windows CE host changes after 96df28fc001. Private Win64 9c0d02ac
 confirmed discovery with both executable names. Two local System Link
 players followed the host's saved Slayer rules from 37 to 61 points and
 enemy vehicle entry from enabled to disabled. This verifies a lobby
-handoff with installed stock maps. Online acceptance remains open.
+handoff with installed stock maps. Private Win64 81eb734f additionally
+verified both titles and loaded maps in a Team Slayer rotation. Online
+acceptance remains open.
 Use installed multiplayer levels and host-only `gametypes/<stem>.toml`
 files under the private save root, using the existing `gametype_file`
 schema. For example, use `HALO_NETWORK_TEST=host:bloodgulch@ce+sidewinder@ce:file:arena1,file:arena2`
@@ -17,8 +19,10 @@ Use one map per variant for a strict pairing and verify every map is
 installed first. The engine skips missing maps and holds the last
 installed map for extra games. Each expanded map path fits 127 bytes,
 each saved stem 31. Empty entries fail before hosting. Rules are read
-when their game is selected. Verify the loaded title and active score,
-map and engine on both peers. No LiveLink mutation, new network fields
+when their game is selected. Compare the first second's diagnostic on
+both peers, for example `network test: active game map=wizard engine=2 score=61 title=Second`.
+The title is the in-game description, not the filename. Nonprintable
+and non-ASCII characters appear as question marks. No LiveLink mutation, new network fields
 or content recompilation. Restart the private session to change the list.
 
 ## CE traced material fallback — source after f8cb3f4f7d5

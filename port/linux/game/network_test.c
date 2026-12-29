@@ -1011,6 +1011,24 @@ static void network_test_log_players(
 			for (zone = 0; game_engine_king_test_sample(zone, sample, sizeof(sample)); zone++)
 				platform_log("network test: conquest tick=%ld %s", game_time_get(), sample);
 		}
+		if (game_time_get() / TICKS_PER_SECOND == 1 && game_engine_running())
+		{
+			/* Read the loaded cache and active rules on each peer, not the
+			 * host's requested playlist. A skipped map may change the pairing. */
+			struct game_variant const *active = game_engine_get_variant();
+			char const *map = cache_file_loaded_map_name();
+			char title[NUMBEROF(active->human_readable_game_description) + 1];
+			size_t i;
+			for (i = 0; i + 1 < sizeof(title) && active->human_readable_game_description[i]; ++i)
+			{
+				wchar_t c = active->human_readable_game_description[i];
+				title[i] = c >= 32 && c < 127 ? (char)c : '?';
+			}
+			title[i] = 0;
+			platform_log("network test: active game map=%.127s engine=%ld score=%ld title=%s",
+				map ? map : "", active->game_engine_index,
+				(long)active->universal_variant.score_to_win, title);
+		}
 		if (game_time_get() == 30)
 			platform_log("network test: enemy vehicle entry at tick 30: %s",
 				network_game_port_enemy_vehicle_entry() ? "enabled" : "disabled");

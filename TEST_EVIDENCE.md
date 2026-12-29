@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## CE team rotation readback
+
+Private Win64 81EB734FED2118FB613AE9BDF263205BEFDCF75DCFE0E0D31610F43D1DE81B1B
+on 978bb046d0 plus the active game diagnostic. Same stock assets and
+guarded D3D11 System Link fixture as below, now with team_slayer and
+host:prisoner+wizard:file:first,file:second. Only the host had rules files.
+The loaded cache and current variant, read independently on both peers,
+gave these two lines in order on each machine:
+
+    network test: active game map=prisoner engine=2 score=37 title=First
+    network test: active game map=wizard engine=2 score=61 title=Second
+
+Both logged enemy vehicle entry enabled then disabled at tick 30. The
+guest went from playing to 37 through game over to 37 into playing to 61.
+The bounded check stopped after both reached at least tick 90 on Wizard.
+Ninja recorded 2.365 seconds linking. Temporary workspace 1,868,794,158
+bytes at exit, disposal confirmed. This closes local host-only rotation
+readback, not public online, independent hardware or installation.
+
 ## CE host rotation gameplay
 
 Private 9c0d02ac (full SHA-256 below), local System Link, two isolated
