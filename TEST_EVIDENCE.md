@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## CE optimized rotation link
+
+Private Win64 SHA-256 9c0d02ac0f3f016765b0bb9464615430bcaadf52f306659b6247578e97ba36c6
+was built before committing the parser change as 3b3da34a52. Counting
+each variant before validation kept one-based diagnostics and allowed
+Clang 23.1.5 to finish at -O2. The guarded four-worker incremental
+finish took 25.95 s with 977.2 MiB peak process-tree commit. Ninja
+recorded 8.002 s linking. Expat LNK4217 warnings remain. Scratch was
+7,077,331,803 bytes before the build and 7,077,608,472 before checks.
+
+49 cases passed in 10.45 s across test_network_test_readiness,
+test_rotation_missing_maps, test_rotation_resolves_long_stems_from_the_host_folder
+and test_authoring_catalog_matches_native_contract. These include repeat
+coverage. Do not add 49 to the distinct requirement count. Private
+halo.exe and forerunner.exe copies served the authoring catalog.
+The latter reported custom_mode.gametype_rotation, 127 path bytes,
+31 stem bytes and no live edits. specular_tint_binding_compiled was
+false with the prior SDK. No two-game gameplay or release claim.
+
 ## Ark GL meter queue
 
 Patch 0075 applied after 0004 to the affected files from

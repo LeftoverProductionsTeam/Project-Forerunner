@@ -3,7 +3,8 @@
 ## CE private game rotations
 
 Check `--spark-authoring` for `custom_mode.gametype_rotation`. Requires
-the Windows CE host changes after 96df28fc001. Pending linked acceptance.
+the Windows CE host changes after 96df28fc001. Private Win64 9c0d02ac
+confirmed discovery with both executable names. Peer handoff remains pending.
 Use installed multiplayer levels and host-only `gametypes/<stem>.toml`
 files under the private save root, using the existing `gametype_file`
 schema. For example, use `HALO_NETWORK_TEST=host:bloodgulch@ce+sidewinder@ce:file:arena1,file:arena2`

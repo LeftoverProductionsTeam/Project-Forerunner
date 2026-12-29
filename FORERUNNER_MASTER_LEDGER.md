@@ -3,11 +3,10 @@
 ## CE Windows verification resumed
 
 Build tooling 0b5cbfcb6d passed 22 tests with one symlink test skipped.
-Guarded Win64 compilation found the SDK and reported the compiler failure
-directly. Clang 23.1.5 crashed optimizing network_test_rotation in
-network_test.c at release settings. No parser experiment retained.
-Keep the private two-game handoff, linked discovery, rendered material
-checks and promotion open. No gameplay requirement closed by this check.
+3b3da34a52 resolved the Clang 23.1.5 optimizer crash in network_test_rotation.
+The [optimized Win64 link and rotation discovery](TEST_EVIDENCE.md#ce-optimized-rotation-link)
+passed privately. The two-game peer handoff, traced material provider
+update, rendered checks and promotion remain open.
 
 ## Streaming Mode — Ark OpenGL exposure
 
@@ -45,9 +44,9 @@ discovery, rendered colors and installation remain open.
 
 [Host and parser checks](TEST_EVIDENCE.md#ce-private-rotation-handoff)
 passed for full-length lists, individual entry limits, score overrides
-and host folder lookup. Four new focused cases. Include the two-game
-handoff and `custom_mode.gametype_rotation` in the next linked private
-CE group. No live rotation or installation claimed.
+and host folder lookup. Four new focused cases. Linked discovery passed
+on 9c0d02ac. Check the two-game handoff in the next private peer group.
+No live rotation or installation claimed.
 
 ## Streaming Mode — traced CE texture selection
 
