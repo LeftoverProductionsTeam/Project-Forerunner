@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## Private 1d46218999a — Ark session transfer
+
+The [compiled launcher case and native catalog](TEST_EVIDENCE.md#ce-client-and-ark-preferences--private-1d46218999a)
+passed. One additional focused case. **Select Game → Use Forerunner
+Settings in Ark** now includes motion interpolation, high-resolution
+text and HUD, compatible Headphone 3D modes, reverb and Doppler.
+Off by default. Child presentation and installation remain open.
+
 ## CE Delta private features — native session check
 
 The [wire and session checks](TEST_EVIDENCE.md#ce-delta-private-feature-negotiation)
@@ -552,10 +560,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 923 distinct scoped cases passed across revisions.**
+**Grouped verification — 924 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-903 distinct focused cases, nineteen integrated Windows campaign cases
+904 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. The two new private tracing cases
 verify provider staging and scene-specific composition checks with
 fixtures. Rendered acceptance remains open. One additional compiled check covers

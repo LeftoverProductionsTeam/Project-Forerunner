@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## Ark presentation handoff — compiled, child acceptance open
+
+Forerunner 1d46218999a extends the existing opt-in launcher adapter.
+Checked both ChupathingyCE pins,
+[0b53ca82180a](https://github.com/ChupathingyCE/chupathingyce/commit/0b53ca82180a897d584881acdf241f2add0f3d03)
+and [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca).
+The existing Ark settings readers, HUD and text paths, and SDL mixer
+remain in the child. This is original Forerunner session mapping, no
+copied mixer or runtime. Both older HRTF readers treat unrecognized
+values as off, so the Xbox HRTF profile stays in CE. Xbox resampling
+uses a separate supported control.
+
 ## CE Delta negotiation — conflicting registries
 
 Compared the local [ChupathingyCE source](https://github.com/ChupathingyCE/chupathingyce/commit/3983044258bd82eb0b2a847e43c4d2be6160e1ea)

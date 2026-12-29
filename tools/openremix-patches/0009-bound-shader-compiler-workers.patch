@@ -1,12 +1,21 @@
+Subject: Bound shader generation to the private Windows build reservation
+Base: https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb
+Upstream: The OpenRemix contributors, Apache-2.0
+
+Forerunner build change. Set FORERUNNER_SHADER_WORKERS=1 for a single
+worker reservation. Keep the existing two-worker ceiling otherwise.
+No changes to optimization, validation, encoding or output formats.
+
 diff --git a/scripts/shaders/generate.py b/scripts/shaders/generate.py
 --- a/scripts/shaders/generate.py
 +++ b/scripts/shaders/generate.py
-@@ -215,7 +215,7 @@
+@@ -215,7 +215,8 @@
  def process(backends):
      """Compiles every stage of the backends concurrently, one task per stage."""
++    limit = 1 if os.environ.get("FORERUNNER_SHADER_WORKERS") == "1" else 2
      with tempfile.TemporaryDirectory() as temporary, \
 -            ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
-+            ThreadPoolExecutor(max_workers=min(2, os.cpu_count() or 1)) as pool:
++            ThreadPoolExecutor(max_workers=min(limit, os.cpu_count() or 1)) as pool:
          tasks = {(b, stage): pool.submit(compile_stage, b, stage, temporary)
                   for b in backends for stage in BACKENDS[b][2]}
          for backend in backends:

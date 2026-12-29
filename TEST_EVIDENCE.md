@@ -1,5 +1,41 @@
 # Forerunner test evidence
 
+## CE traced materials — shader build stopped by the memory guard
+
+OpenRemix 13c3a1001be4, private Win64 cache. The incremental generator
+accepted patches 0009, 0012 and 0013. Ninja and the shader pool each
+had one worker. At admission 9,279 MiB physical and 5,177 MiB commit
+were available. After 37.34 s the guard stopped the tree at 6,944 MiB
+physical and 2,709 MiB commit available, below the 2,816 MiB reserve.
+Peak tree commit 2,532.2 MiB, largest process 2,504.4 MiB. Recorded
+scratch sample 448,380 bytes, output directory 90,958,335 bytes.
+The workspace was disposed. No new provider linked. Cached and
+installed DLL SHA-256 remained
+`d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959`.
+Both installed executable names retained SHA-256
+`932b9bca4e7c08f2ab92e115b7a1274be9d11b1854897e4d63cefd60dd980cfb`.
+The RGB material and outdoor-lighting changes need a fresh provider
+and rendered comparison. No passing case counted here.
+
+## CE client and Ark preferences — private 1d46218999a
+
+The cached Windows64 graph linked ten updated objects with 1,322 reused
+inputs in the isolated directory. The client included Delta negotiation,
+the RGB provider binding and the updated launcher. File size 39,753,216
+bytes, SHA-256
+`9ebbf30cbbcc19fe74c616bd0d66501feecb49390bd58790e2da407bf1a146bd`.
+The grouped compile, link and checks took 15.67 s. Highest observed
+compiler tree commit 59 MiB, link 137.8 MiB, discovery suite 721.5 MiB.
+Minimum available RAM 8,557 MiB and commit 4,882 MiB. Private output
+sample at completion 166,170,136 bytes, disposed after verification.
+
+Native catalog readback passed with the new session keys and the RGB
+binding enabled. The compiled launcher fixture checked thirteen choices,
+including write failure, inherited override precedence, Xbox resampling,
+unsupported Xbox HRTF and exclusion of renderer and host settings.
+No game launched, no save was created and no title's real mixer or HUD
+was evaluated. Child presentation and live multiplayer remain open.
+
 ## CE Delta private feature negotiation
 
 Guarded Win64 tests in the development tree, with one worker.

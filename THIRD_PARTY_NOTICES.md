@@ -70,11 +70,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The optional Windows OpenRemix provider comes from [TheGreatHMMMM/OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb). The pinned revision is a README change by [sambow23](https://github.com/sambow23). The renderer is the work of the OpenRemix contributors. Keep the supplied Apache-2.0 license, original ThirdPartyLicenses.txt, and the build-specific dependency texts together. NVIDIA Real-Time Denoisers have separate terms. This software contains source code provided by NVIDIA Corporation. The [Khronos OpenXR SDK](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.63) loader ships with OpenXR-LICENSE.txt.
 
+Forerunner's [patch 0009](tools/openremix-patches/0009-bound-shader-compiler-workers.patch)
+limits the OpenRemix shader generator to one or two workers for local builds.
 Forerunner's [patch 0012](tools/openremix-patches/0012-sample-halo-specular-masks.patch)
 adapts the pinned OpenRemix material and Vulkan shading code for Halo CE
 RGB reflection masks and correct material reuse. [Patch 0013](tools/openremix-patches/0013-keep-outdoor-light-on-baked-receivers.patch)
 corrects the lighting shortcut added by Forerunner in bc8d77cdc46.
-Both are local modifications. Retain the original notices and modified-file credits.
+These are local modifications. Retain the original notices and modified-file credits.
 
 Before distributing any build, match the license materials and corresponding source to its actual components and modifications. Include the build scripts and applicable relinking materials for statically linked libraries such as FFmpeg. Private validation does not establish redistribution permission.
 
