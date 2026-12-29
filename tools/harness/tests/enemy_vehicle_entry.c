@@ -106,9 +106,15 @@ int main(void)
 	CHECK(join_word(game, 45, 7) == 45, "dedicated or in progress is not enough");
 	CHECK(join_word(game, 45, 0x18) == 45, "lockstep got the capability");
 	CHECK(join_word(game, 44, 0x09) == 44, "ambiguous MCC capability bit");
+	CHECK(join_word(game, 45, 0x09) == 0x802d, "45 capability without preview");
+	CHECK(join_word(game, 45, 0x0f) == 0x802d, "45 dedicated in progress without preview");
+	delta = TRUE;
+	CHECK(join_word(game, 45, 0x09) == 45, "plain Delta host is not OpenCE");
+	delta = FALSE;
 	CHECK(join_word(game, 45, 0x11) == 45, "preview alone");
 	CHECK(join_word(game, 45, 0x39) == 45, "unknown protocol flag");
 	raw[4] = 65;
+	CHECK(join_word(game, 45, 0x09) == 45, "MCC without preview");
 	CHECK(join_word(game, 45, offered) == 45, "MCC version marker");
 	memcpy(raw + 4, "chupa-", 6);
 	CHECK(join_word(game, 45, offered) == 45, "old Delta layout");

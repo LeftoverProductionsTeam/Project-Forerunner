@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+## CE enemy vehicle entry on version 45
+
+Protocol reference [Milenko, ChupathingyCE 78422126](https://github.com/ChupathingyCE/chupathingyce/commit/784221266fc344486d0552b025ad3d8951c790dd)
+(GPLv3). Forerunner's existing OpenCE adapter now recognizes a distributed
+45 host offering features without roster previews. Retain the reserved
+tail, MCC, Delta and version checks. No version 46 lobby claim. Mixed
+host gameplay pending. This applies after discovery.
+
 ## Ark desktop OpenGL exposure — source and queue checks
 
 [Patch 0075](tools/ark-patches/0075-h3-gl-meter.patch) adapts

@@ -2474,8 +2474,10 @@ boolean network_game_client_add_player_to_game(
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 /* OpenCE c21647a797 (chestahh). Feature-aware hosts may list as 44
  * before a rotation. Accept the OpenCE preview layout (5509a54bcf) or
- * Forerunner's specific feature marker. MCC also uses 0x08 and puts
- * its version at offset 4. No plain version implies a feature. */
+ * Forerunner's specific feature marker. As in Milenko's ChupathingyCE
+ * 784221266fc3, OpenCE 45 can offer features without roster previews.
+ * MCC also uses 0x08 and puts its version at offset 4. Keep the tail
+ * check and require the preview flag for ambiguous 44 advertisements. */
 static word network_game_client_enemy_entry_offer(
 	struct network_advertised_game *game,
 	long advertised_index)
@@ -2485,8 +2487,7 @@ static word network_game_client_enemy_entry_offer(
 	const byte *reserved;
 	boolean forerunner;
 	int i;
-	const byte required = HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG |
-		HALO_PORT_ADVERTISED_CAPABILITIES_FLAG | HALO_PORT_ADVERTISED_PREVIEW_FLAG;
+	const byte features = HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG | HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
 	if (advertised_index < 0 || advertised_index >= MAXIMUM_NETWORK_ADVERTISED_GAMES ||
 		global_network_game_server_get() ||
 		!network_game_client_advertised_game_is_valid(game))
@@ -2505,7 +2506,8 @@ static word network_game_client_enemy_entry_offer(
 		reserved[HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 2] == 1;
 	if (network_game_client_joined_delta)
 		return forerunner ? version : 0;
-	if (!forerunner && flags != required)
+	if (!forerunner && flags != (features | HALO_PORT_ADVERTISED_PREVIEW_FLAG) &&
+		!(version == 45 && flags == features))
 		return 0;
 	for (i = HALO_PORT_ADVERTISED_KIND_OFFSET + 1;
 		i < (int)sizeof(network_game_client_advertised_versions[advertised_index].reserved); ++i)
