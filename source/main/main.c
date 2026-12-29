@@ -4343,6 +4343,7 @@ static boolean main_loop_iteration(
 	static double previous_loop_end, previous_present_end, diagnostic_tail;
 	static unsigned long skipped_loops, paused_loops;
 	static long hitch_threshold;
+	static double loop_threshold;
 	boolean frame_diagnostics;
 	boolean presented = FALSE;
 	double frame_start, stage_start;
@@ -4350,8 +4351,11 @@ static boolean main_loop_iteration(
 
 	if (diagnostics_enabled < 0)
 	{
+		int gpu_stats = config_boolean("debug.gpu_stats");
 		hitch_threshold = config_integer("debug.frame_hitches");
-		diagnostics_enabled = hitch_threshold > 0 || config_boolean("debug.gpu_stats");
+		diagnostics_enabled = hitch_threshold > 0 || gpu_stats;
+		loop_threshold = gpu_stats && (hitch_threshold <= 0 || hitch_threshold > 20)
+			? 20.0 : (double)hitch_threshold;
 	}
 	frame_diagnostics = diagnostics_enabled && !main_globals.main_menu_scenario_loaded;
 	frame_start = frame_diagnostics ? main_frame_diagnostic_time() : 0.0;
@@ -4986,7 +4990,7 @@ static boolean main_loop_iteration(
 			}
 			previous_loop_end = end;
 		}
-		if (total > 20.0)
+		if (total > loop_threshold)
 			platform_log("slow gameplay loop: %.1f ms; tick %.1f, render %.1f, throttle %.1f, present %.1f, other %.1f",
 				total, tick_ms, render_ms, throttle_ms, present_ms,
 				total - tick_ms - render_ms - throttle_ms - present_ms);

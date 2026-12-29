@@ -6708,6 +6708,7 @@ reads it */
 extern int bgfx_vk_gpu_timer;
 #ifndef __APPLE__
 extern int bgfx_vk_host_timing;
+static double bg_present_log_seconds;
 #endif
 
 /* this frame's shader and vertex work, for debug.gpu_stats's slow frames
@@ -7226,7 +7227,7 @@ static void bg_present(void)
 	if (present_entry > 0.0)
 	{
 		double finish = stats_seconds();
-		if (finish - present_entry > 0.020)
+		if (finish - present_entry > bg_present_log_seconds)
 			platform_log("Vulkan present phases: %.1f ms, preparation %.1f, bgfx %.1f, swap and pacing %.1f, finish %.1f",
 				(finish - present_entry) * 1000.0, (frame_start - present_entry) * 1000.0,
 				(frame_end - frame_start) * 1000.0, (swap_end - swap_start) * 1000.0,
@@ -7669,7 +7670,10 @@ static BOOL bg_start(bgfx_renderer_type_t type, int width, int height)
 #endif
 	bgfx_vk_gpu_timer = config_boolean("debug.gpu_stats");
 #ifndef __APPLE__
-	bgfx_vk_host_timing = config_integer("debug.frame_hitches") > 0;
+	bg_present_log_seconds = config_integer("debug.frame_hitches") / 1000.0;
+	bgfx_vk_host_timing = bg_present_log_seconds > 0.0;
+	if (bgfx_vk_gpu_timer && bg_present_log_seconds > 0.020)
+		bg_present_log_seconds = 0.020;
 #endif
 	if (!bgfx_init(&init))
 	{
