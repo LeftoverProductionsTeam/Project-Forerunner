@@ -132,20 +132,21 @@ def test_refuses_source_changed_during_export(source, tmp_path, monkeypatch):
     assert not (tmp_path / "interrupted" / build.MANIFEST_NAME).exists()
 
 
-def test_explicit_msvc_sdk_paths_are_validated_and_x86_only(tmp_path, monkeypatch):
+@pytest.mark.parametrize("arch", ["x86", "x64"])
+def test_explicit_msvc_sdk_paths_are_validated(tmp_path, monkeypatch, arch):
     monkeypatch.delenv("WindowsSDKVersion", raising=False)
     vc, sdk, version = tmp_path / "MSVC", tmp_path / "SDK", "10.0.26100.0"
     includes = [vc / "include", *(sdk / "Include" / version / name for name in ("ucrt", "um", "shared", "winrt"))]
-    libs = [vc / "lib/x86", *(sdk / "Lib" / version / name / "x86" for name in ("ucrt", "um"))]
+    libs = [vc / "lib" / arch, *(sdk / "Lib" / version / name / arch for name in ("ucrt", "um"))]
     for folder in includes + libs:
         folder.mkdir(parents=True)
-    environment, metadata = build.msvc_environment(vc, sdk)
+    environment, metadata = build.msvc_environment(vc, sdk, arch=arch)
     assert environment["INCLUDE"].split(";") == list(map(str, includes))
     assert environment["LIB"].split(";") == list(map(str, libs))
     assert metadata["sdk_version"] == version
-    (vc / "lib/x86").rmdir()
-    with pytest.raises(ValueError, match="required x86"):
-        build.msvc_environment(vc, sdk)
+    (vc / "lib" / arch).rmdir()
+    with pytest.raises(ValueError, match=f"required {arch}"):
+        build.msvc_environment(vc, sdk, arch=arch)
 
 
 @pytest.mark.skipif(build.os.name != "nt", reason="Windows exclusive QA lease")

@@ -382,7 +382,7 @@ def windows_build_stats(source):
     return report
 
 
-def incremental_build(target, ninja, jobs):
+def incremental_build(target, ninja, jobs, environment=None):
     from net_compare import qa_batch, run_owned
     warm = target == "windows64" and (ROOT / "build/windows64/halo.exe").is_file()
     with qa_batch(ROOT, "incremental" if warm else "compile") as watch, scratch_admission(ROOT, INCREMENTAL_RESERVE):
@@ -396,7 +396,10 @@ def incremental_build(target, ninja, jobs):
                 if not small_rebuild(plan.read()):
                     raise OSError("Large or unknown rebuild requires 6144 MiB free RAM and commit")
         print(f"Windows {target}: Ninja -j{jobs}", flush=True)
-        return run_owned([str(ninja), "-j", str(jobs), target], cwd=ROOT, timeout=900).returncode
+        # Windows job children have no console. Forward the build log explicitly
+        # so a failed compile reports the diagnostic without retaining a log.
+        return run_owned([str(ninja), "-j", str(jobs), target], cwd=ROOT, timeout=900,
+                         stdout=sys.stdout, stderr=sys.stderr, env=environment).returncode
 
 
 def git(source, *arguments):
@@ -504,7 +507,7 @@ def newest_version(folder):
     return max(versions, key=version_key)
 
 
-def msvc_environment(vctools=None, sdk=None, sdk_version=None, vswhere=None):
+def msvc_environment(vctools=None, sdk=None, sdk_version=None, vswhere=None, *, arch="x86"):
     """Read installed tools; never install or change the compiler/SDK."""
     vctools = vctools or os.environ.get("VCToolsInstallDir")
     if not vctools:
@@ -534,10 +537,10 @@ def msvc_environment(vctools=None, sdk=None, sdk_version=None, vswhere=None):
         raise ValueError("SDK version must be a dotted numeric directory name")
     sdk_version = sdk_version or newest_version(sdk / "Include").name
     includes = [vctools / "include", *(sdk / "Include" / sdk_version / name for name in ("ucrt", "um", "shared", "winrt"))]
-    libraries = [vctools / "lib/x86", *(sdk / "Lib" / sdk_version / name / "x86" for name in ("ucrt", "um"))]
+    libraries = [vctools / "lib" / arch, *(sdk / "Lib" / sdk_version / name / arch for name in ("ucrt", "um"))]
     for folder in includes + libraries:
         if not folder.is_dir():
-            raise ValueError(f"required x86 toolchain directory is missing: {folder}")
+            raise ValueError(f"required {arch} toolchain directory is missing: {folder}")
     return {"INCLUDE": ";".join(map(str, includes)), "LIB": ";".join(map(str, libraries))}, {
         "vctools": str(vctools), "sdk": str(sdk), "sdk_version": sdk_version}
 
@@ -639,7 +642,13 @@ def main(argv=None):
         if args.export_only:
             parser.error("--export-only requires --work")
         try:
-            return incremental_build(args.incremental, executable_path(args.ninja, "ninja"), args.jobs)
+            environment = None
+            if (os.name == "nt" and args.incremental in ("windows", "windows64")
+                    and not os.environ.get("INCLUDE") and not os.environ.get("LIB")):
+                paths, _ = msvc_environment(args.vctools, args.sdk, args.sdk_version, args.vswhere,
+                                            arch="x64" if args.incremental == "windows64" else "x86")
+                environment = {**os.environ, **paths}
+            return incremental_build(args.incremental, executable_path(args.ninja, "ninja"), args.jobs, environment)
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             print(f"forerunner_build: {error}", file=sys.stderr)
             return 2
