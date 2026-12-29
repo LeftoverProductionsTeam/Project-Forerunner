@@ -1,10 +1,16 @@
 # Forerunner engineering checkpoint
 
+## CE Gun Game first peer promotion
+
+[Carousel](TEST_EVIDENCE.md#carousel-gun-game-peer-progression) verified
+one kill, score, weapon advancement and respawn across two local peers.
+Full multiplayer ladder victory remains open.
+
 ## Wizard timed multiplayer comparison
 
 [Host-only rules and magazine evidence](TEST_EVIDENCE.md#ce-wizard-magazine-comparison-and-installed-map-admission)
 passed the timed comparison without artificial ammo. One round differed
-during fire. Kill-driven peer progression remains open.
+during fire. Wizard had no kills. See Carousel for progression.
 
 ## CE tracing update gate
 
@@ -121,7 +127,7 @@ After Streaming Mode ends, resume the pending checks under the shared guard.
   requested players, keeps the legacy timeout for an unknown count
   and requires matching private support for independent regions.
   Measure from the first admitted player through the host start tick.
-  Check Wizard Gun Game kill progression with magazine records and
+  Check a full Gun Game peer ladder win with magazine records and
   no artificial ammunition. Check SWAT, Hardcore and the combination
   with a Chupathingy host. Retain a legacy client control, verify
   host rules and ensure neither unqualified mode is advertised.

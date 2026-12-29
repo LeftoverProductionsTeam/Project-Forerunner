@@ -20,6 +20,22 @@ No kills, deaths or weapon advancement. QA trees ran 80.89/79.97 s,
 peak commit 2545.2/2539.8 MiB, minimum free RAM/commit 18150/24491 MiB,
 desktop VRAM peak delta 284 MiB. Temporary match workspace disposed.
 
+## Carousel Gun Game peer progression
+
+Same private ddf3a52f binary and D3D11 setup as Wizard. Stock Carousel
+1c6353df6e4530437841b09775e62fa067caa46bb0e40f4579bbf2276991a38e,
+bot seeds 13 and 21, ordinary trigger input, no injected hits or ammo.
+Control 64766565 ended with matching damage (player 0 body 0.50), no kills.
+Host-only rules with universal health 25 and no_shields true SHA256
+401c21fdf16314f929ed29a9609f41b1f9c9d813c4a90dd5ca0af1f06e2c94ad.
+Both peers at tick 30 had zero shields and weapon 28c. At 60 both saw
+player 1 score 1, kills 1, weapon 37e and player 0 dead with one death.
+Both saw player 0 alive with 28c by 150 and final score 0-1 at 1830.
+67 samples per peer, 60 seconds compared, 117 position pairs, max error
+0.08948 world units, no comparator failures. No exact ammo claim (57 vs
+56 at game over for player 0). Peak process commit 2395.6/2679.1 MiB,
+81.55/80.52 seconds. Local pair only. No eight-stage win.
+
 ## CE provider staging and update integrity
 
 b220832707 passed 16 focused checks covering the private selection path
