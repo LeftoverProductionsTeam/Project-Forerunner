@@ -36,6 +36,19 @@
 #include <remix/remix_editor_ext.h>
 #include <remix/remix_native_ext.h>
 #include <remix/remix_reconstruction_ext.h>
+
+/* Forerunner patch 0014 extends the 0013 SDK without changing its tables.
+ * The provider capability bit, never the header alone, enables the chain. */
+#if defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT) && !defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT)
+#define REMIXAPI_BACKEND_SPECULAR_TINT_BIT_EXT 0x100000u
+#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT ((remixapi_StructType)0x7fff1044)
+typedef struct remixapi_MaterialSpecularTintEXT {
+  remixapi_StructType sType;
+  const void *pNext;
+  float perpendicular[3];
+  float parallel[3];
+} remixapi_MaterialSpecularTintEXT;
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

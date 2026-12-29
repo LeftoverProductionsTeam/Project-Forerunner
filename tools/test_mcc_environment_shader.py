@@ -332,13 +332,28 @@ int main(void) {
 """)
 
 
-@pytest.mark.parametrize("tint_sdk", [False, True])
+@pytest.mark.parametrize("tint_sdk", ["legacy", "0013", "0014"])
 def test_specular_tint_binding(tmp_path, tint_sdk):
     """Tinted single-layer materials stay distinct and retain the caller's chain."""
     from harness import function
     from test_hud_button_style import run_c
     provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
-    run_c(tmp_path, ("#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT 15\n" if tint_sdk else "") + r"""
+    guard = "#if defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT) && !defined("
+    compat = guard + provider.split(guard, 1)[1].split("#endif", 1)[0] + "#endif\n"
+    patch = (ROOT / "tools/openremix-patches/0014-preserve-view-dependent-specular-colors.patch").read_text()
+    header = "\n".join(line[1:] for line in patch.split("--- a/public/include/remix/remix_native_ext.h")[1]
+                       .split("--- a/", 1)[0].splitlines() if line.startswith("+") and not line.startswith("+++"))
+    declaration = header[header.index("#define REMIXAPI_BACKEND_SPECULAR_TINT_BIT_EXT"):].strip()
+    assert declaration in compat
+    sdk = "typedef int remixapi_StructType;\n"
+    if tint_sdk != "legacy":
+        sdk += "#define REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT 1\n"
+    if tint_sdk == "0014":
+        sdk += declaration + "\n"
+    run_c(tmp_path, sdk + compat + r"""
+#if defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_MASK_REPEAT_EXT) != defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT)
+#error Unexpected tint declaration for this SDK
+#endif
 #include <assert.h>
 #include <stddef.h>
 #define TRUE 1
@@ -348,7 +363,6 @@ def test_specular_tint_binding(tmp_path, tint_sdk):
 typedef int boolean, remixapi_ErrorCode, remixapi_MaterialHandle;
 typedef struct { float red, green, blue; } real_rgb_color;
 typedef struct { const void *pNext; } remixapi_MaterialInfo, remixapi_MaterialInfoOpaqueEXT;
-typedef struct { int sType; const void *pNext; float perpendicular[3], parallel[3]; } remixapi_MaterialSpecularTintEXT;
 struct pathtrace_material {long shader;};
 struct shader_environment_detail {int layers;};
 struct shader {real_rgb_color stops[2];};
@@ -362,9 +376,13 @@ static int chart, colored, error;
 static int submit(remixapi_MaterialInfo *info, remixapi_MaterialHandle *handle) {
     const remixapi_MaterialInfoOpaqueEXT *opaque=info->pNext;
     if(colored) {
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT
         const remixapi_MaterialSpecularTintEXT *t=opaque->pNext;
-        assert(t->sType==15 && t->pNext==&chart && t->perpendicular[0]==1 && t->perpendicular[2]==0);
+        assert(t->sType==0x7fff1044 && t->pNext==&chart && t->perpendicular[0]==1 && t->perpendicular[2]==0);
         assert(t->parallel[0]==0 && t->parallel[1]==.25f && t->parallel[2]==1);
+#else
+        assert(0);
+#endif
     } else assert(opaque->pNext==&chart);
     return error;
 }
