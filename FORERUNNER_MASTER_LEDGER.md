@@ -1,5 +1,15 @@
 # Forerunner engineering checkpoint
 
+## Streaming Mode — Ark OpenGL exposure
+
+[Patch 0075 applied to the pinned files](TEST_EVIDENCE.md#ark-gl-meter-queue).
+One new compiled case exercised the queue with simulated GL responses.
+Credits passed. The upstream branch also contains a separate bgfx
+change. Only the desktop GL path is staged. In the grouped Ark session
+compare Guardian and an ODST night scene against the prior build on
+the same route. Check brightness changes, map reload, resize and
+frame waits. Keep Preview 68 pinned until the component is qualified.
+
 ## Streaming Mode — CE download policy and material residency
 
 [Eight checks passed on eb5ed8a6f34](TEST_EVIDENCE.md#ce-download-and-tracing-batch).
@@ -653,10 +663,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 947 distinct scoped cases passed across revisions.**
+**Grouped verification — 948 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-927 distinct focused cases, nineteen integrated Windows campaign cases
+928 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. Two focused cases cover magazine
 evidence at the first mismatch and isolation across samples. The private tracing cases
 verify provider staging and scene-specific composition checks with

@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## Ark GL meter queue
+
+Patch 0075 applied after 0004 to the affected files from
+`f901146bd0d360575d3b602ae7c751ab5a0723ca` in managed QA.
+`test_ark_gl_meter_readback` compiled the queue from the patch with
+simulated buffer and fence calls. It verified zero wait time, a full
+ring, in-order completion, exposure correction, grid order, level
+invalidation, fence and mapping failure handling, direct fallback
+and buffer cleanup. `test_ark_pins_and_patch_sources_reach_player_credits`
+passed too. Two tests passed in 0.41 s with a sequential worker.
+Peak tree commit 38.1 MiB. Sampled temporary output 627,298 bytes.
+This does not measure a GPU, compile the complete Ark client or
+establish rendered parity. No change to the installed component.
+
 ## CE download and tracing batch
 
 Local main `eb5ed8a6f34`, Streaming Mode. One sequential worker under the

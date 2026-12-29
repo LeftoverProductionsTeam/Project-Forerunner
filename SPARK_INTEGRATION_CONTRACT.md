@@ -150,6 +150,19 @@ Isolated discovery passed with 0014 headers. Linked readback is pending.
   A missing capability keeps the gloss path. A native raster fallback
   does not verify the traced result. Confirm actual appearance separately.
 
+## Halo 3 and ODST — desktop GL exposure in staged Ark patch 0075
+
+Applies only to the private Windows Preview with patch 0075 on
+supported Xbox 360 and MCC caches. Choose the existing `gl` renderer
+before launch. The client meters the rendered view asynchronously and
+can reuse an earlier reading corrected for its exposure. The direct
+path remains the fallback. Rebuild the companion to include this code.
+No new editable field, map rebuild, live override or network rule.
+Preview 68 lacks the change. Check the component hash, renderer and
+frame log at a light transition. A direct fallback logs
+`Halo 3: exposure buffer unavailable`. The queue test does not
+qualify visual output.
+
 ## Halo 2 MCC — scripted props in Ark Preview 70
 
 Private build, pending gameplay verification. Preview 68 lacks this fix.

@@ -1724,3 +1724,117 @@ int main(void) {
 """, encoding="utf-8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=15)
     subprocess.run([str(exe)], check=True, timeout=5)
+
+
+def test_ark_gl_meter_readback(compiler, tmp_path):
+    """Exercise Milenko's delayed meter with a busy queue and level changes, without a GL context."""
+    patch = (PATCHES / "0075-h3-gl-meter.patch").read_text(encoding="utf-8")
+    added = "\n".join(line[1:] for line in patch.splitlines() if line.startswith("+"))
+    body = added[added.index("#define H3_FRAME_READS "):added.index("\n#endif", added.index("#define H3_FRAME_READS "))]
+    assert "parameters.meter_generation = (unsigned int)halo_map_generation" in added
+    assert "h3_frame_reads_slot(parameters->meter_generation)" in added
+    assert "read_slot != H3_METER_BUSY" in added and "read_slot != H3_METER_SYNC" in added
+    source, exe = tmp_path / "meter.c", tmp_path / "meter.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
+typedef int BOOL, GLint;
+typedef unsigned GLuint, GLenum;
+typedef size_t GLsizeiptr;
+typedef void *GLsync;
+#define GLAPIENTRY
+#define TRUE 1
+#define FALSE 0
+#define platform_log(...) ((void)0)
+#define H3_FRAME_CELLS_X 2
+#define H3_FRAME_CELLS_Y 2
+enum { GL_PIXEL_PACK_BUFFER, GL_STREAM_READ, GL_BUFFER_SIZE, GL_MAP_READ_BIT,
+       GL_TIMEOUT_EXPIRED, GL_ALREADY_SIGNALED, GL_CONDITION_SATISFIED, GL_WAIT_FAILED,
+       GL_SYNC_GPU_COMMANDS_COMPLETE, GL_TEXTURE_2D, H3_FRAME_METER_LEVEL, GL_RGBA, GL_FLOAT };
+struct halo_h3_frame_parameters {float exposure; float *meter_cells;};
+static float pixels[5][20];
+static int ready, mapped, drops, freed, corrupt, no_sync, fail_fence, short_buffer, bad_wait;
+static GLuint bound, next;
+static void glGenBuffers(int n, GLuint *out) { assert(n==1); *out=next++%4+1; }
+static void glBindBuffer(int t,GLuint name) { assert(t==GL_PIXEL_PACK_BUFFER); bound=name; }
+static void glBufferData(int t, size_t size, void *p,int mode) {assert(bound && size==sizeof(pixels[0]));}
+static void size_query(GLenum t,GLenum key,GLint *out) {assert(bound && key==GL_BUFFER_SIZE); *out=sizeof(pixels[0])-short_buffer;}
+static void *gl_function_extra(const char *name) {assert(!strcmp(name,"glGetBufferParameteriv"));return (void*)size_query;}
+static void glDeleteBuffers(int count,GLuint *names) { assert(!bound && count==1 && *names); freed++; }
+static GLsync insert(int mode,int flags) { return fail_fence ? NULL : pixels; }
+static unsigned poll(GLsync sync,unsigned flags,unsigned long long timeout) {
+    assert(sync && !flags && !timeout);
+    return bad_wait ? GL_WAIT_FAILED : ready ? GL_CONDITION_SATISFIED : GL_TIMEOUT_EXPIRED;
+}
+static void release(GLsync f) {assert(f);drops++;}
+static struct {
+    GLsync (*fence_sync)(int,int);
+    unsigned (*client_wait_sync)(GLsync,unsigned,unsigned long long);
+    void (*delete_sync)(GLsync);
+} buffer_ring_sync = {insert,poll,release};
+static int buffer_ring_sync_look_up(void) {return !no_sync;}
+static void glGetTexImage(int t,int l,int f,int type,void *offset) {
+    assert(bound && (size_t)offset==16*sizeof(float));
+    pixels[bound][0]=1; pixels[bound][4]=2; pixels[bound][8]=3; pixels[bound][12]=4;
+    pixels[bound][16]=2*bound; pixels[bound][17]=4; pixels[bound][18]=2;
+}
+static void *glMapBufferRange(int target,int offset,size_t size,int access) {
+    assert(bound && ready && !bad_wait && !offset && size==sizeof(pixels[0])); mapped++;
+    return pixels[bound];
+}
+static int glUnmapBuffer(int target) {assert(bound);return !corrupt;}
+""" + body + r"""
+int main(void) {
+    float cells[4]={0}, measured[2]={-20,-20};
+    struct halo_h3_frame_parameters p={2,cells};
+    int i, slot;
+    for (i=0;i<4;++i) {
+        slot=h3_frame_reads_slot(11);
+        assert(slot==i);
+        h3_frame_reads_submit(slot,&p,measured);
+    }
+    assert(h3_frame_reads_slot(11)==H3_METER_BUSY && !bound && !mapped && !drops);
+    h3_frame_reads_submit(H3_METER_BUSY,&p,measured);
+    assert(measured[0]==-20 && next==4);
+    ready=1;
+    slot=h3_frame_reads_slot(11);
+    assert(slot==0 && mapped==4 && drops==4);
+    p.exposure=4;
+    h3_frame_reads_submit(slot,&p,measured);
+    assert(measured[0]==5 && fabsf(measured[1]-2)<.0001f);
+    assert(cells[0]==6 && cells[1]==8 && cells[2]==2 && cells[3]==4);
+    ready=0;
+    slot=h3_frame_reads_slot(12);
+    assert(!slot && freed==4 && drops==5 && !h3_frame_reads.measured_exposure);
+    measured[0]=-20;
+    h3_frame_reads_submit(slot,&p,measured);
+    assert(measured[0]==-20);
+    bad_wait=1;
+    assert(h3_frame_reads_slot(12)==H3_METER_SYNC && mapped==4 && !bound && freed==5 && drops==6);
+    bad_wait=0;
+    h3_frame_reads_release();
+    no_sync=1;
+    assert(h3_frame_reads_slot(12)==H3_METER_SYNC);
+    no_sync=0;
+    h3_frame_reads_release();
+    short_buffer=1;
+    assert(h3_frame_reads_slot(12)==H3_METER_SYNC && !bound);
+    short_buffer=0;
+    h3_frame_reads_release();
+    fail_fence=1;
+    h3_frame_reads_submit(h3_frame_reads_slot(12),&p,measured);
+    assert(h3_frame_reads_slot(12)==H3_METER_SYNC && !bound);
+    h3_frame_reads_release();
+    fail_fence=0;
+    h3_frame_reads_submit(h3_frame_reads_slot(12),&p,measured);
+    corrupt=ready=1;
+    assert(h3_frame_reads_slot(12)==H3_METER_SYNC && !bound && !h3_frame_reads.measured_exposure);
+    assert(freed==next);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(exe)] +
+                   ([] if os.name == "nt" else ["-lm"]), check=True, timeout=15)
+    subprocess.run([str(exe)], check=True, timeout=5)

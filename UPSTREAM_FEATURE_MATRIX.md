@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+## Ark desktop OpenGL exposure — source and queue checks
+
+[Patch 0075](tools/ark-patches/0075-h3-gl-meter.patch) adapts
+[Milenko's h3-meter-readback branch](https://github.com/ChupathingyCE/chupathingyce/commit/4b47270069acb90ec0c80dc7c5ad4e36952c82f3)
+for the Preview Halo 3 and ODST single-view frame pass. The desktop
+OpenGL meter and 18 × 10 grid use four pixel buffers. Forerunner
+uses the existing desktop fence table, never waits on a full ring
+and invalidates pending data across maps and render target changes.
+Direct readback remains available on driver failure. [Compiled queue
+test](TEST_EVIDENCE.md#ark-gl-meter-queue) passed without a GPU.
+Upstream's separate Metal and Vulkan bgfx patch is excluded.
+No measured PC speedup or change to the installed pin.
+
 ## CE playlist downloads — source adaptation
 
 [Milenko's ChupathingyCE #2504](CONTRIBUTORS.md#ce-playlist-download-choices)
