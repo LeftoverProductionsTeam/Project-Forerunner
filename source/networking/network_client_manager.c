@@ -4282,6 +4282,7 @@ boolean network_game_client_join_first_available_game(
 	void)
 {
 	struct network_game_client *client = global_network_game_client_get();
+	struct network_advertised_game *first_incompatible = NULL;
 	long game_index;
 
 	if (!client || client->state != _network_game_client_state_searching || client->join_in_progress ||
@@ -4299,22 +4300,28 @@ boolean network_game_client_join_first_available_game(
 			struct transport_address address = { { { 0 } } };
 			struct network_join_parameters join_parameters;
 
-			/* (the automated tests try every frame: told once until the client resets) */
-			if (!network_game_client_advertised_game_compatible(client, game,
-				!network_game_client_incompatibility_told))
+			/* This is an untargeted search. A different host may be playable. */
+			if (!network_game_client_advertised_game_compatible(client, game, FALSE))
 			{
-				network_game_client_incompatibility_told = TRUE;
-				return FALSE;
+				if (!first_incompatible)
+					first_incompatible = game;
+				continue;
 			}
 
 			csmemset(&join_parameters, 0, sizeof(join_parameters));
 			transport_client_start((XNADDR const *)&game->xnaddr, (XNKEY const *)&game->key,
 				(XNKID const *)&game->key_id, NETWORK_GAME_SERVER_PORT, &address);
+			network_game_client_refusal_text[0] = '\0';
 			if (!address.address.long_words[0] || !address.port)
 				return FALSE;
 			network_game_generate_join_game_token(join_parameters.join_token);
 			return network_game_client_initiate_join_game(client, game, &join_parameters, &address);
 		}
+	}
+	if (first_incompatible && !network_game_client_incompatibility_told)
+	{
+		network_game_client_incompatibility_told = TRUE;
+		network_game_client_advertised_game_compatible(client, first_incompatible, TRUE);
 	}
 	return FALSE;
 }

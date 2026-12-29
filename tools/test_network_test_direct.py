@@ -6,6 +6,65 @@ import pytest
 from harness import ROOT, function, read
 
 
+def test_first_available_skips_incompatible_hosts(tmp_path):
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        pytest.skip("a C compiler is needed")
+    client = read("source/networking/network_client_manager.c")
+    code = r"""
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+enum { FALSE, TRUE, _network_game_client_state_searching, MAXIMUM_NETWORK_ADVERTISED_GAMES = 4 };
+struct network_advertised_game { int valid, platform, open, compatible; };
+struct network_game_client {
+    int state, join_in_progress, connection;
+    struct network_advertised_game available_games[4];
+};
+struct transport_address { struct { unsigned long long_words[1]; } address; int port; };
+struct network_join_parameters { int join_token; };
+static struct network_game_client test;
+static int network_game_client_incompatibility_told, notices, attempts;
+static char network_game_client_refusal_text[96];
+#define global_network_game_client_get() (&test)
+#define network_connection_connected(c) 0
+#define network_game_client_advertised_game_is_valid(g) ((g)->valid)
+#define network_game_get_local_platform() 1
+#define csmemset memset
+#define transport_client_start(a,b,c,d,out) do { (out)->address.long_words[0]=1; (out)->port=5150; } while(0)
+#define network_game_generate_join_game_token(t) ((t)=1)
+#define network_game_client_initiate_join_game(c,g,p,a) (++attempts, (g)==&test.available_games[3])
+static int network_game_client_advertised_game_compatible(struct network_game_client *c,
+    struct network_advertised_game *g, int tell) {
+    if (!g->compatible) {
+        network_game_client_refusal_text[0]='x';
+        if (tell) { assert(g==c->available_games); ++notices; }
+    }
+    return g->compatible;
+}
+""" + function(client, "network_game_client_join_first_available_game") + r"""
+int main(void) {
+    test.state=_network_game_client_state_searching;
+    test.connection=1;
+    test.available_games[0]=(struct network_advertised_game){1,1,1,0};
+    test.available_games[1]=(struct network_advertised_game){1,2,1,1};
+    test.available_games[2]=(struct network_advertised_game){1,1,0,1};
+    test.available_games[3]=(struct network_advertised_game){1,1,1,1};
+    assert(network_game_client_join_first_available_game());
+    assert(attempts==1 && !notices && !network_game_client_refusal_text[0]);
+    test.available_games[3].compatible=0;
+    assert(!network_game_client_join_first_available_game());
+    assert(!network_game_client_join_first_available_game());
+    assert(attempts==1 && notices==1 && network_game_client_refusal_text[0]);
+    return 0;
+}
+"""
+    binary = tmp_path / "first_available.exe"
+    subprocess.run([compiler, "-std=c99", "-Werror", "-x", "c", "-", "-o", str(binary)],
+                   input=code, text=True, cwd=ROOT, check=True, timeout=30)
+    subprocess.run([str(binary)], check=True, timeout=10)
+
+
 def test_direct_loopback_join(tmp_path):
     compiler = shutil.which("clang") or shutil.which("cc")
     if not compiler:
@@ -57,6 +116,10 @@ static int direct_link_timed_out, direct_link_lookup, attempts, stale;
 #define platform_log(...) ((void)0)
 #define dispose_global_network_game_client() ((void)0)
 #define dispose_global_network_game_server() ((void)0)
+#define network_test_use_saved_profile() 1
+#define config_boolean(key) 0
+#define config_string(key) (strcmp(key, "debug.network_test") ? "127.0.0.1" : "direct:127.0.0.1:5150")
+#define network_test_select_profile(name) assert(0)
 #define network_test_set_name() ((void)0)
 #define create_global_network_game_client() 1
 #define game_connection_set(n) ((void)0)
