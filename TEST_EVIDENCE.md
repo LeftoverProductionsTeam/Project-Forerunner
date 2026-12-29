@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## CE traced texture budget
+
+The same compiled native layer planner and 11,260-byte allowance
+returned zero bytes on f8cb3f4f7d5 for a 1024×4 compressed fixture
+with one authored smaller level. The corrected planner chose the
+512×4 level, retained the four-texel block height and budgeted 11,260
+bytes including generated levels. One byte less returned no layer.
+The larger allowance kept the original. The chart path kept the
+original dimensions or declined the upload. No resampling of lighting.
+
+Six focused material and chart cases passed in 2.69 s. A follow-up
+extended the existing upload case through the real CE upload function
+with a capture callback. When only 2,048 bytes remained it read the
+second authored level at the correct offset, uploaded 512×1 and
+shared the handle with a second material without another charge.
+The case passed in 0.33 s and both Win64 syntax checks passed. Only
+the new layer-budget case adds to the count. Streaming Mode, one
+guarded worker. Peak test tree commit 93.3 MiB, minimum available
+RAM 9,095 MiB and commit 4,639 MiB, largest scratch sample 683,174
+bytes. Disposable files cleaned. This measures a CPU decision using
+synthetic data. No GPU rendering, provider link or frame-time claim.
+
 ## CE match state and Ark handoff
 
 Streaming Mode, local main after 59cd7e9c4b6. Source and isolated native

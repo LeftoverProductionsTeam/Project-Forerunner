@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## CE tracing — authored levels under the texture budget
+
+Forerunner now considers a smaller native CE mip when a base, detail,
+normal or specular image would otherwise be dropped. This extends the
+existing MCC selection policy with native CE offsets and block sizing.
+No changes to OpenH1's highlight conversion or the provider ABI.
+[Compiled checks](TEST_EVIDENCE.md#ce-traced-texture-budget) passed.
+Rendered parity is still open.
+
 ## ChupathingyCE through 9859ec2edb3
 
 Development delta from aeb8099a8f0. Stable v0.9.3 eda04080632,

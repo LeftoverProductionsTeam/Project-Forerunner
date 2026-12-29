@@ -539,12 +539,28 @@ def test_trace_upload_plan(tmp_path):
     code = r"""
 #include <assert.h>
 #include <string.h>
+#include <stdlib.h>
 #define TRUE 1
 #define FALSE 0
 #define NONE -1
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
 #define REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT 1
-enum { maximum_preview_material_sections=4, maximum_preview_texture_side=1024 };
+enum { maximum_preview_material_sections=4, maximum_preview_texture_side=1024, maximum_preview_texture_bytes=32*1024*1024 };
+enum { REMIXAPI_STRUCT_TYPE_TEXTURE_INFO, REMIXAPI_FORMAT_B8G8R8A8_SRGB, REMIXAPI_STRUCT_TYPE_TEXTURE_GENERATE_MIPS_EXT };
+typedef struct { int sType,generate; } remixapi_TextureInfoGenerateMipsEXT;
+typedef struct {
+    int sType,width,height,depth,mipLevels,format,dataSize;
+    unsigned long long hash;
+    void *data, *pNext;
+} remixapi_TextureInfo;
+#define status(success,context) (success)
+#define terrain_relief(p,w,h) assert(0)
+static int capture(remixapi_TextureInfo *info,int *handle) {
+    assert(info->width==512 && info->height==1 && info->dataSize==2048 && info->mipLevels==1);
+    assert(!info->pNext && *(unsigned int*)info->data==77);
+    *handle=19;
+    return 1;
+}
 typedef int remixapi_MeshInfoSurfaceTriangles;
 struct bitmap_data { int width,height,mipmap_count; long pixels_size; unsigned char *base_address; };
 static unsigned char data[4096 + 2048 + 1024];
@@ -559,8 +575,9 @@ typedef unsigned char byte;
 #define bitmap_mipmap_get_height(b,n) 1
 #define bitmap_mipmap_get_pixel_data_size(b,n) bitmap_mipmap_get_width(b,n)
 static int bitmap_2d_read_color_row(struct bitmap_data *b,short y,pixel32 *pixels) {
-    assert(b->width==1024 && b->height==1 && b->mipmap_count==0 && y==0);
-    assert(b->base_address==data+6144 && b->pixels_size==1024);
+    assert(b->height==1 && b->mipmap_count==0 && y==0);
+    assert((b->width==1024 && b->base_address==data+6144 && b->pixels_size==1024) ||
+           (b->width==512 && b->base_address==data+1024 && b->pixels_size==512));
     pixels[0]=b->base_address[0];
     return TRUE;
 }
@@ -572,9 +589,12 @@ struct preview_texture {
     struct preview_texture_layers layers;
     float roughness,metallic;
     unsigned long long hash;
-    struct preview_texture *shared_base;
+    const struct preview_texture *shared_base;
+    int handle, generate_base_mips;
 };
 static struct {
+    struct { int (*CreateTexture)(remixapi_TextureInfo *,int *); } api;
+    unsigned texture_bytes,texture_levels,generated_base_mips,mipmapped_textures;
     struct preview_texture textures[2];
     unsigned texture_count,fixture_sections,fixture_triangles,mesh_generation;
     int baked_scene;
@@ -591,9 +611,10 @@ static unsigned find_texture(const struct pathtrace_material *m, struct preview_
     layers->id=1;
     return m->diffuse_bitmap;
 }
-""" + function(provider, "select_native_level") + function(provider, "texture_level_texels") + function(
-        provider, "texture_size") + function(provider, "plan_data_bitmap") + function(provider, "read_texture_pixels") + function(
-        provider, "plan_texture") + function(provider, "can_bind_chart") + r"""
+""" + function(provider, "texture_level_texels") + function(provider, "texture_size") + function(
+        provider, "base_bitmap_upload_size") + function(provider, "select_native_level") + function(
+        provider, "plan_data_bitmap") + function(provider, "read_texture_pixels") + function(
+        provider, "plan_texture") + function(provider, "upload_texture") + function(provider, "can_bind_chart") + r"""
 int main(void) {
     struct preview_mesh mesh={0};
     struct pathtrace_material m={0};
@@ -611,13 +632,24 @@ int main(void) {
     assert(!plan_data_bitmap(&plan,0,8187)); /* can't afford even the last authored level */
     data[6144]=123;
     reduced.width=4096; reduced.height=1; reduced.bitmap=&large;
-    assert(select_native_level(&reduced) && reduced.native_level==2);
+    assert(select_native_level(&reduced,4096,FALSE)==4096 && reduced.native_level==2);
     assert(read_texture_pixels(&reduced,pixels) && pixels[0]==123);
     assert(large.width==4096 && large.mipmap_count==2 && large.base_address==data);
     --large.pixels_size;
     assert(!read_texture_pixels(&reduced,pixels));
-    reduced.width=4096; large.mipmap_count=1;
-    assert(!select_native_level(&reduced));
+    reduced.width=4096; reduced.native_level=0; large.mipmap_count=1;
+    assert(!select_native_level(&reduced,4096,FALSE));
+    struct bitmap_data base={1024,1,1,1536,data};
+    struct preview_texture fallback={.bitmap=&base,.width=1024,.height=1};
+    preview.api.CreateTexture=capture;
+    preview.texture_bytes=maximum_preview_texture_bytes-2048;
+    data[1024]=77;
+    upload_texture(&fallback);
+    assert(fallback.handle==19 && fallback.native_level==1 && preview.mipmapped_textures==1);
+    assert(preview.texture_bytes==maximum_preview_texture_bytes && base.width==1024);
+    struct preview_texture alias={.shared_base=&fallback,.width=1024,.height=1};
+    upload_texture(&alias);
+    assert(alias.handle==19 && preview.texture_levels==1 && preview.texture_bytes==maximum_preview_texture_bytes);
     preview.baked_scene=1;
     assert(plan_texture(&mesh,&m) && !mesh.planned);
     m.opaque=1; m.shader=1; m.surface_count=7;
@@ -644,6 +676,67 @@ int main(void) {
     source.write_text(code)
     subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
+
+
+def test_trace_native_material_budget(tmp_path):
+    """A smaller authored layer must survive when the full image won't fit."""
+    from harness import function
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    code = r"""
+#include <assert.h>
+#include <stdio.h>
+#define TRUE 1
+#define FALSE 0
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define MIN(a,b) ((a)<(b)?(a):(b))
+enum { maximum_preview_texture_side=1024 };
+typedef unsigned int pixel32;
+struct bitmap_data { unsigned width,height; short mipmap_count; };
+struct preview_texture {
+    struct bitmap_data *bitmap;
+    unsigned width, height, mip, maximum_mip;
+    short native_level;
+    void *mcc_resource;
+};
+/* Compressed blocks retain at least four texels on the short axis. */
+#define bitmap_mipmap_get_width(b,n) MAX((b)->width >> (n),4)
+#define bitmap_mipmap_get_height(b,n) MAX((b)->height >> (n),4)
+#define rasterizer_xbox_bitmap_get_max_mipmap_count(b) ((b)->mipmap_count)
+""" + "".join(function(provider, name) for name in (
+        "texture_level_texels", "texture_size", "base_bitmap_upload_size", "select_native_level",
+        "plan_data_bitmap")) + r"""
+int main(void) {
+    struct bitmap_data layer={1024,4,1};
+    struct preview_texture p={&layer,1024,4};
+    /* 512x4 top plus 256x2 and 128x1 through 1x1. */
+    unsigned bytes=plan_data_bitmap(&p,0,11260);
+    printf("native layer %ux%u, level %d, bytes %u\n",p.width,p.height,p.native_level,bytes);
+    fflush(stdout);
+    assert(bytes==11260 && p.width==512 && p.height==4 && p.native_level==1);
+    assert(!p.mip && !p.maximum_mip && texture_size(&p)==8192);
+    assert(layer.width==1024 && layer.height==4 && layer.mipmap_count==1);
+    p=(struct preview_texture){&layer,1024,4};
+    assert(!plan_data_bitmap(&p,0,11259));
+    p=(struct preview_texture){&layer,1024,4};
+    assert(!plan_data_bitmap(&p,1,11260) && !p.native_level);
+    p=(struct preview_texture){&layer,1024,4};
+    assert(plan_data_bitmap(&p,1,16384)==16384 && !p.native_level);
+    p=(struct preview_texture){&layer,1024,4};
+    assert(plan_data_bitmap(&p,0,22524)==22524 && !p.native_level);
+    p=(struct preview_texture){&layer,1024,4};
+    assert(select_native_level(&p,8192,FALSE)==8192 && p.native_level==1);
+    p=(struct preview_texture){&layer,1024,4};
+    assert(!select_native_level(&p,8191,FALSE));
+}
+"""
+    source = tmp_path / "layer.c"
+    binary = tmp_path / ("layer.exe" if os.name == "nt" else "layer")
+    source.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True, timeout=15)
+    subprocess.run([str(binary)], check=True, timeout=5)
 
 
 def test_native_chart_bindings(tmp_path):

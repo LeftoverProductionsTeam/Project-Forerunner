@@ -1,5 +1,16 @@
 # Spark–Forerunner integration contract status
 
+## CE traced material fallback — source after f8cb3f4f7d5
+
+For the Windows CE ray and path previews, retain valid native bitmap
+mip levels when compiling environments. If the full texture will not
+fit, the runtime can select the largest fitting authored CE level for
+a base color, detail, normal or RGB reflection mask. No new sidecar
+field or live edit. Keep authored repeat scales and do not reduce
+baked charts. Recompile changed bitmaps and relaunch. Verify layer
+and mask uploads in the current BSP's preview log and compare the
+visible material with Classic. This changes no network state.
+
 ## CE session decisions and Ark 0071–0074 — source only
 
 Win64 CE after 59cd7e9c4b6 uses the existing collision bounds and

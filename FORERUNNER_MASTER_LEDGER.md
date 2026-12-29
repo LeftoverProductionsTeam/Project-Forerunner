@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## Streaming Mode — traced CE texture selection
+
+[Native selection and upload checks](TEST_EVIDENCE.md#ce-traced-texture-budget)
+passed. Count one new focused case. Include an authored CE mip chain
+in the pending traced material comparison. Check that detail and
+metal masks remain visible under pressure, with unmodified lightmaps.
+No provider build or installation during Streaming Mode.
+
 ## Streaming Mode — CE and Ark source checks
 
 [24 focused checks passed](TEST_EVIDENCE.md#ce-match-state-and-ark-handoff).
@@ -615,10 +623,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 935 distinct scoped cases passed across revisions.**
+**Grouped verification — 936 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-915 distinct focused cases, nineteen integrated Windows campaign cases
+916 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. Two focused cases cover magazine
 evidence at the first mismatch and isolation across samples. The private tracing cases
 verify provider staging and scene-specific composition checks with

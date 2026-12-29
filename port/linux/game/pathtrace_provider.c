@@ -706,24 +706,45 @@ static float fixture_emission_intensity(const struct shader_radiosity_properties
 	return intensity;
 }
 
+static unsigned int base_bitmap_upload_size(const struct preview_texture *texture)
+{
+	if (texture->maximum_mip || MAX(texture->width, texture->height) <= 1)
+		return texture_size(texture);
+	/* The base upload generates the missing lower levels. Budget those too. */
+	unsigned int levels = 0, mip = 0;
+	for (;; ++mip)
+	{
+		levels += texture_level_texels(texture, mip);
+		if ((MAX(texture->width, texture->height) >> mip) <= 1)
+			break;
+	}
+	return levels * sizeof(pixel32);
+}
+
 /* Native bitmaps can carry their own smaller images too. Keep a view
  * of the largest level that fits, without modifying the shared bitmap.
  * Baked charts never go through this selection. */
-static int select_native_level(struct preview_texture *texture)
+static unsigned int select_native_level(struct preview_texture *texture, unsigned int budget, int generate_mips)
 {
 	struct bitmap_data *bitmap = texture->bitmap;
-	short level = 0, available = rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap);
 
-	while (texture->width > maximum_preview_texture_side || texture->height > maximum_preview_texture_side)
+	/* CE offsets index authored levels, while the provider sees the
+	 * selected image as level zero. Rebudget the full generated chain
+	 * after each selection. Compressed dimensions round to whole blocks. */
+	for (;;)
 	{
-		if (level >= available)
-			return FALSE;
-		++level;
-		texture->width = bitmap_mipmap_get_width(bitmap, level);
-		texture->height = bitmap_mipmap_get_height(bitmap, level);
+		if (texture->width <= maximum_preview_texture_side && texture->height <= maximum_preview_texture_side)
+		{
+			unsigned int bytes = generate_mips ? base_bitmap_upload_size(texture) : texture_size(texture);
+			if (bytes <= budget)
+				return bytes;
+		}
+		if (texture->native_level >= rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap))
+			return 0;
+		++texture->native_level;
+		texture->width = bitmap_mipmap_get_width(bitmap, texture->native_level);
+		texture->height = bitmap_mipmap_get_height(bitmap, texture->native_level);
 	}
-	texture->native_level = level;
-	return TRUE;
 }
 
 static int plan_texture(void *context, const struct pathtrace_material *material)
@@ -786,7 +807,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	if (!texture->mcc_resource && (texture->width > maximum_preview_texture_side ||
 		texture->height > maximum_preview_texture_side))
 	{
-		if (!select_native_level(texture))
+		if (!select_native_level(texture, maximum_preview_texture_bytes, FALSE))
 			return TRUE;
 	}
 	while (texture->mip < texture->maximum_mip &&
@@ -900,27 +921,10 @@ static void terrain_relief(pixel32 *pixels, unsigned int width, unsigned int hei
 	free(luma);
 }
 
-static unsigned int base_bitmap_upload_size(const struct preview_texture *texture)
-{
-	if (texture->maximum_mip || MAX(texture->width, texture->height) <= 1)
-		return texture_size(texture);
-	/* The base upload generates the missing lower levels. Budget those too. */
-	unsigned int levels = 0, mip = 0;
-	for (;; ++mip)
-	{
-		levels += texture_level_texels(texture, mip);
-		if ((MAX(texture->width, texture->height) >> mip) <= 1)
-			break;
-	}
-	return levels * sizeof(pixel32);
-}
-
 static void upload_texture(struct preview_texture *texture)
 {
 	remixapi_TextureInfo info = {0};
-	unsigned int width = MAX(texture->width >> texture->mip, 1);
-	unsigned int height = MAX(texture->height >> texture->mip, 1);
-	unsigned int bytes = texture_size(texture);
+	unsigned int width, height, bytes = texture_size(texture);
 	unsigned int resident_bytes = texture->generate_base_mips ? base_bitmap_upload_size(texture) : bytes;
 	remixapi_TextureInfoGenerateMipsEXT mips = {0};
 	pixel32 *pixels;
@@ -929,8 +933,22 @@ static void upload_texture(struct preview_texture *texture)
 		texture->handle = texture->shared_base->handle;
 		return;
 	}
-	if (resident_bytes > maximum_preview_texture_bytes - preview.texture_bytes)
+	if (preview.texture_bytes > maximum_preview_texture_bytes)
 		return;
+	if (resident_bytes > maximum_preview_texture_bytes - preview.texture_bytes)
+	{
+		/* The normal planner already trimmed MCC chains. Try the next
+		 * authored CE image only if this base would otherwise be lost. */
+		if (texture->mcc_resource)
+			return;
+		resident_bytes = select_native_level(texture, maximum_preview_texture_bytes - preview.texture_bytes,
+			texture->generate_base_mips);
+		if (!resident_bytes)
+			return;
+		bytes = texture_size(texture);
+	}
+	width = MAX(texture->width >> texture->mip, 1);
+	height = MAX(texture->height >> texture->mip, 1);
 	pixels = malloc(bytes);
 	if (!pixels)
 		return;
@@ -959,7 +977,7 @@ static void upload_texture(struct preview_texture *texture)
 			preview.texture_levels += texture->maximum_mip - texture->mip + 1;
 			if (mips.generate)
 				++preview.generated_base_mips;
-			preview.mipmapped_textures += texture->mip != 0;
+			preview.mipmapped_textures += texture->mip != 0 || texture->native_level != 0;
 		}
 	}
 	free(pixels);
@@ -1007,13 +1025,11 @@ static unsigned int find_data_bitmap(const struct bitmap_data *bitmap, enum prev
 static unsigned int plan_data_bitmap(struct preview_texture *source, int baked, unsigned int budget)
 {
 	unsigned int bytes, maximum_source_mip = 0;
-	if (!baked && source->mcc_resource)
+	if (!baked && !source->mcc_resource)
+		return select_native_level(source, budget, TRUE);
+	if (!baked)
 		maximum_source_mip = rasterizer_xbox_bitmap_get_max_mipmap_count(source->bitmap);
-	/* Select the authored CE level before budgeting the generated mip chain.
-	 * Baked charts must keep their original texel grid. */
-	if (!baked && !source->mcc_resource &&
-		MAX(source->width, source->height) > maximum_preview_texture_side && !select_native_level(source))
-		return 0;
+	/* Baked charts must keep their original texel grid. */
 	while (!baked && MAX(source->width, source->height) >> source->maximum_mip > 1)
 		++source->maximum_mip;
 	maximum_source_mip = MIN(maximum_source_mip, source->maximum_mip);
