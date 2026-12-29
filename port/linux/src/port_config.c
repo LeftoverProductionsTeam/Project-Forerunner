@@ -2252,7 +2252,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"In games you host, how many seconds a machine that joins a game in\n"
 		"progress waits after its first player is in, so the players on its\n"
 		"other controllers can join too (split screen), from 0 to 30. It starts\n"
-		"sooner when it has four players. 0 starts it at once." },
+		"sooner when all reported players are in, or at four if unknown. 0 skips this wait." },
 	{ "network.pregame_load_timeout", _config_integer, "90", "HALO_NET_PREGAME_LOAD_TIMEOUT", _environment_value,
 		_platform_all | _platform_server | _platform_xbox | _platform_console_gl,
 		"In games you host, how many seconds past the lobby's countdown a\n"

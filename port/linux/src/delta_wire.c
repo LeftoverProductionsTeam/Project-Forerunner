@@ -265,6 +265,18 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 		read_handshake_key(payload + 12, &hello->key, hello->capabilities);
 	read_text(payload + DELTA_WIRE_HELLO_SIZE, length, hello->build);
 	length += DELTA_WIRE_HELLO_SIZE;
+	/* Milenko, ChupathingyCE #2984. Upstream appends its modes word,
+	 * then a controller count and three reserved bytes. Old Forerunner
+	 * starts directly with FRBS, whose revision can also be 1..4. */
+	if (size - length >= 8 && read_u32(payload + length) != DELTA_REGIONAL_TRAILER_TAG &&
+		read_u32(payload + length) != DELTA_HIJACK_TAG &&
+		(read_u32(payload + length) == 0 || (hello->capabilities & (1u << _delta_capability_game_modes))))
+	{
+		delta_u32 count = read_u32(payload + length + 4);
+		if (count <= 4)
+			hello->local_players = (unsigned char)count;
+		length += 8;
+	}
 	/* Optional, versioned trailer after the regional extensions. */
 	hello->vr_pose = size - length >= 4 && read_u32(payload + size - 4) == 0x31505256u;
 	if (hello->vr_pose) size -= 4;
@@ -295,6 +307,16 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	write_handshake_key(payload + 12, &hello->key, hello->capabilities);
 	write_text(payload + DELTA_WIRE_HELLO_SIZE, hello->build, length);
 	length += DELTA_WIRE_HELLO_SIZE;
+	/* Older boarding hosts require exactly FHJ1 after the optional
+	 * regional block and before VRP1. Keep their private offer intact.
+	 * Public guests can advertise regional receive support on every
+	 * map, so they need the upstream prefix before FRBS. */
+	if (!hello->vehicle_hijack && hello->local_players > 0 && hello->local_players <= 4)
+	{
+		write_u32(payload + length, 0); /* no upstream game mode offer */
+		write_u32(payload + length + 4, hello->local_players);
+		length += 8;
+	}
 	length += write_regional_protocol(payload + length, hello->regional_protocol);
 	if (hello->regional_protocol == 1 && hello->regional_positions)
 	{

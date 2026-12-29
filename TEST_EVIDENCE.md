@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## CE late-join count — independent codecs
+
+Compiled Forerunner and unmodified ChupathingyCE
+`3983044258bd82eb0b2a847e43c4d2be6160e1ea` wire sources separately.
+Each reader accepted the other's HELLO and WELCOME pairs for one
+through four players. Platform and MCC survived, the dedicated flag
+survived and no conflicting high capabilities crossed. Final streams
+were 456 bytes into Forerunner, SHA-256
+`9114c693d7488bbae9da04b999cfcf508847b33e76b1d2b4f3bf1e384e65cbc6`,
+and 504 bytes into upstream with regional and VR trailers, SHA-256
+`3eed58375fdbe5d88e079efa5a84dbe1adff5a41b77bf28ce000673506703e19`.
+
+Nine focused checks passed across batches. After correcting the
+private boarding layout and replacing pad detection, reran the two
+affected cases. The C session suite included 200,000 deterministic
+inputs. The compiled host check exercised 48 combinations with and
+without the browser, overlapping pending and active local controllers,
+and the test guest's four-player request. Final packet and focused
+batch 13.56 s, peak tree commit 1,119.9 MiB, minimum available RAM
+9,567 MiB and commit 5,411 MiB. Final scratch sample 2,961,241 bytes,
+disposed. No measured gameplay latency or public interoperability claim.
+
 ## CE traced materials — shader build stopped by the memory guard
 
 OpenRemix 13c3a1001be4, private Win64 cache. The incremental generator

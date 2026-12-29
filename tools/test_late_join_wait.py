@@ -26,6 +26,87 @@ def test_host_reads_it_cheaply_and_clamps():
     assert "wait_milliseconds > 0 &&" in source
 
 
+def test_delta_local_player_wait(tmp_path):
+    import shutil
+    import subprocess
+    import pytest
+
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    manager = MANAGER.read_text(encoding="utf-8")
+    start = manager.index("static boolean network_game_server_late_joiner_expects_players(")
+    decision = manager[start:manager.index("\n}\n", start) + 3]
+    assert "network_game_server_late_joiner_expects_players(server, machine->machine_index)" in manager
+    def function(path, signature):
+        text = (ROOT / "port/linux/game" / path).read_text(encoding="utf-8")
+        pos = text.index(signature + "\n{")
+        return text[pos:text.index("\n}\n", pos) + 3]
+
+    lobby = "".join(function("menu_functions.c", sig) for sig in (
+        "static boolean lobby_controller_playing(short controller)",
+        "static short lobby_local_player_count(void)",
+        "int pc_menu_join_player_count(void)",
+    ))
+    requested = function("network_test.c", "int network_test_join_player_count(void)")
+    source = tmp_path / "late.c"
+    source.write_text(r"""
+#include <assert.h>
+#define MAXIMUM_NUMBER_OF_LOCAL_PLAYERS 4
+typedef int boolean;
+struct network_game_server { int present; };
+static int claimed;
+static short network_game_server_machine_player_count(struct network_game_server *s, long m)
+{
+    assert(m == 7);
+    return (short)s->present;
+}
+#ifdef HALO_GAME_BROWSER
+static int delta_peer_game_machine_local_players(long m) { assert(m == 7); return claimed; }
+#endif
+#define MAXIMUM_LOCAL_PLAYERS 4
+enum { _network_test_join = 1 };
+static struct { int checked, mode, local_players; } network_test;
+static int pending, active, client;
+static int global_network_game_client_get(void) { return client; }
+static int player_ui_local_player_wants_to_play_multiplayer(short c) { return pending & (1 << c); }
+static int lobby_local_player(short c) { return active & (1 << c); }
+""" + lobby + requested + decision + r"""
+int main(void)
+{
+    struct network_game_server s;
+    pending = 5;
+    assert(!pc_menu_join_player_count());
+    client = 1;
+    assert(pc_menu_join_player_count() == 2);
+    active = 9;
+    assert(pc_menu_join_player_count() == 3);
+    pending = 0;
+    active = 1;
+    assert(pc_menu_join_player_count() == 1);
+    network_test.local_players = 4;
+    network_test.checked = 1;
+    assert(!network_test_join_player_count());
+    network_test.mode = _network_test_join;
+    assert(network_test_join_player_count() == 4);
+    for (claimed = 0; claimed <= 5; ++claimed)
+    {
+        int limit = 4;
+#ifdef HALO_GAME_BROWSER
+        if (claimed >= 1 && claimed <= 4) limit = claimed;
+#endif
+        for (s.present = 1; s.present <= 4; ++s.present)
+            assert(network_game_server_late_joiner_expects_players(&s, 7) == (s.present < limit));
+    }
+    return 0;
+}
+""")
+    for name, flags in (("peer", ["-DHALO_GAME_BROWSER"]), ("legacy", [])):
+        output = tmp_path / (name + ".exe")
+        subprocess.run([cc, *flags, "-std=c99", str(source), "-o", str(output)], check=True, timeout=30)
+        subprocess.run([str(output)], check=True, timeout=10)
+
+
 def test_waiting_late_joiner_sees_its_players_and_picks_a_team():
     """X#83: a machine waiting to join the game in progress is sent its players,
     and its players' team picks reach the host's team rule."""

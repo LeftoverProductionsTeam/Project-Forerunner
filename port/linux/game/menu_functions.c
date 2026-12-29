@@ -10519,6 +10519,12 @@ static short lobby_local_player_count(void)
 	return count;
 }
 
+/* Delta HELLO uses the same prejoined and present players as the lobby. */
+int pc_menu_join_player_count(void)
+{
+	return lobby_local_player_count();
+}
+
 /* (xinput_sdl.c) whether this machine has, or is adding, a second player: co-op,
 or split screen in a network game (a player who quit keeps their part of the
 screen until the game ends). Then one gamepad is its own controller, not

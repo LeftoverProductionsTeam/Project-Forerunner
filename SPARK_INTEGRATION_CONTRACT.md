@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+## CE Delta late joins — ChupathingyCE #2984 adaptation
+
+Win64 CE host or dedicated server with the counted HELLO reader.
+All supported CE network map families use the same handshake. Keep
+`network.late_join_wait` in the host settings as an integer number of
+seconds from 0 to 30, default 5. Zero disables the split-screen wait.
+`HALO_NET_LATE_JOIN_WAIT` is the process override. No map, gametype
+or LiveLink field changes. Set before hosting. No rebuild of content.
+
+The client derives its count from pending and joined local profiles
+or the private test's requested players. Unknown counts and private
+boarding retain the old deadline or four players. Validate through
+host admission and the actual roster. The hint is not a membership
+readback. No player-count override or client-side authority is exposed.
+
 ## CE environment reflection masks — 46ac9db0903
 
 Verified on the privately linked client with the 0012 headers.

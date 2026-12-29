@@ -31,6 +31,8 @@ HALO_GAME_BROWSER; network.protocol = "opence" turns all of it off.
 extern int ui_map_list_hosting_regional_extraction(void);
 #define DELTA_REGIONAL_EXTRACTION_PREVIEW
 extern int network_test_boarding_offer(int hosting);
+extern int network_test_join_player_count(void);
+extern int pc_menu_join_player_count(void);
 #define DELTA_BOARDING_TEST
 #endif
 #ifdef HALO_GAME_BROWSER
@@ -1211,6 +1213,7 @@ void delta_peer_game_client_frame(int joined, delta_u32 host_ipv4, int host_spea
 	{
 		stop();
 		delta_game.role = _role_client;
+		delta_game.peer.local.local_players = 0;
 #ifdef DELTA_BOARDING_TEST
 		delta_game.peer.local.vehicle_hijack = network_test_boarding_offer(0);
 #endif
@@ -1218,6 +1221,18 @@ void delta_peer_game_client_frame(int joined, delta_u32 host_ipv4, int host_spea
 		delta_game.peer.local.regional_protocol = 1;
 #endif
 	}
+#ifdef DELTA_REGIONAL_EXTRACTION_PREVIEW
+	/* ChupathingyCE #2984 (Milenko). Count the profiles actually
+	 * joining rather than spare pads. Retry if prejoin hasn't run. */
+	if (host_speaks_delta && !delta_game.peer.local.local_players)
+	{
+		int count = network_test_join_player_count();
+		if (!count)
+			count = pc_menu_join_player_count();
+		if (count >= 1 && count <= 4)
+			delta_game.peer.local.local_players = (unsigned char)count;
+	}
+#endif
 	if (host_speaks_delta && !open_socket(0))
 		host_speaks_delta = 0;
 	receive();
@@ -1567,6 +1582,13 @@ int delta_peer_game_machine_pending(int machine_index)
 	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
 		return 0;
 	return delta_peer_machine_pending(&delta_game.peer, GetTickCount(), machine_index);
+}
+
+int delta_peer_game_machine_local_players(int machine_index)
+{
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
+		return 0;
+	return delta_peer_machine_local_players(&delta_game.peer, machine_index);
 }
 
 int delta_peer_game_machine_legacy_version(int machine_index)

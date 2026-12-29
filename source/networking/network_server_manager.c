@@ -525,6 +525,7 @@ static boolean network_game_server_delta_only(struct network_game_server *server
 static void network_game_server_delta_refusals(struct network_game_server *server);
 static boolean network_game_server_delta_ready(struct network_game_server *server);
 int delta_peer_game_machine_pending(int machine_index);
+int delta_peer_game_machine_local_players(int machine_index);
 int delta_peer_game_machine_independent_ready(int machine_index);
 void delta_peer_game_stop(int host);
 #endif
@@ -4026,6 +4027,22 @@ static short network_game_server_machine_player_count(
 	return count;
 }
 
+/* Adapted from Milenko, ChupathingyCE #2984, 368271421c47.
+ * The hint can shorten only the split-screen window. The normal
+ * settings, admission and world-readiness checks still follow. */
+static boolean network_game_server_late_joiner_expects_players(
+	struct network_game_server *server,
+	long machine_index)
+{
+	short present = network_game_server_machine_player_count(server, machine_index);
+#ifdef HALO_GAME_BROWSER
+	int expected = delta_peer_game_machine_local_players(machine_index);
+	if (expected > 0 && expected <= MAXIMUM_NUMBER_OF_LOCAL_PLAYERS)
+		return present < expected;
+#endif
+	return present < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS;
+}
+
 /* the settings (with the machine's players) and the start, to the machine
 alone, the start with the host's game time */
 static void network_game_server_start_late_joiner(
@@ -4047,7 +4064,7 @@ static void network_game_server_start_late_joiner(
 				network_game_server_late_joiner_first_added[slot] = now ? now : 1;
 			if (wait_milliseconds > 0 &&
 				now - network_game_server_late_joiner_first_added[slot] < (unsigned long)wait_milliseconds &&
-				network_game_server_machine_player_count(server, machine->machine_index) < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS)
+				network_game_server_late_joiner_expects_players(server, machine->machine_index))
 			{
 				if (!network_game_server_late_joiner_waiting[slot])
 				{

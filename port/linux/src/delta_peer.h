@@ -594,6 +594,7 @@ struct delta_peer_local
 	delta_u32 capabilities;
 	/* Zero until this runtime can execute independent regional handoffs. */
 	delta_u32 regional_protocol;
+	unsigned char local_players;
 	unsigned short legacy_version;
 	/* (with no legacy_table_serial in the env: this, which never changes) */
 	delta_u32 legacy_table_serial;
@@ -1006,6 +1007,7 @@ HELLO, the newest whose rules it plays (DELTA_LEGACY_NEWEST; earlier builds
 said their HALO_PORT_NETWORK_VERSION, 32 or older): 0 for one without a session
 (an OpenCE machine, or one whose HELLO has not come yet) */
 int delta_peer_machine_legacy_version(const struct delta_peer *peer, int machine_index);
+int delta_peer_machine_local_players(const struct delta_peer *peer, int machine_index);
 
 /* ---------- moderation (docs/delta.md, Moderation)
 
@@ -1375,6 +1377,7 @@ int delta_peer_game_machine_independent_ready(int machine_index);
 /* ... and the network version its HELLO said (delta_peer_machine_legacy_version;
 0 while this host has no Delta, or the machine no session) */
 int delta_peer_game_machine_legacy_version(int machine_index);
+int delta_peer_game_machine_local_players(int machine_index);
 /* a player's machine's profile claim, while the machine has that one player
 alone: its player ID (DELTA_WIRE_PLAYER_ID_SIZE bytes) */
 int delta_peer_player_profile(int player_index, unsigned char *player_id);

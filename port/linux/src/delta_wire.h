@@ -690,6 +690,8 @@ struct delta_wire_hello
 	char build[DELTA_WIRE_BUILD_SIZE + 1];
 	delta_u32 regional_protocol;
 	int regional_positions;
+	/* Upstream Delta HELLO count, zero for an older or unknown peer. */
+	unsigned char local_players;
 	int vr_pose;
 	int vehicle_hijack;
 };

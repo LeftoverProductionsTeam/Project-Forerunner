@@ -1,5 +1,14 @@
 # Contributors
 
+## Delta split-screen late joins
+
+Milenko added the local-player hint and host wait decision in
+[ChupathingyCE 368271421c47882bec6dc4ae1d9496f337bb0628](https://github.com/ChupathingyCE/chupathingyce/commit/368271421c47882bec6dc4ae1d9496f337bb0628)
+([#2984](https://github.com/ChupathingyCE/chupathingyce/pull/2984),
+GPL-3.0-or-later). Forerunner adapts the offer to the active lobby
+profiles and scripted split joins, preserves private boarding fallback
+and tests older trailers and cross-fork packets.
+
 ## CE authored multiplayer rules
 
 The shared vehicle-rule handling builds on MrBruh’s dedicated game-type builder in [OpenCE 815d3a0ca551aa82c4c17d132866217583b36c05](https://github.com/OpenCommunityEdition/OpenCE/commit/815d3a0ca551aa82c4c17d132866217583b36c05)

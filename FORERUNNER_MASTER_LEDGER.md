@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## CE late-join count — software checks
+
+[Two independent packet readers and the compiled host decision](TEST_EVIDENCE.md#ce-late-join-count--independent-codecs)
+passed. Count only the new local-player wait case. The existing
+session suite and external-codec experiment add no cases. Live
+split joining, committed Win64 builds and release installation
+require separate evidence.
+
 ## Private 1d46218999a — Ark session transfer
 
 The [compiled launcher case and native catalog](TEST_EVIDENCE.md#ce-client-and-ark-preferences--private-1d46218999a)
@@ -560,10 +568,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 924 distinct scoped cases passed across revisions.**
+**Grouped verification — 925 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-904 distinct focused cases, nineteen integrated Windows campaign cases
+905 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. The two new private tracing cases
 verify provider staging and scene-specific composition checks with
 fixtures. Rendered acceptance remains open. One additional compiled check covers

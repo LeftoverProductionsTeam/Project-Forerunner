@@ -390,6 +390,12 @@ static struct
 } network_test;
 
 #ifdef NETWORK_TEST_DIRECT
+/* Match the exact number requested by network_test_join_players. */
+int network_test_join_player_count(void)
+{
+	return network_test.checked && network_test.mode == _network_test_join ? network_test.local_players : 0;
+}
+
 /* Use the already parsed private test session. Direct clients have passed
  * network_test_direct_address's loopback and port checks. */
 int network_test_boarding_offer(int hosting)

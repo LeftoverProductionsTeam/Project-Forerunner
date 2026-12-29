@@ -96,6 +96,20 @@ OpenCE's public listings and LAN work without it.
 
 ### Handshake
 
+**CE local players.** ChupathingyCE [#2984](https://github.com/ChupathingyCE/chupathingyce/pull/2984)
+places a little-endian game-mode word, a player count byte and three
+zero bytes after the HELLO build string. Forerunner writes zero modes.
+One to four local players can shorten the host's split-screen wait.
+An unrecognized count, missing field or private boarding offer keeps
+the host's normal wait. Counts never create players or reserve seats.
+
+The parser accepts older FRBS and FHJ1 prefixes directly after the
+build. On counted joins a regional offer follows the eight new bytes.
+VRP1 remains last. Private boarding keeps the older layout without a
+count. Independent regions require matching private negotiation and
+a host that understands the count prefix. The intermediate private
+79602c79 host cannot read a regional offer behind the prefix.
+
 Right after a client joins (the legacy join, unchanged), if the host's
 advertisement says it speaks Delta (its Delta tag, or the old layout's flag):
 

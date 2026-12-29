@@ -2949,7 +2949,40 @@ static void test_local_feature_namespace(void)
 	hello.key.flags = DELTA_PLATFORM_KEY_OPTED_IN;
 	hello.machine_index = 1;
 	strcpy(hello.build, "ChupathingyCE");
-	hello.vehicle_hijack = hello.vr_pose = 1;
+	hello.vr_pose = 1;
+	for (i = 0; i <= 4; i++)
+	{
+		int offset = DELTA_WIRE_HELLO_SIZE + (int)strlen(hello.build);
+		hello.local_players = (unsigned char)i;
+		size = delta_wire_write_hello(data, 99, &hello);
+		CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+		CHECK(decoded.local_players == i && !decoded.regional_positions && !decoded.vehicle_hijack && decoded.vr_pose);
+		if (i)
+		{
+			CHECK(!memcmp(payload + offset, "\0\0\0\0", 4) && payload[offset + 4] == i);
+			CHECK(delta_wire_read_hello(payload, offset + 7, &decoded) && !decoded.local_players);
+			payload[offset + 4] = 5;
+			CHECK(delta_wire_read_hello(payload, offset + 8, &decoded) && !decoded.local_players);
+		}
+	}
+	/* Preserve the private boarding layout with and without FRBS.
+	 * Ordinary Win64 joins offer FRBS even for non-regional play. */
+	hello.capabilities = 1u << _delta_capability_game_modes;
+	for (i = 1; i < 4; i++)
+	{
+		int offset = DELTA_WIRE_HELLO_SIZE + (int)strlen(hello.build);
+		hello.vehicle_hijack = (i & 1);
+		hello.regional_protocol = hello.regional_positions = (i >> 1);
+		size = delta_wire_write_hello(data, 99, &hello);
+		if (i & 1)
+			CHECK(!memcmp(payload + offset, (i >> 1) ? "FRBS" : "FHJ1", 4));
+		else
+			CHECK(!memcmp(payload + offset + 8, "FRBS", 4));
+		CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+		CHECK(decoded.local_players == ((i & 1) ? 0 : 4) && decoded.regional_positions == (i >> 1));
+		CHECK(decoded.vehicle_hijack == (i & 1) && decoded.vr_pose);
+	}
+	hello.regional_protocol = hello.regional_positions = 0;
 	for (i = 0; i < 32; i++)
 	{
 		hello.capabilities = PLATFORM_BIT | ((delta_u32)i << _delta_capability_forge_physics);
@@ -2995,6 +3028,9 @@ static void test_local_feature_namespace(void)
 	payload[3] |= 0xF8;
 	delta_peer_receive(&nodes[0].peer, now, nodes[1].ipv4, 40001, data, size);
 	CHECK(nodes[0].peer.peers[1].agreed == PLATFORM_BIT);
+	CHECK(delta_peer_machine_local_players(&nodes[0].peer, 1) == 4);
+	CHECK(!delta_peer_machine_local_players(&nodes[0].peer, -1));
+	CHECK(!delta_peer_machine_local_players(&nodes[0].peer, 2));
 	CHECK(queued && queue[0].data[3] == _delta_message_welcome);
 	CHECK(!(queue[0].data[DELTA_WIRE_HEADER_SIZE + 3] & 0xF8));
 	CHECK(!(queue[0].data[DELTA_WIRE_HEADER_SIZE + 7] & 0xF8));

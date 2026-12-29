@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+## CE late join — adapted and packet tested
+
+[Milenko, ChupathingyCE #2984](https://github.com/ChupathingyCE/chupathingyce/pull/2984)
+at [368271421c47](https://github.com/ChupathingyCE/chupathingyce/commit/368271421c47882bec6dc4ae1d9496f337bb0628)
+shortens the split-screen wait with a HELLO count. Forerunner uses
+pending and present profiles instead of controller availability.
+Host fallback, reserved public bits and both packet directions passed
+against 3983044258bd. No public game-mode negotiation added. Private
+boarding retains the original wait. Live late joining and mixed-fork
+gameplay remain open.
+
 ## Ark presentation handoff — compiled, child acceptance open
 
 Forerunner 1d46218999a extends the existing opt-in launcher adapter.

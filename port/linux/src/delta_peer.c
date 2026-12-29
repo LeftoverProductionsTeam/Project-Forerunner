@@ -2840,6 +2840,14 @@ int delta_peer_machine_pending(const struct delta_peer *peer, delta_u32 now, int
 	return !elapsed(now, peer->machine_seen_time[machine_index], DELTA_PEER_HANDSHAKE_TIME);
 }
 
+/* Host-side HELLO lookup, Milenko, ChupathingyCE 368271421c47. */
+int delta_peer_machine_local_players(const struct delta_peer *peer, int machine_index)
+{
+	if (peer->mode != _mode_host || !valid_machine(machine_index) || !peer->peers[machine_index].used)
+		return 0;
+	return peer->peers[machine_index].hello.local_players;
+}
+
 int delta_peer_machine_legacy_version(const struct delta_peer *peer, int machine_index)
 {
 	if (peer->mode != _mode_host || !valid_machine(machine_index) || !peer->peers[machine_index].used)
@@ -3045,6 +3053,7 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 
 	memset(&hello, 0, sizeof(hello));
 	hello.capabilities = offered(peer);
+	hello.local_players = peer->local.local_players;
 	if (hello.capabilities & CAPABILITY(_delta_capability_regional_bsp))
 		hello.regional_protocol = peer->local.regional_protocol;
 	hello.regional_positions = hello.regional_protocol == 1;
