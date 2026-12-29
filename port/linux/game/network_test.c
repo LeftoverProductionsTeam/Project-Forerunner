@@ -418,7 +418,7 @@ int network_test_boarding_offer(int hosting)
 static boolean network_test_rotation(char const *maps)
 {
 	char const *p = maps, *variants;
-	int count = 0;
+	int count = 0, game = 0;
 
 	for (;;)
 	{
@@ -440,9 +440,10 @@ static boolean network_test_rotation(char const *maps)
 	}
 	variants = *p ? p + 1 : "slayer";
 	p = variants;
-	for (int game = 1; ; ++game)
+	for (;;)
 	{
 		size_t length = strcspn(p, ",");
+		++game;
 		if (!length || length >= 64 || game > SHRT_MAX)
 		{
 			platform_log("network test: invalid game type at rotation entry %d (empty or too long)", game);
