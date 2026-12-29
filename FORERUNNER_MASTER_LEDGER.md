@@ -1,5 +1,12 @@
 # Forerunner engineering checkpoint
 
+## Installed CE provider 0014
+
+[Win64 63b903a0](TEST_EVIDENCE.md#installed-win64-63b903a0-and-provider-0014)
+passed the two installed package simulations and installed Vulkan Path
+capture. Both executable names match. Historical stalls remain under
+observation. This supersedes the earlier staging hold.
+
 ## CE Gun Game first peer promotion
 
 [Carousel](TEST_EVIDENCE.md#carousel-gun-game-peer-progression) verified
@@ -22,14 +29,14 @@ The earlier multi-second stalls remain unexplained. No release change.
 
 [Explicit provider staging](TEST_EVIDENCE.md#ce-provider-staging-and-update-integrity)
 passed the update checks with the new DLL and both license hashes.
-The subsequent 180 s capture passed. Keep Latest unchanged pending release review.
+The subsequent 180 s capture passed. See installed verification above.
 
 ## CE Win64 provider compatibility
 
 [Standard build cef3d6bc](TEST_EVIDENCE.md#ce-standard-win64-tint-negotiation)
 reports both bindings and rendered scalar fallback with d3cfd526.
 [Matched private 0014 run](TEST_EVIDENCE.md#ce-matched-provider-and-stall-hold)
-passed the floor comparison with 355bd377. Hold promotion for 9.52 and
+passed the floor comparison with 355bd377. Initial hold followed 9.52 and
 17.61 second stalls. The second capture lacked the grazing frame and
 fails the corrected check. [Frame gap follow-up](TEST_EVIDENCE.md#ce-vulkan-frame-gap-follow-up)
 saw one 124.3 ms swap/pacing delay but did not isolate the multi-second

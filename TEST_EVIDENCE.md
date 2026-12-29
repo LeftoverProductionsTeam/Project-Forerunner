@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Installed Win64 63b903a0 and provider 0014
+
+Latest/Update Latest.bat --no-pause, guarded incremental Windows64 -j4.
+Explicit FORERUNNER_OPENREMIX_SHA256 355bd37709cbef2f207731c815209b37002a07610d2207c0bf90810cb8bff25d.
+Installed forerunner.exe and hidden halo.exe both SHA256
+400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c.
+Both provider documents matched the reviewed hashes. Latest config,
+Previous config and Previous halo.exe SHA256 unchanged. Spark pairs
+c0837526/3ebc17a6 and 941c55ae/10ff8461 loaded and advanced simulation
+with rendering enabled in 30.92 and 30.94 s checks. No mission win claim.
+
+Installed private capture 69j7wxfh, Fissurefall CE609 34583c05fbb0,
+Vulkan Path 640x480 capped 30, tick 1680. One indirect bounce, 1 spp,
+1/1 repeated RGB mask, 14 view-dependent tints, native irradiance in
+16/16 opaque sections, composited before HUD. 1554 warm frames, 30 FPS,
+29.71 low 1%, P95/P99/worst 33.339/33.399/35.516 ms. 66.14 s elapsed,
+3865.4 MiB peak commit, 852 MiB desktop VRAM delta. Earlier long stalls
+did not recur. Cause unresolved. Logical bytes after update: Latest
+3389475274, Previous 2507067452, windows64 470843974, Vulkan cold
+precache 4713396, QA provider 155182891. Scratch observed 7721158735
+bytes before promotion. Build duration and true scratch peak unavailable.
+
 ## CE Wizard magazine comparison and installed map admission
 
 Private Win64 ddf3a52f SHA256 1bebc3944fb178c683b152e6f3426795ba18f3f963548bf7acac88cd1a6525bb.
