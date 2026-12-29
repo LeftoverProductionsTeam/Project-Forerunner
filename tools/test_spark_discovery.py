@@ -1230,6 +1230,18 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
         p.launch_spark_map(*args, private_tracing_build=isolated, provider_sha=trial, world_tracing="path")
     p.launch_spark_map(*args, private_tracing_build=isolated, provider_sha=pin, world_tracing="path")
     assert launches[-1] == ("lighting tracing", "path", pin, b"isolatedOpenRemix-LICENSE.txt")
+    # A promoted provider must also work for later unpinned development
+    # captures. A neighboring private build must never silently replace it.
+    monkeypatch.setattr(third_party_notices, "OPENREMIX_0014_SHA256", pin)
+    monkeypatch.setattr(third_party_notices, "OPENREMIX_0014_DOCUMENTS",
+                        {name: p.file_checksum(isolated / name) for name in p.OPENREMIX_FILES[1:]})
+    (latest / "remix.dll").write_bytes((isolated / "remix.dll").read_bytes())
+    with pytest.raises(ValueError, match="notice mismatch"):
+        p.launch_spark_map(*args, world_tracing="path")
+    for name in p.OPENREMIX_FILES[1:]:
+        (latest / name).write_bytes((isolated / name).read_bytes())
+    p.launch_spark_map(*args, world_tracing="path")
+    assert launches[-1] == ("lighting tracing", "path", pin, b"isolatedOpenRemix-LICENSE.txt")
 
 
 def test_material_views_require_both_positions_in_order(tmp_path, monkeypatch):
@@ -1416,7 +1428,8 @@ def test_native_pair_admission_refuses_partial_or_wrong_family(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize("change", ["mode", "map", "selection", "SDL3.dll", "maps/ui.map", "none", "provider", "wrong_provider",
-                                    "revision", "edits", "stale", "pinned"])
+                                    "revision", "edits", "stale", "pinned",
+                                    "tint", "tint_bad_notice", "tint_old_client"])
 def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     from contextlib import nullcontext
     import forerunner_playtest as p
@@ -1446,6 +1459,20 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
         monkeypatch.setenv("FORERUNNER_OPENREMIX_SHA256", p.file_checksum(dll))
         if change == "wrong_provider":
             dll.write_bytes(b"unexpected")
+    if change.startswith("tint"):
+        import third_party_notices as notices
+        isolated = build.parent / "qa-remix-0014"
+        isolated.mkdir()
+        for name in p.OPENREMIX_FILES:
+            (isolated / name).write_bytes(name.encode())
+        assert p.built_openremix_files(build.parent)["remix.dll"].parent != isolated
+        pin = p.file_checksum(isolated / "remix.dll")
+        monkeypatch.setenv("FORERUNNER_OPENREMIX_SHA256", pin)
+        monkeypatch.setattr(notices, "OPENREMIX_0014_SHA256", pin)
+        monkeypatch.setattr(notices, "OPENREMIX_0014_DOCUMENTS",
+                            {name: p.file_checksum(isolated / name) for name in p.OPENREMIX_FILES[1:]})
+        if change == "tint_bad_notice":
+            (isolated / "OpenRemix-LICENSE.txt").write_bytes(b"changed")
     names = p.installed_acceptance_maps(current)
     for name in names:
         for suffix in (".map", ".spark-mode.json"):
@@ -1455,7 +1482,9 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     source = ("a" * 40, "initial")
     current_source = [source]
     monkeypatch.setattr(p, "update_source", lambda root: current_source[0])
-    monkeypatch.setattr(spark_runtime, "discover", lambda exe: {
+    monkeypatch.setattr(spark_runtime, "discover", lambda exe, authoring=False: {
+        "world_tracing": {"specular_tint_binding_compiled": change != "tint_old_client",
+                          "rgb_mask_binding_compiled": True}} if authoring else {
         "build": {"commit": ("b" if change == "stale" else "a") * 8}})
 
     def smoke(args):
@@ -1485,10 +1514,15 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     monkeypatch.setattr(p.subprocess, "run", admit)
     monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
     monkeypatch.setattr(p, "promote", lambda *args: promotions.append(args))
-    if change in ("none", "provider", "pinned"):
-        p.verify_and_install_windows64(tmp_path, source=source if change == "pinned" else None)
+    if change in ("none", "provider", "pinned", "tint"):
+        p.verify_and_install_windows64(tmp_path, source=source if change in ("pinned", "tint") else None)
         assert len(promotions) == 1
-        assert set(promotions[0][2]) == ({"halo.exe", *p.OPENREMIX_FILES} if change == "provider" else {"halo.exe"})
+        expected = {"halo.exe", *p.OPENREMIX_FILES} if change in ("provider", "tint") else {"halo.exe"}
+        assert set(promotions[0][2]) == expected
+    elif change.startswith("tint"):
+        with pytest.raises(ValueError, match="notice mismatch" if change == "tint_bad_notice" else "specular tint"):
+            p.verify_and_install_windows64(tmp_path, source=source)
+        assert not promotions
     elif change in ("stale", "revision", "edits"):
         with pytest.raises(ValueError, match="source revision differ|Source changed"):
             p.verify_and_install_windows64(tmp_path, source=source)

@@ -41,6 +41,10 @@ OPENREMIX_WIN64_SHA256 = "d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab5
 # Notice applicability only. Private builds do not authorize release updates.
 OPENREMIX_0014_SHA256 = "355bd37709cbef2f207731c815209b37002a07610d2207c0bf90810cb8bff25d"
 OPENREMIX_NOTICE_HASHES = (OPENREMIX_WIN64_SHA256, OPENREMIX_0014_SHA256)
+OPENREMIX_0014_DOCUMENTS = {
+    "OpenRemix-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "OpenRemix-ThirdPartyLicenses.txt": "33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59",
+}
 FEATURES = ("sdl3", "bgfx", "vulkan", "spirv-cross", "appimage", "vulkan-android", "openremix-win64")
 PACKAGES = ("game", "server")
 RULE = "=" * 78

@@ -614,11 +614,29 @@ def update_windows64(root, ninja, *, odst_payload=None):
         verify_and_install_windows64(root, source=source, odst_payload=odst_payload)
 
 
-def built_openremix_files(build):
+def built_openremix_files(build, provider_sha=None):
+    import third_party_notices as notices
+
+    # The reviewed provider is built separately so the shared SDK/cache can
+    # still reproduce the installed version. Never select it by presence alone.
+    isolated = build / "qa-remix-0014"
+    if provider_sha == notices.OPENREMIX_0014_SHA256 and os.path.lexists(isolated):
+        if linked_path(isolated) or not isolated.is_dir():
+            raise ValueError("OpenRemix staging must be a physical directory")
+        return {name: isolated / name for name in OPENREMIX_FILES}
     provider = build / "openremix-win64"
     checkout = provider / "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb"
     return dict(zip(OPENREMIX_FILES, (provider / "output/src/native/remix.dll", checkout / "LICENSE",
                                       checkout / "ThirdPartyLicenses.txt")))
+
+
+def verify_openremix_notices(pins):
+    import third_party_notices as notices
+
+    if pins.get("remix.dll") == notices.OPENREMIX_0014_SHA256:
+        for name, digest in notices.OPENREMIX_0014_DOCUMENTS.items():
+            if pins.get(name) != digest:
+                raise ValueError(f"OpenRemix 0014 notice mismatch: {name}")
 
 
 def stage_runtime_notices(current, stage, revision, provider_sha=None):
@@ -707,7 +725,7 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
             # Only an explicitly pinned provider release replaces the installed DLL.
             provider_pin = os.environ.get("FORERUNNER_OPENREMIX_SHA256", "").lower()
             if provider_pin:
-                sources.extend((path, stage / name) for name, path in built_openremix_files(build).items())
+                sources.extend((path, stage / name) for name, path in built_openremix_files(build, provider_pin).items())
             # Fresh installs need the approved list even with torrents disabled.
             # Leave an owner-supplied index intact.
             add_index = not os.path.lexists(current / MAP_INDEX)
@@ -761,6 +779,15 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                 pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
                 if pins["remix.dll"].lower() != provider_pin:
                     raise ValueError("Staged OpenRemix DLL differs from the validated build")
+                verify_openremix_notices(pins)
+                import third_party_notices
+                if provider_pin == third_party_notices.OPENREMIX_0014_SHA256:
+                    if source is None:
+                        raise ValueError("OpenRemix 0014 requires a revision-checked Windows build")
+                    tracing = discover(stage / "halo.exe", authoring=True).get("world_tracing", {})
+                    if not all(tracing.get(key) is True for key in (
+                            "rgb_mask_binding_compiled", "specular_tint_binding_compiled")):
+                        raise ValueError("Rebuild the Win64 client with RGB masks and specular tint support")
             dependencies = {
                 current / "SDL3.dll": file_checksum(stage / "SDL3.dll"),
                 current / "maps/ui.map": file_checksum(data / "maps/ui.map"),
@@ -983,14 +1010,14 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         sources["xr"] = runtime / inputs["xr"]
     # Never mix a provider with a different build's license files. An explicit
     # trial pin selects the build output without writing into either runtime.
+    installed_provider = False
     if not installed and not candidate and renderer == "vulkan":
         if private_tracing_build is not None:
             sources.update({name: runtime / name for name in OPENREMIX_FILES})
         elif provider_sha:
-            sources.update(built_openremix_files(root / "build"))
+            sources.update(built_openremix_files(root / "build", provider_sha))
         elif os.path.lexists(latest / OPENREMIX_FILES[0]):
-            import third_party_notices
-            provider_sha = third_party_notices.OPENREMIX_WIN64_SHA256
+            installed_provider = True
             sources.update({name: latest / name for name in OPENREMIX_FILES})
         elif (runtime / OPENREMIX_FILES[0]).is_file():
             sources.update({name: runtime / name for name in OPENREMIX_FILES})
@@ -1006,8 +1033,14 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     # Metadata must match the bytes actually parsed, including a possible BOM.
     pins = {key: candidate[key]["sha256"] if candidate and key in fixed else parsed.get(key) or file_checksum(source)
             for key, source in sources.items()}
+    if installed_provider:
+        import third_party_notices
+        if pins["remix.dll"] not in (third_party_notices.OPENREMIX_WIN64_SHA256,
+                                     third_party_notices.OPENREMIX_0014_SHA256):
+            raise ValueError("OpenRemix provider SHA-256 mismatch in Latest")
     if provider_sha and pins[OPENREMIX_FILES[0]] != provider_sha:
         raise ValueError("OpenRemix provider SHA-256 mismatch. Check the selected DLL before launching")
+    verify_openremix_notices(pins)
     if any(pins[key] != digest for key, digest in parsed.items()):
         raise ValueError("The selected metadata changed during staging. Retry with the complete export")
     if not standalone and not campaign and (mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]):
