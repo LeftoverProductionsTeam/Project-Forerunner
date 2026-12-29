@@ -4,7 +4,10 @@
 
 Check `--spark-authoring` for `custom_mode.gametype_rotation`. Requires
 the Windows CE host changes after 96df28fc001. Private Win64 9c0d02ac
-confirmed discovery with both executable names. Peer handoff remains pending.
+confirmed discovery with both executable names. Two local System Link
+players followed the host's saved Slayer rules from 37 to 61 points and
+enemy vehicle entry from enabled to disabled. This verifies a lobby
+handoff with installed stock maps. Online acceptance remains open.
 Use installed multiplayer levels and host-only `gametypes/<stem>.toml`
 files under the private save root, using the existing `gametype_file`
 schema. For example, use `HALO_NETWORK_TEST=host:bloodgulch@ce+sidewinder@ce:file:arena1,file:arena2`

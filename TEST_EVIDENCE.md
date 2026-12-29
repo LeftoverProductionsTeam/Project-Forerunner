@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## CE host rotation gameplay
+
+Private 9c0d02ac (full SHA-256 below), local System Link, two isolated
+Win64 clients, hidden D3D11 640x480 capped at 30. Only the host had
+gametypes/first.toml and second.toml. Both used slayer, time_limit = 1,
+names First and Second, score_limit 37 then 61, vehicles.enemy_vehicle_entry
+true then false. No score override or forced kills in this timed case.
+Route host:wizard+prisoner:file:first,file:second, guest join, bots 7/8.
+Stock maps copied alongside ui.map, no online services or downloads.
+Wizard E782AD19071EFA1C73F30BE44FEB6B7E073E15F00337E23D877A8E9776F2F3AD
+Prisoner 50740D89600B7FA53613CED764FA6E688434A8132948224658BF1ED07662AA3D
+
+Host loaded both named files in order with engine 2 and logged the next
+game. Both reported playing to 37, game over to 37, then playing to 61
+through second tick 90 with two players. Both logged enabled then disabled
+at the two tick 30 samples. Host 70 samples, guest 77. Wizard shader
+preparation succeeded on both. The filtered output did not retain the
+second shader name or guest title. Verify explicit second map and guest
+identity in the next distinct peer batch. No online or second victory claim.
+Earlier score-one test reached game over only within its 75-second limit.
+
+Host/guest peak commit 2498.7/2546.1 MiB over 102.59/101.33 seconds.
+Desktop VRAM peak delta 359 MiB, minimum available RAM 11357 MiB,
+commit 17673 MiB. CPU throttling engaged and recovered. Timed workspace
+1868785502 bytes at exit. Both disposable directories confirmed absent.
+
 ## CE optimized rotation link
 
 Private Win64 SHA-256 9c0d02ac0f3f016765b0bb9464615430bcaadf52f306659b6247578e97ba36c6

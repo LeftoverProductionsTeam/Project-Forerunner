@@ -5,8 +5,9 @@
 Build tooling 0b5cbfcb6d passed 22 tests with one symlink test skipped.
 3b3da34a52 resolved the Clang 23.1.5 optimizer crash in network_test_rotation.
 The [optimized Win64 link and rotation discovery](TEST_EVIDENCE.md#ce-optimized-rotation-link)
-passed privately. The two-game peer handoff, traced material provider
-update, rendered checks and promotion remain open.
+passed privately. [Two-player rules handoff](TEST_EVIDENCE.md#ce-host-rotation-gameplay)
+passed on local System Link. Explicit second-map and guest-title readback,
+traced material provider update, rendered material checks and promotion remain open.
 
 ## Streaming Mode — Ark OpenGL exposure
 
@@ -45,8 +46,8 @@ discovery, rendered colors and installation remain open.
 [Host and parser checks](TEST_EVIDENCE.md#ce-private-rotation-handoff)
 passed for full-length lists, individual entry limits, score overrides
 and host folder lookup. Four new focused cases. Linked discovery passed
-on 9c0d02ac. Check the two-game handoff in the next private peer group.
-No live rotation or installation claimed.
+on 9c0d02ac. Both peers reached the second live game with the changed
+score and vehicle rule. No installation or online claim.
 
 ## Streaming Mode — traced CE texture selection
 
