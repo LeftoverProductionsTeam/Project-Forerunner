@@ -4,9 +4,9 @@
 
 Milenko's [ChupathingyCE PR 2504](https://github.com/ChupathingyCE/chupathingyce/pull/2504)
 combines the map and playlist preferences in
-[78273e272195065e682104af7944ce1334e559d3](https://github.com/ChupathingyCE/chupathingyce/commit/78273e272195065e682104af7944ce1334e559d3)
+[Milenko / 78273e272195065e682104af7944ce1334e559d3](https://github.com/ChupathingyCE/chupathingyce/commit/78273e272195065e682104af7944ce1334e559d3)
 and preserves stricter legacy preferences in
-[d460bf61fb8eda7e2917a1c160b39ba68bbf6a49](https://github.com/ChupathingyCE/chupathingyce/commit/d460bf61fb8eda7e2917a1c160b39ba68bbf6a49).
+[Milenko / d460bf61fb8eda7e2917a1c160b39ba68bbf6a49](https://github.com/ChupathingyCE/chupathingyce/commit/d460bf61fb8eda7e2917a1c160b39ba68bbf6a49).
 The policy, prompts and test matrix are adapted under
 [GPL-3.0-or-later](https://github.com/ChupathingyCE/chupathingyce/blob/d460bf61fb8eda7e2917a1c160b39ba68bbf6a49/docs/license.md).
 Forerunner retires the old key in the same file replacement as a
@@ -15,15 +15,15 @@ user choice and retains the local peer-sharing and Workshop controls.
 ## CE server sampling, object impacts and shared settings
 
 Milenko reset Delta server sampling between matches in
-[732b6b65f6](https://github.com/ChupathingyCE/chupathingyce/commit/732b6b65f6876d7e40adf2b5ea952669ccf80326) [#4396](https://github.com/ChupathingyCE/chupathingyce/pull/4396)
+[Milenko / 732b6b65f6](https://github.com/ChupathingyCE/chupathingyce/commit/732b6b65f6876d7e40adf2b5ea952669ccf80326) [#4396](https://github.com/ChupathingyCE/chupathingyce/pull/4396)
 and added sphere-relative impact checks in
-[1b363d37e1](https://github.com/ChupathingyCE/chupathingyce/commit/1b363d37e14a0f1ef8b6d4babbd496dfccd089da) [#4398](https://github.com/ChupathingyCE/chupathingyce/pull/4398).
+[Milenko / 1b363d37e1](https://github.com/ChupathingyCE/chupathingyce/commit/1b363d37e14a0f1ef8b6d4babbd496dfccd089da) [#4398](https://github.com/ChupathingyCE/chupathingyce/pull/4398).
 FractumSeraph contributed the original findings. Forerunner retains
 its MCC damage rules and adds compiled regression cases.
 
 Forerunner adapts Milenko's ChupathingyCE tracking of explicit settings
-from [6fb8335ab9](https://github.com/ChupathingyCE/chupathingyce/commit/6fb8335ab96deaf3a5ab2d81f2dac1d771c01bd9) [#1484](https://github.com/ChupathingyCE/chupathingyce/pull/1484)
-and [8564dd53f4](https://github.com/ChupathingyCE/chupathingyce/commit/8564dd53f49470ab54c425cc87636cc540c2cbbf) [#2509](https://github.com/ChupathingyCE/chupathingyce/pull/2509)
+from [Milenko / 6fb8335ab9](https://github.com/ChupathingyCE/chupathingyce/commit/6fb8335ab96deaf3a5ab2d81f2dac1d771c01bd9) [#1484](https://github.com/ChupathingyCE/chupathingyce/pull/1484)
+and [Milenko / 8564dd53f4](https://github.com/ChupathingyCE/chupathingyce/commit/8564dd53f49470ab54c425cc87636cc540c2cbbf) [#2509](https://github.com/ChupathingyCE/chupathingyce/pull/2509)
 to the opt-in Ark handoff. The per-option audio marker, reset handling
 and handoff tests are Forerunner changes. The upstream code above is
 GPL-3.0-or-later.
@@ -32,8 +32,8 @@ GPL-3.0-or-later.
 
 Milenko introduced the ChupathingyCE mode mask and Delta exchange in
 [PR #1317](https://github.com/ChupathingyCE/chupathingyce/pull/1317)
-([implementation](https://github.com/ChupathingyCE/chupathingyce/commit/41cddbabf518b6f43d0ac8ecc9ace6018d6d16b1)
-and [review](https://github.com/ChupathingyCE/chupathingyce/commit/849ab3d6cfc702dd99244fc25d5721f45ef3b09c)).
+([Milenko / implementation](https://github.com/ChupathingyCE/chupathingyce/commit/41cddbabf518b6f43d0ac8ecc9ace6018d6d16b1)
+and [Milenko / review](https://github.com/ChupathingyCE/chupathingyce/commit/849ab3d6cfc702dd99244fc25d5721f45ef3b09c)).
 Forerunner adapts the offer to its existing Win64 CE rules, preserves
 the private regional, boarding and VR extensions, and adds mixed-peer
 tests. The upstream mode admission policy remains with the host.
@@ -41,7 +41,7 @@ tests. The upstream mode admission policy remains with the host.
 ## Delta split-screen late joins
 
 Milenko added the local-player hint and host wait decision in
-[ChupathingyCE 368271421c47882bec6dc4ae1d9496f337bb0628](https://github.com/ChupathingyCE/chupathingyce/commit/368271421c47882bec6dc4ae1d9496f337bb0628)
+[Milenko / ChupathingyCE 368271421c47882bec6dc4ae1d9496f337bb0628](https://github.com/ChupathingyCE/chupathingyce/commit/368271421c47882bec6dc4ae1d9496f337bb0628)
 ([#2984](https://github.com/ChupathingyCE/chupathingyce/pull/2984),
 GPL-3.0-or-later). Forerunner adapts the offer to the active lobby
 profiles and scripted split joins, preserves private boarding fallback

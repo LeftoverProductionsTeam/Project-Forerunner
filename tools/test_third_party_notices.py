@@ -247,7 +247,8 @@ def test_runtime_credits_and_optional_provider_notices():
         assert name in provider
 
 
-def test_private_windows_notices_retain_owner_edits_and_pin_the_runtime(tmp_path):
+@pytest.mark.parametrize("provider_sha", notices.OPENREMIX_NOTICE_HASHES)
+def test_private_windows_notices_retain_owner_edits_and_pin_the_runtime(tmp_path, provider_sha):
     import forerunner_playtest as playtest
 
     current = tmp_path / "Latest"
@@ -256,13 +257,13 @@ def test_private_windows_notices_retain_owner_edits_and_pin_the_runtime(tmp_path
     first.mkdir()
     for name in ("halo.exe", "forerunner.exe"):
         (current / name).write_bytes(b"unchanged")
-    plan = playtest.stage_runtime_notices(current, first, "0123abcd", notices.OPENREMIX_WIN64_SHA256)
+    plan = playtest.stage_runtime_notices(current, first, "0123abcd", provider_sha)
     assert not (current / notices.NAME).exists()
     playtest.install_runtime_notices(plan)
     document = current / notices.NAME
     assert (current / "LICENSE.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
     text = document.read_text(encoding="utf-8")
-    assert "/tree/0123abcd" in text and notices.OPENREMIX_WIN64_SHA256 in text
+    assert "/tree/0123abcd" in text and provider_sha in text and "g0atbutt" in text
     second = tmp_path / "second"
     second.mkdir()
     playtest.install_runtime_notices(playtest.stage_runtime_notices(current, second, "22222222"))

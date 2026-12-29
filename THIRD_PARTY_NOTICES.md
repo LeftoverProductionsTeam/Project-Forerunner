@@ -80,7 +80,7 @@ corrects the lighting shortcut added by Forerunner in bc8d77cdc46.
 adds view-dependent CE specular color. Forerunner implemented the
 provider extension, packing and shading independently from the native
 CE color stops. The LT2 color response was checked against g0atbutt's
-[OpenH1/goath1 e00ec7c2f0b8c41bbf997615c707fc4fe2b95464](https://github.com/OpenH1/goath1/commit/e00ec7c2f0b8c41bbf997615c707fc4fe2b95464)
+[g0atbutt / OpenH1/goath1 e00ec7c2f0b8c41bbf997615c707fc4fe2b95464](https://github.com/OpenH1/goath1/commit/e00ec7c2f0b8c41bbf997615c707fc4fe2b95464)
 ([PR 1763](https://github.com/OpenH1/goath1/pull/1763), AGPL-3.0-or-later).
 No OpenH1 code was copied into OpenRemix.
 

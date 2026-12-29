@@ -338,7 +338,7 @@ def game_dist(args, outputs, apk_names, dist=None, *, with_symbols=True):
             digest = hashlib.sha256()
             for block in iter(lambda: provider_file.read(1024 * 1024), b""):
                 digest.update(block)
-        if digest.hexdigest() == third_party_notices.OPENREMIX_WIN64_SHA256:
+        if digest.hexdigest() in third_party_notices.OPENREMIX_NOTICE_HASHES:
             features.append("openremix-win64")
     third_party_notices.write(dist / third_party_notices.NAME, "game", features)
     # the fork's licence, the AGPL (OpenCE's, which the whole is under), and

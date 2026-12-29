@@ -15,7 +15,7 @@
   "components": [
     {
       "name": "OpenRemix Win64 provider dependencies",
-      "use": "Optional path tracing provider. These supplemental notices accompany remix.dll d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959, its license and upstream notices.",
+      "use": "Optional path tracing provider. These supplemental notices accompany the remix.dll builds identified in the supplement, its license and upstream notices.",
       "source": "https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb",
       "license": "OpenRemix Apache-2.0. Separate terms apply to the linked libraries, shaders, tables and NVIDIA SDK.",
       "copyright": ["Individual copyright holders and notices appear in the supplemental texts."],

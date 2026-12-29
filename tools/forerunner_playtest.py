@@ -631,7 +631,7 @@ def stage_runtime_notices(current, stage, revision, provider_sha=None):
     provider = current / OPENREMIX_FILES[0]
     if not provider_sha and provider.is_file() and not linked_path(provider):
         provider_sha = file_checksum(provider)
-    if provider_sha == notices.OPENREMIX_WIN64_SHA256:
+    if provider_sha in notices.OPENREMIX_NOTICE_HASHES:
         features.append("openremix-win64")
     body = notices.render("game", features, revision=revision).encode("utf-8")
     marker = b"\nForerunner private notice digest: "

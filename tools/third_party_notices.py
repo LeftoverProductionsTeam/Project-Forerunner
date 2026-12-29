@@ -38,6 +38,9 @@ NAME = "THIRD-PARTY-NOTICES.txt"
 REPOSITORY = "https://github.com/LeftoverProductionsTeam/Project-Forerunner"
 COMMUNITY_FILES = ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md", "AUTHORS.md", "LICENSE.GPL-3.0")
 OPENREMIX_WIN64_SHA256 = "d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959"
+# Notice applicability only. Private builds do not authorize release updates.
+OPENREMIX_0014_SHA256 = "355bd37709cbef2f207731c815209b37002a07610d2207c0bf90810cb8bff25d"
+OPENREMIX_NOTICE_HASHES = (OPENREMIX_WIN64_SHA256, OPENREMIX_0014_SHA256)
 FEATURES = ("sdl3", "bgfx", "vulkan", "spirv-cross", "appimage", "vulkan-android", "openremix-win64")
 PACKAGES = ("game", "server")
 RULE = "=" * 78
