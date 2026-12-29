@@ -68,3 +68,66 @@ def test_host_checks_shots_and_explosions_only():
     # (counted with the other refusals, and logged)
     assert "damage_line_of_sight_reports++" in source
     assert "with no line of sight" in source
+
+
+def test_offset_target_reach(tmp_path):
+    """Exercise the real direct and blast radius decision on both object pivots."""
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    text = DAMAGE_C.read_text(encoding="utf-8")
+    start = text.index("static boolean distributed_point_near_target_center(")
+    center = text[start:text.index("\n}\n", start) + 3]
+    start = text.index("static real distributed_distance_squared(")
+    distance = text[start:text.index("\n}\n", start) + 3]
+    start = text.index("reach = target->object.bounding_sphere_radius + REPORT_IMPACT_TOLERANCE;")
+    gate = text[start:text.index("/* what only a grenade", start)]
+    # The companion uses the same helper with its existing refusal diagnostics.
+    ark = (ROOT / "tools/ark-patches/0071-ark-match-and-object-state.patch").read_text(encoding="utf-8")
+    assert center in "".join(s[1:] for s in ark.splitlines(True) if s.startswith("+"))
+    assert "!distributed_point_near_target_center(report, target, &report->damage.origin, reach)" in ark
+    source = tmp_path / "offset.c"
+    source.write_text(r"""
+#include <assert.h>
+typedef int boolean;
+typedef float real;
+typedef struct { float x, y, z; } real_point3d;
+#define REPORT_IMPACT_TOLERANCE 0.5f
+#define FALSE 0
+struct object_datum { struct { real_point3d bounding_sphere_center; real bounding_sphere_radius; } object; };
+struct distributed_hit_report { int object_index; real_point3d target_position; struct { real_point3d origin; } damage; };
+struct effect { real cutoff_radius; };
+static int reads;
+static void object_get_origin(int index, real_point3d *out) {
+    assert(index == 6);
+    *out = (real_point3d){20, 10, 6};
+    ++reads;
+}
+""" + distance + center + r"""
+static boolean impact(struct distributed_hit_report *report, struct object_datum *target,
+                      struct effect *definition, int area) {
+    real reach;
+""" + gate + r"""
+    return 1;
+}
+int main(void) {
+    struct distributed_hit_report hit = {6, {4, -2, 12}, {{4, -2, 12}}};
+    struct object_datum target = {{{35, 9, 8}, 1.5f}};
+    struct effect blast = {3.0f};
+    assert(impact(&hit, &target, &blast, 0) && reads == 0);
+    /* Sphere at the reported time is (19, -3, 14), not the current center. */
+    hit.damage.origin = (real_point3d){19, -3, 16};
+    assert(impact(&hit, &target, &blast, 0));
+    hit.damage.origin.z = 16.125f;
+    assert(!impact(&hit, &target, &blast, 0));
+    assert(impact(&hit, &target, &blast, 1));
+    hit.damage.origin.z = 19.125f;
+    assert(!impact(&hit, &target, &blast, 1));
+    hit.damage.origin = target.object.bounding_sphere_center;
+    assert(!impact(&hit, &target, &blast, 1));
+    return 0;
+}
+""", encoding="utf-8")
+    exe = tmp_path / "offset.exe"
+    subprocess.run([cc, "-std=c99", "-Werror", str(source), "-o", str(exe)], check=True, timeout=15)
+    subprocess.run([str(exe)], check=True, timeout=5)

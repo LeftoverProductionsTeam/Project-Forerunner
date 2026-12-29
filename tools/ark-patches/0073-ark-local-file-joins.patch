@@ -1,0 +1,504 @@
+Subject: Keep the current Halo 2 or Halo 3 files when joining and recover from refusal
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+https://github.com/ChupathingyCE/chupathingyce/pull/4447
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:52:58 -0500
+Original-Commit: 9fba57147a7d6621277d1005bc4980678dd84a7a
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 18:12:04 -0500
+Original-Commit: b0e1b8c58c9cf362f2a428ab09582b5b877e5912
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 18:23:55 -0500
+Original-Commit: 067180574558c7b85186f4c114e09730def8b8ee
+
+Use the existing title and cross-set admission checks after patches 0053 through 0056. No expanded map permission or change to host announcements.
+
+diff --git a/port/linux/game/halo2/h2_menu.c b/port/linux/game/halo2/h2_menu.c
+index 2bb29ea28da4..0c2ef536038e 100644
+--- a/port/linux/game/halo2/h2_menu.c
++++ b/port/linux/game/halo2/h2_menu.c
+@@ -8469,14 +8469,6 @@ static void h2_menu_browser_choose(long item)
+ 		return;
+ 	}
+ 	platform_log("h2 menu: joining the listed game \"%s\"", entry->name);
+-	/* (on the other set of Halo 2's files, which this copy has too: started
+-	again in that set's pick, which joins it - h2_port_stubs.c) */
+-	{
+-		int halo2_mode_join_switches(char const *invite);
+-
+-		if (halo2_mode_join_switches(entry->id))
+-			return;
+-	}
+ 	h2_menu.game_kind = 2;
+ 	h2_menu_keyboard.code[0] = 0;
+ 	h2_menu_keyboard.looking_up = TRUE;
+diff --git a/port/linux/game/halo2/h2_port_stubs.c b/port/linux/game/halo2/h2_port_stubs.c
+index e04a5d3c8c7e..ce0ecc900cf6 100644
+--- a/port/linux/game/halo2/h2_port_stubs.c
++++ b/port/linux/game/halo2/h2_port_stubs.c
+@@ -392,17 +392,9 @@ int h2_menu_offline_entry(int index, struct p2p_lobby_entry *entry)
+ 	entry->score_limit = game->score_limit;
+ 	entry->bots = game->bots;
+ 	entry->compatible = !game->joins_locked;
+-	/* (its files' tag, and when they are not this copy's - MCC's and the
+-	Xbox's - it says so before joining: the join's own check's line) */
++	/* (its files' tag: on either set, joined with this copy's own files, the
++	join's own check saying when they can't be - browser.h) */
+ 	snprintf(entry->files, sizeof(entry->files), "%s", browser_files_tag(game->files) ? browser_files_tag(game->files) : "");
+-	if (!game->joins_locked && browser_files_differ(game, TITLE_HALO2, entry->rules, (int)sizeof(entry->rules)))
+-		entry->compatible = 0;
+-	/* (files this copy has too, under their own pick: joined by starting
+-	again in it, h2_menu_offline_join) */
+-	else if (!game->joins_locked)
+-		browser_files_switch(game, TITLE_HALO2, entry->rules, (int)sizeof(entry->rules));
+-	if (!entry->rules[0])
+-		snprintf(entry->rules, sizeof(entry->rules), "%s", game->gametype[0] ? game->gametype : "Halo 2");
+ 	entry->locked = game->locked;
+ 	entry->halo2 = 1;
+ 	entry->engine = game->engine;
+@@ -420,39 +412,12 @@ int h2_menu_offline_status(char *text, int size)
+ 	return 0;
+ }
+ 
+-/* a listed game on the other set of this title's files, which this copy has
+-too (browser.h's browser_files_switch): started again in that set's pick,
+-which joins it, and 1; 0 for any other game (joined here as ever) */
+-char const *p2p_invite_link_digits(char const *text);
+-
+-int halo2_mode_join_switches(char const *invite)
+-{
+-	static struct browser_game games[BROWSER_MAXIMUM_GAMES];
+-	char const *digits;
+-	int count, k, title = halo2_mode_game();
+-
+-	if (!invite || !invite[0] || !title)
+-		return 0;
+-	digits = p2p_invite_link_digits(invite) ? p2p_invite_link_digits(invite) : invite;
+-	count = browser_get_games(games, BROWSER_MAXIMUM_GAMES);
+-	for (k = 0; k < count; k++)
+-	{
+-		char const *pick;
+-
+-		if (strcmp(games[k].invite, digits) && strcmp(games[k].invite, invite))
+-			continue;
+-		pick = browser_files_switch(&games[k], title, NULL, 0);
+-		return pick && halo2_mode_switch_to_files(pick, games[k].invite, 0);
+-	}
+-	return 0;
+-}
+-
+ int h2_menu_offline_join(char const *id, char const *password)
+ {
+ 	(void)password;
+ 	if (!id || !id[0])
+ 		return 0;
+-	return halo2_mode_join_switches(id) || browser_join(id, 0);
++	return browser_join(id, 0);
+ }
+ 
+ /* (Ark's carnage_report.c: its postgame statistics, which this engine
+diff --git a/port/linux/game/halo2/h3_menu_basic.c b/port/linux/game/halo2/h3_menu_basic.c
+index ead45a679254..4cc4339522f8 100644
+--- a/port/linux/game/halo2/h3_menu_basic.c
++++ b/port/linux/game/halo2/h3_menu_basic.c
+@@ -293,14 +293,9 @@ struct basic_online
+ 	boolean closed;
+ 	/* (it has a password: joined once the password line's opens its invite) */
+ 	boolean locked;
+-	/* (its files' tag, "MCC" or "360", and when they are not this copy's,
+-	the line saying so: browser.h's browser_files_differ) */
++	/* (its files' tag, "MCC" or "360": joined with this copy's own files,
++	whichever they are - the join's own check says when they can't be) */
+ 	char files[8];
+-	char files_differ[BASIC_NOTE];
+-	/* (or, with those files here too under their own pick, that pick, which
+-	the join starts again in, and its line: browser.h's browser_files_switch) */
+-	char files_pick[16];
+-	char files_switch[48];
+ };
+ 
+ struct basic_map
+@@ -809,12 +804,6 @@ static void online_fill(void)
+ 		row->closed = games[k].joins_locked;
+ 		row->locked = games[k].locked;
+ 		snprintf(row->files, sizeof(row->files), "%s", browser_files_tag(games[k].files) ? browser_files_tag(games[k].files) : "");
+-		browser_files_differ(&games[k], TITLE_HALO3, row->files_differ, (int)sizeof(row->files_differ));
+-		{
+-			char const *pick = browser_files_switch(&games[k], TITLE_HALO3, row->files_switch, (int)sizeof(row->files_switch));
+-
+-			snprintf(row->files_pick, sizeof(row->files_pick), "%s", pick ? pick : "");
+-		}
+ 		basic.online_count++;
+ 	}
+ #else
+@@ -924,16 +913,6 @@ static void online_join(short row, char const *invite)
+ {
+ 	struct basic_online const *game = &basic.online[row];
+ 
+-	/* (on the other set of Halo 3's files, which this copy has too: started
+-	again in that set's pick, which joins it) */
+-	if (game->files_pick[0])
+-	{
+-		platform_log("h3 menu: basic: joining the listed game \"%s\" with the %s pick", game->name, game->files_pick);
+-		note(game->files_switch);
+-		if (!halo2_mode_switch_to_files(game->files_pick, invite, 0))
+-			note_stay("That game could not be joined.");
+-		return;
+-	}
+ 	/* (joined by its invite, as one picked in another title's list: the lobby opens once the join has begun) */
+ 	platform_log("h3 menu: basic: joining the listed game \"%s\"", game->name);
+ 	if (!halo2_mode_join_invite(invite, 0))
+@@ -1611,11 +1590,6 @@ static void basic_accept(void)
+ 			note("That game takes no new players now.");
+ 			break;
+ 		}
+-		if (basic.online[focus].files_differ[0])
+-		{
+-			note(basic.online[focus].files_differ);
+-			break;
+-		}
+ 		/* (a game with a password: its line asks for it) */
+ 		if (basic.online[focus].locked)
+ 		{
+@@ -2115,7 +2089,7 @@ static void online_row(short k, char *text, long size, char *value, long value_s
+ 	if (game->bots > 0)
+ 		snprintf(value + strlen(value), (size_t)value_size - strlen(value), " +%d bot%s", (int)game->bots, game->bots == 1 ? "" : "s");
+ 	snprintf(value + strlen(value), (size_t)value_size - strlen(value), "%s",
+-		game->closed ? "  CLOSED" : game->files_differ[0] ? "  OTHER FILES" : game->locked ? "  PASSWORD" : "");
++		game->closed ? "  CLOSED" : game->locked ? "  PASSWORD" : "");
+ }
+ 
+ /* ONLINE GAMES' line under its list for the focused game: why it can't be joined, or how it is */
+@@ -2128,11 +2102,8 @@ static char const *online_line(short focus, char *line, long size)
+ 		return line;
+ 	if (game->closed)
+ 		snprintf(line, (size_t)size, "That game takes no new players now.");
+-	else if (game->files_differ[0])
+-		snprintf(line, (size_t)size, "%s", game->files_differ);
+-	else
+-		snprintf(line, (size_t)size, "%s%s%s", game->files_switch, game->files_switch[0] && game->locked ? " " : "",
+-			game->locked ? "This game has a password." : "");
++	else if (game->locked)
++		snprintf(line, (size_t)size, "This game has a password.");
+ 	return line;
+ }
+ 
+diff --git a/port/linux/game/halo2/h3_menu_net.inc b/port/linux/game/halo2/h3_menu_net.inc
+index ffc622d87ac3..a1a525e9e51a 100644
+--- a/port/linux/game/halo2/h3_menu_net.inc
++++ b/port/linux/game/halo2/h3_menu_net.inc
+@@ -77,11 +77,6 @@ struct h3o_online
+ 	boolean closed;
+ 	/* (it has a password: joined once the password line's opens its invite) */
+ 	boolean locked;
+-	/* (its files when not this copy's: the line saying so; or, with those files here too under their own pick, that
+-	pick and its line - browser.h's browser_files_differ, browser_files_switch) */
+-	char files_differ[200];
+-	char files_pick[16];
+-	char files_switch[48];
+ };
+ 
+ static struct
+@@ -513,7 +508,7 @@ static void h3o_online_fill(void)
+ 	{
+ 		struct h3_net_listed *row = &h3o.listed[h3o.listed_count];
+ 		struct h3o_online *online = &h3o.online[h3o.listed_count];
+-		char const *file = strrchr(games[k].map, '\\'), *pick;
++		char const *file = strrchr(games[k].map, '\\');
+ 		long c;
+ 
+ 		if ((games[k].version & TITLES_CLOSED_VERSION) || !browser_game_shown(&games[k]) ||
+@@ -538,11 +533,10 @@ static void h3o_online_fill(void)
+ 		row->maximum = (short)(games[k].maximum_players > 16 ? 16 : games[k].maximum_players);
+ 		online->closed = games[k].joins_locked;
+ 		online->locked = games[k].locked;
+-		browser_files_differ(&games[k], TITLE_HALO3, online->files_differ, (int)sizeof(online->files_differ));
+-		pick = browser_files_switch(&games[k], TITLE_HALO3, online->files_switch, (int)sizeof(online->files_switch));
+-		snprintf(online->files_pick, sizeof(online->files_pick), "%s", pick ? pick : "");
+ 		row->open = !online->closed;
+-		row->compatible = !online->files_differ[0];
++		/* (on either set of Halo 3's files: joined with this copy's own, the join's own check saying when they
++		can't be) */
++		row->compatible = TRUE;
+ 		h3o.listed_count++;
+ 	}
+ #else
+@@ -554,19 +548,8 @@ static void h3o_online_fill(void)
+ /* a row's game joined by its invite - the row's own, or the one its password opened */
+ static boolean h3o_online_join_invite(short row, char const *invite)
+ {
+-	struct h3o_online const *online = &h3o.online[row];
+ 	boolean halo2_mode_join_invite(char const *link, int open);
+ 
+-	/* (on the other set of Halo 3's files, which this copy has too: started again in that set's pick, which joins it) */
+-	if (online->files_pick[0])
+-	{
+-		platform_log("h3 menu: xbox live: joining the listed game \"%s\" with the %s pick", h3o.listed[row].leader, online->files_pick);
+-		snprintf(h3o.live_note, sizeof(h3o.live_note), "%s", online->files_switch);
+-		if (halo2_mode_switch_to_files(online->files_pick, invite, 0))
+-			return TRUE;
+-		snprintf(h3o.live_note, sizeof(h3o.live_note), "That game could not be joined.");
+-		return FALSE;
+-	}
+ 	platform_log("h3 menu: xbox live: joining the listed game \"%s\"", h3o.listed[row].leader);
+ 	if (!halo2_mode_join_invite(invite, 0))
+ 	{
+@@ -622,11 +605,6 @@ static boolean h3o_online_join(short row)
+ 		snprintf(h3o.live_note, sizeof(h3o.live_note), "That game takes no new players now.");
+ 		return FALSE;
+ 	}
+-	if (online->files_differ[0])
+-	{
+-		snprintf(h3o.live_note, sizeof(h3o.live_note), "%s", online->files_differ);
+-		return FALSE;
+-	}
+ 	if (online->locked)
+ 	{
+ 		h3o.live_note[0] = 0;
+@@ -689,7 +667,6 @@ static void h3o_online_description(short focus, wchar_t *out, long size)
+ 		struct h3o_online const *online = &h3o.online[focus];
+ 		char password[3 * H3_NET_PASSWORD_LENGTH + 96];
+ 		char const *line = h3o.live_note[0] && (h3o.live_note_row == NONE || h3o.live_note_row == focus) ? h3o.live_note : online->closed ? "That game takes no new players now." :
+-			online->files_differ[0] ? online->files_differ : online->files_switch[0] ? online->files_switch :
+ 			online->locked ? "This game has a password." : "";
+ 
+ 		/* (its password being typed: the line, and how - or that the last one was wrong) */
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+index 191e9ec5168f..f6096e7d10f9 100644
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -72,7 +72,6 @@ void platform_show_message(char const *title, char const *text);
+ 
+ int halo3_files_folder(char *path, unsigned long size);
+ int halo2_files_pick(const char *id, const char **set);
+-const char *halo2_files_pick_id(int game, const char *set);
+ int halo2_files_set_folder(int game, const char *set, char *path, unsigned long size);
+ const char *halo2_files_set(void);
+ const char *halo3_files_set(void);
+@@ -1729,14 +1728,9 @@ boolean halo2_mode_join_invite(char const *link, int open)
+ 	boolean ui_online_games_start_network(void);
+ 	void h2_menu_join_from_outside(int system_link);
+ 	unsigned long system_milliseconds(void);
+-	int halo2_mode_join_switches(char const *invite);
+ 	char const *start;
+ 	long length = 0;
+ 
+-	/* (a listed game on the other set of this title's files, which this copy
+-	has too: started again in that set's pick, which joins it - h2_port_stubs.c) */
+-	if (link && !(getenv("HALO_DEDICATED") && getenv("HALO_DEDICATED")[0]) && halo2_mode_join_switches(link))
+-		return TRUE;
+ 	/* (Halo 3 mode: joined from Halo 3's own front end - halo2/h3_net.c -, its custom games lobby the joined game's) */
+ 	if (link && halo3_mode_active() && !(getenv("HALO_DEDICATED") && getenv("HALO_DEDICATED")[0]))
+ 	{
+@@ -2310,37 +2304,6 @@ boolean halo2_mode_switch_to_title(
+ #endif
+ }
+ 
+-boolean halo2_mode_switch_to_files(
+-	char const *pick,
+-	char const *link,
+-	unsigned long address)
+-{
+-#if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
+-	char text[24];
+-	char const *set = NULL;
+-	int title = halo2_files_pick(pick, &set);
+-
+-	if (!title || !set || !halo2_files_set_folder(title, set, NULL, 1024))
+-	{
+-		platform_log("halo2: no %s files here to join that game with", pick ? pick : "?");
+-		return FALSE;
+-	}
+-	text[0] = 0;
+-	if (address)
+-	{
+-		snprintf(text, sizeof(text), "%lu.%lu.%lu.%lu", (address >> 24) & 0xFF, (address >> 16) & 0xFF,
+-			(address >> 8) & 0xFF, address & 0xFF);
+-	}
+-	platform_log("halo%d: the game plays the %s files: starting again in the %s pick to join it", title, set, pick);
+-	return launcher_switch_title(pick, link, text[0] ? text : NULL) != 0;
+-#else
+-	(void)pick;
+-	(void)link;
+-	(void)address;
+-	return FALSE;
+-#endif
+-}
+-
+ #ifdef HALO_HALO2
+ /* (each pass of the main loop) a copy started for another title's game:
+ back to the mode it came from once the player is at the menus after that
+diff --git a/port/linux/include/halo2_mode.h b/port/linux/include/halo2_mode.h
+index 29ef4fb80515..33a562430a06 100644
+--- a/port/linux/include/halo2_mode.h
++++ b/port/linux/include/halo2_mode.h
+@@ -117,11 +117,6 @@ int halo2_mode_title_playable(int title);
+ (host order; 0 for none): this copy started again in that title's mode to
+ join it (launcher.c); FALSE when it can't be */
+ boolean halo2_mode_switch_to_title(int title, char const *link, unsigned long address);
+-/* the same for a game of this title on another set of its files that this
+-copy has too (browser.h's browser_files_switch gives its pick: halo2_xbox
+-...): started again in that pick, which joins it by its invite (link) or
+-address, and comes back to this one after. FALSE when it can't */
+-boolean halo2_mode_switch_to_files(char const *pick, char const *link, unsigned long address);
+ 
+ /* (cache_files_windows.c) the header of the Halo 2 level map_name, prepared
+ by its resolve (halo2_mode_map_path) and made in memory as it loads: no
+diff --git a/port/linux/src/browser.c b/port/linux/src/browser.c
+index 273781122051..efd7c43f0c83 100644
+--- a/port/linux/src/browser.c
++++ b/port/linux/src/browser.c
+@@ -64,7 +64,6 @@ title with or without Delta Peer's identity) */
+ #include "halo2_files.h"
+ #include "delta_services/delta_titles.h"
+ #include "delta_services/delta_presence.h"
+-#include "delta_services/delta_content.h"
+ #include "delta_services/adapters/delta_adapters.h"
+ 
+ #include <stdarg.h>
+@@ -3115,76 +3114,6 @@ const char *browser_files_tag(const char *files)
+ 	return NULL;
+ }
+ 
+-/* (a set's kind in a map identity, delta_content.h; 0 for none) */
+-static unsigned long files_kind(const char *files)
+-{
+-	if (!files)
+-		return 0;
+-	if (!strcmp(files, HALO2_FILES_SET_MCC))
+-		return DELTA_CONTENT_KIND_MCC;
+-	if (!strcmp(files, HALO2_FILES_SET_XBOX))
+-		return DELTA_CONTENT_KIND_XBOX;
+-	if (!strcmp(files, HALO2_FILES_SET_XBOX360))
+-		return DELTA_CONTENT_KIND_XBOX360;
+-	return 0;
+-}
+-
+-/* a set of files as players read it ("Xbox", "Xbox 360", "MCC"): the game's
+-one row on PLAY plays it with HALO 2 MENUS or HALO 3 MENUS set to it */
+-static void files_pick_name(int title, const char *files, char *text, size_t size)
+-{
+-	(void)title;
+-	snprintf(text, size, "%s", browser_files_tag(files) ?
+-		(!strcmp(files, HALO2_FILES_SET_XBOX360) ? "Xbox 360" : browser_files_tag(files)) : files);
+-}
+-
+-const char *browser_files_switch(const struct browser_game *game, int title, char *text, int size)
+-{
+-	unsigned long host = files_kind(game->files), mine = files_kind(browser_files_set(title));
+-	const char *pick;
+-
+-	if (text && size > 0)
+-		text[0] = 0;
+-	if (!host || !mine || host == mine || (title != TITLE_HALO2 && title != TITLE_HALO3))
+-		return NULL;
+-	pick = halo2_files_pick_id(title, game->files);
+-	if (!pick || !halo2_files_set_folder(title, game->files, NULL, 1024))
+-		return NULL;
+-	if (text && size > 0)
+-		snprintf(text, (size_t)size, "Joins with your %s files.", !strcmp(game->files, HALO2_FILES_SET_XBOX360) ?
+-			"Xbox 360" : browser_files_tag(game->files));
+-	return pick;
+-}
+-
+-int browser_files_differ(const struct browser_game *game, int title, char *text, int size)
+-{
+-	unsigned long host = files_kind(game->files), mine = files_kind(browser_files_set(title));
+-
+-	if (text && size > 0)
+-		text[0] = 0;
+-	/* (either not said: nothing to tell, the join's own check stands) */
+-	if (!host || !mine || host == mine)
+-		return 0;
+-	/* (its files are here too, under their own pick: joined by starting
+-	again in it, browser_files_switch) */
+-	if (browser_files_switch(game, title, NULL, 0))
+-		return 0;
+-	if (text && size > 0)
+-	{
+-		char pick[32];
+-		int used;
+-
+-		delta_content_refusal(title, DELTA_CONTENT_OTHER_FILES, host << DELTA_CONTENT_KIND_SHIFT,
+-			mine << DELTA_CONTENT_KIND_SHIFT, NULL, text, size);
+-		/* (and the pick that plays them, for a player who gets them) */
+-		files_pick_name(title, game->files, pick, sizeof(pick));
+-		used = (int)strlen(text);
+-		if (used < size - 1)
+-			snprintf(text + used, (size_t)(size - used), " They play with the %s files.", pick);
+-	}
+-	return 1;
+-}
+-
+ static void announce(const char *invite, const struct hosted_game *game)
+ {
+ 	/* (the form: a roster of BROWSER_HOSTED_ROSTER names, URL encoded) */
+diff --git a/port/linux/src/browser.h b/port/linux/src/browser.h
+index 1445bb23451e..491980276e72 100644
+--- a/port/linux/src/browser.h
++++ b/port/linux/src/browser.h
+@@ -159,16 +159,12 @@ const char *browser_files_set(int title);
+ /* a listed game's files as its tag shows them ("MCC", "Xbox", "360"), NULL
+ when not said */
+ const char *browser_files_tag(const char *files);
+-/* whether a listed game's files are said and not this copy's for its
+-title: then the line the player reads ("This server uses MCC's Halo 2
+-files. Yours are the Xbox files.") into text, and 1 */
+-int browser_files_differ(const struct browser_game *game, int title, char *text, int size);
+-/* whether a listed game's files are not this copy's, but this copy has them
+-too under their own Play pick (halo2_files.h): that pick's id, which the
+-join starts again in (halo2_mode_switch_to_files), and the line the player
+-reads ("Joins with your Xbox files.") into text; NULL when not so (then
+-browser_files_differ says why it can't be joined, if it can't) */
+-const char *browser_files_switch(const struct browser_game *game, int title, char *text, int size);
++/* A listed game on another set of its title's files than this copy's
++(MCC's and the Xbox's, MCC's and the Xbox 360's) is joined with this copy's
++own files, as any other: the tag above is all the list says of them. The
++join's own check (halo2_mode.c's, delta_content_other_set_playable) lets it
++in on a map measured to play the same on both, and otherwise says why not
++("This server uses MCC's Halo 3 files. Yours are the Xbox 360 files.") */
+ 
+ /* a listed game's badge as players read it ("Official server"; NULL for none) */
+ const char *browser_badge_name(int badge);
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+index f6096e7d10f9..1045c042d8db 100644
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -3294,8 +3294,16 @@ boolean halo2_mode_join_refused(
+ 				name ? halo2_mode_title_map_title(game, name) : map_name, game);
+ 			snprintf(halo2_mode_join_refusal_text, sizeof(halo2_mode_join_refusal_text), "%s", message);
+ 			platform_log("halo2: not joining the game on %s: no such Halo %d multiplayer map here", map_name, game);
+-			/* (Halo 3's front end: its own dialog) */
+-			if (!halo2_mode_join_message(message))
++			/* (Halo 2's front end: its own error dialog, as identity_refused's;
++			Halo 3's: its own dialog) */
++			if (game == 2)
++			{
++				void h2_menu_join_refused(char const *text);
++
++				platform_log("%s: %s", JOIN_FAILED_TITLE, message);
++				h2_menu_join_refused(message);
++			}
++			else if (!halo2_mode_join_message(message))
+ 				platform_show_message(JOIN_FAILED_TITLE, message);
+ 			return TRUE;
+ 		}
+diff --git a/port/linux/game/halo2/h3_level_parts.inc b/port/linux/game/halo2/h3_level_parts.inc
+index 3761afc7f5e3..a6f3e242cf62 100644
+--- a/port/linux/game/halo2/h3_level_parts.inc
++++ b/port/linux/game/halo2/h3_level_parts.inc
+@@ -170,6 +170,11 @@ void h3_level_structure_bsp_entered(short index)
+ 		{
+ 			platform_log("h3 parts: structure BSP %ld not put in: the tag header's tables (%08lx, %ld tags) have no room for it", bsp,
+ 				read32(tags), (long)read32(tags + 12));
++			/* (another map's tables - Halo's ui.map, loaded under Halo 3's front end after a join refused in
++			its lobby, before mainmenu's part's objects were made -: nothing of the part made in it, whose
++			kinds are not this map's tags) */
++			parts.objects_pending = FALSE;
++			parts.installed = NONE;
+ 			return;
+ 		}
+ 		memcpy(instances + (size_t)parts.tag_base * XBOX_TAG_INSTANCE_SIZE, p->instances, (size_t)parts.tag_room * XBOX_TAG_INSTANCE_SIZE);

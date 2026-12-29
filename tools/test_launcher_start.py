@@ -775,17 +775,26 @@ def test_ark_session_preferences(tmp_path):
 #include <stdbool.h>
 #include "ark_component.h"
 #define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
-typedef struct { int writes, fail; } SDL_Environment;
-static const char *key, *value, *variable;
-static int config_chosen(const char *name) { return !strcmp(name, key); }
+typedef struct { int writes, fail, audio; } SDL_Environment;
+static const char *key, *value, *variable, *override;
+static const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *name)
+{
+    return override && !strcmp(name, override) ? "on" : NULL;
+}
+static int config_setting_set(const char *name) { return !strcmp(name, key); }
 static int config_text(const char *name, char *text, size_t size)
 {
-    assert(config_chosen(name) && strlen(value) < size);
+    assert(config_setting_set(name) && strlen(value) < size);
     strcpy(text, value);
     return 1;
 }
 static int SDL_SetEnvironmentVariable(SDL_Environment *env, const char *name, const char *text, bool overwrite)
 {
+    if (!strcmp(name, "HALO_ARK_SHARED_AUDIO")) {
+        assert(overwrite && !strcmp(text, "1"));
+        env->audio++;
+        return !env->fail;
+    }
     assert(!overwrite && !strcmp(name, variable) && !strcmp(text, value));
     env->writes++;
     return !env->fail;
@@ -814,7 +823,15 @@ int main(void)
         SDL_Environment normal = {0, 0}, failed = {0, 1};
         assert(ark_preference_environment(&normal));
         assert(normal.writes == (variable != NULL));
+        assert(normal.audio == (variable && (!strcmp(variable, "HALO_AUDIO_HRTF") || !strcmp(variable, "HALO_REVERB"))));
         assert(ark_preference_environment(&failed) == (variable == NULL));
+        const char *legacy[] = {"HALO_AUDIO_HRTF", "HALO_REVERB", "HALO_AUDIO_SPATIAL"};
+        for (int j = 0; j < 3; j++) {
+            SDL_Environment existing = {0};
+            override = legacy[j];
+            assert(ark_preference_environment(&existing) && !existing.audio);
+        }
+        override = NULL;
     }
     return 0;
 }

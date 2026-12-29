@@ -27,6 +27,19 @@ static struct config_value config_values[NUMBER_OF_CONFIG_SETTINGS];
 static pthread_mutex_t config_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile unsigned long config_change_count;
 static int config_answer_only;
+static signed char config_touched[NUMBER_OF_CONFIG_SETTINGS];
+static int config_given[NUMBER_OF_CONFIG_SETTINGS], config_pending[NUMBER_OF_CONFIG_SETTINGS];
+static int hidden;
+
+static void config_ensure_loaded(void) {}
+static int config_setting_kind(const char *name) { (void)name; return hidden ? -1 : 0; }
+static int config_default(const char *name, char *text, size_t size)
+{
+	if (strcmp(name, "display.vsync"))
+		return 0;
+	snprintf(text, size, "true");
+	return 1;
+}
 
 /* config.toml: what it holds, how many times it was written, and how many
 of those by a run that only answers its command line */
@@ -129,6 +142,30 @@ int main(int argc, char **argv)
 		file_appeared = 0;
 		CHECK(config_write("display.vsync", "false"), "failed to retry after access returned");
 		CHECK(file_writes == 1 && strstr(file_text, "# original settings\n"), "lost original contents on retry");
+		free(file_text);
+		return 0;
+	}
+	CASE("session-choice")
+	{
+		const char *key = "display.vsync";
+		CHECK(!config_setting_set(key), "startup default leaked");
+		CHECK(config_write(key, "false") && config_setting_set(key), "new selection missing before restart");
+		CHECK(!config_chosen(key), "writing changed the startup snapshot");
+		config_given[0] = 1;
+		CHECK(config_reset(key) && !config_setting_set(key), "reset still forwarded");
+		CHECK(config_chosen(key), "reset changed the startup snapshot");
+		CHECK(config_set(key, "false") && config_setting_set(key), "session choice after reset missing");
+		config_touched[0] = 0;
+		CHECK(config_setting_set(key), "untouched explicit option ignored");
+		for (int p = 1; p <= 2; p++)
+		{
+			config_pending[0] = p;
+			CHECK(!config_setting_set(key), "unanswered default forwarded");
+		}
+		config_pending[0] = 0;
+		hidden = 1;
+		CHECK(!config_setting_set(key) && !config_setting_set("absent"), "unsupported option forwarded");
+		free(config_values[1].string);
 		free(file_text);
 		return 0;
 	}

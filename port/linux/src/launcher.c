@@ -3420,16 +3420,27 @@ static int ark_renderer_environment(SDL_Environment *env, int pick)
 
 static int ark_preference_environment(SDL_Environment *env)
 {
+	/* Ark #2598 treats an explicit legacy audio override as a pair.
+	 * Mark only launcher-supplied options for independent handling. */
+	int share_audio = !SDL_GetEnvironmentVariable(env, "HALO_AUDIO_HRTF") &&
+		!SDL_GetEnvironmentVariable(env, "HALO_REVERB") &&
+		!SDL_GetEnvironmentVariable(env, "HALO_AUDIO_SPATIAL");
 	for (int i = 0; i < (int)SDL_arraysize(ark_preferences); ++i)
 	{
 		const char *key = ark_preferences[i].key;
 		char value[80];
-		if (!config_chosen(key) || !config_text(key, value, sizeof(value)))
+		if (!config_setting_set(key) || !config_text(key, value, sizeof(value)))
 			continue;
 		/* Both pinned Ark mixers interpret CE's measured Xbox profile as
 		 * off. Only forward the binaural modes the child understands. */
 		if (!strcmp(key, "audio.hrtf") && strcmp(value, "on") && strcmp(value, "off") && strcmp(value, "auto"))
 			continue;
+		if (share_audio && (!strcmp(key, "audio.hrtf") || !strcmp(key, "audio.reverb")))
+		{
+			if (!SDL_SetEnvironmentVariable(env, "HALO_ARK_SHARED_AUDIO", "1", true))
+				return 0;
+			share_audio = 0;
+		}
 		if (!SDL_SetEnvironmentVariable(env, ark_preferences[i].environment, value, false))
 			return 0;
 	}

@@ -1,0 +1,209 @@
+Subject: Bound Halo 2 and Halo 3 map, font, page and hosted profile reads
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+https://github.com/ChupathingyCE/chupathingyce/pull/4411
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:06:40 -0500
+Original-Commit: ca80b7a84748ada4f10faefaff68871f961615ba
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:06:53 -0500
+Original-Commit: edaa4ebf1fe3013bb17d0dd0ac08998da624d2ba
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:07:41 -0500
+Original-Commit: 822d14965501f1e740679b35eb36755edf024e37
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:07:41 -0500
+Original-Commit: 93d3fb2e991273c765a33b81e2225c86c2f465d4
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:08:05 -0500
+Original-Commit: 240e6349c7bb6c2e637b81ea12a30417b36c54c2
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:08:10 -0500
+Original-Commit: 4461f539640af13332ba6f67beb071631edaf23b
+
+Use the runtime checks from the upstream input validation batch on the existing Windows companion.
+
+diff --git a/port/linux/game/halo2/h2_map_source.c b/port/linux/game/halo2/h2_map_source.c
+index 1f1413a64553..25218703f4a9 100644
+--- a/port/linux/game/halo2/h2_map_source.c
++++ b/port/linux/game/halo2/h2_map_source.c
+@@ -516,6 +516,12 @@ boolean h2_map_source_bitmap_image(
+ 	return image->width && image->height;
+ }
+ 
++enum
++{
++	/* (the largest side of a bitmap the readers take: Halo 2's largest are 2048) */
++	H2_MAP_SOURCE_LARGEST_SIDE = 8192,
++};
++
+ /* (the Xbox's swizzle: square tiles of the smaller side, Morton order) */
+ static unsigned long source_morton(unsigned long x, unsigned long y)
+ {
+@@ -549,6 +555,13 @@ unsigned char *h2_map_source_bitmap_top(
+ 	*bytes = 0;
+ 	if (!pixels)
+ 		return NULL;
++	/* (no side past the largest a bitmap has, so that the sizes below stay
++	in 32 bits) */
++	if (w > H2_MAP_SOURCE_LARGEST_SIDE || h > H2_MAP_SOURCE_LARGEST_SIDE)
++	{
++		free(pixels);
++		return NULL;
++	}
+ 	top = dxt ? ((w + 3) / 4) * ((h + 3) / 4) * (image->format == 14 ? 8UL : 16UL) : w * h * texel;
+ 	if (!top || got < top)
+ 	{
+@@ -560,6 +573,12 @@ unsigned char *h2_map_source_bitmap_top(
+ 	{
+ 		unsigned long m = w < h ? w : h, x;
+ 
++		/* (the Xbox swizzles only sides of a power of two) */
++		if ((w & (w - 1)) || (h & (h - 1)))
++		{
++			free(pixels);
++			return NULL;
++		}
+ 		if (!(out = malloc(top)))
+ 		{
+ 			free(pixels);
+diff --git a/port/linux/game/halo2/h3_cache.c b/port/linux/game/halo2/h3_cache.c
+index e77e18a3233e..243e4d5a6997 100644
+--- a/port/linux/game/halo2/h3_cache.c
++++ b/port/linux/game/halo2/h3_cache.c
+@@ -2028,7 +2028,10 @@ H3_ALIGN boolean h3_cache_pages_read(struct h3_cache *cache, struct h3_page_requ
+ 
+ 		for (last = first; last < count && sorted[last]->page == page; last++)
+ 		{
+-			if (sorted[last]->offset + sorted[last]->size > end)
++			/* (a request whose end is past 32 bits is no page's) */
++			if (sorted[last]->offset + sorted[last]->size < sorted[last]->offset)
++				end = ~0UL;
++			else if (sorted[last]->offset + sorted[last]->size > end)
+ 				end = sorted[last]->offset + sorted[last]->size;
+ 		}
+ 		if (!page_get(cache, page, &file, &offset, &compressed, &size) || end > size)
+diff --git a/port/linux/game/halo2/h3_forge_ui.c b/port/linux/game/halo2/h3_forge_ui.c
+index f9415710de47..cedff9cf5724 100644
+--- a/port/linux/game/halo2/h3_forge_ui.c
++++ b/port/linux/game/halo2/h3_forge_ui.c
+@@ -380,10 +380,10 @@ static unsigned long raw_find(struct h3fu_raw const *raw, unsigned long group, c
+ 			continue;
+ 		if (name)
+ 		{
+-			if (i >= raw->name_count || raw->names_index + 4 * (unsigned long)i + 4 > raw->debug_size)
++			if (i >= raw->name_count || raw->names_index > raw->debug_size || raw->debug_size - raw->names_index < 4 * (unsigned long)i + 4)
+ 				continue;
+ 			at = raw->names_data + be32(raw->debug + raw->names_index + 4 * i);
+-			if (at + strlen(name) + 1 > raw->debug_size || memcmp(raw->debug + at, name, strlen(name) + 1) != 0)
++			if (at >= raw->debug_size || strlen(name) + 1 > raw->debug_size - at || memcmp(raw->debug + at, name, strlen(name) + 1) != 0)
+ 				continue;
+ 		}
+ 		return raw_v2f(raw, be32(raw->tags + 8 * i + 4));
+@@ -529,7 +529,7 @@ static void weapon_lines_read(struct h3fu_raw *raw)
+ 		char const *name, *slash;
+ 
+ 		if (g == 0xFFFF || g >= raw->group_count || be32(raw->groups + 16 * g) != 'weap' ||
+-			raw->names_index + 4 * (unsigned long)i + 4 > raw->debug_size)
++			raw->names_index > raw->debug_size || raw->debug_size - raw->names_index < 4 * (unsigned long)i + 4)
+ 			continue;
+ 		at = raw->names_data + be32(raw->debug + raw->names_index + 4 * i);
+ 		if (at >= raw->debug_size || !memchr(raw->debug + at, 0, raw->debug_size - at) ||
+diff --git a/port/linux/game/halo2/h3_menu.c b/port/linux/game/halo2/h3_menu.c
+index 0d821b28e288..9e613d191899 100644
+--- a/port/linux/game/halo2/h3_menu.c
++++ b/port/linux/game/halo2/h3_menu.c
+@@ -1012,11 +1012,11 @@ static unsigned long raw_find(struct h3m_raw const *raw, unsigned long group, ch
+ 			continue;
+ 		if (name)
+ 		{
+-			if (i >= raw->name_count || raw->names_index + 4 * (unsigned long)i + 4 > raw->debug_size)
++			if (i >= raw->name_count || raw->names_index > raw->debug_size || raw->debug_size - raw->names_index < 4 * (unsigned long)i + 4)
+ 				continue;
+ 			at = raw->names_data + be32(raw->debug + raw->names_index + 4 * i);
+ 			/* (the name and its end: within the debug section) */
+-			if (at + strlen(name) + 1 > raw->debug_size || memcmp(raw->debug + at, name, strlen(name) + 1) != 0)
++			if (at >= raw->debug_size || strlen(name) + 1 > raw->debug_size - at || memcmp(raw->debug + at, name, strlen(name) + 1) != 0)
+ 				continue;
+ 		}
+ 		return raw_v2f(raw, be32(raw->tags + 8 * i + 4));
+diff --git a/port/linux/game/halo2/h2_font.c b/port/linux/game/halo2/h2_font.c
+index c2d4319aec2f..e8b322154acd 100644
+--- a/port/linux/game/halo2/h2_font.c
++++ b/port/linux/game/halo2/h2_font.c
+@@ -831,7 +831,7 @@ static real h2f_glyph_middle(unsigned char const *data, long size, unsigned char
+ 	unsigned short *texels;
+ 	real sum = 0.0f, weighed = 0.0f;
+ 
+-	if (!w || !h || w > 256 || h > 256 || offset + pixels_size > (unsigned long)size || !(texels = calloc((size_t)(w * h), 2)))
++	if (!w || !h || w > 256 || h > 256 || offset > (unsigned long)size || pixels_size > (unsigned long)size - offset || !(texels = calloc((size_t)(w * h), 2)))
+ 		return -1.0f;
+ 	h2f_font_decode(data + offset, (long)pixels_size, texels, w * h);
+ 	for (i = 0; i < w * h; i++)
+@@ -1274,7 +1274,7 @@ place:
+ 		h = (long)h2f_read16(r + 6);
+ 		pixels_size = h2f_read16(r + 2);
+ 		offset = h2f_read32(r + 12);
+-		if (offset + pixels_size > (unsigned long)size)
++		if (offset > (unsigned long)size || pixels_size > (unsigned long)size - offset)
+ 			continue;
+ 		texels = calloc((size_t)(w * h), 2);
+ 		alpha = malloc((size_t)(w * h));
+diff --git a/port/linux/game/halo2/h3_font.c b/port/linux/game/halo2/h3_font.c
+index 284fac1ad5ea..8f43017d60b2 100644
+--- a/port/linux/game/halo2/h3_font.c
++++ b/port/linux/game/halo2/h3_font.c
+@@ -292,7 +292,7 @@ static void font_build(unsigned char const *file, unsigned long size, long font_
+ 			if (entry + 8 > size || (long)(le32(file + entry) >> 16) != font_index)
+ 				continue;
+ 			character = at + le32(file + entry + 4);
+-			if (character + 12 > size)
++			if (character > size || size - character < 12)
+ 				continue;
+ 			g = &font->glyphs[font->glyph_count];
+ 			g->character = (unsigned short)(le32(file + entry) & 0xFFFF);
+@@ -348,8 +348,10 @@ static void font_build(unsigned char const *file, unsigned long size, long font_
+ 				continue;
+ 			}
+ 			character = at + le32(file + entry + 4);
++			if (character > size || size - character < 12)
++				continue;
+ 			packed = le16(file + character + 2);
+-			if (character + 12 + packed > size || !g->width || !g->height)
++			if (packed > size - character - 12 || !g->width || !g->height)
+ 				continue;
+ 			unpack(file + character + 12, (long)packed, alpha, (long)g->width * g->height);
+ 			for (gy = 0; gy < g->height; gy++)
+@@ -416,14 +418,15 @@ static void h3f_load(void)
+ 		h3f.map[k] = (long)le32(file + 8 + 12 * H3F_MAXIMUM_FONTS + 4 * k);
+ 	table = le32(file + 8 + 16 * H3F_MAXIMUM_FONTS + 8);
+ 	blocks = (long)le32(file + 8 + 16 * H3F_MAXIMUM_FONTS + 12);
+-	if (table + 8UL * (unsigned long)blocks > (unsigned long)size || blocks < 1 || (unsigned long)(blocks + 1) * H3F_BLOCK > (unsigned long)size)
++	if (blocks < 1 || (unsigned long)blocks >= (unsigned long)size / H3F_BLOCK || table > (unsigned long)size ||
++		8UL * (unsigned long)blocks > (unsigned long)size - table || (unsigned long)(blocks + 1) * H3F_BLOCK > (unsigned long)size)
+ 		blocks = 0;
+ 	for (k = 0; k < h3f.font_count; k++)
+ 	{
+ 		struct h3f_font *font = &h3f.fonts[k];
+ 		unsigned long header = le32(file + 8 + 12 * k), pairs;
+ 
+-		if (header + 0x15C > (unsigned long)size)
++		if (header > (unsigned long)size || (unsigned long)size - header < 0x15C)
+ 			continue;
+ 		snprintf(font->name, sizeof(font->name), "%.31s", (char const *)file + header + 4);
+ 		font->ascend = (short)le16(file + header + 0x24);
+diff --git a/port/linux/game/halo2/h3_net.c b/port/linux/game/halo2/h3_net.c
+index 2c1afe10532b..4eee97dd82ef 100644
+--- a/port/linux/game/halo2/h3_net.c
++++ b/port/linux/game/halo2/h3_net.c
+@@ -386,7 +386,7 @@ static void game_apply(void)
+ 		memset(name, 0, sizeof(name));
+ 		memset(&profile, 0, sizeof(profile));
+ 		player_ui_get_active_player_profile(0, &profile);
+-		memcpy(name, profile.player_name, sizeof(name) - sizeof(wchar_t));
++		memcpy(name, profile.player_name, MIN(sizeof(name) - sizeof(wchar_t), sizeof(profile.player_name)));
+ #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+ 		{
+ 			extern boolean profile_names_local_game_name(long local_player, wchar_t *name, long size);

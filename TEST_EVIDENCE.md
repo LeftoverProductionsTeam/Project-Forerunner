@@ -1,5 +1,52 @@
 # Forerunner test evidence
 
+## CE match state and Ark handoff
+
+Streaming Mode, local main after 59cd7e9c4b6. Source and isolated native
+functions only. The existing Win64 graph supplied client flags for
+game_events, network_damage, port_config and launcher, and dedicated flags
+for the first three. All seven syntax checks passed in 4.03 s. No link.
+The syntax job reused the equivalent generated client tags. Minimum
+available physical memory and commit were 9,964 and 5,557 MiB.
+
+24 focused checks passed in 4.26 s. The shared incremental guard
+admitted one worker. Peak process tree commit was 46.9 MiB. Available
+RAM and commit stayed at or above 9,846 and 5,455 MiB. Scratch samples
+were 2,826,769 bytes after applying patches and 3,230,494 after tests.
+The disposable directories were released. No GPU or release job.
+
+* `test_stats_health_new_game.py` exercised the real counters over a
+  simulated 12-hour idle interval and 3,000 subsequent 20 ms frames.
+  The next minute produced a single clean sample. No upload attempted.
+* `test_line_of_sight.py` exercised an offset target at the reported
+  position, retaining the origin shortcut and separate impact and blast
+  limits. The existing MCC damage report case also passed.
+* `test_config_write.py` exercised write, immediate selection, reset,
+  pending defaults and a negative control with the reset removed.
+  `test_launcher_start.py::test_ark_session_preferences` included the
+  legacy and combined audio override paths.
+* `test_ark_campaign_handoff.py` compiled the invite entry and combined
+  audio selection functions from 0073 and 0074. Browser and mixer inputs
+  were stand-ins. The credits check verified the patch sources reach
+  generated notices.
+
+Git applied the 18 intersecting stages through 0074 on the 20 affected
+files at f901146bd0d360575d3b602ae7c751ab5a0723ca. Confirmed that host
+file tags, lock flags and content checks remain and old automatic
+file switching is absent. A separate disposable Win64 probe used the
+patched identity decision and Delta content functions. An initial harness
+macro shadowed the simulated title. After correcting the harness, all
+12 measured Halo 2 pairs passed in both directions. Custom, altered
+map/shared data and the Halo 3 360/MCC mismatch were refused. Older
+zero identities retained their existing behavior. Tested Xbox rectangular
+swizzle, non-power-of-two linear pitch, side limit and grouped Halo 3
+page extents. Probe took 0.73 s and sampled 81,600 bytes of scratch.
+These supporting checks add no cases to the counter.
+
+The patches are staged beyond the installed pin. Still open are the
+companion link, rendered local-file joins, refusal recovery, audio and
+profile handoff in a running child, and dedicated match turnover.
+
 ## CE Delta mode offers
 
 The Win64 exchange used the real wire readers and writers from this

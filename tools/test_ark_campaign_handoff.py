@@ -1652,3 +1652,75 @@ int main(void){
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_ark_spatial_handoff(compiler, tmp_path):
+    """A CE option must not silently reset the other half of Ark's 3D Audio row."""
+    patch = "0074-ark-spatial-handoff.patch"
+    _, level = patched_function(patch, "static int config_audio_spatial_set(")
+    _, headphones = patched_function(patch, "const char *config_audio_hrtf(void)")
+    _, reverb = patched_function(patch, "int config_audio_reverb(void)")
+    source, exe = tmp_path / "audio.c", tmp_path / "audio.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#define DEFAULT_AUDIO_SPATIAL_WORD "headphones"
+static const struct { const char *hrtf; int reverb; } config_audio_spatial_levels[] = {{"on", 1}};
+static int shared, hrtf, echo, spatial, chosen = 1;
+static const char *config_getenv(const char *key) {
+    if (!strcmp(key, "HALO_AUDIO_SPATIAL")) return spatial ? "headphones" : NULL;
+    if (!strcmp(key, "HALO_ARK_SHARED_AUDIO")) return shared ? "1" : NULL;
+    if (!strcmp(key, "HALO_AUDIO_HRTF")) return hrtf ? "off" : NULL;
+    assert(!strcmp(key, "HALO_REVERB"));
+    return echo ? "false" : NULL;
+}
+#define config_setting_set(key) chosen
+#define config_string(key) DEFAULT_AUDIO_SPATIAL_WORD
+#define config_audio_spatial_level(word) 0
+#define config_audio_hrtf_older() "off"
+#define config_audio_reverb_older() 0
+""" + level + headphones + reverb + r"""
+static void expect(int headphone, int room) {
+    assert(!strcmp(config_audio_hrtf(), headphone ? "on" : "off"));
+    assert(config_audio_reverb() == room);
+}
+int main(void) {
+    expect(1,1);
+    echo = 1; expect(0,0);
+    shared = 1; expect(1,0);
+    echo = 0; hrtf = 1; expect(0,1);
+    echo = 1; expect(0,0);
+    spatial = 1; expect(1,1);
+    spatial = echo = chosen = 0; expect(0,0);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=15)
+    subprocess.run([str(exe)], check=True, timeout=5)
+
+
+def test_ark_local_files_join(compiler, tmp_path):
+    """Pass the invite and the actual admission result through without relaunching."""
+    patch = "0073-ark-local-file-joins.patch"
+    _, join = patched_function(patch, "int h2_menu_offline_join(char const *id, char const *password)")
+    source, exe = tmp_path / "invite.c", tmp_path / "invite.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+static int calls, accept;
+static int browser_join(const char *id, int spectate) {
+    assert(!strcmp(id, "abc123") && !spectate);
+    ++calls;
+    return accept;
+}
+""" + join + r"""
+int main(void) {
+    assert(!h2_menu_offline_join(NULL, NULL) && !h2_menu_offline_join("", NULL) && !calls);
+    assert(!h2_menu_offline_join("abc123", NULL) && calls == 1);
+    accept = 1;
+    assert(h2_menu_offline_join("abc123", NULL) && calls == 2);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=15)
+    subprocess.run([str(exe)], check=True, timeout=5)

@@ -1,0 +1,107 @@
+Subject: Reset server health, test offset impacts and recognise Halo 2 devices
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+https://github.com/ChupathingyCE/chupathingyce/pull/4396
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:06:29 -0500
+Original-Commit: 732b6b65f6876d7e40adf2b5ea952669ccf80326
+
+https://github.com/ChupathingyCE/chupathingyce/pull/4398
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:08:05 -0500
+Original-Commit: 1b363d37e14a0f1ef8b6d4babbd496dfccd089da
+
+https://github.com/ChupathingyCE/chupathingyce/pull/4397
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Date: Mon, 28 Dec 2026 17:07:15 -0500
+Original-Commit: cd021fa9e682b0a781685c03947f121c9d47aac9
+
+Follow 0053 for the network damage layout. FractumSeraph reported the device flag and measured the offset objects, and supplied the server health fix.
+
+diff --git a/port/linux/game/game_events.c b/port/linux/game/game_events.c
+index bc7c68f38ddc..0b2018d172e7 100644
+--- a/port/linux/game/game_events.c
++++ b/port/linux/game/game_events.c
+@@ -583,6 +583,16 @@ static void begin_game(long tick)
+ 	csmemset(game_events.players, 0, sizeof(game_events.players));
+ 	for (index = 0; index < MAXIMUM_TRACKED; index++)
+ 		game_events.players[index].slot = EVENT_LOG_NONE;
++	/* (the dedicated server's minute starts over with the game: its frames
++	were measured only while a game was recorded, so the first frame of this
++	one was measured from the last of the one before, and after hours empty
++	that gap was the slowest frame, past an int as hundredths, and Delta Stats
++	refused the whole game; game issue #4390) */
++	game_events.health_time = 0;
++	game_events.frame_time = 0;
++	game_events.frames = 0;
++	game_events.frame_sum = 0.0;
++	game_events.frame_most = 0.0;
+ 	game_events.recording = TRUE;
+ 	game_events.map_info_done = FALSE;
+ 	/* (and its file's hash begun, for the batch's map facts) */
+diff --git a/port/linux/game/network_damage.c b/port/linux/game/network_damage.c
+index 10f5974a74ef..2c9a76f4d8c4 100644
+--- a/port/linux/game/network_damage.c
++++ b/port/linux/game/network_damage.c
+@@ -3248,6 +3248,26 @@ static boolean distributed_hit_region(
+ 	return TRUE;
+ }
+ 
++/* whether the point is within reach of the target's sphere where the report
++has the target: its center as far from where the report has it as the
++host's center is from its origin now (a level object's origin can be far
++from where it stands: Halo 3's placed scenery and machines, game issue
++#4391; the line of sight check measures from the same center) */
++static boolean distributed_point_near_target_center(
++	struct distributed_hit_report const *report,
++	struct object_datum const *target,
++	real_point3d const *point,
++	real reach)
++{
++	real_point3d origin, center;
++
++	object_get_origin(report->object_index, &origin);
++	center.x = report->target_position.x + target->object.bounding_sphere_center.x - origin.x;
++	center.y = report->target_position.y + target->object.bounding_sphere_center.y - origin.y;
++	center.z = report->target_position.z + target->object.bounding_sphere_center.z - origin.z;
++	return distributed_distance_squared(point, &center) <= reach * reach;
++}
++
+ /* whether the host takes the report, which it makes the damage as the
+ host deals it (the cheaper checks first, and the report paid for before the
+ history is looked through: a flood of reports costs its sender no more than
+@@ -3377,13 +3397,17 @@ static boolean distributed_report_valid(
+ 	blow's) */
+ 	if (!(report->damage.scale >= 0.0f && report->damage.scale <= (melee ? REPORT_MAXIMUM_MELEE_SCALE : 1.0f)))
+ 		REPORT_REFUSED("scale");
+-	/* the origin at the target (an explosion's within its reach) */
++	/* the origin at the target (an explosion's within its reach), from the
++	target's origin or its sphere's center */
+ 	definition = damage_effect_definition_get(report->damage.definition_index);
+ 	reach = target->object.bounding_sphere_radius + REPORT_IMPACT_TOLERANCE;
+ 	if (area)
+ 		reach += definition->cutoff_radius;
+-	if (!(distributed_distance_squared(&report->damage.origin, &report->target_position) <= reach * reach))
++	if (!(distributed_distance_squared(&report->damage.origin, &report->target_position) <= reach * reach) &&
++		!distributed_point_near_target_center(report, target, &report->damage.origin, reach))
++	{
+ 		REPORT_REFUSED("origin");
++	}
+ 	/* what only a grenade of theirs deals, from one the host saw them throw
+ 	that has not gone off: its explosion once (the explosion's other objects
+ 	that tick come free, distributed_report_paid, and its other damage takes
+diff --git a/port/linux/game/halo2/h2_sound.c b/port/linux/game/halo2/h2_sound.c
+index b37c66eb1140..26f6374a86c6 100644
+--- a/port/linux/game/halo2/h2_sound.c
++++ b/port/linux/game/halo2/h2_sound.c
+@@ -2892,7 +2892,7 @@ static void object_loops_update(void)
+ 			continue;
+ 		kind = &h2_object_loops.kinds[kind_index];
+ 		distance = listeners_distance(&object->object.position);
+-		if (TEST_FLAG(_object_mask_device, FLAG(object->object.type)))
++		if (TEST_FLAG(_object_mask_device, object->object.type))
+ 		{
+ 			struct device_datum const *device = (struct device_datum const *)object;
+ 

@@ -1,5 +1,21 @@
 # Contributors
 
+## CE server sampling, object impacts and shared settings
+
+Milenko reset Delta server sampling between matches in
+[732b6b65f6](https://github.com/ChupathingyCE/chupathingyce/commit/732b6b65f6876d7e40adf2b5ea952669ccf80326) [#4396](https://github.com/ChupathingyCE/chupathingyce/pull/4396)
+and added sphere-relative impact checks in
+[1b363d37e1](https://github.com/ChupathingyCE/chupathingyce/commit/1b363d37e14a0f1ef8b6d4babbd496dfccd089da) [#4398](https://github.com/ChupathingyCE/chupathingyce/pull/4398).
+FractumSeraph contributed the original findings. Forerunner retains
+its MCC damage rules and adds compiled regression cases.
+
+Forerunner adapts Milenko's ChupathingyCE tracking of explicit settings
+from [6fb8335ab9](https://github.com/ChupathingyCE/chupathingyce/commit/6fb8335ab96deaf3a5ab2d81f2dac1d771c01bd9) [#1484](https://github.com/ChupathingyCE/chupathingyce/pull/1484)
+and [8564dd53f4](https://github.com/ChupathingyCE/chupathingyce/commit/8564dd53f49470ab54c425cc87636cc540c2cbbf) [#2509](https://github.com/ChupathingyCE/chupathingyce/pull/2509)
+to the opt-in Ark handoff. The per-option audio marker, reset handling
+and handoff tests are Forerunner changes. The upstream code above is
+GPL-3.0-or-later.
+
 ## CE SWAT and Hardcore negotiation
 
 Milenko introduced the ChupathingyCE mode mask and Delta exchange in
@@ -288,6 +304,10 @@ The preview network layout and ballot tests reference two OpenCE snapshots. ches
 | Ark patch 0068 retains sparse HUD restart windows when Forerunner releases the level build index. | BirchWoodGod [074bae55e8](https://github.com/ChupathingyCE/chupathingyce/commit/074bae55e83b24668f97f28db893361e3b198f0b) [#4267](https://github.com/ChupathingyCE/chupathingyce/pull/4267), Milenko [90a63143c9](https://github.com/ChupathingyCE/chupathingyce/commit/90a63143c999fb82c8d55e06f8f9abf55849b115) [#4388](https://github.com/ChupathingyCE/chupathingyce/pull/4388), GPL-3.0-or-later. |
 | Ark patch 0069 attaches Jolt bodies to scripted Halo 2 props and releases old bodies before reusing slots. | Milenko [a3c85936a9](https://github.com/ChupathingyCE/chupathingyce/commit/a3c85936a99525c28debe04110293f38ce4fead9) [#4394](https://github.com/ChupathingyCE/chupathingyce/pull/4394), GPL-3.0-or-later. |
 | Ark patch 0070 skips duplicate geometry combinations during shader preparation in Forerunner. | Milenko [24ce92cdd3](https://github.com/ChupathingyCE/chupathingyce/commit/24ce92cdd39768160977221f9b04fdaff5625553) [#1012](https://github.com/ChupathingyCE/chupathingyce/pull/1012), based on goatbutt and the OpenH1 team. Point-light coverage by BirchWoodGod [ad6598235e](https://github.com/ChupathingyCE/chupathingyce/commit/ad6598235efe8b512f6f55278f61884d94cc4d49) [#3474](https://github.com/ChupathingyCE/chupathingyce/pull/3474), GPL-3.0-or-later. |
+| Ark patch 0071 starts a fresh server sample, tests object impacts and corrects Halo 2 device loop selection. FractumSeraph reported the issues. | Milenko [#4396](https://github.com/ChupathingyCE/chupathingyce/pull/4396) [732b6b65f6](https://github.com/ChupathingyCE/chupathingyce/commit/732b6b65f6876d7e40adf2b5ea952669ccf80326) [#4398](https://github.com/ChupathingyCE/chupathingyce/pull/4398) [1b363d37e1](https://github.com/ChupathingyCE/chupathingyce/commit/1b363d37e14a0f1ef8b6d4babbd496dfccd089da) [#4397](https://github.com/ChupathingyCE/chupathingyce/pull/4397) [cd021fa9e6](https://github.com/ChupathingyCE/chupathingyce/commit/cd021fa9e682b0a781685c03947f121c9d47aac9) GPL-3.0-or-later. |
+| Ark patch 0072 checks map resource, bitmap, font and hosted player name reads. | Milenko [#4411](https://github.com/ChupathingyCE/chupathingyce/pull/4411) [ca80b7a847](https://github.com/ChupathingyCE/chupathingyce/commit/ca80b7a84748ada4f10faefaff68871f961615ba) [edaa4ebf1f](https://github.com/ChupathingyCE/chupathingyce/commit/edaa4ebf1fe3013bb17d0dd0ac08998da624d2ba) [822d149655](https://github.com/ChupathingyCE/chupathingyce/commit/822d14965501f1e740679b35eb36755edf024e37) [93d3fb2e99](https://github.com/ChupathingyCE/chupathingyce/commit/93d3fb2e991273c765a33b81e2225c86c2f465d4) [240e6349c7](https://github.com/ChupathingyCE/chupathingyce/commit/240e6349c7bb6c2e637b81ea12a30417b36c54c2) [4461f53964](https://github.com/ChupathingyCE/chupathingyce/commit/4461f539640af13332ba6f67beb071631edaf23b) GPL-3.0-or-later. |
+| Ark patch 0073 keeps local files on a join and handles Halo 2 and Halo 3 refusals. | Milenko [#4447](https://github.com/ChupathingyCE/chupathingyce/pull/4447) [9fba57147a](https://github.com/ChupathingyCE/chupathingyce/commit/9fba57147a7d6621277d1005bc4980678dd84a7a) [b0e1b8c58c](https://github.com/ChupathingyCE/chupathingyce/commit/b0e1b8c58c9cf362f2a428ab09582b5b877e5912) [0671805745](https://github.com/ChupathingyCE/chupathingyce/commit/067180574558c7b85186f4c114e09730def8b8ee) GPL-3.0-or-later. |
+| Ark patch 0074 preserves the independent Ark audio option during Forerunner settings sharing. Forerunner adaptation of the combined audio row. | Milenko [#2598](https://github.com/ChupathingyCE/chupathingyce/pull/2598) [7f3aa71ed6](https://github.com/ChupathingyCE/chupathingyce/commit/7f3aa71ed607c86786dcfe5bb49d18a3723f79e9) [62b46a9388](https://github.com/ChupathingyCE/chupathingyce/commit/62b46a9388e935cb9d1f5b8ff9c1d260f8949345) GPL-3.0-or-later. |
 | CE co-op starting reserves reuse Forerunner’s Ark 0026 validation with the CE profile limit and existing client prediction. | MrBruh [8fcfe9e653](https://github.com/ChupathingyCE/chupathingyce/commit/8fcfe9e653b393c113e8ec353b98b5184d46e0cb), [0d548798e5](https://github.com/ChupathingyCE/chupathingyce/commit/0d548798e51ef174636be8a881cf86d4a5fa0d06) |
 | Forerunner’s network comparison tool reads both counts or all four from the ChupathingyCE player log. The parser and regression tests are local. | Log format by Milenko [1fd892105d](https://github.com/ChupathingyCE/chupathingyce/commit/1fd892105d3781f47e10733734acd3f14a8697ee) [#2690](https://github.com/ChupathingyCE/chupathingyce/pull/2690) |
 | Ark patch 0014 retries rejected ODST Firefight routes through guard selection. Private build, wave clear pending. | BirchWoodGod [05c00995e4](https://github.com/ChupathingyCE/chupathingyce/commit/05c00995e44462d80a34b5bb652b207df6486c39), Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728) |

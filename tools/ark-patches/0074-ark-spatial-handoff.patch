@@ -1,0 +1,81 @@
+Subject: Preserve the other Ark 3D audio option on a partial settings handoff
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+Forerunner adaptation of the combined audio row and its precedence rules.
+
+https://github.com/ChupathingyCE/chupathingyce/pull/2598
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Commit: 7f3aa71ed607c86786dcfe5bb49d18a3723f79e9
+Original-Commit: 62b46a9388e935cb9d1f5b8ff9c1d260f8949345
+
+diff --git a/port/linux/src/port_config.c b/port/linux/src/port_config.c
+--- a/port/linux/src/port_config.c
++++ b/port/linux/src/port_config.c
+@@ -9733,23 +9733,36 @@
+ 			return index;
+ 	}
+ 	return -1;
+ }
+ 
+ /* audio.spatial's level when it decides: set, and the older two's environment
+ variables (the tools' runs) not set without its own; a word it hasn't is
+ its default's (config_check_words says so). -1 while it doesn't decide */
+-static int config_audio_spatial_set(void)
++static int config_audio_spatial_set(const char *key)
+ {
+ 	int level;
+ 
+ #ifndef HALO_XBOX_CONSOLE
+-	if (!config_getenv("HALO_AUDIO_SPATIAL") && (config_getenv("HALO_AUDIO_HRTF") || config_getenv("HALO_REVERB")))
+-		return -1;
++	if (!config_getenv("HALO_AUDIO_SPATIAL"))
++	{
++		/* Forerunner's shared settings are per option. A shared reverb
++		choice must not also turn off Ark's headphone mode, or vice versa.
++		Keep the older paired override for independent launches. */
++		if (config_getenv("HALO_ARK_SHARED_AUDIO"))
++		{
++			if (config_getenv(key))
++				return -1;
++		}
++		else if (config_getenv("HALO_AUDIO_HRTF") || config_getenv("HALO_REVERB"))
++			return -1;
++	}
++#else
++	(void)key;
+ #endif
+ 	if (!config_setting_set("audio.spatial"))
+ 		return -1;
+ 	level = config_audio_spatial_level(config_string("audio.spatial"));
+ 	return level >= 0 ? level : config_audio_spatial_level(DEFAULT_AUDIO_SPATIAL_WORD);
+ }
+ 
+ /* an older file's two as they were read: the HRTF's word as the mixer took
+@@ -9763,24 +9776,24 @@
+ 
+ static int config_audio_reverb_older(void)
+ {
+ 	return config_setting_kind("audio.reverb") >= 0 && config_boolean("audio.reverb");
+ }
+ 
+ const char *config_audio_hrtf(void)
+ {
+-	int level = config_audio_spatial_set();
++	int level = config_audio_spatial_set("HALO_AUDIO_HRTF");
+ 
+ 	return level >= 0 ? config_audio_spatial_levels[level].hrtf : config_audio_hrtf_older();
+ }
+ 
+ int config_audio_reverb(void)
+ {
+-	int level = config_audio_spatial_set();
++	int level = config_audio_spatial_set("HALO_REVERB");
+ 
+ 	return level >= 0 ? config_audio_spatial_levels[level].reverb : config_audio_reverb_older();
+ }
+ 
+ const char *config_audio_spatial_word(void)
+ {
+ 	const char *hrtf = config_audio_hrtf();
+ 	int reverb = config_audio_reverb(), index;

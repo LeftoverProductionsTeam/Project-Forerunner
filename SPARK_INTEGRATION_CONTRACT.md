@@ -1,5 +1,27 @@
 # Spark–Forerunner integration contract status
 
+## CE session decisions and Ark 0071–0074 — source only
+
+Win64 CE after 59cd7e9c4b6 uses the existing collision bounds and
+host impact and blast checks on supported CE maps. The server resets
+its match sampling when recording starts. No asset or protocol change.
+
+In the staged Ark companion, Halo 2 Xbox and MCC clients request joins
+using the selected local files. The host's advertised map and the
+existing post-load checks still apply. Only the twelve measured pairs
+in `delta_content_halo2_measured` qualify for mixed editions. Treat
+edited maps as exact-match content. Halo 3 still requires matching
+files. Inspect the browser file tag and join refusal before reporting
+success. Keep the title and asset family intact.
+
+**Select Game → Use Forerunner Settings in Ark** remains off by default.
+On the next child launch, forward explicit compatible selections and
+omit resets and pending defaults. With 0074, sharing only reverb leaves
+the child's headphone choice intact and vice versa. Explicit launch
+overrides keep precedence. No new map fields, saved preference format,
+live edit or content rebuild. Read back the actual child's settings
+before claiming a shared audio mode. Preview 68 lacks these patches.
+
 ## Win64 CE Delta mode offers — packet tested, not installed
 
 Keep the existing Slayer SWAT choice and Hardcore option. The engine

@@ -3969,6 +3969,10 @@ struct config_value
 static struct config_value config_values[NUMBER_OF_CONFIG_SETTINGS];
 /* whether the file or the environment gives the setting a value */
 static int config_given[NUMBER_OF_CONFIG_SETTINGS];
+/* Milenko, ChupathingyCE #1484. Track this session's explicit choices
+ * separately from config_chosen's original file/environment snapshot.
+ * Positive selects a value, negative returns to the default. */
+static signed char config_touched[NUMBER_OF_CONFIG_SETTINGS];
 /* the settings an existing file would see change with this version's
 defaults, until the player is asked (config_find_new_defaults): 1 for one
 that follows the default (commented out, or not there), 2 for one that an
@@ -7217,6 +7221,7 @@ int config_set(const char *name, const char *value)
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_given[index] = 1;
+	config_touched[index] = 1;
 	config_change_count++;
 	pthread_mutex_unlock(&config_lock);
 	return 1;
@@ -7265,6 +7270,7 @@ int config_write(const char *name, const char *value)
 #endif
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
+	config_touched[index] = 1;
 	/* (a run that only answers its command line, a probe's too, writes
 	nothing: the value is this run's alone) */
 	if (config_answer_only)
@@ -7450,6 +7456,7 @@ void config_new_defaults_answer(int use_new)
 
 				config_unquote(config_settings[index].default_value, value, sizeof(value));
 				config_set_from_text(&config_values[index], config_settings[index].type, value);
+				config_touched[index] = -1;
 				platform_log("settings: %s follows this version's default (%s) now", config_settings[index].name,
 					config_settings[index].default_value);
 			}
@@ -7786,6 +7793,23 @@ int config_chosen(const char *name)
 	return chosen;
 }
 
+/* Milenko, ChupathingyCE #2509. Do not forward an unanswered prompt
+ * about a changed default as a deliberate choice to a child game. */
+int config_setting_set(const char *name)
+{
+	long index = config_setting_index(name);
+	int set;
+
+	if (index < 0 || config_setting_kind(name) < 0)
+		return 0;
+	config_ensure_loaded();
+	pthread_mutex_lock(&config_lock);
+	set = !config_pending[index] &&
+		(config_touched[index] > 0 || (!config_touched[index] && config_given[index]));
+	pthread_mutex_unlock(&config_lock);
+	return set;
+}
+
 int config_default(const char *name, char *text, size_t size)
 {
 	long index = config_setting_index(name);
@@ -7938,6 +7962,7 @@ int config_reset(const char *name)
 	config_value(name, config_settings[index].type);
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
+	config_touched[index] = -1;
 	/* (its value's line commented out at the default: it follows the
 	version's default again) */
 	snprintf(line_text, sizeof(line_text), "# %s = %s\n", dot + 1, config_settings[index].default_value);

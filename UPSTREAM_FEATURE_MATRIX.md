@@ -1,5 +1,25 @@
 # Forerunner upstream feature matrix
 
+## ChupathingyCE through 9859ec2edb3
+
+Development delta from aeb8099a8f0. Stable v0.9.3 eda04080632,
+nightly 0b53ca82180 and OpenH1 af139068780 were unchanged.
+[Credits and original revisions](CONTRIBUTORS.md#ce-server-sampling-object-impacts-and-shared-settings)
+and [verification scope](TEST_EVIDENCE.md#ce-match-state-and-ark-handoff).
+
+* CE #4396 and #4398 are integrated in source. Compiled function checks
+  passed. Ark 0071 also includes #4397's device flag fix. The flag
+  correction does not create sound slots.
+* Ark 0072 stages #4411 resource and hosted name checks. 0073 stages
+  all three #4447 revisions. Keep local files and let map identity
+  decide. The existing twelve Halo 2 exceptions remain the only
+  cross-set allowance. Ark 0074 adapts #2598 for partial opt-in audio
+  sharing. None of these stages changes the installed Ark pin.
+* #4395 adjusts Linux readlink declarations. No Windows change needed.
+  #4443 cites summers-aaron/halo-3 f0728e3. Source terms at that revision
+  remain unconfirmed, so the Banshee port stays out. #4450 CELT adds
+  a decoder dependency, build changes and notices. Not integrated.
+
 ## CE SWAT and Hardcore — packet acceptance
 
 [Milenko, ChupathingyCE #1317](https://github.com/ChupathingyCE/chupathingyce/pull/1317)

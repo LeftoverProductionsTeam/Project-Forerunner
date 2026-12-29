@@ -2911,6 +2911,26 @@ static boolean distributed_report_in_sight(
 	return clear != 0;
 }
 
+/* whether the point is within reach of the target's sphere where the report
+has the target: its center as far from where the report has it as the
+host's center is from its origin now (a level object's origin can be far
+from where it stands: Halo 3's placed scenery and machines, game issue
+#4391; the line of sight check measures from the same center) */
+static boolean distributed_point_near_target_center(
+	struct distributed_hit_report const *report,
+	struct object_datum const *target,
+	real_point3d const *point,
+	real reach)
+{
+	real_point3d origin, center;
+
+	object_get_origin(report->object_index, &origin);
+	center.x = report->target_position.x + target->object.bounding_sphere_center.x - origin.x;
+	center.y = report->target_position.y + target->object.bounding_sphere_center.y - origin.y;
+	center.z = report->target_position.z + target->object.bounding_sphere_center.z - origin.z;
+	return distributed_distance_squared(point, &center) <= reach * reach;
+}
+
 /* whether the host takes the report, which it makes the damage as the
 host deals it (the cheaper checks first, and the report paid for before the
 history is looked through: a flood of reports costs its sender no more than
@@ -3043,7 +3063,8 @@ static boolean distributed_report_valid(
 	blow's) */
 	if (!(report->damage.scale >= 0.0f && report->damage.scale <= (melee ? REPORT_MAXIMUM_MELEE_SCALE : 1.0f)))
 		return FALSE;
-	/* the origin at the target (an explosion's within its reach) */
+	/* Milenko, ChupathingyCE #4398. Keep the original reach and also
+	 * test the sphere of a prop whose pivot lies away from its body. */
 	definition = damage_effect_definition_get(report->damage.definition_index);
 	/* reported hits bypass area_of_effect_cause_damage_to_object */
 	if (area && !melee && !collision && mcc_damage_spares_player(&definition->damage, report->object_index))
@@ -3051,8 +3072,11 @@ static boolean distributed_report_valid(
 	reach = target->object.bounding_sphere_radius + REPORT_IMPACT_TOLERANCE;
 	if (area)
 		reach += definition->cutoff_radius;
-	if (!(distributed_distance_squared(&report->damage.origin, &report->target_position) <= reach * reach))
+	if (!(distributed_distance_squared(&report->damage.origin, &report->target_position) <= reach * reach) &&
+		!distributed_point_near_target_center(report, target, &report->damage.origin, reach))
+	{
 		return FALSE;
+	}
 	/* what only a grenade of theirs deals, from one the host saw them throw
 	that has not gone off: its explosion once (the explosion's other objects
 	that tick come free, distributed_report_paid, and its other damage takes
