@@ -135,6 +135,11 @@ Registry references by Milenko, ChupathingyCE, GPL-3.0-or-later.
 
 ## Halo CE environment reflections — partially integrated
 
+[Private Vulkan gameplay](TEST_EVIDENCE.md#ce-private-0014-rendering)
+verified combined mask and tint composition through patch 0014.
+The client and provider are private. Material appearance and full LT2
+parity remain unverified.
+
 [OpenRemix contributors, Apache-2.0](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb)
 supply the Vulkan backend. [Patch 0012](tools/openremix-patches/0012-sample-halo-specular-masks.patch)
 is Forerunner work in 46ac9db0903. It follows the existing CE

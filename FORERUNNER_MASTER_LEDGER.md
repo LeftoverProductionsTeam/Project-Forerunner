@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## CE Vulkan private provider
+
+[Patch 0014 build and rendered checks](TEST_EVIDENCE.md#ce-private-0014-rendering)
+passed linked tint discovery and combined mask/tint composition for
+striped Ray, white Ray and striped Path. White Path stopped under GPU
+pressure. Match the floor camera across Classic, Ray and Path before
+accepting visible channel response. Keep release pins unchanged.
+
 ## CE Windows verification resumed
 
 Build tooling 0b5cbfcb6d passed 22 tests with one symlink test skipped.
@@ -7,8 +15,7 @@ Build tooling 0b5cbfcb6d passed 22 tests with one symlink test skipped.
 The [optimized Win64 link and rotation discovery](TEST_EVIDENCE.md#ce-optimized-rotation-link)
 passed privately. [Two-player rules handoff](TEST_EVIDENCE.md#ce-host-rotation-gameplay)
 passed on local System Link. [Active cache and guest title](TEST_EVIDENCE.md#ce-team-rotation-readback)
-confirmed in both games. Traced material provider update, rendered
-material checks and promotion remain open.
+confirmed in both games. Provider promotion remains open.
 
 ## Streaming Mode — Ark OpenGL exposure
 
@@ -33,14 +40,13 @@ published revisions and a verified playlist. Confirm Ask, Never and
 the remembered answer, then rejoin the intended revision on Always.
 Use only the test profile. For Fissurefall include both material flags,
 the neutral control and a region change without resizing the target.
-The linked renderer, visible gameplay and installation remain pending.
+Private BSP 0 rendering passed. Region change and installation remain pending.
 
 ## Streaming Mode — traced CE highlight color
 
 [Native color, binding and shader checks](TEST_EVIDENCE.md#ce-traced-specular-colors)
-passed for patch 0014. Three new focused cases. Include the updated
-provider and client in the existing traced-material group. Linked
-discovery, rendered colors and installation remain open.
+passed for patch 0014. Three new focused cases. Linked discovery passed
+on eec8513e. Matched rendered colors and installation remain open.
 
 ## Streaming Mode — private CE rotations
 

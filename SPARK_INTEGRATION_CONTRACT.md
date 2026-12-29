@@ -126,6 +126,10 @@ Isolated discovery passed with 0014 headers. Linked readback is pending.
   and notices when present. To exercise the private provider build
   instead, supply `--provider-sha256 <64 hex digits>`. This stages the
   three files from build/openremix-win64 without changing either runtime.
+  For a separate matching SDK build add `--private-tracing-build build/qa-remix-0014`
+  with the provider pin. The isolated folder supplies halo.exe, SDL3.dll,
+  remix.dll, OpenRemix-LICENSE.txt and OpenRemix-ThirdPartyLicenses.txt.
+  This option is restricted to development tracing checks.
   Keep launch.json for component hashes. In result.json each
   `tracedComposites` entry lists map, BSP and indirect bounce count.
   A requested ray check requires zero and a path check requires one or

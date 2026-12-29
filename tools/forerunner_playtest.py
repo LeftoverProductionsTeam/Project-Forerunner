@@ -868,7 +868,8 @@ def spark_campaign_inputs(path, sources, inputs, parsed):
 
 
 def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False,
-                     world_tracing=None, provider_sha=None, require_rgb_masks=False, require_specular_tints=False):
+                     world_tracing=None, provider_sha=None, require_rgb_masks=False, require_specular_tints=False,
+                     private_tracing_build=None):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
@@ -893,6 +894,13 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     sidecar = path.with_suffix(".spark-mode.json")
     latest = playtest_directory(root) if installed else root / "Latest"
     runtime = latest if installed else root / "build/windows64"
+    if private_tracing_build is not None:
+        runtime = Path(private_tracing_build).absolute()
+        if (not provider_sha or installed or candidate or not world_tracing
+                or runtime.parent != (root / "build").absolute()
+                or not re.fullmatch(r"qa-remix-[a-zA-Z0-9_-]+", runtime.name)
+                or linked_path(runtime) or not runtime.is_dir()):
+            raise ValueError("Select an isolated build/qa-remix-* folder and pin its provider for private tracing")
     sources = {"runtime": runtime / (GAME_EXE if installed else "halo.exe"), "sdl": runtime / "SDL3.dll",
                "ui": latest / "maps/ui.map", "map": path, "mode": sidecar}
     inputs = {"runtime": GAME_EXE, "sdl": "SDL3.dll", "ui": "maps/ui.map"}
@@ -974,7 +982,9 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     # Never mix a provider with a different build's license files. An explicit
     # trial pin selects the build output without writing into either runtime.
     if not installed and not candidate and renderer == "vulkan":
-        if provider_sha:
+        if private_tracing_build is not None:
+            sources.update({name: runtime / name for name in OPENREMIX_FILES})
+        elif provider_sha:
             sources.update(built_openremix_files(root / "build"))
         elif os.path.lexists(latest / OPENREMIX_FILES[0]):
             import third_party_notices
@@ -1547,6 +1557,8 @@ def main():
     parser.add_argument("--require-rgb-masks", action="store_true",
                         help="require full RGB reflection mask uploads on the traced BSP before composition")
     parser.add_argument("--provider-sha256", type=str.lower, help="pin the private OpenRemix build for a tracing check")
+    parser.add_argument("--private-tracing-build", type=Path,
+                        help="use a matching isolated build/qa-remix-* client, DLL and notices with --provider-sha256")
     parser.add_argument("--check-lighting", action="store_true", help="inspect first gameplay BSP and decoded lightmaps")
     parser.add_argument("--spark-map", type=Path, help="privately play a Spark map and mode pair or ordered CampaignInfo.json")
     parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
@@ -1555,6 +1567,8 @@ def main():
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
+    if args.private_tracing_build and (not args.provider_sha256 or not args.world_tracing or args.installed):
+        parser.error("--private-tracing-build requires --provider-sha256 and --world-tracing without --installed")
     if args.require_specular_tints and not args.world_tracing:
         parser.error("--require-specular-tints requires --world-tracing ray or path")
     if args.require_rgb_masks and not args.world_tracing:
@@ -1592,7 +1606,8 @@ def main():
                 parser.error("--spark-map takes only the Windows Spark export path")
             launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting, installed=args.installed,
                              world_tracing=args.world_tracing, provider_sha=args.provider_sha256,
-                             require_rgb_masks=args.require_rgb_masks, require_specular_tints=args.require_specular_tints)
+                             require_rgb_masks=args.require_rgb_masks, require_specular_tints=args.require_specular_tints,
+                             private_tracing_build=args.private_tracing_build)
             return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file

@@ -1214,6 +1214,17 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
     assert launches == [("lighting vulkan", None, approved, b"LatestOpenRemix-LICENSE.txt"),
                         ("lighting tracing", "path", approved, b"LatestOpenRemix-LICENSE.txt"),
                         ("lighting tracing", "ray", trial, b"trialOpenRemix-LICENSE.txt")]
+    isolated = tmp_path / "build/qa-remix-test"
+    isolated.mkdir()
+    for name in ("halo.exe", "SDL3.dll", *p.OPENREMIX_FILES):
+        (isolated / name).write_bytes(("isolated" + name).encode())
+    pin = p.file_checksum(isolated / "remix.dll")
+    with pytest.raises(ValueError, match="isolated"):
+        p.launch_spark_map(*args, private_tracing_build=dev, provider_sha=pin, world_tracing="path")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        p.launch_spark_map(*args, private_tracing_build=isolated, provider_sha=trial, world_tracing="path")
+    p.launch_spark_map(*args, private_tracing_build=isolated, provider_sha=pin, world_tracing="path")
+    assert launches[-1] == ("lighting tracing", "path", pin, b"isolatedOpenRemix-LICENSE.txt")
 
 
 def test_trace_receipt_requires_matching_composite(tmp_path, monkeypatch):

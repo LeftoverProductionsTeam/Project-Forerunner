@@ -1,5 +1,40 @@
 # Forerunner test evidence
 
+## CE private 0014 rendering
+
+Win64 CE private link of bf3cddb98c objects (embedded identity 978bb046)
+with pathtrace_provider.c recompiled against the matching private header.
+Client eec8513ed73f1104d00b964f984c14ff7a681aad4ebe5e69a684b59d2ea1f03f
+Provider 355bd37709cbef2f207731c815209b37002a07610d2207c0bf90810cb8bff25d
+OpenRemix contributors, Apache-2.0, 13c3a1001be4d5eb40a8037c136ca6efca8461eb.
+Forerunner patch 0014 follows g0atbutt, OpenH1/goath1 PR 1763,
+e00ec7c2f0b8c41bbf997615c707fc4fe2b95464. Both upstream notices staged.
+Cached provider d3cfd526 remained unchanged. Isolated Meson release
+configuration 4.11 s, Ninja 693.05 s, two jobs, one shader worker.
+Peak tree commit 2764 MiB, minimum RAM 6713 MiB and commit 11737 MiB.
+Disposable build 551482869 bytes at exit, removed. Private client
+compile/link 1.64/2.00 s. Discovery specular_tint_binding_compiled true.
+build/qa-remix-0014 retained 92751723 bytes for outstanding comparisons.
+Private staging test passed, including wrong hash and folder rejection.
+
+Vulkan 640x480, 30 FPS cap, single player. Original 59be0cda had
+tints but no RGB mask as expected, so the combined check rejected it.
+The reflection_probes fixtures below both reported one RGB mask uploaded,
+14 view-dependent tints, 16/16 sections with native irradiance and BSP 0
+composited before HUD. Ray used zero indirect bounces, Path one.
+Receipts under playtest-data/private-spark, session suffixes below.
+
+| Input | Mode | Session | Tick | FPS | 1% low | P95/P99/max ms |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| 569ddcade2e7 | Ray | xo0_a7oa | 1680 | 30.00 | 27.27 | 33.35/33.81/53.18 |
+| 9242375197b5 | Ray | 8xhnsdpw | 1680 | 30.00 | 29.41 | 33.41/33.83/34.22 |
+| 569ddcade2e7 | Path | 094kqtr7 | 1680 | 29.98 | 25.64 | 33.35/34.08/65.45 |
+
+White Path tfw3o80t reached tick 870 with the same bindings before
+the guard stopped it at 39.02 s, GPU 98 percent. No pass counted.
+Different spawn positions at tick 30 prevent matched pixel or speed
+claims. No release qualification, region continuity or visual parity claim.
+
 ## CE team rotation readback
 
 Private Win64 81EB734FED2118FB613AE9BDF263205BEFDCF75DCFE0E0D31610F43D1DE81B1B
