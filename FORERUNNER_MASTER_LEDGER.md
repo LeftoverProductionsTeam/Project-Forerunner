@@ -1,37 +1,19 @@
 # Forerunner engineering checkpoint
 
-## Streaming Mode — CE download policy
+## Streaming Mode — CE download policy and material residency
 
-Map Downloads now covers the verified playlist prompt in source.
-Menu XML and generator text match. The first compiled fixture expected
-an upstream host control this fork omits. The corrected case checks
-Map Sharing, seeding and Workshop independence, all 16 preference pairs,
-reset, overrides, restart and a locked profile. The guard deferred the
-corrected group again with 3,970 MiB commit available. No count added.
+[Eight checks passed on eb5ed8a6f34](TEST_EVIDENCE.md#ce-download-and-tracing-batch).
+Four new focused cases cover the desktop preference matrix,
+unattended join consent, version lookup and per-BSP composite lifetime.
+The upgraded texture plan, two settings regressions, stock-map rule and
+nineteen syntax checks do not add to the distinct count.
 
-The unattended pre-join, peer and fallback paths now require Always.
-Ask uses the existing browser offer where available. CE approval and
-transfer use the same index row for the advertised version. Add
-`test_join_download_consent` and `test_approved_ce_revision_is_the_one_fetched`
-in `tools/test_map_download.py` to the group below. Source extraction
-and branch checks passed. Native execution and two-version join pending.
-
-Use `tools/test_port_config.py` desktop cases `test_playlist_downloads`,
-`test_interrupted_write` and `test_new_file` in the next admitted group.
-Check browser, launcher and settings sources on Win64. In the scheduled
-join session check a missing CE map and a verified playlist using Ask
-and Never, including each prompt's remembered answer. Keep the installed
-profile separate from the test profile.
-
-## Streaming Mode — CE material residency
-
-[Three existing offline Spark cases](TEST_EVIDENCE.md#ce-material-residency)
-passed with new negative controls. No new case counted. The source
-now budgets native base images before uploading and clears per-region
-material counts on retirement. Queue `test_trace_upload_plan` and
-`test_trace_composite_per_residency` with the next guarded native batch.
-Use both material flags on the existing Fissurefall check. Include a
-region change without a target resize. Native and rendered results pending.
+In the grouped browser session exercise a missing CE map with two
+published revisions and a verified playlist. Confirm Ask, Never and
+the remembered answer, then rejoin the intended revision on Always.
+Use only the test profile. For Fissurefall include both material flags,
+the neutral control and a region change without resizing the target.
+The linked renderer, visible gameplay and installation remain pending.
 
 ## Streaming Mode — traced CE highlight color
 
@@ -671,10 +653,10 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 943 distinct scoped cases passed across revisions.**
+**Grouped verification — 947 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-923 distinct focused cases, nineteen integrated Windows campaign cases
+927 distinct focused cases, nineteen integrated Windows campaign cases
 and one Windows dedicated rotation. Two focused cases cover magazine
 evidence at the first mismatch and isolation across samples. The private tracing cases
 verify provider staging and scene-specific composition checks with

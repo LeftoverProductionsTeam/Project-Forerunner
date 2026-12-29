@@ -12,8 +12,9 @@ Forerunner additionally requires Always for unattended CE retrieval
 and uses one version lookup for approval and transfer. A host can
 identify the cache by header checksum, sharing prefix or BLAKE2b
 prefix. A miss no longer substitutes the first same-name torrent.
-The checked-in menu and generator agree. The corrected native policy
-matrix and paired browser check are pending.
+The checked-in menu and generator agree. [Desktop policy and CE
+lookup checks passed](TEST_EVIDENCE.md#ce-download-and-tracing-batch).
+The paired browser check remains pending.
 
 ## CE private game rotation
 

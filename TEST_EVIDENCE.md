@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## CE download and tracing batch
+
+Local main `eb5ed8a6f34`, Streaming Mode. One sequential worker under the
+shared lease. Eight checks passed, four new to the ledger.
+
+* Desktop `test_playlist_downloads` ran all 16 combinations of absent
+  and saved choices plus environment precedence, reset, reopening,
+  locked file refusal, seeding, outgoing sharing and Workshop isolation.
+  Existing interrupted-write and new-file cases passed. The desktop
+  harness build and cases took 4.78 s.
+* Five focused checks passed in 1.96 s. The new CE consent and index
+  tests exercised extracted C with no live network. They check that
+  only Always requests a missing version before transport and that
+  two same-name entries resolve by checksum or either hash prefix.
+  Peer and fallback branches had source assertions. The stock repository
+  rule also passed. The trace upload plan fit the late fixed-size base
+  and declined the one-byte deficit before either upload. The new
+  residency test checked shared texture destruction, counter resets
+  and one positive-coverage report per scene using stub provider calls.
+* Clang syntax checks used the Win64 compile flags for nine affected
+  CE files on client and dedicated plus the client launcher, 9.97 s.
+  No executable link, real downloads, renderer or map session.
+* Minimum free RAM 9,673 MiB and commit 5,078 MiB. Peak observed process
+  tree commit 93.8 MiB. Managed scratch usage before admission was
+  7,077,580,180 bytes of 34,359,738,368. Largest sampled disposable
+  output was 1,991,590 bytes. The batch exited normally.
+
 ## CE material residency
 
 Offline on local main after dc39eac9008. Three existing
@@ -14,7 +41,7 @@ The pending native upload case reserves 3 KiB after charts for
 a 4 KiB CE base with a 2 KiB authored level and a fixed 1 KiB base.
 One byte less must decline before starting either upload. The
 retirement case checks two-region reporting and one destruction of
-a shared base. Both are source fixtures awaiting native execution.
+a shared base. Both passed in the CE download and tracing batch above.
 For the rendered group combine `--require-rgb-masks` and
 `--require-specular-tints` on the existing color fixture. Confirm
 the tint and neutral control visually, including after a BSP reload.
