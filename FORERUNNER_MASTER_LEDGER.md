@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+## CE tracing update gate
+
+[Explicit provider staging](TEST_EVIDENCE.md#ce-provider-staging-and-update-integrity)
+passed the update checks with the new DLL and both license hashes.
+The 180 s run remains open after GPU contention. Keep Latest unchanged.
+
 ## CE Win64 provider compatibility
 
 [Standard build cef3d6bc](TEST_EVIDENCE.md#ce-standard-win64-tint-negotiation)
@@ -57,7 +63,7 @@ Private BSP 0 rendering passed. Region change and installation remain pending.
 
 [Native color, binding and shader checks](TEST_EVIDENCE.md#ce-traced-specular-colors)
 passed for patch 0014. Three new focused cases. Linked discovery passed
-on eec8513e. Matched rendered colors and installation remain open.
+on eec8513e. Matched floor colors passed. Installation remains open.
 
 ## Streaming Mode — private CE rotations
 

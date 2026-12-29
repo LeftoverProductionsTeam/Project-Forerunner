@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## CE provider staging and update integrity
+
+b220832707 passed 16 focused checks covering the private selection path
+and update smoke bindings. The 0014 provider is selected from the isolated
+build only by its explicit SHA-256. Both matching upstream license files
+are required. The updater rejects clients lacking RGB or tint support.
+An unpinned development capture can use the verified set after installation.
+The legacy release pin and installed files remain unchanged.
+
+Disposable staging with real Win64 ddf3a52f returned both capabilities,
+verified installed Ark and matched 355bd377 and the two license hashes.
+No installation. Extended 146s_g3j stopped under the guard after 31.62 s
+at GPU 99%, 5750 MiB free, 3787.1 MiB peak job commit. Only one loop
+message (75.1 ms) and no Vulkan phase message appeared before the stop.
+Partial diagnostics only. No sustained performance result.
+
 ## CE Vulkan frame gap follow-up
 
 Win64 046c9be1ec, 0b4872d4907f8470b05378232d01407bf5147e12db0381e05660405bb448d94d
