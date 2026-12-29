@@ -1,5 +1,36 @@
 # Forerunner test evidence
 
+## Private Win64 0eebd4dcab5
+
+Before the streaming hold, recompiled 80 client objects from the existing
+Windows graph including all 78 affected header dependents. The private
+link reused 1,252 inputs. One worker, 41.00 s compilation, 1.81 s link,
+0.58 s native discovery. Total 43.45 s. Private executable 39,753,728
+bytes, SHA-256
+`b2793405a986848f639a3b3b5f332a3f19aad803633078624858c310e76eaf33`.
+`--spark-authoring 1` returned a 273,592-byte catalog with the RGB
+binding flag true. No save or map directory was created. Peak tree
+commit in MiB by phase 98.9, 136.8 and 644.3. Minimum free RAM 9,562
+MiB and commit 5,495 MiB. Private output sampled at 133,332,736 bytes
+before disposal. Scratch admission 7,077,580,180 of 34,359,738,368
+bytes. Neither a gameplay run nor an installed update.
+
+The dedicated object cache was absent. Generated the Win64 server's
+MSVC tags in the guarded workspace and checked six affected units with
+the server's compiler definitions. The three Delta units, server manager,
+menu and test join driver passed syntax only. 3.59 s, peak tree commit
+54.4 MiB and 283,154 sampled bytes. The compiler warned about the
+redundant compile flag in syntax-only mode. No server executable linked.
+
+The focused native `test_regional_handshake` used the real client send,
+host receive and simulated transport. The host saw one, three and
+unknown local players on the three guests. Removing the second guest
+cleared the count. Its replacement reported two players and failed
+independent admission as expected while the compatible room retained
+protocol 1. Compiled in 0.92 s and ran in 0.38 s. Peak tree commit
+22.6 MiB. Removed 546,984 temporary bytes. These checks used the shared
+lease and no GPU, online service or live gameplay.
+
 ## CE late-join count — independent codecs
 
 Compiled Forerunner and unmodified ChupathingyCE

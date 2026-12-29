@@ -3084,6 +3084,10 @@ static void test_regional_handshake(void)
 	node_start(3, 0x0500007F, 40003, shared, _delta_platform_pc_windows, 0, 0);
 	nodes[0].peer.local.regional_protocol = 1;
 	nodes[1].peer.local.regional_protocol = 1;
+	/* Exercise client_send_hello with the normal region-1 offer, a
+	 * multi-profile guest and a peer without a player hint. */
+	nodes[1].peer.local.local_players = 1;
+	nodes[2].peer.local.local_players = 3;
 	/* 2 understands shared BSP switching. 3 offers a different revision. */
 	nodes[3].peer.local.regional_protocol = 2;
 	game_reset();
@@ -3096,6 +3100,10 @@ static void test_regional_handshake(void)
 	CHECK(nodes[0].peer.peers[1].hello.regional_protocol == 1);
 	CHECK(nodes[0].peer.peers[2].hello.regional_protocol == 0);
 	CHECK(nodes[0].peer.peers[3].hello.regional_protocol == 2);
+	CHECK(delta_peer_machine_local_players(&nodes[0].peer, 1) == 1);
+	CHECK(delta_peer_machine_local_players(&nodes[0].peer, 2) == 3);
+	CHECK(!delta_peer_machine_local_players(&nodes[0].peer, 3));
+	CHECK(!delta_peer_machine_local_players(&nodes[1].peer, 2));
 	CHECK(nodes[1].peer.welcome.regional_protocol == 1);
 	CHECK(nodes[2].peer.welcome.regional_protocol == 0);
 	CHECK(nodes[3].peer.welcome.regional_protocol == 0);
@@ -3121,9 +3129,13 @@ static void test_regional_handshake(void)
 	now += 300;
 	CHECK(delta_peer_machine_pending(&nodes[0].peer, now, 2));
 	CHECK(nodes[0].peer.room_regional_protocol == 1);
+	/* Reusing a slot must not inherit its former split-screen count. */
+	CHECK(!delta_peer_machine_local_players(&nodes[0].peer, 2));
+	nodes[2].peer.local.local_players = 2;
 	joined[2] = 1;
 	for (step = 0; step < 4; step++, now += 300)
 		frame(now, 4, joined, 1);
+	CHECK(delta_peer_machine_local_players(&nodes[0].peer, 2) == 2);
 	CHECK(delta_peer_machine_lacks(&nodes[0].peer, now, 2, _delta_capability_regional_bsp));
 	CHECK(nodes[0].peer.room_regional_protocol == 1 && nodes[1].peer.room_regional_protocol == 1);
 	/* The same client still negotiates ordinary shared mode in a lobby. */

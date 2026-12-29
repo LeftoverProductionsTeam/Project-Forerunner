@@ -1,12 +1,34 @@
 # Forerunner engineering checkpoint
 
+## Streaming hold — private 0eebd4dcab5
+
+[The Win64 client linked and Spark discovery ran](TEST_EVIDENCE.md#private-win64-0eebd4dcab5).
+Dedicated syntax and an in-process machine-slot reuse check passed.
+The regional test extends an existing case. The total stays at 925.
+Installation remains at 780a339e7ca with Ark Preview 68.
+
+After Streaming Mode ends, resume the pending checks under the shared guard.
+
+* Link the dedicated target and run real CE late joins with one
+  and multiple selected profiles. Check that the host waits for all
+  requested players, keeps the legacy timeout for an unknown count
+  and requires matching private support for independent regions.
+  Measure from the first admitted player through the host start tick.
+  Include Ark presentation handoff in the launcher check.
+* Resume the [private Ark 70 comparisons](TEST_EVIDENCE.md#elongation-conveyor)
+  on Elongation, Guardian and Sandbox with the existing baselines.
+* Resume the [tracing build](TEST_EVIDENCE.md#ce-traced-materials--shader-build-stopped-by-the-memory-guard)
+  with enough measured commit headroom for shader optimization.
+  Check both masks in Classic, Ray and Path with the matched provider.
+  Keep installed files unchanged until their acceptance gates pass.
+
 ## CE late-join count — software checks
 
 [Two independent packet readers and the compiled host decision](TEST_EVIDENCE.md#ce-late-join-count--independent-codecs)
 passed. Count only the new local-player wait case. The existing
-session suite and external-codec experiment add no cases. Live
-split joining, committed Win64 builds and release installation
-require separate evidence.
+session suite and external-codec experiment add no cases. The client
+link passed separately. Live split joining, dedicated linkage and
+release installation remain open.
 
 ## Private 1d46218999a — Ark session transfer
 
