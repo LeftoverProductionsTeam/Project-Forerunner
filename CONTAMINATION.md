@@ -7,8 +7,11 @@ This ledger tracks experiments separately from the master totals.
 
 ## C-001 — Halo 2 scenery in CE
 
-Candidate only. Spark identified MCC Halo 2 Zanzibar scenery. No converted
-CE cache has been received. Source parsing, conversion, editor preview,
+Spark v1 identified MCC Halo 2 Zanzibar scenery `no_swimming`, palette
+21, placement 25 (zero-based), cache SHA256
+563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7.
+Source directory and placement readback only. The external shader template
+is unresolved. No converted CE cache has been received. Conversion, editor preview,
 compilation, rendering, collision, gameplay, peer agreement and save/reopen
 are unverified for this transfer.
 
