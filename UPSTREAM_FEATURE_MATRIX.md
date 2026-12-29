@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+## CE SWAT and Hardcore — packet acceptance
+
+[Milenko, ChupathingyCE #1317](https://github.com/ChupathingyCE/chupathingyce/pull/1317)
+uses capability 25 plus a 32-bit mask. Compared the host decision at
+3983044258bd with the CE variant, damage, motion sensor and aim code.
+Win64 offers SWAT and Hardcore, including the combination. No change
+to Forerunner host refusal, OpenCE fallback or content formats. Hold
+Gun Game and Infection outside the public mask until qualified.
+[Both packet directions and upstream refusal logic](TEST_EVIDENCE.md#ce-delta-mode-offers)
+passed. Live cross-fork matches and release promotion remain open.
+See [credits](CONTRIBUTORS.md#ce-swat-and-hardcore-negotiation).
+
 ## CE OpenSauce grenade counts — prerequisites missing
 
 Milenko's [ChupathingyCE #1978](https://github.com/ChupathingyCE/chupathingyce/pull/1978)
@@ -20,7 +32,7 @@ at [368271421c47](https://github.com/ChupathingyCE/chupathingyce/commit/36827142
 shortens the split-screen wait with a HELLO count. Forerunner uses
 pending and present profiles instead of controller availability.
 Host fallback, reserved public bits and both packet directions passed
-against 3983044258bd. No public game-mode negotiation added. Private
+against 3983044258bd before the mode offer above. Private
 boarding retains the original wait. Live late joining and mixed-fork
 gameplay remain open.
 

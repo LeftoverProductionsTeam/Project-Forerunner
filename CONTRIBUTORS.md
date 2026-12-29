@@ -1,5 +1,15 @@
 # Contributors
 
+## CE SWAT and Hardcore negotiation
+
+Milenko introduced the ChupathingyCE mode mask and Delta exchange in
+[PR #1317](https://github.com/ChupathingyCE/chupathingyce/pull/1317)
+([implementation](https://github.com/ChupathingyCE/chupathingyce/commit/41cddbabf518b6f43d0ac8ecc9ace6018d6d16b1)
+and [review](https://github.com/ChupathingyCE/chupathingyce/commit/849ab3d6cfc702dd99244fc25d5721f45ef3b09c)).
+Forerunner adapts the offer to its existing Win64 CE rules, preserves
+the private regional, boarding and VR extensions, and adds mixed-peer
+tests. The upstream mode admission policy remains with the host.
+
 ## Delta split-screen late joins
 
 Milenko added the local-player hint and host wait decision in

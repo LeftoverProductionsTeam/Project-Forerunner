@@ -592,6 +592,7 @@ struct delta_peer_card
 struct delta_peer_local
 {
 	delta_u32 capabilities;
+	delta_u32 modes;
 	/* Zero until this runtime can execute independent regional handoffs. */
 	delta_u32 regional_protocol;
 	unsigned char local_players;

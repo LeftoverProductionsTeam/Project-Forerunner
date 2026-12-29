@@ -200,8 +200,9 @@ enum delta_capability
 	support */
 	_delta_capability_mcc_maps = 24,
 
-	/* Reserved upstream values. This build does not offer either capability. */
+	/* A public mask of playable modes follows the HELLO/WELCOME build. */
 	_delta_capability_game_modes = 25,
+	/* Reserved upstream capability, not offered. */
 	_delta_capability_lobby_ready = 26,
 	/* Internal indices only. Upstream uses 27..31 for unrelated features.
 	   Never send these as ordinary Delta offer bits (delta_wire.c). */

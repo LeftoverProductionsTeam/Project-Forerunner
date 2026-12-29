@@ -688,6 +688,7 @@ struct delta_wire_hello
 	delta_u32 legacy_table_serial;
 	struct delta_platform_key key;
 	char build[DELTA_WIRE_BUILD_SIZE + 1];
+	delta_u32 modes;
 	delta_u32 regional_protocol;
 	int regional_positions;
 	/* Upstream Delta HELLO count, zero for an older or unknown peer. */
@@ -708,6 +709,7 @@ struct delta_wire_welcome
 	delta_u32 legacy_table_serial;
 	struct delta_platform_key key;
 	char build[DELTA_WIRE_BUILD_SIZE + 1];
+	delta_u32 modes;
 	delta_u32 regional_protocol;
 };
 

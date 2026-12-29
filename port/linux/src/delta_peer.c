@@ -86,6 +86,9 @@ static delta_u32 offered(const struct delta_peer *peer)
 	delta_u32 capabilities = peer->local.capabilities;
 	int capability;
 
+	/* FHJ1 uses the old trailer layout without a public modes word. */
+	if (!peer->local.modes || peer->local.vehicle_hijack)
+		capabilities &= ~CAPABILITY(_delta_capability_game_modes);
 	/* (a host without moderation does not offer it) */
 	if (peer->mode == _mode_host && !peer->moderation_host)
 		capabilities &= ~CAPABILITY(_delta_capability_moderation);
@@ -620,6 +623,8 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 	memset(&welcome, 0, sizeof(welcome));
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
+	if (welcome.agreed & CAPABILITY(_delta_capability_game_modes))
+		welcome.modes = peer->local.modes;
 	if ((welcome.agreed & CAPABILITY(_delta_capability_regional_bsp)) &&
 		client->hello.regional_protocol == peer->local.regional_protocol)
 		welcome.regional_protocol = peer->local.regional_protocol;
@@ -2242,6 +2247,9 @@ static void host_hello(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4, u
 	say(peer, "Delta Peer: machine %d speaks Delta (build %s, %s, network version %u); capabilities 0x%x, agreed 0x%x",
 		machine_index, hello.build[0] ? hello.build : "?", platform_name(hello.key.platform),
 		(unsigned)hello.legacy_version, (unsigned)hello.capabilities, (unsigned)client->agreed);
+	if (client->agreed & CAPABILITY(_delta_capability_game_modes))
+		say(peer, "Delta Peer: machine %d modes 0x%x, shared modes 0x%x", machine_index,
+			(unsigned)hello.modes, (unsigned)(hello.modes & peer->local.modes));
 	host_send_welcome(peer, machine_index);
 	host_start_moderation(peer, machine_index);
 	host_start_identity(peer, machine_index);
@@ -3053,6 +3061,8 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 
 	memset(&hello, 0, sizeof(hello));
 	hello.capabilities = offered(peer);
+	if (hello.capabilities & CAPABILITY(_delta_capability_game_modes))
+		hello.modes = peer->local.modes;
 	hello.local_players = peer->local.local_players;
 	if (hello.capabilities & CAPABILITY(_delta_capability_regional_bsp))
 		hello.regional_protocol = peer->local.regional_protocol;
@@ -3519,6 +3529,9 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		say(peer, "Delta Peer: the host speaks Delta (build %s, %s, network version %u); capabilities 0x%x, agreed 0x%x",
 			welcome.build[0] ? welcome.build : "?", platform_name(welcome.key.platform),
 			(unsigned)welcome.legacy_version, (unsigned)welcome.capabilities, (unsigned)peer->agreed);
+		if (peer->agreed & CAPABILITY(_delta_capability_game_modes))
+			say(peer, "Delta Peer: host modes 0x%x, shared modes 0x%x",
+				(unsigned)welcome.modes, (unsigned)(welcome.modes & peer->local.modes));
 		if (valid_machine(welcome.host_machine_index) && welcome.host_machine_index != peer->machine_index)
 		{
 			host = &peer->machines[welcome.host_machine_index];

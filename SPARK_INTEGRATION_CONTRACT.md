@@ -1,5 +1,15 @@
 # Spark–Forerunner integration contract status
 
+## Win64 CE Delta mode offers — packet tested, not installed
+
+Keep the existing Slayer SWAT choice and Hardcore option. The engine
+derives the public support mask from the build and protocol. Neither
+a map nor a ruleset can override it. For an agreed Delta connection,
+`shared modes 0x3` in the peer log means both support SWAT (1) and
+Hardcore (2). An absent offer gives no such assurance. Verify the
+active rules separately from the shared mask. No new authoring fields,
+asset rebuild or change to the OpenCE-only path.
+
 ## CE Delta late joins — ChupathingyCE #2984 adaptation
 
 Win64 CE host or dedicated server with the counted HELLO reader.

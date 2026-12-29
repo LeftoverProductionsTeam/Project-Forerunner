@@ -23,6 +23,7 @@ HALO_GAME_BROWSER; network.protocol = "opence" turns all of it off.
 #include "delta_compat.h"
 #include "delta_peer.h"
 #include "delta_maps.h"
+#include "../game/network_rules.h"
 #include "halo_map_families.h"
 #include "delta_moderation.h"
 #include "delta_chat_game.h"
@@ -77,9 +78,6 @@ main menu shows next (ui_widget.c; the game's 16-bit wchar_t) */
 char *main_get_multiplayer_map_name(void);
 void network_game_abort(void);
 void display_error_text_when_main_menu_loaded(const unsigned short *text);
-/* the newest network version whose layout this build reads (port/linux/game/
-network_rules.c) */
-unsigned network_rules_layout_newest(void);
 
 enum
 {
@@ -760,6 +758,12 @@ int delta_peer_protocol(void)
 		number the host announces; past DELTA_LEGACY_NEWEST, a signed legacy
 		table's layouts' newest) */
 		local.legacy_version = network_rules_layout_newest();
+		/* Milenko, ChupathingyCE #1317. The original short settings
+		 * record has no mode or Hardcore bytes. */
+		local.modes = local.legacy_version >= NETWORK_RULES_EXTENDED_OPTIONS_VERSION ?
+			NETWORK_RULES_MODES_PLAYED : 0;
+		if (local.modes)
+			local.capabilities |= (delta_u32)1 << _delta_capability_game_modes;
 		delta_peer_local_key(&local.key);
 #ifdef HALO_CONSOLE_DELTA
 		snprintf(local.build, sizeof(local.build), "Warthog %s", HALO_VERSION);

@@ -195,6 +195,23 @@ enum { DELTA_REGIONAL_TRAILER_BYTES = 8 };
  * the unchanged eight-byte regional trailer. */
 #define DELTA_POSITION_TAG 0x31505246u /* FRP1 */
 #define DELTA_HIJACK_TAG 0x314A4846u /* FHJ1, before VRP1 so older hosts still see VR */
+#define DELTA_VR_TAG 0x31505256u /* VRP1 */
+#define DELTA_GAME_MODES_BIT (1u << _delta_capability_game_modes)
+
+/* ChupathingyCE #1317 (Milenko) appends a modes word immediately
+ * after the build label. Older private trailers start there instead. */
+static int read_modes(const unsigned char *data, int size, delta_u32 capabilities, delta_u32 *modes)
+{
+	delta_u32 word;
+	if (size < 4 || !(capabilities & DELTA_GAME_MODES_BIT))
+		return 0;
+	word = read_u32(data);
+	if (word == DELTA_REGIONAL_TRAILER_TAG || word == DELTA_HIJACK_TAG ||
+		word == DELTA_POSITION_TAG || word == DELTA_VR_TAG)
+		return 0;
+	*modes = word;
+	return 4;
+}
 
 static delta_u32 read_regional_protocol(const unsigned char *data, int size)
 {
@@ -265,21 +282,24 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 		read_handshake_key(payload + 12, &hello->key, hello->capabilities);
 	read_text(payload + DELTA_WIRE_HELLO_SIZE, length, hello->build);
 	length += DELTA_WIRE_HELLO_SIZE;
-	/* Milenko, ChupathingyCE #2984. Upstream appends its modes word,
-	 * then a controller count and three reserved bytes. Old Forerunner
-	 * starts directly with FRBS, whose revision can also be 1..4. */
-	if (size - length >= 8 && read_u32(payload + length) != DELTA_REGIONAL_TRAILER_TAG &&
-		read_u32(payload + length) != DELTA_HIJACK_TAG &&
-		(read_u32(payload + length) == 0 || (hello->capabilities & (1u << _delta_capability_game_modes))))
-	{
-		delta_u32 count = read_u32(payload + length + 4);
-		if (count <= 4)
-			hello->local_players = (unsigned char)count;
-		length += 8;
-	}
 	/* Optional, versioned trailer after the regional extensions. */
-	hello->vr_pose = size - length >= 4 && read_u32(payload + size - 4) == 0x31505256u;
+	hello->vr_pose = size - length >= 4 && read_u32(payload + size - 4) == DELTA_VR_TAG;
 	if (hello->vr_pose) size -= 4;
+	/* Milenko, ChupathingyCE #2984. A player count can follow the
+	 * modes word, including a zero placeholder from a count-only peer.
+	 * Never interpret FRBS's protocol revision as a player count. */
+	if (read_modes(payload + length, size - length, hello->capabilities, &hello->modes) ||
+		(size - length >= 8 && read_u32(payload + length) == 0))
+	{
+		length += 4;
+		if (size - length >= 4)
+		{
+			delta_u32 count = read_u32(payload + length);
+			if (count <= 4)
+				hello->local_players = (unsigned char)count;
+			length += 4;
+		}
+	}
 	hello->regional_protocol = read_regional_protocol(payload + length, size - length);
 	hello->regional_positions = hello->regional_protocol == 1 &&
 		size - length >= DELTA_REGIONAL_TRAILER_BYTES + 4 &&
@@ -298,8 +318,11 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 {
 	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
 	int length = text_length(hello->build);
+	delta_u32 capabilities = hello->capabilities & ~DELTA_FORERUNNER_FEATURES;
 
-	write_u32(payload, hello->capabilities & ~DELTA_FORERUNNER_FEATURES);
+	if (hello->vehicle_hijack)
+		capabilities &= ~DELTA_GAME_MODES_BIT;
+	write_u32(payload, capabilities);
 	write_u16(payload + 4, hello->legacy_version);
 	payload[6] = hello->machine_index;
 	payload[7] = (unsigned char)length;
@@ -311,10 +334,11 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	 * regional block and before VRP1. Keep their private offer intact.
 	 * Public guests can advertise regional receive support on every
 	 * map, so they need the upstream prefix before FRBS. */
-	if (!hello->vehicle_hijack && hello->local_players > 0 && hello->local_players <= 4)
+	if (!hello->vehicle_hijack && ((capabilities & DELTA_GAME_MODES_BIT) ||
+		(hello->local_players > 0 && hello->local_players <= 4)))
 	{
-		write_u32(payload + length, 0); /* no upstream game mode offer */
-		write_u32(payload + length + 4, hello->local_players);
+		write_u32(payload + length, (capabilities & DELTA_GAME_MODES_BIT) ? hello->modes : 0);
+		write_u32(payload + length + 4, hello->local_players <= 4 ? hello->local_players : 0);
 		length += 8;
 	}
 	length += write_regional_protocol(payload + length, hello->regional_protocol);
@@ -330,7 +354,7 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	}
 	if (hello->vr_pose)
 	{
-		write_u32(payload + length, 0x31505256u); /* VRP1 */
+		write_u32(payload + length, DELTA_VR_TAG);
 		length += 4;
 	}
 	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_hello, length, session);
@@ -368,6 +392,7 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 	welcome->agreed = (welcome->agreed & ~DELTA_FORERUNNER_FEATURES) | local;
 	read_text(payload + DELTA_WIRE_WELCOME_SIZE, length, welcome->build);
 	length += DELTA_WIRE_WELCOME_SIZE;
+	length += read_modes(payload + length, size - length, welcome->capabilities, &welcome->modes);
 	welcome->regional_protocol = read_regional_protocol(payload + length, size - length);
 	return 1;
 }
@@ -386,6 +411,12 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 	write_handshake_key(payload + 16, &welcome->key, welcome->capabilities & welcome->agreed);
 	write_text(payload + DELTA_WIRE_WELCOME_SIZE, welcome->build, length);
 	length += DELTA_WIRE_WELCOME_SIZE;
+	/* A legacy Forerunner client expects FRBS directly after the build. */
+	if (welcome->agreed & welcome->capabilities & DELTA_GAME_MODES_BIT)
+	{
+		write_u32(payload + length, welcome->modes);
+		length += 4;
+	}
 	length += write_regional_protocol(payload + length, welcome->regional_protocol);
 	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_welcome, length, session);
 	return DELTA_WIRE_HEADER_SIZE + length;

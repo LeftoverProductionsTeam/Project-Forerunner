@@ -13,6 +13,7 @@ every parser and of both sides' sessions.
 */
 
 #include "../src/delta_peer.h"
+#include "../game/network_rules.h"
 #include "../src/delta_chat.h"
 #include "../src/delta_chat_bridge.h"
 
@@ -3071,6 +3072,84 @@ static void test_local_feature_namespace(void)
 	queued = 0;
 }
 
+/* ChupathingyCE #1317: game modes occupy the word before the
+ * player count. They must not change the private trailer layout. */
+static void test_mode_handshake(void)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM], *payload = data + DELTA_WIRE_HEADER_SIZE;
+	struct delta_wire_hello h, back;
+	struct delta_wire_welcome w, reply;
+	delta_u32 mode_bit = (delta_u32)1 << _delta_capability_game_modes;
+	delta_u32 rules = NETWORK_RULES_MODES_SWAT | NETWORK_RULES_MODES_HARDCORE;
+	delta_u32 shared = mode_bit | ((delta_u32)1 << _delta_capability_regional_bsp);
+	int joined[3] = { 0, 1, 1 };
+	int base, size, i;
+
+	CHECK(rules == 3);
+	memset(&h, 0, sizeof(h));
+	pc_key(&h.key, _delta_platform_pc_windows);
+	h.capabilities = shared;
+	h.modes = rules;
+	strcpy(h.build, "Win64");
+	base = DELTA_WIRE_HELLO_SIZE + (int)strlen(h.build);
+	h.regional_protocol = h.regional_positions = h.vr_pose = 1;
+	for (i = 0; i <= 5; i++)
+	{
+		h.local_players = (unsigned char)i;
+		size = delta_wire_write_hello(data, 1, &h);
+		CHECK(!memcmp(payload + base, "\003\0\0\0", 4));
+		CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &back));
+		CHECK(back.modes == rules && back.local_players == (i <= 4 ? i : 0));
+		CHECK(back.regional_protocol == 1 && back.regional_positions && back.vr_pose);
+	}
+	/* Before the count was introduced the mode mask could stand alone. */
+	CHECK(delta_wire_read_hello(payload, base + 4, &back) && back.modes == rules && !back.local_players);
+	CHECK(delta_wire_read_hello(payload, base + 3, &back) && !back.modes && !back.local_players);
+	h.vehicle_hijack = 1;
+	size = delta_wire_write_hello(data, 1, &h);
+	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &back));
+	CHECK(!(back.capabilities & mode_bit) && !back.modes && back.vehicle_hijack && back.vr_pose);
+
+	memset(&w, 0, sizeof(w));
+	w.capabilities = w.agreed = shared;
+	w.modes = rules;
+	w.regional_protocol = 1;
+	size = delta_wire_write_welcome(data, 1, &w);
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &reply));
+	CHECK(reply.modes == rules && reply.regional_protocol == 1);
+	w.agreed &= ~mode_bit;
+	size = delta_wire_write_welcome(data, 1, &w);
+	CHECK(!memcmp(payload + DELTA_WIRE_WELCOME_SIZE, "FRBS", 4));
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &reply));
+	CHECK(!reply.modes && reply.regional_protocol == 1);
+
+	/* Ordinary guest plus a guest with the mode capability disabled. */
+	for (i = 0; i < 3; i++)
+	{
+		node_start(i, i ? 0x0200007Fu + ((delta_u32)i << 24) : HOST_IPV4,
+			i ? 40000 + i : DELTA_PEER_PORT, shared, _delta_platform_pc_windows, 0, 0);
+		nodes[i].peer.local.legacy_version = NETWORK_RULES_EXTENDED_OPTIONS_VERSION;
+		nodes[i].peer.local.modes = rules;
+		nodes[i].peer.local.regional_protocol = 1;
+		nodes[i].peer.local.local_players = 2;
+	}
+	nodes[2].disabled = mode_bit;
+	game_reset();
+	game_add(1);
+	game_add(2);
+	for (i = 0; i < 4; i++)
+		frame(1000 + 300 * i, 3, joined, 1);
+	CHECK(nodes[0].peer.peers[1].hello.modes == rules && nodes[1].peer.welcome.modes == rules);
+	CHECK(nodes[1].peer.agreed & mode_bit);
+	CHECK(!nodes[0].peer.peers[2].hello.modes && !nodes[2].peer.welcome.modes);
+	CHECK(!(nodes[2].peer.agreed & mode_bit));
+	for (i = 1; i <= 2; i++)
+	{
+		CHECK(delta_peer_machine_local_players(&nodes[0].peer, i) == 2);
+		CHECK(nodes[i].peer.welcome.regional_protocol == 1);
+	}
+}
+
 static void test_regional_handshake(void)
 {
 	int joined[4] = { 0, 1, 1, 1 };
@@ -5605,6 +5684,7 @@ int main(int argc, char **argv)
 	verbose = getenv("DELTA_TEST_VERBOSE") != NULL;
 	test_wire();
 	test_local_feature_namespace();
+	test_mode_handshake();
 	test_regional_handshake();
 	test_wire_map();
 	test_rate();

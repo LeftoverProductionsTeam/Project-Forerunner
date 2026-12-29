@@ -197,6 +197,20 @@ enum
 	NETWORK_RULES_NUMBER_OF_MODES
 };
 
+/* ChupathingyCE game mode offers (Milenko, #1317). This is a mask
+ * of interoperable rules, separate from NETWORK_RULES_MODE_* above.
+ * Gun Game and Infection are not qualified for cross-fork play. */
+enum
+{
+	NETWORK_RULES_MODES_SWAT = 0x01,
+	NETWORK_RULES_MODES_HARDCORE = 0x02
+};
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+#define NETWORK_RULES_MODES_PLAYED (NETWORK_RULES_MODES_SWAT | NETWORK_RULES_MODES_HARDCORE)
+#else
+#define NETWORK_RULES_MODES_PLAYED 0
+#endif
+
 /* the host's shield effects (message 91, reliable, to a client): the header,
 the effects as a 16-bit value (0 stock to 6; 6 leaves each machine its own player's look) and 16 bits that are 0 */
 #define NETWORK_RULES_SHIELD_EFFECTS_KIND 91

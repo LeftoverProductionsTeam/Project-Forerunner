@@ -8,6 +8,10 @@ The regional test extends an existing case. Gun Game adds one
 [ammunition case and a negative control](TEST_EVIDENCE.md#ce-gun-game--ammunition-boundary-and-test-input).
 Installation remains at 780a339e7ca with Ark Preview 68.
 
+[CE mode negotiation](TEST_EVIDENCE.md#ce-delta-mode-offers) passed the
+packet and host-decision checks. The additional cases run inside the
+existing Delta session test. No counter change or cross-fork gameplay claim.
+
 After Streaming Mode ends, resume the pending checks under the shared guard.
 
 * Link the dedicated target and run real CE late joins with one
@@ -16,7 +20,10 @@ After Streaming Mode ends, resume the pending checks under the shared guard.
   and requires matching private support for independent regions.
   Measure from the first admitted player through the host start tick.
   Include the Wizard Gun Game comparison with magazine records and
-  no artificial ammunition. Check Ark presentation in the launcher.
+  no artificial ammunition. Check SWAT, Hardcore and the combination
+  with a Chupathingy host. Retain a legacy client control, verify
+  host rules and ensure neither unqualified mode is advertised.
+  Check Ark presentation in the launcher.
 * Resume the [private Ark 70 comparisons](TEST_EVIDENCE.md#elongation-conveyor)
   on Elongation, Guardian and Sandbox with the existing baselines.
 * Resume the [tracing build](TEST_EVIDENCE.md#ce-traced-materials--shader-build-stopped-by-the-memory-guard)

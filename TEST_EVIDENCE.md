@@ -1,5 +1,40 @@
 # Forerunner test evidence
 
+## CE Delta mode offers
+
+The Win64 exchange used the real wire readers and writers from this
+tree and [ChupathingyCE 3983044258bd](https://github.com/ChupathingyCE/chupathingyce/commit/3983044258bd82eb0b2a847e43c4d2be6160e1ea).
+Each direction carried four HELLO and WELCOME pairs at network version
+43 in HELLO, for one through four local players. Forerunner sent 0x03
+and read 0x0f. Both preserved the build, count and dedicated marker
+and excluded the other's incompatible high bits. Packet SHA-256 for
+the disposable test streams includes the per-packet size prefixes.
+
+* Forerunner to upstream, 520 bytes
+  `470d10c6d33f62dc87ecf98b0aaada1f41498961e4e4d49c5b8b4134f9dfb088`
+* Upstream to Forerunner, 456 bytes
+  `8fcbf0cbfd2270c09ea076cc2563b43d0165bf3be46b470a98f82493a2f79904`
+
+Upstream `network_rules_modes_needed` returned the expected masks
+for eight Slayer combinations. Its `network_rules_mode_refusal`
+accepted SWAT, Hardcore and both on 0x03, rejected the same requests
+on the prior zero mask and refused combinations requiring Infection
+or Gun Game. This tests mode admission only.
+
+The existing Delta suite's byte-order, wire, private namespace,
+new mode and regional session checks passed in one focused binary.
+The mixed session included a guest with the capability disabled.
+No new independent suite count. Windows client and server syntax
+passed. After removing a constant-condition warning, both game
+adapters compiled at O0 and the wire unit passed strict C89 with
+warnings as errors. No game link, online match or installation.
+
+The guard first deferred at 3,692 MiB commit headroom. Two admitted
+single-worker groups took 6.84 s and 1.41 s. Peak owned process tree
+commit was 23.0 and 16.1 MiB, sampled temporary bytes 1,029,282
+and 170,277 before disposal. Minimum sampled free RAM was 8,695 MiB
+and commit headroom 4,548 MiB. The exclusive lease was released.
+
 ## CE Gun Game — ammunition boundary and test input
 
 Aiming at players used to overwrite magazine zero with 32 rounds

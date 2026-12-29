@@ -1,5 +1,20 @@
 # Distributed netcode
 
+### CE mode negotiation over Delta
+
+ChupathingyCE [#1317](https://github.com/ChupathingyCE/chupathingyce/pull/1317)
+by Milenko uses bit 25 for the mode mask. On Win64 with the game browser
+and extended rules, HELLO offers SWAT (1) and Hardcore (2) together in
+the word before the local player count. WELCOME places the host mask
+before FRBS only for peers that agreed to bit 25. The host still
+controls the variant. The logged shared mask describes supported
+rules, not the mode currently playing.
+
+A disabled capability leaves the count-only prefix intact. Private
+boarding keeps FHJ1 without a public offer. Pre-mask clients can still
+read FRBS at the old offset. Gun Game and Infection retain their
+existing Forerunner and OpenCE paths.
+
 The Xbox game plays system link in lockstep: clients send their input to
 the host, the host sends every machine every player's input for each 30 Hz
 tick, and every machine simulates the whole game from them, waiting for
