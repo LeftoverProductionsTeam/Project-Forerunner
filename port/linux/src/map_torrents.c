@@ -792,8 +792,9 @@ static void index_take_fetched(int downloading)
 
 #endif
 
-/* the entry of the file named, of the checksum (0: any) */
-static const struct index_entry *index_find(const char *file_name, unsigned long checksum)
+/* Approval and transfer must select the same version, even when the
+   index has several files of the same name. Resource banks request 0. */
+static const struct index_entry *index_find(const char *file_name, unsigned long version)
 {
 	int which;
 
@@ -801,12 +802,18 @@ static const struct index_entry *index_find(const char *file_name, unsigned long
 	for (which = 0; which < torrent_maps_index.count; which++)
 	{
 		const struct index_entry *entry = &torrent_maps_index.entries[which];
+		unsigned int share_prefix;
 
-		if (same_name(torrent_maps_index.names + entry->name, file_name) && (!checksum || entry->checksum == checksum ||
-			!entry->checksum))
-		{
+		if (!same_name(torrent_maps_index.names + entry->name, file_name))
+			continue;
+		if (!version || entry->checksum == version || (entry->has_blake2b && entry->blake2b_prefix == version))
 			return entry;
-		}
+		if (!entry->has_share)
+			continue;
+		share_prefix = (unsigned int)entry->share[0] << 24 | (unsigned int)entry->share[1] << 16 |
+			(unsigned int)entry->share[2] << 8 | (unsigned int)entry->share[3];
+		if (share_prefix == version)
+			return entry;
 	}
 	return NULL;
 }
@@ -856,25 +863,9 @@ int map_torrents_approved_hash(const char *file_name, const unsigned char *hash)
 int map_torrents_approved(const char *file_name, unsigned int version)
 {
 	char file[NAME_SIZE];
-	int which;
 
-	index_load();
 	approval_file_name(file_name, file, sizeof(file));
-	for (which = 0; which < torrent_maps_index.count; which++)
-	{
-		const struct index_entry *entry = &torrent_maps_index.entries[which];
-		unsigned int share_prefix = entry->has_share ? (unsigned int)entry->share[0] << 24 |
-			(unsigned int)entry->share[1] << 16 | (unsigned int)entry->share[2] << 8 | (unsigned int)entry->share[3] : 0;
-
-		if (!same_name(torrent_maps_index.names + entry->name, file))
-			continue;
-		if (!version || !entry->checksum || entry->checksum == version || (entry->has_share && share_prefix == version) ||
-			(entry->has_blake2b && entry->blake2b_prefix == version))
-		{
-			return 1;
-		}
-	}
-	return 0;
+	return index_find(file, version) != NULL;
 }
 
 void map_torrents_unapproved_text(char *text, int size, const char *file_name, const unsigned char *hash,
@@ -1183,31 +1174,9 @@ int map_torrents_fetch(const char *level_name, unsigned long version, const char
 			/* (the map is the host's version; a resource map any) */
 			checksum = same_name(wanted[count].name, map_file) ? version : 0;
 			wanted[count].entry = index_find(wanted[count].name, checksum);
-			if (!wanted[count].entry && checksum)
-			{
-				char path[1024];
-
-				/* A host whose version is not one of the index's (a build
-				that tells another checksum, or none of these): the map of
-				that name, when there is none here; one here is that host's
-				other version, which downloading cannot change. */
-				if (map_file_path(wanted[count].name, path, sizeof(path)))
-				{
-					platform_log("map torrents: %s (checksum %08lX) is not in the index, and %s is here: not downloaded",
-						wanted[count].name, checksum, wanted[count].name);
-					return 0;
-				}
-				wanted[count].entry = index_find(wanted[count].name, 0);
-				if (wanted[count].entry)
-				{
-					platform_log("map torrents: %s (checksum %08lX) is not in the index: downloading the index's %s "
-						"(checksum %08lX) by its name", wanted[count].name, checksum, wanted[count].name,
-						wanted[count].entry->checksum);
-				}
-			}
 			if (!wanted[count].entry)
 			{
-				platform_log("map torrents: %s (checksum %08lX) is not in the index: not downloaded", wanted[count].name,
+				platform_log("map torrents: %s (version %08lX) is not in the index: not downloaded", wanted[count].name,
 					checksum);
 				return 0;
 			}
@@ -1727,9 +1696,8 @@ static void seed_poll(void)
 			snprintf(seed.failed_level_name, sizeof(seed.failed_level_name), "%s", wanted);
 			return;
 		}
-		/* (the game's version is the header checksum for a game of network
-		version 28 and before, the start of the map's hash for one of 29,
-		which the index does not hold: the file's own checksum then) */
+		/* Older indexes may have only the header checksum. For seeding
+		   we can read that directly from the installed file. */
 		entry = index_find(file_name, version);
 		if (!entry)
 			entry = index_find(file_name, file_header_checksum(path));

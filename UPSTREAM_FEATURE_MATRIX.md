@@ -8,6 +8,10 @@ use one locked settings write across both keys. Existing profiles use
 the stricter of two saved choices. The playlist environment override
 retains precedence. Forerunner's peer uploads and Workshop remain
 separate. The upstream Maps From Hosts transport is disabled here.
+Forerunner additionally requires Always for unattended CE retrieval
+and uses one version lookup for approval and transfer. A host can
+identify the cache by header checksum, sharing prefix or BLAKE2b
+prefix. A miss no longer substitutes the first same-name torrent.
 The checked-in menu and generator agree. The corrected native policy
 matrix and paired browser check are pending.
 

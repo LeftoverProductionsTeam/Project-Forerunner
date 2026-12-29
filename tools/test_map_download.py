@@ -525,6 +525,112 @@ def test_community_maps_are_not_stock(harness, name):
     assert run(harness, "stock", name) == "0"
 
 
+def test_join_download_consent(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    archive = (SOURCE / "map_archive.c").read_text(encoding="utf-8")
+    download = (SOURCE / "map_download.c").read_text(encoding="utf-8")
+    menus = (SOURCE.parent / "game/menu_functions.c").read_text(encoding="utf-8")
+    run_c(tmp_path, '#include "' + (SOURCE / "map_archive.h").as_posix() + r'''"
+#include <string.h>
+#include <assert.h>
+static const char *policy;
+static int requested, installed;
+static const char *config_string(const char *name) {
+    assert(!strcmp(name, "network.map_downloads"));
+    return policy;
+}
+typedef int boolean;
+enum { FALSE, TRUE, _map_family_custom_edition };
+struct advertised_game { char *map_name; unsigned long map_version; char xnaddr[8]; };
+static struct { char identifier[6]; int pending; } map_fetch;
+static struct { int joining, ready; } lobby_browser;
+#define map_family_from_wire_name(n,m,l) _map_family_custom_edition
+#define map_family_parse(m,f,l) strcpy(f, "trial")
+#define map_family_find_version(f,n,v,p,l) installed
+#define csmemcpy memcpy
+#define platform_log(...)
+static int map_torrents_fetch(const char *file, unsigned long version, const char *files) {
+    assert(!strcmp(file,"trial") && version == 123 && !files);
+    ++requested;
+    return 1;
+}
+''' + ''.join(function(archive, name) for name in ('lower', 'same_name', 'map_archive_setting'))
+        + function(download, 'map_download_setting') + function(download, 'map_download_automatic')
+        + function(menus, 'ui_widget_port_join_map_fetch') + r'''
+int main(void) {
+    struct advertised_game host = {"trial@ce",123,"ab12345"};
+    const char *other[] = {NULL, "", "ask", "ASK", "NeVeR", "never", "automatic", "alwaysx"};
+    size_t i;
+    lobby_browser.joining = lobby_browser.ready = 1;
+    for (i=0; i<sizeof(other)/sizeof(*other); ++i) {
+        policy = other[i];
+        assert(!ui_widget_port_join_map_fetch(&host));
+        assert(!requested && !map_fetch.pending && lobby_browser.joining && lobby_browser.ready);
+    }
+    policy = "AlWaYs";
+    installed = 1;
+    assert(!ui_widget_port_join_map_fetch(&host) && !requested);
+    installed = 0;
+    assert(ui_widget_port_join_map_fetch(&host));
+    assert(requested == 1 && map_fetch.pending && !lobby_browser.joining && !lobby_browser.ready);
+    assert(!memcmp(map_fetch.identifier,"12345",6));
+    return 0;
+}
+''')
+    peers = (SOURCE.parent / "game/map_share.c").read_text(encoding="utf-8")
+    cache = (ROOT / "source/cache/cache_files.c").read_text(encoding="utf-8")
+    assert "!map_download_automatic()" in function(peers, "map_share_download_begin")
+    for source, name in ((peers, "download_offered"), (cache, "cache_files_map_present")):
+        body = ' '.join(function(source, name).split())
+        assert "map_download_automatic() && map_torrents_fetch(" in body
+        assert body.index("browser_screen_map_missing(") < body.index("map_torrents_fetch(", body.index("if (map_download_automatic()"))
+
+
+def test_approved_ce_revision_is_the_one_fetched(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (SOURCE / "map_torrents.c").read_text(encoding="utf-8")
+    definitions = source[source.index("struct index_entry\n{"):source.index("static int same_name(")]
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define NAME_SIZE 128
+#define MAP_FILE_EXTENSION ".map"
+static void index_load(void) {}
+''' + definitions + ''.join(function(source, name) for name in
+        ('same_name', 'index_find', 'approval_file_name', 'map_torrents_approved')) + r'''
+int main(void) {
+    struct index_entry rows[3] = {0};
+    torrent_maps_index.entries = rows;
+    torrent_maps_index.names = "trial.map\0bitmaps.map";
+    torrent_maps_index.count = 3;
+    rows[0].checksum = 18;
+    rows[1].checksum = 34;
+    rows[1].has_share = rows[1].has_blake2b = 1;
+    rows[1].share[0] = 0xab; rows[1].share[3] = 0xcd;
+    rows[1].blake2b_prefix = 0x8fedcbabU;
+    rows[2].name = 10;
+    assert(index_find("trial.map", 0) == rows);
+    assert(index_find("trial.map", 34) == rows+1);
+    assert(map_torrents_approved("custom_maps\\TrIaL", 0xab0000cdU));
+    assert(index_find("trial.map", 0xab0000cdU) == rows+1);
+    assert(map_torrents_approved("trial", 0x8fedcbabU));
+    assert(index_find("TRIAL.map", 0x8fedcbabU) == rows+1);
+    assert(!index_find("trial.map", 99) && !map_torrents_approved("trial", 99));
+    assert(!index_find("other.map", 34));
+    assert(index_find("bitmaps.map", 0) == rows+2);
+    return 0;
+}
+''')
+    fetch = function(source, "map_torrents_fetch")
+    assert "index_find(wanted[count].name, checksum)" in fetch
+    assert "index_find(wanted[count].name, 0)" not in fetch
+
+
 def test_downloader_offers_stock_maps_in_this_fork():
     """this fork (FractumSeraph/OpenCE) downloads Halo PC's own maps too, which
     ChupathingyCE leaves to the player's install: map_download_possible does

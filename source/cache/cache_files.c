@@ -1544,6 +1544,7 @@ boolean cache_files_map_present(
 	int map_archive_stock_name(char const *name);
 	int map_archive_stock_message(char const *name, char *text, int size);
 	/* (port/linux/src/map_download.h) */
+	int map_download_automatic(void);
 	int map_download_possible(char const *name);
 #endif
 	wchar_t error_text[512];
@@ -1720,8 +1721,6 @@ boolean cache_files_map_present(
 		}
 		else if (family == _map_family_custom_edition && map_families_enabled())
 		{
-			char const *config_string(char const *name);
-
 #ifdef HALO_GAME_BROWSER
 			/* port (ChupathingyCE): a Custom Edition map the player may
 			download: Online Games offers it in place of this error once the
@@ -1737,11 +1736,8 @@ boolean cache_files_map_present(
 			}
 			else
 #endif
-			/* port: else (a build without Online Games), downloaded if the
-			maps' torrent index has it (port/linux/src/map_torrents.c), unless
-			network.map_downloads is "never": the player told to join again
-			once it is there */
-			if (strcmp(config_string("network.map_downloads"), "never") && map_torrents_fetch(file, version, NULL))
+			/* A build without an offer must not interpret Ask as consent. */
+			if (map_download_automatic() && map_torrents_fetch(file, version, NULL))
 			{
 				snprintf(message, sizeof(message),
 					"The host's map %.63s is being downloaded (Join Game shows how it goes). Join again when it is there.",

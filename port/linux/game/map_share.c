@@ -90,7 +90,7 @@ hashing thread allocates what the game's thread frees) */
 network_server_manager.c's, cseries_windows.c's */
 int config_boolean(const char *name);
 long config_integer(const char *name);
-const char *config_string(const char *name);
+int map_download_automatic(void);
 boolean network_distributed_client_send_reliably(void *message, word size);
 boolean network_distributed_server_send_to_machine_reliably(long machine_index, void *message, word size);
 unsigned long network_game_server_machine_address(long machine_index);
@@ -1519,7 +1519,8 @@ boolean map_share_download_begin(
 	map_share_wire_level_name(level_name, wire_level_name);
 	level_name = wire_level_name;
 	if (!custom_edition_level_name(level_name) || csstrlen(level_name) >= LEVEL_NAME_BYTES ||
-		!config_boolean("network.map_download") || map_share_host() || !global_network_game_client_get() ||
+		!config_boolean("network.map_download") || !map_download_automatic() ||
+		map_share_host() || !global_network_game_client_get() ||
 		!map_share_available())
 	{
 		return FALSE;
@@ -1704,7 +1705,6 @@ static void download_offered(
 	if (offer->result != _offer_ok || !offer->file_count || offer->file_count > MAXIMUM_FILES)
 	{
 		int map_torrents_fetch(const char *level_name, unsigned long version, const char *files);
-		char const *config_string(char const *name);
 		char base_level_name[LEVEL_NAME_BYTES];
 
 #ifdef HALO_GAME_BROWSER
@@ -1728,11 +1728,10 @@ static void download_offered(
 		/* port (this fork): else downloaded over BitTorrent, when the maps'
 		torrent index has the host's version (port/linux/src/map_torrents.c,
 		by the name without its hash: the download goes beside any other
-		version as <name>_<hash>.map), unless network.map_downloads is
-		"never"; the player joins again once it is there */
+		version as <name>_<hash>.map), with explicit automatic consent */
 		csprintf(base_level_name, "%s%.*s", CUSTOM_EDITION_LEVEL_NAME_PREFIX, (int)map_share_name_base_length(name),
 			name);
-		if (strcmp(config_string("network.map_downloads"), "never") &&
+		if (map_download_automatic() &&
 			map_torrents_fetch(base_level_name, download->version, NULL))
 		{
 			download_fail("The host does not send this map, so it is being downloaded (Join Game shows how it goes). "

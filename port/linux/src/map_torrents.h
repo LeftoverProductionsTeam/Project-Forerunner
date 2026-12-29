@@ -26,8 +26,8 @@ map_torrents_poll does this too */
 void map_torrents_index_poll(void);
 
 /* the files a joining machine lacks for the host's map: level_name the
-map's (custom_maps\<name>), version its header checksum as the host sent
-it (0: any), files their names ("<name>.map,bitmaps.map"). Starts
+map's (custom_maps\<name>), version its header checksum or the host's
+sharing or BLAKE2b prefix (0: any), files their names ("<name>.map,bitmaps.map"). Starts
 downloading them, if the index has them all and maps.torrents is on:
 returns 1, and the join is to be tried again once map_torrents_take_ready
 says they are there. 0 when nothing was started */

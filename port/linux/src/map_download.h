@@ -134,6 +134,8 @@ enum
 /* network.map_downloads (MAP_DOWNLOADS_*), and set (written to
 config.toml) */
 int map_download_setting(void);
+/* Unattended CE joins only. An accepted offer starts its own transfer. */
+int map_download_automatic(void);
 void map_download_set_setting(int setting);
 
 /* whether this build downloads maps at all (not without the game list's

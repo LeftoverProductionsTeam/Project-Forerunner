@@ -7,7 +7,14 @@ Menu XML and generator text match. The first compiled fixture expected
 an upstream host control this fork omits. The corrected case checks
 Map Sharing, seeding and Workshop independence, all 16 preference pairs,
 reset, overrides, restart and a locked profile. The guard deferred the
-corrected group at 3,308 and 3,902 MiB commit available. No count added.
+corrected group again with 3,970 MiB commit available. No count added.
+
+The unattended pre-join, peer and fallback paths now require Always.
+Ask uses the existing browser offer where available. CE approval and
+transfer use the same index row for the advertised version. Add
+`test_join_download_consent` and `test_approved_ce_revision_is_the_one_fetched`
+in `tools/test_map_download.py` to the group below. Source extraction
+and branch checks passed. Native execution and two-version join pending.
 
 Use `tools/test_port_config.py` desktop cases `test_playlist_downloads`,
 `test_interrupted_write` and `test_new_file` in the next admitted group.

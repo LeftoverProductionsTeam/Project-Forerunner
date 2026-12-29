@@ -1294,6 +1294,11 @@ int map_download_setting(void)
 	return map_archive_setting(config_string("network.map_downloads"));
 }
 
+int map_download_automatic(void)
+{
+	return map_download_setting() == MAP_DOWNLOADS_ALWAYS;
+}
+
 void map_download_set_setting(int setting)
 {
 	config_write("network.map_downloads", map_archive_setting_word(setting));

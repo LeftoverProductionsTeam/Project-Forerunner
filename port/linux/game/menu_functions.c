@@ -5824,6 +5824,7 @@ void platform_text_field(int typing, int password);
 int config_boolean(char const *name);
 void ui_widget_port_post_button(short controller_index, short button_index);
 /* the map torrents (port/linux/src/map_torrents.c) */
+int map_download_automatic(void);
 int map_torrents_fetch(char const *level_name, unsigned long version, char const *files);
 int map_torrents_fetching(char *status, int size);
 int map_torrents_take_ready(char *level_name, int size);
@@ -9864,9 +9865,9 @@ boolean ui_widget_port_join_map_fetch(void *advertised_game)
 	joins: lobby_browser_join; one the site lacks is said to be missing) */
 	return FALSE;
 #endif
-	/* (network.map_downloads "never": the join goes ahead, and the map is
-	said to be missing) */
-	if (!strcmp(config_string("network.map_downloads"), "never"))
+	/* Only Always can fetch before transport. Ask needs the joined host
+	   identifier for the normal missing-map offer and rejoin. */
+	if (!map_download_automatic())
 		return FALSE;
 	/* (the map torrents find what is missing: the map, and Custom Edition's
 	resource maps) */
