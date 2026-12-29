@@ -1180,6 +1180,11 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
             assert p.file_checksum(cwd / name) == report[name]["sha256"]
         assert report.get("requireRgbMasks", False) == (env.get("HALO_WORLD_TRACING") == "ray")
         assert report.get("requireSpecularTints", False) == (env.get("HALO_WORLD_TRACING") == "ray")
+        if report.get("materialViews"):
+            assert env["HALO_FRAME_HITCHES"] == "67" and "HALO_TEST_INPUT" not in env
+            assert all(name in env["HALO_NETWORK_TEST_CUES"] for name in report["materialViews"])
+        else:
+            assert "HALO_FRAME_HITCHES" not in env
         launches.append((operation, env.get("HALO_WORLD_TRACING"), report["remix.dll"]["sha256"],
                          (cwd / p.OPENREMIX_FILES[1]).read_bytes()))
         return SimpleNamespace(returncode=0)
@@ -1201,7 +1206,7 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="requires --world-tracing"):
         p.launch_spark_map(*args, require_specular_tints=True)
     p.launch_spark_map(*args, provider_sha=trial, world_tracing="ray", require_rgb_masks=True,
-                       require_specular_tints=True)
+                       require_specular_tints=True, material_views=True)
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         p.launch_spark_map(*args, provider_sha=approved, world_tracing="ray")
     with pytest.raises(ValueError, match="development tracing"):
@@ -1229,15 +1234,24 @@ def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
 
 def test_material_views_require_both_positions_in_order(tmp_path, monkeypatch):
     import forerunner_playtest as p
+    import struct
 
     monkeypatch.setattr(p, "lighting_frame_stats", lambda *args: {"frames": 1500})
+    frame = struct.pack("<2sI4xIIiiHHII16x", b"BM", 62, 54, 40, 2, -1, 1, 32, 0, 8) + bytes(range(8))
+    (tmp_path / "frame00600.bmp").write_bytes(frame)
+    second_frame = tmp_path / "frame01500.bmp"
+
     def check(first, second):
         (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + "".join(
             f"network test: tick {tick} player 0: | local 0 camera ({x} 18.2 -1.3)\n"
-            for tick, x in ((600, first), (1200, second))))
+            f"bgfx: screenshot {tmp_path}/frame{index:05d}.bmp\n"
+            for tick, x, index in ((360, first, 600), (1200, second, 1500))))
         p.record_playtest_result(tmp_path, tmp_path, "vulkan", False, 0,
                                  standalone=True, material_views=True)
 
+    with pytest.raises(RuntimeError, match="invalid qa_grazing"):
+        check(-3.7, -5.5)
+    second_frame.write_bytes(frame)
     for pair in ((-5.5, -3.7), (-3.7, -3.7), (0, -5.5)):
         with pytest.raises(RuntimeError, match="Missing fixed material camera"):
             check(*pair)

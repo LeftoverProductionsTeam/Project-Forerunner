@@ -4,8 +4,11 @@
 
 [Standard build cef3d6bc](TEST_EVIDENCE.md#ce-standard-win64-tint-negotiation)
 reports both bindings and rendered scalar fallback with d3cfd526.
-The RGB acceptance failed with that DLL. Pair the same executable with
-355bd377 before any promotion. Do not rerun the old DLL for color.
+[Matched private 0014 run](TEST_EVIDENCE.md#ce-matched-provider-and-stall-hold)
+passed the floor comparison with 355bd377. Hold promotion for 9.52 and
+17.61 second stalls. The second capture lacked the grazing frame and
+fails the corrected check. Isolate the time between gameplay loops and
+presentation before assigning a cause.
 
 ## CE Vulkan private provider
 

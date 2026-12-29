@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## CE matched provider and stall hold
+
+Standard cef3d6bc (0b88d51eb3b3) with 0014 (355bd37709cb), Path mode,
+34583c05fbb0, 640x480 at 30 FPS cap. Private eu0et24_ measured 1/1
+repeating RGB mask, 14 tints, 16/16 irradiance and composition before
+HUD. Compared to b3xffqyi on the same 90,000 pixel floor rectangle,
+mean absolute R/G/B changes were 0.015/0.015/0.015 overhead and
+0.020/0.020/0.023 grazing, maximum two levels. Tick 1440, 24.49 FPS,
+1.21 low 1%, P99 33.357 ms, worst 9519.436 ms. Peak commit 3707.4 MiB.
+
+Diagnostic 3k53mia4 reached tick 1170 with the same bindings, 17.34 FPS,
+0.41 low 1%, P99 138.697 ms, worst 17609.983 ms at 50.1 s into the map.
+Peak commit 3746.2 MiB. A separate 1822.3 ms hitch included a 1270.6 ms
+Vulkan present phase. No matching long presentation explains the largest
+interval. Cause remains open. Do not promote. Three focused tests passed.
+Replaying the fixed camera checks against disposable log and BMP copies
+confirmed both samples in eu0et24_ at ticks 360/1290 and rejected 3k53mia4
+despite its original success receipt. It lacked frame01500.bmp.
+
 ## CE standard Win64 tint negotiation
 
 cef3d6bc89115be2b360ce491c644d4fa1ca1c26 built with the normal cached

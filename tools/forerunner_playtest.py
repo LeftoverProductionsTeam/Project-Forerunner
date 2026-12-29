@@ -1158,6 +1158,8 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                            require_rgb_masks=False, require_specular_tints=False, material_views=False):
     actual = None
     camera_ticks = {}
+    camera_sample = None
+    view_frames = {"qa_overhead": "frame00600.bmp", "qa_grazing": "frame01500.bmp"}
     last_tick = 0
     trace_events = []
     trace_scene = None
@@ -1211,6 +1213,7 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                     trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
                 last_tick = max(last_tick, int(tick[1]))
+                camera_sample = None
                 if material_views and (camera := re.search(r" local 0 camera \(([^)]+)\)", line)):
                     xyz = camera[1].split()
                     for name, x, low, high in (("qa_overhead", -3.66, 150, 600),
@@ -1218,7 +1221,10 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                         if low <= int(tick[1]) <= high and len(xyz) == 3 and all(
                                 abs(float(value) - target) <= 0.051
                                 for value, target in zip(xyz, (x, 18.2, -1.3))):
-                            camera_ticks[name] = int(tick[1])
+                            camera_sample = name
+            if material_views and camera_sample and "bgfx: screenshot " in line:
+                if line.strip().replace("\\", "/").endswith("/" + view_frames[camera_sample]):
+                    camera_ticks[camera_sample] = last_tick
             # Only a completed native tag load identifies the played package.
             match = re.search(r"(?:^|: )mcc: loaded (.+ \([1-9]\d* tags(?:, [1-9]\d* bytes of runtime tags)?\))\s*$", line)
             if match:
@@ -1231,7 +1237,10 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
     if material_views:
         result["materialCameraTicks"] = camera_ticks
         if len(camera_ticks) != 2:
-            problems.append("Missing fixed material camera positions. Check qa_overhead and qa_grazing.")
+            problems.append("Missing fixed material camera at screenshot time. Check qa_overhead and qa_grazing.")
+        for name, filename in view_frames.items():
+            if not complete_native_frame(logs / filename):
+                problems.append(f"Missing or invalid {name} capture {filename}. Check frame times and camera cues")
     if standalone:
         result["lastPlayerTick"] = last_tick
         result["framesAfterWarmup"] = lighting_frame_stats(logs / "frames.csv", expected_ce)
@@ -1450,6 +1459,9 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                    HALO_NO_AUDIO="1", HALO_HIDDEN_WINDOW="1")
                 if receipt.get("materialViews"):
                     environment.pop("HALO_TEST_INPUT", None)
+                    # Two missed 30 Hz intervals. Enable native CPU, Vulkan and
+                    # provider diagnostics only in the fixed-camera capture.
+                    environment["HALO_FRAME_HITCHES"] = "67"
                     environment["HALO_NETWORK_TEST_CUES"] = (
                         "1 (camera_control true)|1 (camera_set qa_overhead 0)|"
                         "24 (camera_set qa_grazing 0)")
