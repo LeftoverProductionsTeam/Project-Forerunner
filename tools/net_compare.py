@@ -112,6 +112,13 @@ TOLERANCES = {
 
 LOG_PREFIX = "network test: tick "
 
+# Optional HALO_NETWORK_TEST_ITEMS records precede their own tick line.
+# Preserve object identity even when a replacement has the same tag.
+MAGAZINE_RE = re.compile(
+    r"network test: magazine (?P<tick>\d{1,10}) player (?P<player>\d{1,3}) "
+    r"(?P<detail>local -?\d+ slot (?P<slot>\d+) unit [0-9a-f]{8} weapon [0-9a-f]{8} "
+    r"definition (?P<tag>[0-9a-f]{8}) loaded (?P<loaded>-?\d{1,6}) reserve (?P<reserve>-?\d{1,6}) "
+    r"state -?\d+ fired -?\d+ age -?\d+\.\d+)$")
 PLAYER_RE = re.compile(r" player (\d+): ")
 ALIVE_RE = re.compile(
     r"\((?P<x>-?[\d.]+|-?nan|-?inf) (?P<y>-?[\d.]+|-?nan|-?inf) (?P<z>-?[\d.]+|-?nan|-?inf)\) "
@@ -183,10 +190,19 @@ def parse_log(path):
     names = {}
     errors = []
     gathered = set()
+    pending = {}
     with open(path, errors="replace") as log:
         for line in log:
             position = line.find(LOG_PREFIX)
             if position < 0:
+                if "network test: magazine " in line:
+                    row = MAGAZINE_RE.search(line)
+                    if row:
+                        key = (int(row["tick"]), int(row["player"]))
+                        rounds = int(row["loaded"]) + int(row["reserve"])
+                        weapon = (format(int(row["tag"], 16) & 0xffff, "x"), rounds)
+                        pending.setdefault(key, []).append((row["slot"], weapon, row["detail"]))
+                    continue
                 moved = re.search(r"network test: the host brings player (\d+) near the first$", line)
                 if moved:
                     gathered.add(int(moved[1]))
@@ -203,7 +219,17 @@ def parse_log(path):
                 players = parse_players(" " + players_text)
             except ValueError as error:
                 errors.append(f"{path}: {error}")
+                pending.clear()
                 continue
+            # A partial trace, another match or another player must never
+            # explain an aggregate. Keep normal comparison thresholds intact.
+            if pending:
+                for index, player in players.items():
+                    rows = pending.get((tick, index))
+                    if (rows and len({slot for slot, _, _ in rows}) == len(rows)
+                            and [weapon for _, weapon, _ in rows] == player.get("weapons")):
+                        player["magazines"] = ", ".join(detail for _, _, detail in rows)
+                pending.clear()
             sample = {"tick": tick, "players": players}
             rest = " | " + " | ".join(parts[1:])
             for pattern, key in ((CORRECTED_RE, "corrected"), (LOCAL_RE, "local"),
@@ -359,6 +385,10 @@ def compare_pair(host, client, tolerances, skip_seconds):
             for field, bad, detail, allowed in checks:
                 key = (index, field)
                 if bad:
+                    if field in ("rounds", "weapons") and not streaks.counts.get(key):
+                        for side, tick, state in (("host", host_tick, h), ("client", client_tick, c)):
+                            if "magazines" in state:
+                                detail += f" | {side} tick {tick} {state['magazines']}"
                     figures["mismatches"][field] = figures["mismatches"].get(field, 0) + 1
                 compared.add(key)
                 count = streaks.note(key, bad, host_tick, detail)

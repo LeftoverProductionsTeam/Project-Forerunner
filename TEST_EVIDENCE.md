@@ -35,6 +35,20 @@ commit was 23.0 and 16.1 MiB, sampled temporary bytes 1,029,282
 and 170,277 before disposal. Minimum sampled free RAM was 8,695 MiB
 and commit headroom 4,548 MiB. The exclusive lease was released.
 
+## CE weapon comparison report
+
+Six focused `test_net_compare.py` cases passed in 0.43 s. Two are
+new. A synthetic sustained disagreement reproduced a host sample at
+tick 120 and a guest at 121, with the same weapon tag and different
+object IDs. The first mismatch kept both magazine readings through
+the sixth sample. Missing, repeated, out-of-tick, wrong-player,
+wrong-definition and wrong-total records did not attach. The original
+comparison thresholds and mismatch counts were unchanged.
+
+Guarded Python test duration 1.30 s. Peak process tree commit 38.7 MiB.
+Sampled temporary space 149,380 bytes before disposal. This verifies
+reporting only. The original live discrepancy remains unresolved.
+
 ## CE Gun Game — ammunition boundary and test input
 
 Aiming at players used to overwrite magazine zero with 32 rounds

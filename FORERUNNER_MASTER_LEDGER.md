@@ -6,6 +6,8 @@
 Dedicated syntax and an in-process machine-slot reuse check passed.
 The regional test extends an existing case. Gun Game adds one
 [ammunition case and a negative control](TEST_EVIDENCE.md#ce-gun-game--ammunition-boundary-and-test-input).
+[Two report tests](TEST_EVIDENCE.md#ce-weapon-comparison-report)
+preserve the first mismatched magazine readings. Wizard still needs a live comparison.
 Installation remains at 780a339e7ca with Ark Preview 68.
 
 [CE mode negotiation](TEST_EVIDENCE.md#ce-delta-mode-offers) passed the
@@ -601,11 +603,12 @@ path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 927 distinct scoped cases passed across revisions.**
+**Grouped verification — 929 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-907 distinct focused cases, nineteen integrated Windows campaign cases
-and one Windows dedicated rotation. The two new private tracing cases
+909 distinct focused cases, nineteen integrated Windows campaign cases
+and one Windows dedicated rotation. Two focused cases cover magazine
+evidence at the first mismatch and isolation across samples. The private tracing cases
 verify provider staging and scene-specific composition checks with
 fixtures. Rendered acceptance remains open. One additional compiled check covers
 baked lighting inputs with and without temporal denoising. The existing

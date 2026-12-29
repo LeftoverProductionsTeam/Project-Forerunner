@@ -77,6 +77,44 @@ def test_reads_a_line():
     assert players[1] == {"alive": False, "score": 0, "kills": 0, "deaths": 2, "ff": 0, "team": 0, "machine": 0}
 
 
+def test_magazine_evidence_on_first_disagreement(tmp_path):
+    host, client = write_logs(tmp_path, client_player_1=lambda second:
+                              player(1, -second * 2.0, machine=1, rounds=79 if second >= 4 else 60))
+    baseline = judge(host, client)
+    for path, tick, local, reserve, weapon in ((host, 120, -1, 50, "abab0032"), (client, 121, 0, 69, "abcd0032")):
+        prefix = f"network test: magazine {tick} player 1 local {local}"
+        rows = (f"{prefix} slot 0 unit e2c70026 weapon {weapon} definition 12340501 loaded 10 "
+                f"reserve {reserve} state 0 fired 113 age 0.0000\n"
+                f"{prefix} slot 2 unit e2c70026 weapon 000000ff definition 123404e2 loaded 5 "
+                "reserve 3 state 1 fired -1 age 0.1234\n")
+        path.write_text(path.read_text().replace("network test: tick 120 ", rows + f"network test: tick {tick} "))
+
+    result = judge(host, client)
+    assert result["figures"]["mismatches"] == baseline["figures"]["mismatches"]
+    assert len(result["divergences"]) == len(baseline["divergences"]) == 1
+    first = result["divergences"][0]
+    assert first["field"] == "rounds" and first["tick"] == 120 and first["seconds"] == 6
+    assert "host tick 120 local -1" in first["detail"] and "client tick 121 local 0" in first["detail"]
+    assert "weapon abab0032" in first["detail"] and "weapon abcd0032" in first["detail"]
+    assert "loaded 10 reserve 50" in first["detail"] and "loaded 10 reserve 69" in first["detail"]
+    assert "slot 2" in first["detail"] and "fired 113" in first["detail"]
+
+
+def test_magazine_evidence_cannot_cross_samples(tmp_path):
+    log = tmp_path / "items.log"
+    row = ("network test: magazine 30 player 1 local 0 slot 0 unit e2c70026 weapon abab0032 "
+           "definition 12340501 loaded 10 reserve 50 state 0 fired -1 age 0.0000\n")
+    tick = line(30, [player(1, 0)])
+    other = row.replace("slot 0", "slot 1").replace("0501", "04e2").replace("10 reserve 50", "5 reserve 3")
+    for text in (row + tick, row + other + tick + tick, row + other + tick.replace("tick 30", "tick 31"),
+                 row + other.replace("reserve 3", "reserve 4") + tick, row + other.replace("04e2", "0501") + tick,
+                 row + other.replace("player 1", "player 0") + tick, row + other.replace("slot 1", "slot 0") + tick):
+        log.write_text(text)
+        samples, _, errors = net_compare.parse_log(log)
+        assert not errors
+        assert "magazines" not in next(iter(samples.values()))["players"][1]
+
+
 def test_extended_grenade_counts(tmp_path):
     host, client = write_logs(tmp_path)
     for path in (host, client):

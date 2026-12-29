@@ -1858,6 +1858,13 @@ distance apart (world units); a client's is 0. net_compare.py reads every
 field but the items, the hits and the camera, and compares the last game a
 log has.
 
+Set `HALO_NETWORK_TEST_ITEMS=1` on both test processes to retain
+magazine details in a sustained weapons or rounds disagreement.
+The comparison attaches each side's first reading, including its
+own tick, slot, weapon handle, loaded rounds, reserve and firing tick.
+Only complete traces matching that player's weapon tags and totals at
+that tick qualify. A missing detail does not suppress a failure.
+
 Calibration (on one 24-thread computer, with up to four games played at
 once, 60 seconds each, both ways round, on bloodgulch, beavercreek,
 hangemhigh, chillout, prisoner, ratrace, longest and carousel):
