@@ -12,11 +12,17 @@ Full multiplayer ladder victory remains open.
 passed the timed comparison without artificial ammo. One round differed
 during fire. Wizard had no kills. See Carousel for progression.
 
+## CE sustained Path result
+
+[Guarded 180 s run](TEST_EVIDENCE.md#ce-sustained-vulkan-path-capture)
+passed both views and frame continuity on ddf3a52f with provider 0014.
+The earlier multi-second stalls remain unexplained. No release change.
+
 ## CE tracing update gate
 
 [Explicit provider staging](TEST_EVIDENCE.md#ce-provider-staging-and-update-integrity)
 passed the update checks with the new DLL and both license hashes.
-The 180 s run remains open after GPU contention. Keep Latest unchanged.
+The subsequent 180 s capture passed. Keep Latest unchanged pending release review.
 
 ## CE Win64 provider compatibility
 
@@ -27,7 +33,7 @@ passed the floor comparison with 355bd377. Hold promotion for 9.52 and
 17.61 second stalls. The second capture lacked the grazing frame and
 fails the corrected check. [Frame gap follow-up](TEST_EVIDENCE.md#ce-vulkan-frame-gap-follow-up)
 saw one 124.3 ms swap/pacing delay but did not isolate the multi-second
-stalls. Resume the guarded 180 s run on ddf3a52f when contention clears.
+stalls. See the completed 180 s capture above.
 
 ## CE Vulkan private provider
 

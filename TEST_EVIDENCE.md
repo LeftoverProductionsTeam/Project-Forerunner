@@ -20,6 +20,21 @@ No kills, deaths or weapon advancement. QA trees ran 80.89/79.97 s,
 peak commit 2545.2/2539.8 MiB, minimum free RAM/commit 18150/24491 MiB,
 desktop VRAM peak delta 284 MiB. Temporary match workspace disposed.
 
+## CE sustained Vulkan Path capture
+
+Private 6_mpa9tf, Win64 ddf3a52f (1bebc3944fb1), provider 0014
+355bd37709cb, Fissurefall CE609 34583c05fbb0. Same material views,
+640x480 capped at 30, one bounce, one sample. HALO_EXIT_AFTER 180.
+181.14 s process, exit zero, no receipt errors, last player tick 5130.
+Camera samples 360 and 1260, repeated RGB mask 1/1, 14 view-dependent
+tints, 16/16 opaque sections with native irradiance, composite before HUD.
+5149 map timestamps spanning 171.689 s, all increasing. First frame
+199.769 ms. Largest adjacent gap 70 ms including warmup, 34 ms after.
+5001 post-warmup frames, 30.00 FPS, 29.91 low 1%, P95 33.337 ms,
+P99 33.356 ms, worst 34.022 ms. Peak job commit 3695.4 MiB. Minimum
+free RAM/commit 16315/18788 MiB, desktop VRAM delta 2466 MiB.
+The prior stalls did not recur here. No causal fix or uncapped claim.
+
 ## Carousel Gun Game peer progression
 
 Same private ddf3a52f binary and D3D11 setup as Wizard. Stock Carousel
