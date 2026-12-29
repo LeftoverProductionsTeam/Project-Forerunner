@@ -2131,6 +2131,55 @@ void network_test_grenade_released(long unit_index, short type, long projectile,
 			game_time_get(), (unsigned long)unit_index, (int)type, (unsigned long)projectile, (int)premature);
 }
 
+/* Keep scenery separate from the pickup stream. A blocked or missed
+ * center ray says nothing about collision on the rest of the mesh. */
+static void network_test_log_scenery(long time, char const *path)
+{
+	struct object_iterator objects;
+	struct data_iterator players;
+	struct player_datum *player;
+	real_point3d eye;
+	long ignore = NONE;
+	long count = 0;
+
+	if (!path || !path[0])
+		return;
+	data_iterator_new(&players, player_data);
+	while ((player = (struct player_datum *)data_iterator_next(&players)) != NULL)
+	{
+		if (player->local_player_index != NONE && player->unit_index != NONE)
+		{
+			unit_get_camera_position(player->unit_index, &eye);
+			ignore = object_get_ultimate_parent(player->unit_index);
+			break;
+		}
+	}
+	object_iterator_new(&objects, _object_mask_scenery, 0);
+	while (object_iterator_next(&objects))
+	{
+		struct object_datum const *object = object_get(objects.index);
+		char const *hit = "untested";
+		if (strcmp(tag_get_name(object->definition_index), path))
+			continue;
+		if (ignore != NONE && global_current_collision_user_depth < MAXIMUM_COLLISION_USER_STACK_DEPTH)
+		{
+			struct collision_result collision;
+			boolean blocked;
+			global_current_collision_users[global_current_collision_user_depth++] = _collision_user_debugging;
+			blocked = collision_test_line(_collision_test_for_line_of_sight_flags, &eye,
+				&object->object.bounding_sphere_center, ignore, &collision);
+			--global_current_collision_user_depth;
+			hit = !blocked ? "clear" : (collision.type == _collision_result_object &&
+				collision.object_index == objects.index ? "target" : "occluded");
+		}
+		platform_log("network test: scenery %ld %08lx %.5f %.5f %.5f ray=%s %s", time,
+			(unsigned long)objects.index, (double)object->object.position.x, (double)object->object.position.y,
+			(double)object->object.position.z, hit, path);
+		count++;
+	}
+	platform_log("network test: scenery count %ld %ld %s", time, count, path);
+}
+
 static void network_test_log_items(
 	void)
 {
@@ -2984,6 +3033,7 @@ void network_test_update(
 		if (log_items)
 		{
 			network_test_log_items();
+			network_test_log_scenery(game_time_get(), config_string("debug.network_test_scenery"));
 		}
 		if (network_test.pickup_time > 0.0f)
 		{

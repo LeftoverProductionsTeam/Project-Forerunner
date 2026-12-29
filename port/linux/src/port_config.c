@@ -3199,6 +3199,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		_platform_all,
 		"Repeats debug.network_test_pickup this many seconds after each one (for\n"
 		"the map's items to be taken and come back). 0 picks up once." },
+	{ "debug.network_test_scenery", _config_string, "\"\"", "HALO_NETWORK_TEST_SCENERY", _environment_value,
+		_platform_all, "Exact scenery tag path to inspect at the network test item interval. Empty disables." },
 	{ "debug.network_test_items", _config_real, "0.0", "HALO_NETWORK_TEST_ITEMS", _environment_value, _platform_all,
 		"Every this many seconds of a test game, each machine logs every weapon,\n"
 		"equipment and vehicle it has, where it is and who holds it (the host\n"

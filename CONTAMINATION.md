@@ -1,0 +1,39 @@
+# Project Contamination — runtime evidence
+
+The shared v1 contract lives in Project Guilty Spark at
+`docs/CONTAMINATION.md`. Spark owns conversion and compilation. Forerunner
+uses the resulting native cache and the selected engine's simulation.
+This ledger tracks experiments separately from the master totals.
+
+## C-001 — Halo 2 scenery in CE
+
+Candidate only. Spark identified MCC Halo 2 Zanzibar scenery. No converted
+CE cache has been received. Source parsing, conversion, editor preview,
+compilation, rendering, collision, gameplay, peer agreement and save/reopen
+are unverified for this transfer.
+
+Use the existing private CE map check and isolated gameplay capture on a
+disposable export. Keep exact source, conversion report, cache and runtime
+hashes with the matched camera evidence. Compare the original CE scene
+and edited scene. Check material textures and placement, then walk into
+and around the object. Check the same placement after reopening in Spark.
+
+In a native test session set HALO_NETWORK_TEST_ITEMS=1 and
+HALO_NETWORK_TEST_SCENERY to the exact compiled tag path without extension.
+Compare counts and world positions at common ticks, not process-local
+datum handles. A target ray means the local player's camera-to-bounds-center
+line first struck this object. Clear, occluded and untested rays are
+inconclusive. No ray proves player collision or correct rendering.
+Record local peers separately from independent machines.
+
+### Native control only
+
+Private Windows build from b68808b44d plus the scenery diagnostic,
+SHA256 e5ddfe3f8a0fc189203b7e8a560866ecb03b83be106eceafe3b9313a80d35422.
+Stock Blood Gulch 50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f.
+Two headless local SWAT peers, seeds 13 and 21, item interval 1 second,
+exact tag `scenery\rocks\boulder\boulder`. At tick 30 both found one
+instance at (37.93390, -88.69210, 0.08757). Host ray hit the boulder,
+guest ray was occluded. Both still counted one at tick 60. No graphics
+or physical traversal acceptance. Temporary copies disposed. This
+checks the probe, not the transfer.

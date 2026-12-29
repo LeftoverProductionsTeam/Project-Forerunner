@@ -1,5 +1,8 @@
 # Forerunner engineering checkpoint
 
+[Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
+results are excluded from the master completion counters.
+
 ## Installed CE provider 0014
 
 [Win64 63b903a0](TEST_EVIDENCE.md#installed-win64-63b903a0-and-provider-0014)
