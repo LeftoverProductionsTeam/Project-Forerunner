@@ -596,7 +596,11 @@ def installed_ark(current, capabilities, *, odst_root=None):
     if not modes:
         return {"status": "unsupported"}
     component = modes[0]
-    fields = ("revision", "sha256", "sdl_sha256")
+    fields = ("revision", "sha256", "sdl_sha256", "license_sha256", "notices_sha256")
+    # Older discovery v1 catalogs omit both documentation pins.
+    pinned_docs = any(key in c for c in modes for key in fields[-2:])
+    if pinned_docs and any(not c.get(key) for c in modes for key in fields[-2:]):
+        raise ValueError("Incomplete Ark license and notices identities")
     if any(any(c.get(key) != component.get(key) for key in fields) for c in modes):
         raise ValueError("Inconsistent Ark component identities in the runtime catalog")
     folder = current / "Ark"
@@ -605,7 +609,8 @@ def installed_ark(current, capabilities, *, odst_root=None):
     issues = []
     hashes = {}
     for name, key in (("chupathingy.exe", "sha256"), ("SDL3.dll", "sdl_sha256"),
-                      ("LICENSE.txt", None), ("THIRD-PARTY-NOTICES.txt", None)):
+                      ("LICENSE.txt", "license_sha256" if pinned_docs else None),
+                      ("THIRD-PARTY-NOTICES.txt", "notices_sha256" if pinned_docs else None)):
         path = folder / name
         if linked_path(path) or not path.is_file() or not path.stat().st_size:
             issues.append(f"Missing, empty or linked Ark/{name}")
@@ -645,6 +650,8 @@ def installed_ark(current, capabilities, *, odst_root=None):
         path, notices = ((odst_root or current) / name for name in ODST_FILES)
         if offline.get("path") != ODST_FILES[0] or offline.get("sdl_sha256") != component.get("sdl_sha256"):
             raise ValueError("ODST component does not match the Ark package")
+        if not os.path.lexists(path) and os.path.lexists(notices):
+            issues.append("Offline ODST notices present without the matching executable")
         if os.path.lexists(path):
             if linked_path(path) or not path.is_file() or not 0 < path.stat().st_size <= 256 * 1024**2:
                 issues.append("Invalid offline ODST executable")
@@ -659,6 +666,7 @@ def installed_ark(current, capabilities, *, odst_root=None):
                 if hashes["odst_notices_sha256"] != offline.get("notices_sha256"):
                     issues.append("Offline ODST notices differ from the runtime pin")
     return dict(status="mismatch" if issues else "verified", issues=issues,
+                documentationVerified=pinned_docs and all(hashes.get(k) == component[k] for k in fields[-2:]),
                 expectedRevision=component["revision"], modes=[c["mode"] for c in modes], **hashes)
 
 

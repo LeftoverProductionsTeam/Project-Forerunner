@@ -44,6 +44,17 @@ surface and resolved materials. Disabled, empty, wrong tag and absent
 object produced no records. Peak job commit 58.7 MiB. Real mixed impacts,
 exact orientation and peer contact remain open.
 
+## Ark package and attribution handoff
+
+Installed Win64 63b903a0 discovery and package readback matched
+ChupathingyCE 0b53ca82180a, SDL, Preview 68 and its notices. The old
+catalog omits nightly document hashes. Independent file hashes matched
+both new ark_component.h pins. Win64 server_mode.c compiled. The Python
+fixture in two existing folders distinguished unpinned from verified
+documents, rejected partial pins, changed notices, orphan ODST notices
+and inconsistent Preview metadata. No new gameplay or installed catalog
+claim. Discovery peak commit 632.9 MiB, compile 38.9 MiB.
+
 ## Interrupted notice publication
 
 Executable-only updates retain verified notice links in the recovery

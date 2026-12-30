@@ -5,6 +5,8 @@
 #include <string.h>
 #define ARK_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
 #define ARK_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
+#define ARK_LICENSE_SHA256 "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
+#define ARK_NOTICES_SHA256 "aedf529b404ecb1c8b686aef247f9efb58e183c52eb0839e97f6cbc972de83c8"
 /* Private Win64 build for offline ODST and optional Halo 2/3 Preview.
  * Keep the official Ark package for setup and default launches.
  * Build from this base plus tools/ark-patches in order. */

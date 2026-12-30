@@ -811,6 +811,20 @@ def test_ark_package_readback(tmp_path):
     catalog["compatibility_components"].append(dict(entry, mode="halo3odst"))
     result = installed_ark(tmp_path, catalog)
     assert result["status"] == "verified" and result["modes"] == ["halo3", "halo3odst"]
+    assert not result["documentationVerified"]
+    for mode in catalog["compatibility_components"]:
+        mode.update(license_sha256=file_checksum(ark / "LICENSE.txt"),
+                    notices_sha256=file_checksum(ark / "THIRD-PARTY-NOTICES.txt"))
+    assert installed_ark(tmp_path, catalog)["documentationVerified"]
+    incomplete = entry.pop("notices_sha256")
+    with pytest.raises(ValueError, match="Incomplete Ark license"):
+        installed_ark(tmp_path, catalog)
+    entry["notices_sha256"] = incomplete
+    for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
+        (ark / name).write_text("wrong package")
+        result = installed_ark(tmp_path, catalog)
+        assert result["status"] == "mismatch" and not result["documentationVerified"]
+        (ark / name).write_text(name)
     alternate = ark / "forerunner-odst.exe"
     catalog["compatibility_components"][1]["offline_component"] = dict(
         path="Ark/forerunner-odst.exe", sdl_sha256=entry["sdl_sha256"], sha256=entry["sha256"])
@@ -821,6 +835,8 @@ def test_ark_package_readback(tmp_path):
     (ark / "odst/THIRD-PARTY-NOTICES.txt").write_text("notices")
     catalog["compatibility_components"][1]["offline_component"]["notices_sha256"] = file_checksum(
         ark / "odst/THIRD-PARTY-NOTICES.txt")
+    alternate.unlink()
+    assert installed_ark(tmp_path, catalog)["status"] == "mismatch"
     alternate.write_text("chupathingy.exe")
     result = installed_ark(tmp_path, catalog)
     assert result["status"] == "verified" and result["odst_sha256"] == entry["sha256"]

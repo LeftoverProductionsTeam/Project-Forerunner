@@ -552,6 +552,8 @@ static void print_spark_capabilities(void)
 		server_json_string(&json, "revision", ARK_REVISION);
 		server_json_string(&json, "path", "Ark/chupathingy.exe");
 		server_json_string(&json, "sha256", ARK_EXE_SHA256);
+		server_json_string(&json, "license_sha256", ARK_LICENSE_SHA256);
+		server_json_string(&json, "notices_sha256", ARK_NOTICES_SHA256);
 		server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
 		server_json_boolean(&json, "live_edit", 0);
 		server_json_boolean(&json, "native_compile", 0);
