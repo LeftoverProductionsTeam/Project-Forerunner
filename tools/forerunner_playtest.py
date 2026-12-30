@@ -196,7 +196,7 @@ def playtest_directory(root):
     return current
 
 
-def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None):
+def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None, staged_notices=None):
     build = root / "build"
     current = playtest_directory(root)
     stage = stage.absolute()
@@ -247,7 +247,7 @@ def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None
     if reserve > 4 * GIB:
         raise ValueError("Playtest replacement exceeds its 4 GiB scratch allowance")
     with scratch_admission(root, reserve):
-        install_payload(root, build, current, stage, pins, odst_previous=odst_previous)
+        install_payload(root, build, current, stage, pins, odst_previous=odst_previous, staged_notices=staged_notices)
 
 
 def recovery_identity(path):
@@ -352,7 +352,7 @@ def _restore_executable_pair(current, rollback, replacement, record, refused):
         print("Restored the original Latest executable pair after an interrupted update.", flush=True)
 
 
-def install_payload(root, build, current, stage, pins, *, odst_previous=None):
+def install_payload(root, build, current, stage, pins, *, odst_previous=None, staged_notices=None):
     temporary = build / "playtest-promotion"
     try:
         temporary.mkdir()
@@ -457,6 +457,9 @@ def install_payload(root, build, current, stage, pins, *, odst_previous=None):
             target = current / name
             if linked_path(target) or file_checksum(target) != expected.lower():
                 raise ValueError(f"Post-install verification failed for {name}. Restoring previous files.")
+        # Keep the original binaries until notice publication and readback succeed.
+        if staged_notices:
+            install_runtime_notices(staged_notices)
     except BaseException:
         # One locked or externally replaced file must not prevent restoring
         # the remaining payload. Keep the sealed originals for manual recovery.
@@ -695,6 +698,8 @@ def stage_runtime_notices(current, stage, revision, provider_sha=None):
                 raise ValueError(f"Preserving unrecognized notice file: {destination}")
             before = destination.read_bytes()
             if before == content:
+                digest = hashlib.sha256(before).hexdigest()
+                staged[destination] = (None, digest, digest)
                 continue
             payload, sep, checksum = before.rpartition(marker)
             if (name != notices.NAME or not sep or not payload.startswith(b"THIRD-PARTY NOTICES\n")
@@ -708,19 +713,61 @@ def stage_runtime_notices(current, stage, revision, provider_sha=None):
     return staged
 
 
-def install_runtime_notices(staged):
-    """Only replace this updater's unchanged notices. Leave executable recovery independent."""
+def validate_runtime_notices(staged):
+    """Check the entire notice set before promoting binaries or publishing documents."""
     for destination, (candidate, previous, digest) in staged.items():
-        if linked_path(destination) or linked_path(candidate) or file_checksum(candidate) != digest:
-            raise ValueError(f"License material changed during validation: {destination}")
-        if previous is None:
-            os.link(candidate, destination)
-        elif file_checksum(destination) == previous:
-            os.replace(candidate, destination)
-        else:
+        if linked_path(destination) or (previous is None and os.path.lexists(destination)):
             raise ValueError(f"Preserving changed notice: {destination}")
-        if file_checksum(destination) != digest:
-            raise ValueError(f"Notice readback failed: {destination}")
+        if previous is not None and (not destination.is_file() or file_checksum(destination) != previous):
+            raise ValueError(f"Preserving changed notice: {destination}")
+        if candidate is not None and (linked_path(candidate) or not candidate.is_file()
+                                      or file_checksum(candidate) != digest):
+            raise ValueError(f"License material changed during validation: {destination}")
+
+
+def install_runtime_notices(staged):
+    """Publish notices together, preserving edits made during publication."""
+    validate_runtime_notices(staged)
+    published = []
+    try:
+        for destination, (candidate, previous, digest) in staged.items():
+            if candidate is None:
+                continue
+            if linked_path(destination) or linked_path(candidate) or file_checksum(candidate) != digest:
+                raise ValueError(f"License material changed during validation: {destination}")
+            identity = candidate.stat()
+            backup = None
+            if previous is None:
+                os.link(candidate, destination)
+            else:
+                backup = candidate.with_name(candidate.name + ".previous")
+                os.link(destination, backup)
+                # The disposable stage owns this link until its normal cleanup.
+                if (linked_path(backup) or file_checksum(backup) != previous
+                        or linked_path(destination) or not backup.samefile(destination)):
+                    raise ValueError(f"Preserving changed notice: {destination}")
+                os.replace(candidate, destination)
+            published.append((destination, identity, digest, backup))
+            if file_checksum(destination) != digest:
+                raise ValueError(f"Notice readback failed: {destination}")
+    except BaseException:
+        failures = []
+        for destination, identity, digest, backup in reversed(published):
+            try:
+                if (linked_path(destination) or not os.path.samestat(destination.stat(), identity)
+                        or file_checksum(destination) != digest):
+                    raise OSError("notice changed after publication")
+                if backup is None:
+                    destination.unlink()
+                else:
+                    if linked_path(backup) or file_checksum(backup) != staged[destination][1]:
+                        raise OSError("notice backup changed")
+                    os.replace(backup, destination)
+            except OSError as exc:
+                failures.append(f"{destination}: {exc}")
+        if failures:
+            raise RuntimeError("Notice recovery needs attention. " + "; ".join(failures))
+        raise
 
 
 def verify_and_install_windows64(root, *, source=None, odst_payload=None):
@@ -851,11 +898,10 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                 raise ValueError(f"Installed content changed during validation: {path}. Restart Update Latest.")
         if source is not None and update_source(root) != source:
             raise ValueError("Source changed during validation. Latest was not changed.")
+        validate_runtime_notices(staged_notices)
+        if staged_notices:
+            promotion["staged_notices"] = staged_notices
         promote(root, stage, pins, **promotion)
-        try:
-            install_runtime_notices(staged_notices)
-        except (OSError, ValueError) as exc:
-            raise RuntimeError(f"Runtime installed. License update needs attention: {exc}") from exc
 
 
 def launch_private_extraction(root, manifest, export=None, renderer="gl", lighting=False):

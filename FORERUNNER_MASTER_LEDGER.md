@@ -34,6 +34,19 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Windows updater interruption and license publication
+
+At 484e974903, guarded child processes exited before either replacement,
+between names, after both and during a second interruption before and
+after the recovery replace. All five cases retained changed settings and
+the expected matching pair. Peak child commit 19.5 MiB. Follow-up notice
+transaction passed successful publication, locked notice, edited license
+and injected readback failure with the expected binaries and documents.
+Tests mapped install_payload and recovery to five existing empty folders,
+substituting directory management and idle detection. All folders empty
+afterwards. Full packaging, installed promotion and process interruption
+during notice publication are still unverified.
+
 ## Interrupted executable recovery
 
 Windows isolated recovery helper passed both split directions and four

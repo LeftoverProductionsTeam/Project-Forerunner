@@ -1150,6 +1150,33 @@ def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     install(b"second")
     replace = os.replace
 
+    notice = current / "THIRD-PARTY-NOTICES.txt"
+    candidate = stage / notice.name
+    notice.write_bytes(b"previous")
+    candidate.write_bytes(b"updated")
+    license_file = current / "LICENSE.txt"
+    license_source = stage / license_file.name
+    license_source.write_bytes(b"license")
+    plan = {license_file: (license_source, None, p.file_checksum(license_source)),
+            notice: (candidate, p.file_checksum(notice), p.file_checksum(candidate))}
+
+    def fail_notice(src, dest):
+        if dest == notice:
+            assert (current / "forerunner.exe").read_bytes() == b"third"
+            raise PermissionError("notice locked")
+        replace(src, dest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", fail_notice)
+        binary = stage / "halo.exe"
+        binary.write_bytes(b"third")
+        with pytest.raises(PermissionError, match="notice locked"):
+            p.install_payload(tmp_path, build, current, stage, {"halo.exe": p.file_checksum(binary)},
+                              staged_notices=plan)
+    assert not license_file.exists()
+    assert notice.read_bytes() == b"previous"
+    assert all((current / name).read_bytes() == b"second" for name in ("halo.exe", "forerunner.exe"))
+
     def locked(src, dest):
         if dest.name == "forerunner.exe":
             raise PermissionError("locked")
@@ -1598,12 +1625,13 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     monkeypatch.setattr(p, "require_idle_playtest", lambda *args: None)
     monkeypatch.setattr(p.subprocess, "run", admit)
     monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
-    monkeypatch.setattr(p, "promote", lambda *args: promotions.append(args))
+    monkeypatch.setattr(p, "promote", lambda *args, **kwargs: promotions.append((*args, kwargs)))
     if change in ("none", "provider", "pinned", "tint"):
         p.verify_and_install_windows64(tmp_path, source=source if change in ("pinned", "tint") else None)
         assert len(promotions) == 1
         expected = {"halo.exe", *p.OPENREMIX_FILES} if change in ("provider", "tint") else {"halo.exe"}
         assert set(promotions[0][2]) == expected
+        assert bool(promotions[0][3].get("staged_notices")) == (change in ("pinned", "tint"))
     elif change.startswith("tint"):
         with pytest.raises(ValueError, match="notice mismatch" if change == "tint_bad_notice" else "specular tint"):
             p.verify_and_install_windows64(tmp_path, source=source)
