@@ -8,6 +8,7 @@ Game type files as the game's gametypes, and back (server_gametype_variant.h).
 
 #include "cseries.h"
 #include "game/game_engine.h"
+#include "../../port/linux/game/game_modes.h"
 #include "server_config.h"
 #include "server_gametype_variant.h"
 
@@ -111,6 +112,7 @@ void server_gametype_variant_apply(
 			break;
 		case SERVER_GAMETYPE_FRIENDLY_FIRE: options->friendly_fire = (short)value; break;
 		case SERVER_GAMETYPE_FRIENDLY_FIRE_PENALTY: options->friendly_fire_penalty = (short)value; break;
+		case SERVER_GAMETYPE_FORCE_TEAM_SPAWNS: options->force_team_spawns = value != 0; break;
 		case SERVER_GAMETYPE_AUTO_BALANCE: options->auto_team_balance = value ? TRUE : FALSE; break;
 		case SERVER_GAMETYPE_VEHICLE_RESPAWN: options->vehicle_respawn_time = (short)value; break;
 		/* ChupathingyCE e0f135435a (Milenko), OpenCE saved gametype flag. */
@@ -126,6 +128,14 @@ void server_gametype_variant_apply(
 		case SERVER_GAMETYPE_CTF_FLAG_MUST_RESET: engine->ctf.flag_must_reset = value ? TRUE : FALSE; break;
 		case SERVER_GAMETYPE_CTF_FLAG_AT_HOME_TO_SCORE: engine->ctf.flag_at_home_to_score = value ? TRUE : FALSE; break;
 		case SERVER_GAMETYPE_CTF_RESET_ON_CAPTURE: engine->ctf.reset_on_capture = value ? TRUE : FALSE; break;
+		case SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES: options->infection_initial_zombies = (byte)value; break;
+		case SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED: options->infection_zombie_speed = (byte)value; break;
+		case SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE: options->infection_skull_damage = (byte)value; break;
+		case SERVER_GAMETYPE_INFECTION_RESPAWN_TIME: options->infection_respawn_time = (byte)value; break;
+		case SERVER_GAMETYPE_INFECTION_COUNTDOWN: options->infection_countdown = (byte)value; break;
+		case SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS: options->infection_zombie_shields = (byte)value; break;
+		case SERVER_GAMETYPE_GUN_GAME_ORDER: options->gun_game_order = (byte)value; break;
+		case SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES: options->gun_game_melee_demotes = (byte)value; break;
 		case SERVER_GAMETYPE_SLAYER_DEATH_BONUS: engine->slayer.no_death_bonus = value ? FALSE : TRUE; break;
 		case SERVER_GAMETYPE_SLAYER_KILL_PENALTY: engine->slayer.no_kill_penalty = value ? FALSE : TRUE; break;
 		case SERVER_GAMETYPE_SLAYER_KILL_IN_ORDER: engine->slayer.kill_in_order = value ? TRUE : FALSE; break;
@@ -217,6 +227,7 @@ long server_gametype_variant_value(
 	case SERVER_GAMETYPE_FRIENDS_ON_SCREEN: return TEST_FLAG(flags, _game_variant_allow_friendly_navpoints_bit);
 	case SERVER_GAMETYPE_FRIENDLY_FIRE: return options->friendly_fire;
 	case SERVER_GAMETYPE_FRIENDLY_FIRE_PENALTY: return options->friendly_fire_penalty;
+	case SERVER_GAMETYPE_FORCE_TEAM_SPAWNS: return options->force_team_spawns != 0;
 	case SERVER_GAMETYPE_AUTO_BALANCE: return options->auto_team_balance != 0;
 	case SERVER_GAMETYPE_VEHICLE_RESPAWN: return options->vehicle_respawn_time;
 	case SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY: return TEST_FLAG(flags, _game_variant_enemy_vehicle_entry_bit) != 0;
@@ -227,6 +238,14 @@ long server_gametype_variant_value(
 	case SERVER_GAMETYPE_CTF_FLAG_MUST_RESET: return engine->ctf.flag_must_reset != 0;
 	case SERVER_GAMETYPE_CTF_FLAG_AT_HOME_TO_SCORE: return engine->ctf.flag_at_home_to_score != 0;
 	case SERVER_GAMETYPE_CTF_RESET_ON_CAPTURE: return engine->ctf.reset_on_capture != 0;
+	case SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES: return options->infection_initial_zombies;
+	case SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED: return options->infection_zombie_speed;
+	case SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE: return options->infection_skull_damage;
+	case SERVER_GAMETYPE_INFECTION_RESPAWN_TIME: return options->infection_respawn_time;
+	case SERVER_GAMETYPE_INFECTION_COUNTDOWN: return options->infection_countdown;
+	case SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS: return options->infection_zombie_shields;
+	case SERVER_GAMETYPE_GUN_GAME_ORDER: return options->gun_game_order;
+	case SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES: return options->gun_game_melee_demotes;
 	case SERVER_GAMETYPE_SLAYER_DEATH_BONUS: return !engine->slayer.no_death_bonus;
 	case SERVER_GAMETYPE_SLAYER_KILL_PENALTY: return !engine->slayer.no_kill_penalty;
 	case SERVER_GAMETYPE_SLAYER_KILL_IN_ORDER: return engine->slayer.kill_in_order != 0;
@@ -254,17 +273,30 @@ long server_gametype_variant_value(
 	return 0;
 }
 
+void server_gametype_defaults(int base, struct game_variant *variant, struct game_variant_options *options)
+{
+	if (base < 0 || base >= server_builtin_count)
+		base = 0;
+	if (game_modes_gametype_by_name(server_builtins[base].name, variant, options))
+		return;
+	game_engine_get_variant_by_name(variant, server_builtins[base].name);
+	game_variant_options_default(variant, options);
+}
+
+long server_gametype_rule_default(int base, short field)
+{
+	struct game_variant variant;
+	struct game_variant_options options;
+	server_gametype_defaults(base, &variant, &options);
+	return server_gametype_variant_value(field, &variant, &options);
+}
+
 void server_gametype_variant_build(
 	struct server_gametype const *gametype,
 	struct game_variant *variant,
 	struct game_variant_options *options)
 {
-	int base = gametype->values[SERVER_GAMETYPE_BASE];
-
-	if (base < 0 || base >= server_builtin_count)
-		base = 0;
-	game_engine_get_variant_by_name(variant, server_builtins[base].name);
-	game_variant_options_default(variant, options);
+	server_gametype_defaults(gametype->values[SERVER_GAMETYPE_BASE], variant, options);
 	server_gametype_variant_apply(gametype, variant, options);
 }
 
@@ -278,13 +310,19 @@ int server_gametype_variant_base(
 	{
 		struct game_variant base;
 
-		if (server_builtins[index].engine != variant->game_engine_index)
+		if (server_builtins[index].engine != variant->game_engine_index || server_builtins[index].opence)
 			continue;
 		if (first < 0)
 			first = index;
 		game_engine_get_variant_by_name(&base, server_builtins[index].name);
-		if (!base.universal_variant.teams == !variant->universal_variant.teams)
+		/* A renamed stock variant still carries its native rules. Prefer
+		 * an exact preset over the first engine/team match. */
+		if (!memcmp(&base.universal_variant, &variant->universal_variant, sizeof(base.universal_variant)) &&
+			!memcmp(&base.game_engine_variant, &variant->game_engine_variant, sizeof(base.game_engine_variant)))
 			return index;
+		if (server_builtins[first].default_teams != !!variant->universal_variant.teams &&
+			!base.universal_variant.teams == !variant->universal_variant.teams)
+			first = index;
 	}
 	return first < 0 ? 0 : first;
 }
@@ -302,6 +340,20 @@ void server_gametype_variant_capture(
 	short field;
 	long index;
 
+	/* A custom display name cannot identify a Slayer-derived preset. */
+	if (options->mode != _game_mode_none || options->hardcore)
+	{
+		for (index = 0; index < server_builtin_count; index++)
+		{
+			if (server_builtins[index].engine == engine &&
+				game_modes_gametype_by_name(server_builtins[index].name, &base_variant, &base_options) &&
+				base_options.mode == options->mode && base_options.hardcore == options->hardcore)
+			{
+				base = (int)index;
+				break;
+			}
+		}
+	}
 	csmemset(gametype, 0, sizeof(*gametype));
 	gametype->values[SERVER_GAMETYPE_BASE] = base;
 	gametype->set[SERVER_GAMETYPE_BASE] = TRUE;
@@ -316,13 +368,15 @@ void server_gametype_variant_capture(
 	}
 	gametype->title[index] = 0;
 	gametype->set[SERVER_GAMETYPE_NAME] = gametype->title[0] != 0;
-	game_engine_get_variant_by_name(&base_variant, server_builtins[base].name);
-	game_variant_options_default(&base_variant, &base_options);
+	server_gametype_defaults(base, &base_variant, &base_options);
 	for (field = SERVER_GAMETYPE_SCORE_LIMIT; field < SERVER_GAMETYPE_FIELDS; field++)
 	{
 		long value;
 
-		if (server_gametype_fields[field].engine && server_gametype_fields[field].engine != engine)
+		if (!server_mode_field_allowed(base, field) ||
+			(server_gametype_fields[field].engine && server_gametype_fields[field].engine != engine))
+			continue;
+		if (field == SERVER_GAMETYPE_FORCE_TEAM_SPAWNS && !variant->universal_variant.teams)
 			continue;
 		value = server_gametype_variant_value(field, variant, options);
 		if (value == server_gametype_variant_value(field, &base_variant, &base_options) || !field_holds(field, &value))

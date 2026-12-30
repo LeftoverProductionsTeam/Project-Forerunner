@@ -1555,6 +1555,16 @@ static void test_server_config(int rounds)
 	CHECK(server_gametype_format(&gametype, "oddball50", text, sizeof(text)) > 0);
 	CHECK(server_gametype_parse(text, strlen(text), &gametype, error, sizeof(error)) &&
 		gametype.values[SERVER_GAMETYPE_SCORE_LIMIT] == 50);
+	{
+		const char *bad[] = { "base = \"infection\"\nteams = false\n", "base = \"gun_game\"\nteams = true\n",
+			"base = \"hardcore_ctf\"\nteams = false\n" };
+		int i;
+		for (i = 0; i < 3; ++i)
+		{
+			CHECK(!server_gametype_parse(bad[i], strlen(bad[i]), &gametype, error, sizeof(error)));
+			CHECK(strstr(error, i == 1 ? "requires teams = false" : "requires teams = true"));
+		}
+	}
 	CHECK(!server_gametype_parse("score_limit = 50\n", 17, &gametype, error, sizeof(error)));
 	CHECK(!server_gametype_parse("base = \"oddball\"\nscore_limit = 100000\n", 38, &gametype, error, sizeof(error)));
 	CHECK(!server_gametype_parse("base = \"oddball\"\nnothing = 1\n", 29, &gametype, error, sizeof(error)));
@@ -1602,7 +1612,8 @@ static void random_gametype(struct server_gametype *gametype)
 	{
 		const struct server_gametype_field *description = &server_gametype_fields[field];
 
-		if ((description->engine && description->engine != engine) || random_next() % 3 == 0)
+		if (!server_mode_field_allowed(gametype->values[SERVER_GAMETYPE_BASE], field) ||
+			(description->engine && description->engine != engine) || random_next() % 3 == 0)
 			continue;
 		switch (description->kind)
 		{
@@ -1619,9 +1630,15 @@ static void random_gametype(struct server_gametype *gametype)
 		}
 		gametype->set[field] = 1;
 	}
-	/* (capture the flag is played in teams) */
-	if (engine == SERVER_ENGINE_CTF && gametype->set[SERVER_GAMETYPE_TEAMS])
-		gametype->values[SERVER_GAMETYPE_TEAMS] = 1;
+	if (gametype->set[SERVER_GAMETYPE_TEAMS])
+	{
+		int required = server_builtin_teams(gametype->values[SERVER_GAMETYPE_BASE]);
+		if (required >= 0)
+			gametype->values[SERVER_GAMETYPE_TEAMS] = required;
+	}
+	if (!(gametype->set[SERVER_GAMETYPE_TEAMS] ? gametype->values[SERVER_GAMETYPE_TEAMS] :
+		server_builtins[gametype->values[SERVER_GAMETYPE_BASE]].default_teams))
+		gametype->values[SERVER_GAMETYPE_FORCE_TEAM_SPAWNS] = 0;
 }
 
 static int gametypes_equal(const struct server_gametype *a, const struct server_gametype *b)
@@ -1651,6 +1668,20 @@ static void test_gametype_files(int rounds)
 		"[items]\nloadout = \"custom\"\nprimary_weapon = \"pistol\"\nsecondary_weapon = \"assault_rifle\"\n\n"
 		"[vehicles]\nred = \"pc\"\nblue = \"custom\"\nblue_ghost = 4\nenemy_vehicle_entry = true\n";
 	int index;
+
+	/* Host choices and server names must address the same native preset. */
+	CHECK(server_gametype_fields[SERVER_GAMETYPE_BASE].choice_count == server_builtin_count);
+	for (index = 0; index < server_builtin_count; index++)
+	{
+		const char *base = server_builtins[index].name;
+		CHECK(server_builtin_find(base) == index);
+		snprintf(text, sizeof(text), "base = \"%s\"\n", base);
+		CHECK(server_gametype_parse(text, strlen(text), &read, error, sizeof(error)));
+		CHECK(read.values[SERVER_GAMETYPE_BASE] == index);
+		CHECK(server_gametype_format(&read, "custom", again, sizeof(again)) > 0);
+		CHECK(server_gametype_parse(again, strlen(again), &back, error, sizeof(error)));
+		CHECK(gametypes_equal(&read, &back));
+	}
 
 	/* a file a server wrote, as the game reads it, and written back by the
 	game, as the server reads that: the same settings */

@@ -3,6 +3,15 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Desktop and dedicated match rules
+
+Win64 compiled five desktop and three dedicated units using the existing
+common generated tag header. The native control fixture passed 20,225
+gametype checks and 29 configuration checks. A focused Win64 parser and
+variant apply/readback run matched team starts, six Infection fields and
+both Gun Game fields. It supplied zeroed variant storage, so preset default
+construction, interactive menu and live dedicated rotation remain open.
+
 ## Late-join region ordering
 
 Win64 network_distributed.c compiled. Four Win32 BSP cases passed, including

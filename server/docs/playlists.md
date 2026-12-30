@@ -16,6 +16,10 @@ damnation        team_slayer
 chillout         slayer
 ```
 
+## Desktop gametype import conflicts
+
+Give each imported gametype a distinct display name. The desktop importer compares names without regard to ASCII case. Two files with the same display name are skipped until you rename one, even if their filenames differ. Without an explicit name only the first 11 characters of the file stem are displayed. After an external edit, reload the menu before saving. Keep a copy of edits until both the native profile and TOML file have been saved.
+
 ## Maps
 
 **The Xbox maps**, in the data folder's `maps/`: `beavercreek` (Battle
@@ -119,7 +123,11 @@ starts. See [docs/playlist-maps.md](../../docs/playlist-maps.md).
 
 `slayer`, `team_slayer`, `ctf`, `ironctf`, `king`, `team_king`, `oddball`,
 `team_oddball`, `race`, `team_race`, `rally`, `elimination`, `stalker`,
-`accumulation`, `bomb`, `grifball`, `grifball_open_pitch`.
+`accumulation`, `bomb`, `grifball`, `grifball_open_pitch`,
+`slayer_pro`, `phantoms`, `endurance`, `rockets`, `snipers`, `ctf_pro`,
+`invasion`, `reverse_tag`, `juggernaut`, `king_pro`, `crazy_king`, `team_rally`,
+`swat`, `infection`, `gun_game`, `hardcore`, `hardcore_ctf`,
+`hardcore_oddball` and `hardcore_king`.
 
 ### Bomb and Grifball
 
@@ -208,6 +216,12 @@ and changed with `sv_gametype_set <name> <setting> <value>` (or by hand),
 are game types a playlist names like a built-in's. A file names its base,
 a built-in game type, and the settings it changes: those of the game's own
 editor, and score limits past its caps (up to 9999).
+
+Existing files sharing a name with one of the added classic or OpenCE
+presets take priority in the admin playlist. For example, a playlist
+using rockets will still play an existing admin/gametypes/rockets.toml.
+Inside a file, base = "rockets" always selects the native Rockets rules.
+The original 17 reserved names keep their previous priority.
 
 ```toml
 # admin/gametypes/oddball50.toml

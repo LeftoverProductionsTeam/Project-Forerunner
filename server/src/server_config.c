@@ -16,23 +16,42 @@ text the control API was sent.
 
 const struct server_builtin server_builtins[] =
 {
-	{ "slayer", SERVER_ENGINE_SLAYER },
-	{ "team_slayer", SERVER_ENGINE_SLAYER },
-	{ "elimination", SERVER_ENGINE_SLAYER },
-	{ "ctf", SERVER_ENGINE_CTF },
-	{ "ironctf", SERVER_ENGINE_CTF },
-	{ "king", SERVER_ENGINE_KING },
-	{ "team_king", SERVER_ENGINE_KING },
-	{ "oddball", SERVER_ENGINE_ODDBALL },
-	{ "team_oddball", SERVER_ENGINE_ODDBALL },
-	{ "stalker", SERVER_ENGINE_ODDBALL },
-	{ "accumulation", SERVER_ENGINE_ODDBALL },
-	{ "race", SERVER_ENGINE_RACE },
-	{ "team_race", SERVER_ENGINE_RACE },
-	{ "rally", SERVER_ENGINE_RACE },
-	{ "bomb", SERVER_ENGINE_BOMB },
-	{ "grifball", SERVER_ENGINE_BOMB },
-	{ "grifball_open_pitch", SERVER_ENGINE_BOMB },
+	{ "slayer", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "team_slayer", SERVER_ENGINE_SLAYER, 1, 0 },
+	{ "elimination", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "ctf", SERVER_ENGINE_CTF, 1, 0 },
+	{ "ironctf", SERVER_ENGINE_CTF, 1, 0 },
+	{ "king", SERVER_ENGINE_KING, 0, 0 },
+	{ "team_king", SERVER_ENGINE_KING, 1, 0 },
+	{ "oddball", SERVER_ENGINE_ODDBALL, 0, 0 },
+	{ "team_oddball", SERVER_ENGINE_ODDBALL, 1, 0 },
+	{ "stalker", SERVER_ENGINE_ODDBALL, 0, 0 },
+	{ "accumulation", SERVER_ENGINE_ODDBALL, 0, 0 },
+	{ "race", SERVER_ENGINE_RACE, 0, 0 },
+	{ "team_race", SERVER_ENGINE_RACE, 1, 0 },
+	{ "rally", SERVER_ENGINE_RACE, 0, 0 },
+	{ "bomb", SERVER_ENGINE_BOMB, 1, 0 },
+	{ "grifball", SERVER_ENGINE_BOMB, 1, 0 },
+	{ "grifball_open_pitch", SERVER_ENGINE_BOMB, 1, 0 },
+	{ "swat", SERVER_ENGINE_SLAYER, 1, 1 },
+	{ "infection", SERVER_ENGINE_SLAYER, 1, 1 },
+	{ "gun_game", SERVER_ENGINE_SLAYER, 0, 1 },
+	{ "hardcore", SERVER_ENGINE_SLAYER, 1, 1 },
+	{ "hardcore_ctf", SERVER_ENGINE_CTF, 1, 1 },
+	{ "hardcore_oddball", SERVER_ENGINE_ODDBALL, 1, 1 },
+	{ "hardcore_king", SERVER_ENGINE_KING, 1, 1 },
+	{ "slayer_pro", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "phantoms", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "endurance", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "rockets", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "snipers", SERVER_ENGINE_SLAYER, 0, 0 },
+	{ "ctf_pro", SERVER_ENGINE_CTF, 1, 0 },
+	{ "invasion", SERVER_ENGINE_CTF, 1, 0 },
+	{ "reverse_tag", SERVER_ENGINE_ODDBALL, 0, 0 },
+	{ "juggernaut", SERVER_ENGINE_ODDBALL, 0, 0 },
+	{ "king_pro", SERVER_ENGINE_KING, 0, 0 },
+	{ "crazy_king", SERVER_ENGINE_KING, 0, 0 },
+	{ "team_rally", SERVER_ENGINE_RACE, 1, 0 },
 };
 
 const int server_builtin_count = (int)(sizeof(server_builtins) / sizeof(server_builtins[0]));
@@ -48,6 +67,25 @@ static const struct server_choice base_choices[] =
 	{ "team_king", 6 }, { "oddball", 7 }, { "team_oddball", 8 }, { "stalker", 9 }, { "accumulation", 10 },
 	{ "race", 11 }, { "team_race", 12 }, { "rally", 13 }, { "bomb", 14 }, { "grifball", 15 },
 	{ "grifball_open_pitch", 16 },
+	{ "swat", 17 },
+	{ "infection", 18 },
+	{ "gun_game", 19 },
+	{ "hardcore", 20 },
+	{ "hardcore_ctf", 21 },
+	{ "hardcore_oddball", 22 },
+	{ "hardcore_king", 23 },
+	{ "slayer_pro", 24 },
+	{ "phantoms", 25 },
+	{ "endurance", 26 },
+	{ "rockets", 27 },
+	{ "snipers", 28 },
+	{ "ctf_pro", 29 },
+	{ "invasion", 30 },
+	{ "reverse_tag", 31 },
+	{ "juggernaut", 32 },
+	{ "king_pro", 33 },
+	{ "crazy_king", 34 },
+	{ "team_rally", 35 },
 };
 
 /* (game_engine.c's game_engine_weapons) */
@@ -115,6 +153,11 @@ static const struct server_choice team_scoring_choices[] = { { "minimum", 0 }, {
 with) */
 static const struct server_choice bomb_traits_choices[] = { { "none", 0 }, { "grifball", 1 }, { "open_pitch", 2 } };
 
+static const struct server_choice gun_order_choices[] =
+{
+	{ "strongest_first", 0 }, { "weakest_first", 1 }, { "random", 2 },
+};
+
 #define SECONDS(maximum) SERVER_FIELD_INTEGER, 0, (maximum), NO_CHOICES
 #define BOOLEAN SERVER_FIELD_BOOLEAN, 0, 1, NO_CHOICES
 #define CHOICE(array) SERVER_FIELD_CHOICE, 0, 0, CHOICES(array)
@@ -125,7 +168,7 @@ const struct server_gametype_field server_gametype_fields[SERVER_GAMETYPE_FIELDS
 	{ "name", SERVER_FIELD_STRING, 0, SERVER_GAMETYPE_TITLE_SIZE - 1, NO_CHOICES, 0, "Name in the game", "11 characters" },
 	{ "base", CHOICE(base_choices), 0, "Built-in game type it starts from", NULL },
 	{ "score_limit", SERVER_FIELD_INTEGER, 1, SERVER_SCORE_LIMIT_MAXIMUM, NO_CHOICES, 0, "Score limit",
-		"kills, captures, laps; minutes for Oddball and King" },
+		"kills, captures, laps or points; minutes for timed Oddball and King" },
 	{ "time_limit", SERVER_FIELD_INTEGER, 0, 1440, NO_CHOICES, 0, "Time limit", "minutes; 0: none" },
 	{ "teams", BOOLEAN, 0, "Teams", NULL },
 
@@ -202,6 +245,15 @@ const struct server_gametype_field server_gametype_fields[SERVER_GAMETYPE_FIELDS
 		"no weapons, grenades or powerups; the map's energy sword if it has one" },
 	{ "bomb.traits", CHOICE(bomb_traits_choices), SERVER_ENGINE_BOMB, "Player traits",
 		"grifball: one hit kills, the carrier fast and overshielded" },
+	{ "slayer.infection_initial_zombies", SERVER_FIELD_INTEGER, 1, 16, NO_CHOICES, SERVER_ENGINE_SLAYER, "Initial zombies", NULL },
+	{ "slayer.infection_zombie_speed", SERVER_FIELD_INTEGER, 100, 200, NO_CHOICES, SERVER_ENGINE_SLAYER, "Zombie speed", "percent" },
+	{ "slayer.infection_skull_damage", SERVER_FIELD_INTEGER, 100, 250, NO_CHOICES, SERVER_ENGINE_SLAYER, "Skull damage", "percent" },
+	{ "slayer.infection_respawn_time", SERVER_FIELD_INTEGER, 1, 30, NO_CHOICES, SERVER_ENGINE_SLAYER, "Zombie respawn", "seconds" },
+	{ "slayer.infection_countdown", SERVER_FIELD_INTEGER, 0, 30, NO_CHOICES, SERVER_ENGINE_SLAYER, "Countdown", "seconds" },
+	{ "slayer.infection_zombie_shields", BOOLEAN, SERVER_ENGINE_SLAYER, "Zombie shields", NULL },
+	{ "slayer.gun_game_order", CHOICE(gun_order_choices), SERVER_ENGINE_SLAYER, "Weapon order", NULL },
+	{ "slayer.gun_game_melee_demotes", BOOLEAN, SERVER_ENGINE_SLAYER, "Melee demotion", NULL },
+	{ "options.force_team_spawns", BOOLEAN, 0, "Use team starts", "use CTF starts when both teams have one" },
 };
 
 /* ---------- the settings file's */
@@ -641,6 +693,28 @@ int server_config_name_valid(const char *text)
 	return 1;
 }
 
+int server_mode_field_allowed(int base, int field)
+{
+	if (base < 0 || base >= server_builtin_count)
+		return 0;
+	if (field >= SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES && field <= SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS)
+		return !strcmp(server_builtins[base].name, "infection");
+	if (field == SERVER_GAMETYPE_GUN_GAME_ORDER || field == SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES)
+		return !strcmp(server_builtins[base].name, "gun_game");
+	return 1;
+}
+
+int server_builtin_teams(int base)
+{
+	if (base < 0 || base >= server_builtin_count)
+		return -1;
+	if (server_builtins[base].engine == SERVER_ENGINE_CTF || !strcmp(server_builtins[base].name, "infection"))
+		return 1;
+	if (!strcmp(server_builtins[base].name, "gun_game"))
+		return 0;
+	return -1;
+}
+
 int server_builtin_find(const char *name)
 {
 	int index;
@@ -992,6 +1066,13 @@ int server_gametype_parse(const char *text, size_t length, struct server_gametyp
 	engine = server_builtins[gametype->values[SERVER_GAMETYPE_BASE]].engine;
 	for (field = 0; field < SERVER_GAMETYPE_FIELDS; field++)
 	{
+		if (gametype->set[field] && !server_mode_field_allowed(gametype->values[SERVER_GAMETYPE_BASE], field))
+		{
+			set_error(error, error_size, context.lines[field], "%s requires base %s", server_gametype_fields[field].key,
+				field >= SERVER_GAMETYPE_GUN_GAME_ORDER ? "gun_game" : "infection");
+			memset(gametype, 0, sizeof(*gametype));
+			return 0;
+		}
 		if (gametype->set[field] && server_gametype_fields[field].engine &&
 			server_gametype_fields[field].engine != engine)
 		{
@@ -1005,12 +1086,27 @@ int server_gametype_parse(const char *text, size_t length, struct server_gametyp
 			return 0;
 		}
 	}
-	if (engine == SERVER_ENGINE_CTF && gametype->set[SERVER_GAMETYPE_TEAMS] && !gametype->values[SERVER_GAMETYPE_TEAMS])
+	if (gametype->set[SERVER_GAMETYPE_FORCE_TEAM_SPAWNS] && gametype->values[SERVER_GAMETYPE_FORCE_TEAM_SPAWNS] &&
+		!(gametype->set[SERVER_GAMETYPE_TEAMS] ? gametype->values[SERVER_GAMETYPE_TEAMS] :
+			server_builtins[gametype->values[SERVER_GAMETYPE_BASE]].default_teams))
 	{
-		set_error(error, error_size, context.lines[SERVER_GAMETYPE_TEAMS], "capture the flag is played in teams%s",
-			NULL, NULL);
+		set_error(error, error_size, context.lines[SERVER_GAMETYPE_FORCE_TEAM_SPAWNS],
+			"force_team_spawns requires a team game%s", NULL, NULL);
 		memset(gametype, 0, sizeof(*gametype));
 		return 0;
+	}
+	if (gametype->set[SERVER_GAMETYPE_TEAMS])
+	{
+		int base = gametype->values[SERVER_GAMETYPE_BASE];
+		int required = server_builtin_teams(base);
+		if (required >= 0 && required != gametype->values[SERVER_GAMETYPE_TEAMS])
+		{
+			set_error(error, error_size, context.lines[SERVER_GAMETYPE_TEAMS],
+				required ? "%s requires teams = true" : "%s requires teams = false",
+				server_builtins[base].name, NULL);
+			memset(gametype, 0, sizeof(*gametype));
+			return 0;
+		}
 	}
 	return 1;
 }

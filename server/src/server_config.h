@@ -63,6 +63,8 @@ struct server_builtin
 	const char *name;
 	/* its game engine (game_engine.h's index) */
 	int engine;
+	int default_teams;
+	int opence;
 };
 
 extern const struct server_builtin server_builtins[];
@@ -70,6 +72,9 @@ extern const int server_builtin_count;
 
 /* the built-in game type named so (its index), or -1 */
 int server_builtin_find(const char *name);
+/* 0 for solo only, 1 for teams only, -1 when the host may choose. */
+int server_builtin_teams(int base);
+int server_mode_field_allowed(int base, int field);
 /* an engine's name ("ctf", "slayer", ...) */
 const char *server_engine_name(int engine);
 
@@ -197,6 +202,16 @@ enum
 	SERVER_GAMETYPE_BOMB_MELEE_ONLY,
 	SERVER_GAMETYPE_BOMB_TRAITS,
 
+	SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES,
+	SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED,
+	SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE,
+	SERVER_GAMETYPE_INFECTION_RESPAWN_TIME,
+	SERVER_GAMETYPE_INFECTION_COUNTDOWN,
+	SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS,
+	SERVER_GAMETYPE_GUN_GAME_ORDER,
+	SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES,
+
+	SERVER_GAMETYPE_FORCE_TEAM_SPAWNS,
 	SERVER_GAMETYPE_FIELDS,
 	/* a side's vehicles, "pc": every one the map places, as Halo PC places
 	them (game_engine.h's VARIANT_VEHICLE_SET_PC); "custom": their counts */

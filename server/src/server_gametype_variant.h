@@ -22,6 +22,11 @@ them */
 void server_gametype_variant_apply(struct server_gametype const *gametype, struct game_variant *variant,
 	struct game_variant_options *options);
 
+void server_gametype_defaults(int base, struct game_variant *variant, struct game_variant_options *options);
+
+/* Native scalar defaults for authoring discovery, before any file overrides. */
+long server_gametype_rule_default(int base, short field);
+
 /* the game a game type makes: its base's variant and PC options, with its
 settings given to them */
 void server_gametype_variant_build(struct server_gametype const *gametype, struct game_variant *variant,

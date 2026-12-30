@@ -447,8 +447,8 @@ boolean server_gametype_build(
 	return TRUE;
 }
 
-/* The desktop file: path keeps the playlist parser for classic bases.
-Only use the dedicated rule vocabulary for the additional OpenCE bases. */
+/* Desktop tries the profile schema first. Its file-only fallback uses
+ * the same native builders and rule validation as dedicated rotation. */
 static int server_gametype_from_text(
 	struct game_variant *variant,
 	struct game_variant_options *options,
@@ -472,8 +472,7 @@ static int server_gametype_from_text(
 	}
 	csmemset(variant, 0, sizeof(*variant));
 	csmemset(options, 0, sizeof(*options));
-	if (title ? !game_modes_gametype_by_name(file.base, variant, options) :
-		!server_gametype_base(file.base, variant, options))
+	if (!server_gametype_base(file.base, variant, options))
 	{
 		snprintf(reason, (size_t)reason_size, "base = \"%s\" is no built-in gametype", file.base);
 		return FALSE;

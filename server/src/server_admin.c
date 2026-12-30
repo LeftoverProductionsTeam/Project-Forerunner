@@ -496,6 +496,24 @@ static boolean keep_playlist(
 
 /* ---------- game types */
 
+/* The original admin names were reserved from the start. Later presets
+ * can collide with existing rotation files. A TOML base always names the
+ * built-in, but a rotation or admin command must still address the file. */
+enum { ORIGINAL_ADMIN_PRESETS = 17 }; /* slayer through grifball_open_pitch */
+static int gametype_builtin_for_play(char const *name)
+{
+	int builtin = server_builtin_find(name);
+	if (builtin >= ORIGINAL_ADMIN_PRESETS)
+	{
+		char path[ADMIN_PATH_SIZE];
+		snprintf(path, sizeof(path), "%s/%s.toml", GAMETYPES_FOLDER, name);
+		errno = 0;
+		if (file_exists(path) || (errno && errno != ENOENT))
+			return -1;
+	}
+	return builtin;
+}
+
 /* whether a game type's file reads right: its settings in gametype, else
 why in problem */
 static boolean gametype_read(
@@ -535,14 +553,13 @@ boolean server_gametype_resolve(
 	long problem_size)
 {
 	static struct server_gametype gametype;
-	int builtin = server_builtin_find(name);
+	int builtin = gametype_builtin_for_play(name);
 
 	if (problem_size > 0)
 		problem[0] = 0;
 	if (builtin >= 0)
 	{
-		game_engine_get_variant_by_name(variant, name);
-		game_variant_options_default(variant, options);
+		server_gametype_defaults(builtin, variant, options);
 		return TRUE;
 	}
 	if (!server_config_name_valid(name))
@@ -1259,6 +1276,18 @@ static char const *field_kind_name(
 	return "string";
 }
 
+/* Use the existing directory snapshot for both listings. */
+static boolean gametype_list_shadowed(long builtin)
+{
+	long index;
+	if (builtin < ORIGINAL_ADMIN_PRESETS)
+		return FALSE;
+	for (index = 0; index < admin_names.count; index++)
+		if (!strcmp(admin_names.names[index], server_builtins[builtin].name))
+			return TRUE;
+	return FALSE;
+}
+
 boolean server_admin_gametypes(
 	struct command_line const *line,
 	boolean json,
@@ -1273,6 +1302,8 @@ boolean server_admin_gametypes(
 		command_output_printf(output, "{\"builtins\": [");
 		for (index = 0; index < server_builtin_count; index++)
 		{
+			if (gametype_list_shadowed(index))
+				continue;
 			command_output_printf(output, "%s{\"name\": \"%s\", \"engine\": \"%s\"}", index ? ", " : "",
 				server_builtins[index].name, server_engine_name(server_builtins[index].engine));
 		}
@@ -1282,16 +1313,19 @@ boolean server_admin_gametypes(
 	{
 		command_output_printf(output, "built in:");
 		for (index = 0; index < server_builtin_count; index++)
-			command_output_printf(output, " %s", server_builtins[index].name);
+			if (!gametype_list_shadowed(index))
+				command_output_printf(output, " %s", server_builtins[index].name);
 		command_output_printf(output, "\ngame type files (%s):\n", GAMETYPES_FOLDER);
 	}
 	for (index = 0; index < admin_names.count; index++)
 	{
 		char const *name = admin_names.names[index];
 		char problem[SERVER_CONFIG_ERROR_SIZE + 64];
-		boolean good = server_builtin_find(name) < 0 && gametype_read(name, &admin_gametype, problem, sizeof(problem));
+		int builtin = server_builtin_find(name);
+		boolean good = (builtin < 0 || builtin >= ORIGINAL_ADMIN_PRESETS) &&
+			gametype_read(name, &admin_gametype, problem, sizeof(problem));
 
-		if (server_builtin_find(name) >= 0)
+		if (builtin >= 0 && builtin < ORIGINAL_ADMIN_PRESETS)
 			snprintf(problem, sizeof(problem), "%s is a built-in's name: the built-in is played", name);
 		if (json)
 		{
@@ -1361,7 +1395,7 @@ boolean server_admin_gametype(
 	struct game_variant variant;
 	struct game_variant_options options;
 	char problem[SERVER_CONFIG_ERROR_SIZE + 64];
-	int builtin = server_builtin_find(name);
+	int builtin = gametype_builtin_for_play(name);
 	int engine;
 	short field;
 	boolean first = TRUE;
@@ -1382,14 +1416,17 @@ boolean server_admin_gametype(
 			command_output_printf(output, "%s\n", problem);
 		return FALSE;
 	}
-	server_gametype_resolve(name, &variant, &options, problem, sizeof(problem));
 	if (builtin >= 0)
 	{
+		server_gametype_defaults(builtin, &variant, &options);
 		admin_gametype.values[SERVER_GAMETYPE_BASE] = builtin;
 		engine = server_builtins[builtin].engine;
 	}
 	else
+	{
+		server_gametype_variant_build(&admin_gametype, &variant, &options);
 		engine = gametype_engine(&admin_gametype);
+	}
 	if (json)
 	{
 		command_output_printf(output, "{\"name\": ");
@@ -1416,7 +1453,8 @@ boolean server_admin_gametype(
 	{
 		char value[48];
 
-		if (server_gametype_fields[field].engine && server_gametype_fields[field].engine != engine)
+		if (!server_mode_field_allowed(admin_gametype.values[SERVER_GAMETYPE_BASE], field) ||
+			(server_gametype_fields[field].engine && server_gametype_fields[field].engine != engine))
 			continue;
 		server_gametype_value_text(field, server_gametype_variant_value(field, &variant, &options), value, sizeof(value));
 		if (json)
@@ -1490,7 +1528,7 @@ static boolean gametype_name_free(
 		command_output_printf(output, "%s is not a game type's name (a-z, 0-9, _ and -, 31 at most)\n", name);
 		return FALSE;
 	}
-	if (server_builtin_find(name) >= 0)
+	if (gametype_builtin_for_play(name) >= 0)
 	{
 		command_output_printf(output, "%s is a built-in game type's name: give yours another\n", name);
 		return FALSE;
@@ -1507,7 +1545,7 @@ boolean server_admin_gametype_new(
 	char const *base = line->words[2];
 	char path[ADMIN_PATH_SIZE];
 	char problem[SERVER_CONFIG_ERROR_SIZE + 64];
-	int builtin = server_builtin_find(base);
+	int builtin = gametype_builtin_for_play(base);
 
 	(void)json;
 	if (!gametype_name_free(name, output))

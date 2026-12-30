@@ -815,6 +815,15 @@ void game_modes_options_sanitize(
 	csmemset(options->reserved, 0, sizeof(options->reserved));
 }
 
+/* Oddball type 2 is the profile's Juggernaut (native Terminator).
+ * It alone bypasses accumulate_score_by_time in game_engine_oddball.c. */
+boolean game_modes_score_in_minutes(struct game_variant const *variant)
+{
+	return variant->game_engine_index == game_engine_king ||
+		(variant->game_engine_index == game_engine_oddball &&
+		 variant->game_engine_variant.oddball.oddball_ball_type != 2);
+}
+
 short game_modes_variant_mode(
 	struct game_variant const *variant,
 	struct game_variant_options const *options)

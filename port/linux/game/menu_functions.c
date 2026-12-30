@@ -6779,7 +6779,8 @@ static void gametype_variant_rules_text(struct game_variant variant, struct game
 		usnprintf(text, size - 1, L"%s\r\nFree for all\r\nA kill with each weapon", kind);
 		break;
 	default:
-		usnprintf(text, size - 1, L"%s\r\n%s\r\nScore to win: %ld",
+		usnprintf(text, size - 1, game_modes_score_in_minutes(&variant) ?
+			L"%s\r\n%s\r\nTime to win: %ld min" : L"%s\r\n%s\r\nScore to win: %ld",
 			kind ? kind : ENGINE_NAME(variant.game_engine_index),
 			variant.universal_variant.teams ? L"Teams" : L"Free for all", variant.universal_variant.score_to_win);
 		break;
@@ -13749,7 +13750,16 @@ static short const host_page_fields[NUMBER_OF_HOST_PAGES][24] =
 
 /* (GENERAL's last, past its room in the table above) */
 static short const host_general_more[] = { SERVER_GAMETYPE_ODDBALL_TRAIT_WITHOUT_BALL, SERVER_GAMETYPE_RACE_TYPE,
-	SERVER_GAMETYPE_RACE_TEAM_SCORING };
+	SERVER_GAMETYPE_RACE_TEAM_SCORING, SERVER_GAMETYPE_FORCE_TEAM_SPAWNS,
+	SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES,
+	SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED,
+	SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE,
+	SERVER_GAMETYPE_INFECTION_RESPAWN_TIME,
+	SERVER_GAMETYPE_INFECTION_COUNTDOWN,
+	SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS,
+	SERVER_GAMETYPE_GUN_GAME_ORDER,
+	SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES,
+};
 
 /* the base's values, for the settings the game type does not give */
 static void host_edit_base(void)
@@ -13758,8 +13768,7 @@ static void host_edit_base(void)
 
 	if (host_setup.base_cached == base + 1)
 		return;
-	game_engine_get_variant_by_name(&host_setup.base_variant, server_builtins[base].name);
-	game_variant_options_default(&host_setup.base_variant, &host_setup.base_options);
+	server_gametype_defaults(base, &host_setup.base_variant, &host_setup.base_options);
 	host_setup.base_cached = base + 1;
 }
 
@@ -13782,10 +13791,16 @@ static boolean host_edit_shown(short field)
 	int engine = server_gametype_fields[field].engine;
 	boolean teams = host_edit_engine() == SERVER_ENGINE_CTF || host_edit_value(SERVER_GAMETYPE_TEAMS);
 
-	if (engine && engine != host_edit_engine())
+	if ((engine && engine != host_edit_engine()) ||
+		!server_mode_field_allowed(host_setup.gametype.values[SERVER_GAMETYPE_BASE], field))
 		return FALSE;
 	switch (field)
 	{
+	case SERVER_GAMETYPE_FORCE_TEAM_SPAWNS:
+		return teams && host_edit_engine() != SERVER_ENGINE_CTF;
+	case SERVER_GAMETYPE_SCORE_LIMIT:
+		host_edit_base();
+		return host_setup.base_options.mode != _game_mode_gun_game;
 	case SERVER_GAMETYPE_FRIENDLY_FIRE:
 	case SERVER_GAMETYPE_FRIENDLY_FIRE_PENALTY:
 	case SERVER_GAMETYPE_AUTO_BALANCE:
@@ -13807,7 +13822,7 @@ static void host_edit_rows(short page)
 	short index;
 
 	host_setup.row_count = 0;
-	for (index = 0; host_page_fields[page][index] != NONE && index < NUMBEROF(host_page_fields[page]); index++)
+	for (index = 0; index < NUMBEROF(host_page_fields[page]) && host_page_fields[page][index] != NONE; index++)
 	{
 		if (host_edit_shown(host_page_fields[page][index]))
 			host_setup.rows[host_setup.row_count++] = host_page_fields[page][index];
@@ -13899,8 +13914,8 @@ static boolean host_edit_value_text(short field, wchar_t *text)
 			usnprintf(text, ROW_TEXT_LENGTH - 1, L"%ld", value);
 		break;
 	}
-	/* (capture the flag is played in teams) */
-	return !(field == SERVER_GAMETYPE_TEAMS && host_edit_engine() == SERVER_ENGINE_CTF);
+	return field != SERVER_GAMETYPE_TEAMS ||
+		server_builtin_teams(host_setup.gametype.values[SERVER_GAMETYPE_BASE]) < 0;
 }
 
 static void host_edit_help(short field, wchar_t *text, short size)
@@ -13915,7 +13930,16 @@ static void host_edit_help(short field, wchar_t *text, short size)
 		{ SERVER_GAMETYPE_BASE, L"The built-in game type it starts from." },
 		{ SERVER_GAMETYPE_SCORE_LIMIT, L"The score that wins the game, up to 9999." },
 		{ SERVER_GAMETYPE_TIME_LIMIT, L"How long the game lasts." },
+		{ SERVER_GAMETYPE_FORCE_TEAM_SPAWNS, L"Use CTF starts when both teams have one in this area." },
 		{ SERVER_GAMETYPE_TEAMS, L"Red against blue, or everyone for themselves." },
+		{ SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES, L"How many start infected. One survivor always remains." },
+		{ SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED, L"Movement speed relative to normal." },
+		{ SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE, L"Damage from an infected player using the skull." },
+		{ SERVER_GAMETYPE_INFECTION_RESPAWN_TIME, L"Delay before an infected player respawns." },
+		{ SERVER_GAMETYPE_INFECTION_COUNTDOWN, L"Delay before the first zombies are chosen." },
+		{ SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS, L"Give infected players shields." },
+		{ SERVER_GAMETYPE_GUN_GAME_ORDER, L"Choose the weapon progression for this match." },
+		{ SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES, L"A melee kill sets the victim back one weapon." },
 		{ SERVER_GAMETYPE_LIVES, L"Lives per player." },
 		{ SERVER_GAMETYPE_SHIELDS, L"No shields: one headshot kills." },
 		{ SERVER_GAMETYPE_LOADOUT, L"The starting weapons." },
@@ -13996,20 +14020,27 @@ static void host_edit_set(short field, long value)
 	gametype->set[field] = TRUE;
 	if (field == SERVER_GAMETYPE_BASE)
 	{
-		/* (another base: the other engines' settings go, and capture the
-		flag's teams) */
+		/* An inherited team override can silently turn Infection or Gun Game into Slayer. */
 		for (other = 0; other < SERVER_GAMETYPE_FIELDS; other++)
 		{
-			if (server_gametype_fields[other].engine && server_gametype_fields[other].engine != host_edit_engine())
+			if (!server_mode_field_allowed((int)value, other) ||
+				(server_gametype_fields[other].engine && server_gametype_fields[other].engine != host_edit_engine()))
 				gametype->set[other] = FALSE;
 		}
-		if (host_edit_engine() == SERVER_ENGINE_CTF)
+		if (server_builtin_teams((int)value) >= 0)
 			gametype->set[SERVER_GAMETYPE_TEAMS] = FALSE;
+		host_edit_base();
+		if (!host_edit_shown(SERVER_GAMETYPE_FORCE_TEAM_SPAWNS))
+			gametype->set[SERVER_GAMETYPE_FORCE_TEAM_SPAWNS] = FALSE;
+		if (host_setup.base_options.mode == _game_mode_gun_game)
+			gametype->set[SERVER_GAMETYPE_SCORE_LIMIT] = FALSE;
 		return;
 	}
 	gametype->set[field] = FALSE;
 	if (host_edit_value(field) != value)
 		gametype->set[field] = TRUE;
+	if (field == SERVER_GAMETYPE_TEAMS && !value)
+		gametype->set[SERVER_GAMETYPE_FORCE_TEAM_SPAWNS] = FALSE;
 }
 
 /* the game's gametype edited: as a file of it has it */
@@ -14451,7 +14482,7 @@ static boolean host_defaults(struct widget_instance *list)
 	{
 		short index;
 
-		for (index = 0; host_page_fields[page][index] != NONE && index < NUMBEROF(host_page_fields[page]); index++)
+		for (index = 0; index < NUMBEROF(host_page_fields[page]) && host_page_fields[page][index] != NONE; index++)
 		{
 			if (host_page_fields[page][index] != SERVER_GAMETYPE_NAME &&
 				host_page_fields[page][index] != SERVER_GAMETYPE_BASE)

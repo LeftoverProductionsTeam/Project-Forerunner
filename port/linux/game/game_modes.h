@@ -37,6 +37,8 @@ void game_modes_options_default(struct game_variant_options *options);
 /* each of OpenCE's options in range (a file's or another machine's), its
 mode's own set to their defaults where none were given */
 void game_modes_options_sanitize(struct game_variant_options *options);
+boolean game_modes_score_in_minutes(struct game_variant const *variant);
+
 /* the mode a gametype plays: its options' if its game engine and teams
 allow it (SWAT and Infection on teams, Gun Game free for all, all of them
 Slayer), else none */
