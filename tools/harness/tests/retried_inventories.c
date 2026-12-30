@@ -98,6 +98,12 @@ static short network_objects_client_grenade_count(long unit_index, short type, s
 }
 struct distributed_own_inventory;
 static void distributed_client_note_own_inventory(struct distributed_own_inventory *own, long unit_index, boolean compare) {}
+static boolean checkpoint_ready = TRUE;
+static boolean distributed_checkpoint_ready(void) {return checkpoint_ready;}
+struct profile_weapon {struct {long index;} weapon;short rounds_total;};
+struct scenario_starting_profile {struct profile_weapon primary_weapon,secondary_weapon;};
+static struct scenario {struct tag_block starting_profiles;} scenario;
+static struct scenario *global_scenario_get(void) {return &scenario;}
 #include "under_test.inc"
 
 /* the stream makes one of the host's objects here: a unit carrying nothing,
@@ -218,6 +224,26 @@ int main(int argc, char **argv)
 		unit_get(unit)->unit.current_weapon_index = 0;
 		unit_get(unit)->unit.player_index = !strcmp(case_name, "ammo-own") ? 7 : 8;
 		snapshot = carrying(unit, first, NONE, 2);
+		if (!strcmp(case_name, "ammo-checkpoint"))
+		{
+			struct scenario_starting_profile profile = {0};
+			struct weapon_magazine *saved = &weapon_try_and_get(first)->weapon.magazines[0];
+			coop = TRUE;
+			profile.primary_weapon.weapon.index = weapon_try_and_get(first)->definition_index;
+			profile.primary_weapon.rounds_total = 620;
+			scenario.starting_profiles.count = 1;
+			scenario.starting_profiles.address = &profile;
+			saved->rounds_total = 620;
+			saved->rounds_loaded = 9;
+			distributed_inventory_from_unit(unit, &snapshot);
+			saved->rounds_total = 12;
+			saved->rounds_loaded = 1;
+			checkpoint_ready = FALSE;
+			receive(snapshot);
+			CHECK(!kept(unit) && saved->rounds_total == 620 && saved->rounds_loaded == 9,
+				"remote checkpoint still has future ammo before simulation resumes");
+			return 0;
+		}
 		snapshot.rounds_loaded[0][0] = 9;
 		network_objects_handle_inventories(&snapshot, 1);
 		struct weapon_magazine *mag = &weapon_try_and_get(first)->weapon.magazines[0];
@@ -267,6 +293,7 @@ int main(int argc, char **argv)
 		now++;
 		distributed_client_apply_retried_inventories();
 		CHECK(held(recipient, 0) == first && held(unit, 0) != first, "queued inventory stole the transferred item back");
+		CHECK(held(unit, 1) == second && !kept(unit), "transfer discarded the other weapon until host refresh");
 		receive(carrying(unit, NONE, second, 2));
 		CHECK(held(unit, 1) == second && held(recipient, 0) == first, "fresh host refresh did not recover the remaining gear");
 		return 0;

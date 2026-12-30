@@ -5218,8 +5218,8 @@ static void distributed_client_ready_picked_up_weapons(
 
 /* Fresh host inventories have passed distributed_message_stale. A partial
 inventory kept for a missing unit/weapon can be older than another unit's
-new ownership: do not let its retry take that item back later. Discard the
-obsolete snapshot as a whole; the host's normal refresh supplies its remainder.
+new ownership: do not let its retry take that item back later. Keep the
+other claims so they can settle without another host refresh.
 Only incoming host updates invalidate claims, never deferred retries. */
 static void distributed_client_forget_retried_ownership(
 	struct distributed_inventory const *inventory)
@@ -5229,19 +5229,32 @@ static void distributed_client_forget_retried_ownership(
 	while (index < objects_client_retried_inventory_count)
 	{
 		struct distributed_retried_inventory *retried = &objects_client_retried_inventories[index];
-		boolean superseded = FALSE;
-		short slot, other;
+		struct distributed_inventory *older = &retried->inventory;
+		boolean transferred = FALSE;
+		short slot, other, remaining = 0;
 
-		if (retried->inventory.unit_index != inventory->unit_index)
-			for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT && !superseded; slot++)
-				if (inventory->weapon_indices[slot] != NONE)
-					for (other = 0; other < MAXIMUM_WEAPONS_PER_UNIT; other++)
-						if (retried->inventory.weapon_indices[other] == inventory->weapon_indices[slot])
-						{
-							superseded = TRUE;
-							break;
-						}
-		if (superseded)
+		/* A transfer cancels only that weapon's claim. Preserve the other
+		 * slots and their original expiry while their objects arrive. */
+		if (older->unit_index != inventory->unit_index)
+			for (other = 0; other < MAXIMUM_WEAPONS_PER_UNIT; other++)
+			{
+				long weapon = older->weapon_indices[other];
+				if (weapon == NONE)
+					continue;
+				for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
+					if (inventory->weapon_indices[slot] == weapon)
+						break;
+				if (slot == MAXIMUM_WEAPONS_PER_UNIT)
+				{
+					remaining++;
+					continue;
+				}
+				older->weapon_indices[other] = NONE;
+				if (older->current_weapon_index == other)
+					older->current_weapon_index = NONE;
+				transferred = TRUE;
+			}
+		if (transferred && !remaining)
 			*retried = objects_client_retried_inventories[--objects_client_retried_inventory_count];
 		else
 			index++;
@@ -5264,7 +5277,10 @@ void network_objects_handle_inventories(
 		 * with them. The replica plays those controls on its next local
 		 * tick, even when both clocks agree. Settle unchanged remote
 		 * loadouts after that simulation so it cannot spend a shot twice. */
-		if (objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES &&
+		/* During ordered recovery there is no shot to replay. Restore
+		 * complete remote inventories before the synchronized marker. */
+		if (distributed_checkpoint_ready() &&
+			objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES &&
 			distributed_client_inventory_whole(&inventories[index]))
 		{
 			struct unit_datum *unit = unit_get(inventories[index].unit_index);

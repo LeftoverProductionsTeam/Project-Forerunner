@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import port_limits, CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
-CASES = ['trade-pose', 'ammo-shot', 'ammo-correction', 'ammo-own', 'ammo-swap', 'unit-late', 'weapon-late', 'newest', 'full', 'forget', 'expiry', 'ownership-transfer', 'ownership-recipient-late']
+CASES = ['ammo-checkpoint', 'trade-pose', 'ammo-shot', 'ammo-correction', 'ammo-own', 'ammo-swap', 'unit-late', 'weapon-late', 'newest', 'full', 'forget', 'expiry', 'ownership-transfer', 'ownership-recipient-late']
 CONTROLS = [
     ('->after_simulation = TRUE;', '->after_simulation = FALSE;', 'ammo-correction'),
     ('game_time_get() != retried->time', 'TRUE', 'ammo-shot'),
@@ -70,6 +70,7 @@ def generated(fault=None):
         function(network, 'distributed_client_inventory_whole'),
         function(network, 'distributed_client_retry_inventory'),
         function(network, 'distributed_client_forget_retried_inventory'),
+        function(network, 'distributed_campaign_reserve_limit'),
         function(network, 'distributed_client_apply_inventory'),
         function(network, 'distributed_client_forget_retried_ownership'),
         function(network, 'network_objects_handle_inventories'),

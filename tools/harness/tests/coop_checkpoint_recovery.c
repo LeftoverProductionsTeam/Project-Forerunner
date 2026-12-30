@@ -117,6 +117,10 @@ static struct object_datum world[MAXIMUM_TRACKED_OBJECTS];
 static int world_capacity=16;
 static struct object_definition definitions[4];
 static struct weapon_definition weapon_definition;
+struct profile_weapon {struct {long index;} weapon;short rounds_total;};
+struct scenario_starting_profile {struct profile_weapon primary_weapon,secondary_weapon;};
+static struct scenario {struct {long count;struct scenario_starting_profile elements[1];} starting_profiles;} scenario;
+static struct scenario *global_scenario_get(void) {return &scenario;}
 static struct weapon_magazine_definition magazine_definition={60,120,12};
 static struct model empty_model;
 static struct { int game_engine_index; } variant;
@@ -632,11 +636,11 @@ static int snapshot_inventory_case(long unit,boolean many) {
             CHECK(!phase&&!distributed_checkpoint_synchronized,"descriptions precede inventory and marker");
             described+=header->count;network_objects_handle_changes(entries,header->count);
         }else if(header->type==_distributed_message_inventories){
-            struct distributed_inventory *inventories=entries;int j;
+            struct distributed_inventory *inventories=entries;
             CHECK(phase<=1&&!distributed_checkpoint_synchronized&&header->count>0&&header->count<=limit,"inventory within reliable batch bounds before marker");
             phase=1;batches++;received+=header->count;
             CHECK(snapshot_sizes[i]==sizeof(*header)+header->count*sizeof(*inventories),"exact inventory bytes");
-            for(j=0;j<header->count;j++)distributed_client_apply_inventory(&inventories[j]);
+            network_objects_handle_inventories(inventories,header->count);
         }else{
             CHECK(header->type==_distributed_message_objects_synchronized&&i==snapshot_count-1&&phase==1&&distributed_checkpoint_synchronized,"marker follows complete inventories");
             network_objects_handle_synchronized();
@@ -852,6 +856,19 @@ static int exercise(char const *name) {
         player_get(player_index)->local_player_index=local_slot;
         distributed_client_note_own_inventory(own,index,TRUE);
         magazine=&object_get(weapon)->weapon.magazines[0];
+        if(!strcmp(name,"inventory-ammo-profile")) {
+            struct scenario_starting_profile *profile=scenario.starting_profiles.elements;
+            scenario.starting_profiles.count=1;
+            profile->primary_weapon.weapon.index=NONE;
+            profile->secondary_weapon.weapon.index=object_get(weapon)->definition_index;
+            profile->secondary_weapon.rounds_total=180;
+            inventory.rounds_total[0][0]=200;
+            coop=1;distributed_client_apply_inventory(&inventory);
+            CHECK(magazine->rounds_total==180,"co-op lost authored secondary reserve or exceeded profile");
+            coop=0;distributed_client_apply_inventory(&inventory);
+            CHECK(magazine->rounds_total==120,"campaign reserve leaked into multiplayer");
+            return 0;
+        }
         if(!strcmp(name,"inventory-ammo-reload")) {
             magazine->state=_magazine_reloading;magazine->rounds_total=60;magazine->rounds_loaded=12;
             now++;distributed_client_note_own_inventory(own,index,TRUE);

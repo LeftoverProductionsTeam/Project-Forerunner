@@ -154,7 +154,7 @@ def generated(fault=None):
         "distributed_client_note_own_inventory", "distributed_client_own_settled",
         "distributed_client_weapon_here", "distributed_client_inventory_whole",
         "distributed_client_retry_inventory", "distributed_client_forget_retried_inventory",
-        "distributed_client_apply_inventory", "distributed_client_apply_retried_inventories"))
+        "distributed_campaign_reserve_limit", "distributed_client_apply_inventory", "distributed_client_apply_retried_inventories"))
     code += "\n" + "\n".join(function(objects, name) for name in (
         "distributed_host_update_objects",
         "distributed_state_from_object", "distributed_client_dead_biped"))
@@ -168,6 +168,8 @@ def generated(fault=None):
         "distributed_inventory_from_unit", "distributed_host_send_inventories_to_machine",
         "distributed_object_send_rank", "network_objects_client_asked"))
     code += "\n" + function(distributed, "distributed_checkpoint_ready")
+    code += "\n" + function(objects, "distributed_client_forget_retried_ownership")
+    code += "\n" + function(objects, "network_objects_handle_inventories")
     code += "\n" + "\n".join(function(objects, name) for name in (
         "distributed_client_note_own_inventories", "network_objects_client_tick"))
     code += "\n#define object_new grenade_drop_new\n"
@@ -198,7 +200,7 @@ def test_reconstructed_unit_rejects_old_life_kill():
 @pytest.mark.parametrize("case", [
     "item-holder-readied", "item-holder-stowed", "item-holder-orphan", "item-holder-ground", "item-holder-unmarked",
     "item-holder-owner", "item-holder-ambiguous", "item-holder-corpse", "item-holder-vehicle",
-    "inventory-ammo-firing", "inventory-ammo-reload", "inventory-ammo-second-local",
+    "inventory-ammo-profile", "inventory-ammo-firing", "inventory-ammo-reload", "inventory-ammo-second-local",
     "death-grenades-client", "death-grenades-host", "death-grenades-extra-client", "death-grenades-extra-host",
     "weapon-drop-client", "weapon-drop-host", "weapon-drop-local", "weapon-drop-player", "weapon-drop-vehicle",
     "weapon-drop-former-player", "weapon-drop-corpse",

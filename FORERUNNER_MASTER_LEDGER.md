@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Guest weapon transfer and recovery
+
+Win64 network objects compiled. Fourteen native inventory cases passed including late recipients, retained secondary weapons and pre-marker checkpoint ammunition. Four co-op ammunition cases passed including the authored 180-round secondary reserve versus the ordinary multiplayer limit of 120 in this fixture. Live peer recovery remains open.
+
 ## Windows Spark map pair diagnostics
 
 Win64 map list, server mode and platform helpers compiled. A focused Windows executable opened Creator Test 雪.map from a wide command line, distinguished missing and malformed receipts, reached the stubbed catalog boundary with 32,767 bytes and rejected 32,768. Real JSON parser, no gameplay or installed catalog claim.
