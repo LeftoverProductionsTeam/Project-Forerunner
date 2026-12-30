@@ -2139,6 +2139,7 @@ static void network_test_log_scenery(long time, char const *path)
 	struct data_iterator players;
 	struct player_datum *player;
 	real_point3d eye;
+	struct unit_datum const *viewer = NULL;
 	long ignore = NONE;
 	long count = 0;
 
@@ -2149,6 +2150,8 @@ static void network_test_log_scenery(long time, char const *path)
 	{
 		if (player->local_player_index != NONE && player->unit_index != NONE)
 		{
+			viewer = unit_try_and_get(player->unit_index);
+			if (!viewer) continue;
 			unit_get_camera_position(player->unit_index, &eye);
 			ignore = object_get_ultimate_parent(player->unit_index);
 			break;
@@ -2176,6 +2179,25 @@ static void network_test_log_scenery(long time, char const *path)
 				platform_log("network test: scenery-hit %ld %08lx point=%.5f,%.5f,%.5f normal=%.5f,%.5f,%.5f material=%d surface=%ld",
 					time, (unsigned long)objects.index, collision.point.x, collision.point.y, collision.point.z,
 					collision.plane.n.i, collision.plane.n.j, collision.plane.n.k, collision.material_type, collision.surface_index);
+			}
+			/* Probe the actual sightline independently of the bounds center.
+			 * A single mesh can expose several collision materials. */
+			if (viewer && fast_vector_intersects_sphere(&eye, &viewer->unit.aiming_vector,
+				&object->object.bounding_sphere_center, object->object.bounding_sphere_radius))
+			{
+				real_point3d end;
+				real reach = distance3d(&eye, &object->object.bounding_sphere_center)
+					+ object->object.bounding_sphere_radius;
+				point_from_line3d(&eye, &viewer->unit.aiming_vector, reach, &end);
+				global_current_collision_users[global_current_collision_user_depth++] = _collision_user_debugging;
+				blocked = collision_test_line(_collision_test_for_line_of_sight_flags, &eye, &end, ignore, &collision);
+				--global_current_collision_user_depth;
+				if (blocked && collision.type == _collision_result_object && collision.object_index == objects.index)
+				{
+					platform_log("network test: scenery-aim %ld %08lx point=%.5f,%.5f,%.5f normal=%.5f,%.5f,%.5f material=%d surface=%ld",
+						time, (unsigned long)objects.index, collision.point.x, collision.point.y, collision.point.z,
+						collision.plane.n.i, collision.plane.n.j, collision.plane.n.k, collision.material_type, collision.surface_index);
+				}
 			}
 		}
 		/* Preserve the existing position record for Spark's line reader. */

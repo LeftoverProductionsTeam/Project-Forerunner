@@ -12,8 +12,9 @@ Spark v1 identified MCC Halo 2 Zanzibar scenery `no_swimming`, palette
 563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7.
 Spark's shared register now records five verified image chains with seven
 levels each, CE bitmap readback and editor placement preview with a collision
-overlay. The original shader template remains external. The 9b48f380 desktop
-trial reached CE Play but did not confirm Slayer within 180 seconds. No CE
+overlay. The original shader template remains external. Spark e4b4c63b compiled after native
+linked collision checks passed. The desktop GPU guard stopped the mixed
+metal/ice check before acceptance. No CE
 cache has been handed to Forerunner. In-game rendering, physical contact,
 peer agreement and reopened gameplay remain unverified.
 
@@ -36,6 +37,14 @@ to the original scenery line by tick and object ID within each process.
 Compare forward, up and scale against the converted CE placement. The point,
 normal, collision material type and surface are logged only for a target hit.
 Compare the hit to the assigned CE collision group, not the render shader.
+
+For mixed surfaces aim at each authored group separately. The optional
+scenery-aim record uses the local unit's aiming vector from its camera
+and requires a first hit on the exact object. Pair by local tick and ID.
+Check the point and surface against the compiled collision triangles,
+then check each material type. Missing records, a center hit alone or
+two hits on the same group do not verify both groups. Win64 probe
+compiled only. Live mixed-surface acceptance awaits Spark's CE export.
 The Win64 object compiled and native simulated rays passed target, occluded,
 clear, full collision stack and mismatched path cases. Peak job commit
 59.3 MiB. No runtime installation or converted-map acceptance claimed.
