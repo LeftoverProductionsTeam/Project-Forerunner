@@ -135,6 +135,21 @@ def test_redeploy_recovery_preserves_settlement(transactions, tmp_path):
     assert restart('lost') == restart('lost')
 
 
+def test_paid_redeployment_restart(transactions, tmp_path):
+    def restart(step):
+        result = call(transactions, 'native-paid-' + step, tmp_path)
+        assert result.returncode == 0, result.stderr + result.stdout
+        return result.stdout.strip()
+
+    restart('first')
+    weapon = restart('second')
+    assert len(weapon) == 32 and int(weapon, 16)
+    assert restart('read') == weapon
+    target, = (tmp_path / 'gear').glob('*.gear')
+    settled = target.read_bytes()
+    assert restart('read') == weapon and target.read_bytes() == settled
+
+
 def test_extraction_progression_survives_process_restart(transactions, tmp_path):
     for operation in ('escrow', 'read', 'read', 'loss', 'lost', 'lost'):
         result = call(transactions, 'native-progress-' + operation, tmp_path)

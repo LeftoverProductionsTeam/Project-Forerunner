@@ -122,7 +122,7 @@ int main(int argc, char **argv)
  native_folder=argv[2];
 #endif
  gear_profile_owner("u:\\saved\\profile-one", owner);
- if(!strncmp(case_name,"native-redeploy-",16)) {
+ if(!strncmp(case_name,"native-redeploy-",16)||!strncmp(case_name,"native-paid-",12)) {
   byte account[GEAR_ID_BYTES]={42};
   gear_account_owner(account, owner);
  }
@@ -228,6 +228,38 @@ int main(int argc, char **argv)
   publish_failure=FALSE;
   CHECK(!gear_sell_weapon(&session,sold,generation)&&session.record.credits==GEAR_WEAPON_SALE_CREDITS&&
    session.record.count==1,"retry applied sale more than once");
+ } else if (!strncmp(case_name,"native-paid-",12)) {
+  const char *step=case_name+12;
+  if(!strcmp(step,"first")) {
+   struct gear_record funded=session.record;
+   CHECK(!funded.credits&&!funded.completed_operations,"expected a fresh rider");
+   funded.credits=50;
+   CHECK(gear_commit(&session,&funded),"starting wallet");
+   CHECK(gear_reserve(&session,FALSE)&&gear_confirm_deployment(&session),"first launch");
+  } else {
+   boolean second=!strcmp(step,"second");
+   CHECK(second||!strcmp(step,"read"),"unknown paid step");
+   CHECK(session.record.phase==_gear_idle&&session.record.count==1&&session.record.outcome==_gear_escaped,
+         "return did not bank exactly one weapon");
+   CHECK(session.record.credits==(second?63:76)&&session.record.completed_operations==(second?1:2)&&
+         session.record.extractions==session.record.completed_operations,"incorrect paid settlement");
+   CHECK(session.record.items[0].equipment.rounds_reserve[0]==(second?50:43),"wrong reserve on restart");
+   for(int i=0;i<GEAR_ID_BYTES;i++)printf("%02x",(unsigned)session.record.items[0].id[i]);
+   puts("");
+   if(!second) { gear_close(&session); return 0; }
+   session.grenade_room[0]=session.grenade_room[1]=4;
+   CHECK(gear_loadout(&session,&loadout,TRUE)&&loadout.weapon_count==1&&gear_reserve(&session,TRUE)&&
+         gear_confirm_deployment(&session),"second launch");
+   gear_track_reserved(&session,objects);
+  }
+  CHECK(gear_spend_credits(&session,37),"arrival debit");
+  capture(1);
+  if(!strcmp(step,"second"))inventory.weapons[0].rounds_reserve[0]=43;
+  CHECK(gear_prepare_escape_with_powerups(&session,&inventory,objects,0,0,_gear_reward_objectives)&&
+        session.record.phase==_gear_escrow&&session.record.credits==(!strcmp(step,"first")?13:26),
+        "expected paid escrow before stopping host");
+  /* Leave settlement to the next process, including releasing the OS lock. */
+  return 0;
  } else if (!strncmp(case_name,"native-redeploy-",16)) {
   char const *step=case_name+16;
   short limits[2]={60,0};
