@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Checkpoint and regional acknowledgement reset
+
+New games, guest checkpoint resets and recovery now clear pending regional input flags together with BSP acknowledgements through the existing reset function. Win64 network_coop compiled. Native checkpoint recovery and camera tests seeded pending flags and verified cleanup. Both guest guidance restore cases passed. No installed session or live peer recovery claim.
+
 ## Independent region recovery after body removal
 
 A mismatched input report gates controls while retaining the host region through corpse removal. Repeated wrong reports cannot grant foreground control. A valid report reopens input at its own prediction tick and a replacement player starts without the previous region. Both changed Win64 objects compiled. Native independent-bsp-input, bsp-input, bsp-slot-reuse and scripted-selection passed. Live reconnect and reunion remain unverified.

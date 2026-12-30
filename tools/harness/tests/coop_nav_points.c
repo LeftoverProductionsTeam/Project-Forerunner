@@ -74,7 +74,7 @@ static long player_index_from_unit_index(long unit)
 static void error(int level,char const *text,...){(void)level;CHECK(!strncmp(text,"co-op: reverted",15)||!strncmp(text,"co-op: objective",16),"unexpected native HUD error: %s",text);}
 static long machine_players[HALO_PORT_MAXIMUM_NETWORK_MACHINES][MAXIMUM_LOCAL_PLAYERS];
 static long *machine_get_player_list(short machine){return machine_players[machine];}
-static int client_devices,client_names_differing[1],host_player_structure_bsps[1];
+static int client_devices,client_names_differing[1],host_player_structure_bsps[1],host_player_bsp_pending[1];
 static struct {int offered,voters;} skip_vote;
 static void skip_vote_clear(void){}
 static int restored_audio;

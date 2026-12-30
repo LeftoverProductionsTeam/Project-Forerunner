@@ -2587,7 +2587,7 @@ void network_coop_new_game(
 	csmemset(host_sent_transforms, 0, sizeof(host_sent_transforms));
 	csmemset(host_sent_looks, 0, sizeof(host_sent_looks));
 	csmemset(host_sent_devices, 0, sizeof(host_sent_devices));
-	csmemset(host_player_structure_bsps, NONE, sizeof(host_player_structure_bsps));
+	network_coop_clear_structure_bsp_acknowledgments();
 	csmemset(host_friendly_fire, 0, sizeof(host_friendly_fire));
 	csmemset(&host_sent_screen_effect, 0, sizeof(host_sent_screen_effect));
 	csmemset(&host_resend, 0, sizeof(host_resend));
@@ -2874,7 +2874,7 @@ void network_coop_checkpoint_reset(
 	csmemset(&client_devices, 0, sizeof(client_devices));
 	csmemset(client_names_differing, 0, sizeof(client_names_differing));
 	csmemset(&host_resend, 0, sizeof(host_resend));
-	csmemset(host_player_structure_bsps, NONE, sizeof(host_player_structure_bsps));
+	network_coop_clear_structure_bsp_acknowledgments();
 	skip_vote_clear();
 	skip_vote.offered = FALSE;
 	skip_vote.voters = 0;
@@ -4401,7 +4401,7 @@ void network_coop_reset_recovery(void)
 	csmemset(&client_devices, 0, sizeof(client_devices));
 	csmemset(client_names_differing, 0, sizeof(client_names_differing));
 	csmemset(&host_resend, 0, sizeof(host_resend));
-	csmemset(host_player_structure_bsps, NONE, sizeof(host_player_structure_bsps));
+	network_coop_clear_structure_bsp_acknowledgments();
 	skip_vote_clear();
 }
 
@@ -4716,6 +4716,7 @@ word network_coop_device_group_entry_size(
 void network_coop_clear_structure_bsp_acknowledgments(void)
 {
 	csmemset(host_player_structure_bsps, NONE, sizeof(host_player_structure_bsps));
+	csmemset(host_player_bsp_pending, 0, sizeof(host_player_bsp_pending));
 }
 
 boolean network_coop_note_player_structure_bsp(

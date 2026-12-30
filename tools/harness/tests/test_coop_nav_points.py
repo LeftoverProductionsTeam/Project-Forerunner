@@ -21,7 +21,7 @@ def generated(fault=None):
         'regional_unit_nav_point', 'send_nav_point', 'host_nav_point_retired', 'coop_remove_nav_point', 'network_coop_nav_point_object_deleted',
         'coop_nav_point_excluded', 'network_coop_note_nav_point', 'coop_refresh_nav_points',
         'network_coop_objective_ready', 'host_send_split_nav_point', 'host_send_hud_state', 'object_find', 'client_apply_nav_point',
-        'network_coop_checkpoint_saved', 'client_clear_nav_points', 'network_coop_checkpoint_reset',
+        'network_coop_checkpoint_saved', 'client_clear_nav_points', 'network_coop_clear_structure_bsp_acknowledgments', 'network_coop_checkpoint_reset',
         'network_coop_reset_recovery', 'network_coop_reverted'))
     if fault == 'client':
         code = mutated(code, 'if (!coop_host() && !coop_client() &&', 'if (!coop_host() &&')

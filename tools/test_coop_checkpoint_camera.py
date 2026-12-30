@@ -9,7 +9,8 @@ from test_hud_button_style import run_c
 def test_checkpoint_epoch_releases_guest_camera_once(tmp_path):
     source = read("port/linux/game/network_coop.c")
     actual = "\n".join(function(source, name) for name in (
-        "client_host_camera_set", "client_cinematic_end", "network_coop_checkpoint_reset"))
+        "client_host_camera_set", "client_cinematic_end", "network_coop_clear_structure_bsp_acknowledgments",
+        "network_coop_checkpoint_reset"))
     run_c(tmp_path, r"""
 #include <assert.h>
 #include <string.h>
@@ -34,7 +35,7 @@ static void skip_vote_clear(void) {}
 static struct { boolean cinematic_started, host_camera, cutscene_subject_set; } coop_presentation;
 static struct { int any; } coop_events, client_devices, host_resend;
 static char client_names_differing[4];
-static short host_player_structure_bsps[4];
+static short host_player_structure_bsps[4],host_player_bsp_pending[4];
 static struct { boolean offered; short voters; } skip_vote;
 """ + actual + r"""
 int main(void)
@@ -43,7 +44,9 @@ int main(void)
        the guest's own view and must not have to repair the director. */
     coop_presentation.cinematic_started = cinematic = TRUE;
     client_host_camera_set(TRUE);
+    host_player_bsp_pending[2]=TRUE;
     network_coop_checkpoint_reset();
+    assert(!host_player_bsp_pending[2] && host_player_structure_bsps[2]==NONE);
     assert(!scripted && !cinematic && director_calls == 2 && spectator_resets == 1);
     client_host_camera_set(FALSE);
     assert(!scripted && director_calls == 2);

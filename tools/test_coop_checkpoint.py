@@ -2766,7 +2766,8 @@ int main(void){
 
 def test_coop_recovery_retires_queued_events_and_preserves_checkpoint_metadata(tmp_path):
     source = (ROOT / "port/linux/game/network_coop.c").read_text()
-    actual = function(source, "skip_vote_clear") + function(source, "network_coop_reset_recovery")
+    actual = (function(source, "skip_vote_clear") + function(source, "network_coop_clear_structure_bsp_acknowledgments")
+              + function(source, "network_coop_reset_recovery"))
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <string.h>
@@ -2777,7 +2778,7 @@ def test_coop_recovery_retires_queued_events_and_preserves_checkpoint_metadata(t
 static struct {int cinematic_started,host_camera,buffered[4];} coop_presentation;
 static struct {int count,applied_any,next_number,applied_number;} coop_events;
 static int host_looping_sound_stop_count;
-static int client_devices[4],client_names_differing[4],host_player_structure_bsps[4];
+static int client_devices[4],client_names_differing[4],host_player_structure_bsps[4],host_player_bsp_pending[4];
 static struct {int machine_count,joined,refresh;} host_resend;
 static struct {int voted,votes,client_heard_times[4],client_vote_times[4],cooldown_until;} skip_vote;
 /* Authoritative metadata and comparison baselines are not disposable queues. */
@@ -2802,6 +2803,7 @@ int main(void){
   memset(client_names_differing,1,sizeof(client_names_differing));memset(&host_resend,1,sizeof(host_resend));
   memset(&skip_vote,1,sizeof(skip_vote));skip_vote.cooldown_until=77;
   host_looping_sound_stop_count=2;
+  memset(host_player_bsp_pending,1,sizeof(host_player_bsp_pending));
   network_coop_reset_recovery();
   assert(spectator_resets==phase+1);
   assert(!host_looping_sound_stop_count && loop_resets==phase);
@@ -2809,7 +2811,7 @@ int main(void){
   assert(!coop_presentation.cinematic_started && !coop_presentation.host_camera && !coop_presentation.buffered[0]);
   assert(!host_resend.machine_count && !host_resend.joined && !host_resend.refresh);
   assert(!skip_vote.voted && !skip_vote.votes && skip_vote.cooldown_until==77);
-  for(i=0;i<4;i++)assert(!client_devices[i] && !client_names_differing[i] && host_player_structure_bsps[i]==NONE &&
+  for(i=0;i<4;i++)assert(!client_devices[i] && !client_names_differing[i] && host_player_structure_bsps[i]==NONE && !host_player_bsp_pending[i] &&
    skip_vote.client_heard_times[i]==NONE && skip_vote.client_vote_times[i]==NONE);
   assert(checkpoint_players==17 && players_vitality==18 && host_devices==19 && host_sent_transforms==20 &&
    host_sent_looks==21 && host_sent_devices==22 && host_hud_state==23);
