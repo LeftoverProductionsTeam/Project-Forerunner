@@ -934,28 +934,43 @@ static int read_texture_pixels(const struct preview_texture *texture, pixel32 *p
 /* Bring out the map's own grain, without adding screen noise. Work only on
  * decoded staging pixels, before mip generation. Keep specular alpha exact.
  * Limit the local contrast lift so hard seams do not develop bright halos. */
-static void terrain_relief(pixel32 *pixels, unsigned int width, unsigned int height)
+static void terrain_relief(pixel32 *pixels, unsigned int width, unsigned int height, unsigned int levels)
 {
 	unsigned int x, y;
-	unsigned char *luma;
+	unsigned char *rows;
 	if (width < 4 || height < 4) return;
-	luma = malloc(width * height);
-	if (!luma) return;
-	for (x = 0; x < width * height; ++x)
+	/* Retain only the three unmodified source rows needed by the filter.
+	 * MCC uploads consecutive authored mips, native CE supplies one image. */
+	rows = malloc(3 * width);
+	if (!rows) return;
+	while (levels && width >= 4 && height >= 4)
 	{
-		unsigned int p = pixels[x];
-		luma[x] = ((p & 255) + 2 * ((p >> 8) & 255) + ((p >> 16) & 255)) >> 2;
+		for (y = 0; y < height; ++y)
+		{
+			unsigned char *below = rows + (y % 3) * width;
+			unsigned char *center = rows + ((y + 2) % 3) * width;
+			unsigned char *above = rows + ((y + 1) % 3) * width;
+			for (x = 0; x < width; ++x)
+			{
+				unsigned int p = pixels[y * width + x];
+				below[x] = ((p & 255) + 2 * ((p >> 8) & 255) + ((p >> 16) & 255)) >> 2;
+			}
+			if (y < 2) continue;
+			for (x = 1; x + 1 < width; ++x)
+			{
+				unsigned int i = (y - 1) * width + x, p = pixels[i];
+				int relief = 4 * center[x] - center[x-1] - center[x+1] - above[x] - below[x];
+				int delta = PIN(relief / 10, -9, 7);
+				int b = (p & 255) + delta, g = ((p >> 8) & 255) + delta, r = ((p >> 16) & 255) + delta;
+				pixels[i] = (p & 0xff000000u) | (PIN(r, 0, 255) << 16) | (PIN(g, 0, 255) << 8) | PIN(b, 0, 255);
+			}
+		}
+		pixels += width * height;
+		width >>= 1;
+		height >>= 1;
+		--levels;
 	}
-	for (y = 1; y + 1 < height; ++y)
-	for (x = 1; x + 1 < width; ++x)
-	{
-		unsigned int i = y * width + x, p = pixels[i];
-		int relief = 4 * luma[i] - luma[i-1] - luma[i+1] - luma[i-width] - luma[i+width];
-		int delta = PIN(relief / 10, -9, 7);
-		int b = (p & 255) + delta, g = ((p >> 8) & 255) + delta, r = ((p >> 16) & 255) + delta;
-		pixels[i] = (p & 0xff000000u) | (PIN(r, 0, 255) << 16) | (PIN(g, 0, 255) << 8) | PIN(b, 0, 255);
-	}
-	free(luma);
+	free(rows);
 }
 
 static void upload_texture(struct preview_texture *texture)
@@ -992,7 +1007,7 @@ static void upload_texture(struct preview_texture *texture)
 	if (read_texture_pixels(texture, pixels))
 	{
 		if (texture->terrain)
-			terrain_relief(pixels, width, height);
+			terrain_relief(pixels, width, height, texture->maximum_mip - texture->mip + 1);
 		info.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
 		info.hash = texture->hash;
 		info.width = width;
@@ -1323,9 +1338,16 @@ static void bind_texture_details(const struct preview_texture *texture,
 		detail->repeat[i][1] = texture->detail_repeat[i][1];
 		opaque->pNext = detail;
 	}
-	if (preview.layer_gloss_supported && opaque->pNext == detail &&
-		opaque->alphaTestType == 7 && opaque->roughnessConstant < .85f)
-		detail->flags |= (unsigned int)texture->detail.gloss_mode << 5;
+	if (preview.layer_gloss_supported && opaque->pNext == detail && opaque->roughnessConstant < .85f)
+	{
+		unsigned int mode = texture->detail.gloss_mode;
+		/* Mode 2 keeps detail and micro gloss without multiplying by
+		 * coverage. Mode 3 excludes primary and secondary gloss, so
+		 * never reinterpret those layers on a cutout. */
+		if (opaque->alphaTestType != 7)
+			mode = mode == 1 || mode == 2 ? 2 : 0;
+		detail->flags |= mode << 5;
+	}
 }
 #define MASK_BOUND(opaque, detail) ((opaque).roughnessTexture != NULL || ((detail).flags & 96u) != 0)
 #else
@@ -1941,6 +1963,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 			preview.tinted_materials, preview.map, preview.bsp,
 			preview.specular_tint_supported ? "view dependent" : "provider lacks tint binding, scalar finish only");
 		platform_log("OpenRemix preview: authored reflection masks on %u materials", preview.masked_materials);
+		if (preview.layered_textures && !preview.layer_gloss_supported)
+			platform_log("OpenRemix preview: layer gloss unavailable. Detail colors retained. Restore the matching OpenRemix provider for authored gloss.");
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		unsigned int cutout_layers = 0;
 #endif
@@ -2384,6 +2408,15 @@ void pathtrace_provider_report_composite(unsigned int width, unsigned int height
 }
 
 /* Discovery must not initialize Vulkan or load a provider DLL. */
+int pathtrace_provider_has_layer_gloss_binding(void)
+{
+#if defined(HALO_OPENREMIX_SDK) && defined(REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT) && defined(REMIXAPI_BACKEND_LAYER_GLOSS_BIT_EXT)
+	return 1;
+#else
+	return 0;
+#endif
+}
+
 int pathtrace_provider_has_tint_binding(void)
 {
 #if defined(HALO_OPENREMIX_SDK) && defined(REMIXAPI_STRUCT_TYPE_MATERIAL_SPECULAR_TINT_EXT)

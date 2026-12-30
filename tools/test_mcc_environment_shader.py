@@ -607,6 +607,48 @@ int main(void) {
 """)
 
 
+def test_layer_gloss_coverage(tmp_path):
+    from harness import function
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    source, exe = tmp_path / "layers.c", tmp_path / "layers.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <wchar.h>
+#define NUMBEROF(a) (sizeof(a)/sizeof(*(a)))
+#define NONE (-1)
+#define REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT 3
+#define _snwprintf swprintf
+struct preview_texture { int handle; struct {int function,micro_function,blended,gloss_mode;} detail;
+    short detail_bitmap[3]; float detail_repeat[3][2]; };
+struct { int layer_gloss_supported; struct {unsigned long long hash;} detail_bitmaps[1]; } preview;
+typedef struct { void *pNext; int alphaTestType; float roughnessConstant; } remixapi_MaterialInfoOpaqueEXT;
+typedef struct { int sType; unsigned flags; wchar_t *textures[3]; float repeat[3][2]; } remixapi_MaterialDetailEXT;
+""" + function(provider, "bind_texture_details") + r"""
+int main(void) {
+    unsigned cutout[]={0,2,2,0};
+    for(int i=0;i<64;i++) {
+        int mode=i&3, alpha=i&4, supported=i&8, dry=i&16, empty=i&32;
+        struct preview_texture t={1,{1,2,1,mode},{empty?NONE:0,NONE,NONE},{{2,3}}};
+        remixapi_MaterialInfoOpaqueEXT m={0,alpha?4:7,dry?.85f:.4f};
+        remixapi_MaterialDetailEXT d={0};
+        wchar_t paths[3][24];
+        preview.layer_gloss_supported=supported;
+        bind_texture_details(&t,&m,&d,paths);
+        assert((d.flags&31)==25 && m.alphaTestType==(alpha?4:7));
+        assert((d.flags>>5)==(!supported||dry||empty?0:alpha?cutout[mode]:(unsigned)mode));
+        if(empty) assert(!m.pNext);
+        else assert(m.pNext==&d && d.textures[0]==paths[0] && d.repeat[0][1]==3);
+    }
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+
+
 def test_base_specular_response(tmp_path):
     from harness import function
     compiler = shutil.which("clang")
@@ -793,7 +835,7 @@ typedef struct {
     void *data, *pNext;
 } remixapi_TextureInfo;
 #define status(success,context) (success)
-#define terrain_relief(p,w,h) assert(0)
+#define terrain_relief(p,w,h,n) assert(0)
 #define platform_log(...) ((void)0)
 static int capture(remixapi_TextureInfo *info,int *handle) {
     assert(info->width==512 && info->height==1 && info->dataSize==2048 && info->mipLevels==1);
@@ -1205,3 +1247,59 @@ int main(void) {
     assert result.returncode == 0, result.stderr
     result = subprocess.run([str(binary)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_terrain_mip_chain(tmp_path):
+    from harness import function
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    source, binary = tmp_path / "grain.c", tmp_path / "grain.exe"
+    source.write_text(r'''
+#include <assert.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint32_t pixel32;
+#define PIN(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
+static size_t scratch;
+static void *reserve(size_t n){scratch+=n;return malloc(n);}
+#define malloc reserve
+''' + function(provider, "terrain_relief") + r'''
+static int light(pixel32 p){return ((p&255)+2*((p>>8)&255)+((p>>16)&255))/4;}
+int main(void){
+    static pixel32 original[1024*512+512*256+128], pixels[1024*512+512*256+128];
+    unsigned n=sizeof pixels/sizeof *pixels;
+    for(unsigned i=0;i<n;i++)original[i]=i*2654435761u;
+    memcpy(pixels,original,sizeof pixels);
+    terrain_relief(pixels,1024,512,2);
+    assert(scratch==3072);
+    unsigned offset=0;
+    for(unsigned m=0;m<2;++m){
+        unsigned w=1024>>m,h=512>>m,changed=0;
+        for(unsigned y=0;y<h;y++)for(unsigned x=0;x<w;x++){
+            unsigned i=offset+y*w+x;
+            pixel32 expected=original[i];
+            if(x&&x+1<w&&y&&y+1<h){
+                int d=(4*light(expected)-light(original[i-1])-light(original[i+1])
+                    -light(original[i-w])-light(original[i+w]))/10;
+                d=PIN(d,-9,7);
+                expected &= 0xff000000u;
+                for(int c=0;c<24;c+=8){
+                    int v=(int)((original[i]>>c)&255)+d;
+                    expected|=(pixel32)PIN(v,0,255)<<c;
+                }
+            }
+            assert(pixels[i]==expected);
+            changed+=pixels[i]!=original[i];
+        }
+        assert(changed>0);
+        offset+=w*h;
+    }
+    assert(!memcmp(pixels+offset,original+offset,128*sizeof(pixel32)));
+    return 0;
+}
+''')
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True, timeout=5)

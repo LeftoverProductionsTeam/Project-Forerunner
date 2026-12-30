@@ -11535,3 +11535,12 @@ The exact private package and compiler receipt are in Windows temp
 gameplay render and independent `match-readback.json` are in
 `Spark-Distribution-Invite-3c943108-8`. Keep live public-provider
 validation, physical two-computer acceptance and human gameplay separate.
+
+### Halo 1 traced detail gloss discovery
+
+Read world_tracing.layer_gloss_binding_compiled in the native authoring
+catalog. Missing means unknown on older builds. True reports SDK support
+in the client only. Consult layer_gloss for native senv cutout behavior.
+Keep detail alpha separate from base coverage. Rebuild and reopen after
+tag edits. No LiveLink bitmap write. At play time, "layer gloss unavailable"
+means the provider retained detail colors without the gloss extension.

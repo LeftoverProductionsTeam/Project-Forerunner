@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Traced terrain and cutout materials
+
+Win64 provider compiled. Native layer coverage (64 combinations), terrain mip reference (655,360 pixels) and upload planning passed. Three rows use 3,072 temporary bytes at width 1024. Spark discovery reports compile support separately from provider availability. Reused controlled OpenRemix 0014 results in TEST_EVIDENCE.md. Installed terrain appearance, same-ID updates and frame pacing remain open.
+
 ## Direct join and version negotiation
 
 The Ark launcher fixture passed mapped IPv4, normalized decimal addresses and ports, absolute DNS names, malformed labels and output bounds using Milenko's ChupathingyCE parser (see UPSTREAM_FEATURE_MATRIX.md). Four CE source checks and the Win64 packet round trip passed for network 45, 348 bytes, including 0x802d and 0xc02d. Standalone harness used CRT strnlen. No live cross-fork session or sanitizer claim.

@@ -19931,3 +19931,24 @@ at eeb8a649b8 and installed guest 50ae8be858c93621a9c8d99df7db5e9bc78c5d41154bd5
 joined the same map using the null renderer. The guest walked five transfers
 including two returns before timeout. The host confirmed the same split and
 reunion masks at ticks 600, 750 and 900. P99 loop times were 1.246 / 1.439 ms.
+
+### Forerunner cutout gloss GPU response
+
+Private OpenRemix 0014 355bd37709cb, same Apache-2.0 OpenRemix contributors
+and alpha_coverage.cpp revision 13c3a1001be4d5eb40a8037c136ca6efca8461eb
+as above. Temporary Win64 binding test compiled bind_texture_details
+directly from pathtrace_provider.c. Neutral detail RGB, constant .28
+roughness and .55 metalness, base alpha 0/255/255/0, compare greater
+than 127, authored mode 1. Updating only the detail texture in place
+under the same ID produced no response. Distinct IDs 41 and 42 with
+material rebinding produced a central highlight. Ray and raster primary
+visibility both gave outer samples 1.000 and interior off-axis samples
+0.208 -> 0.180 -> 0.208 for matte, gloss and restored matte. Native BSP
+upload assigns generation-specific detail IDs. Same-ID live updates are
+not verified. Controlled geometry, no in-game or visual parity claim.
+Final run 32.78 s, 3473.6 MiB peak commit, 563 MiB desktop VRAM delta,
+23 created pipelines, zero failures. Cache and QA captures removed.
+
+## Traced terrain mip continuity
+
+Forerunner original change. test_terrain_mip_chain and test_trace_upload_plan passed with Windows Clang. Compared the staged 1024×512 and 512×256 images against an independent full-image reference for all 655,360 pixels including alpha, borders and 128 untouched guard pixels. One 3,072-byte luminance allocation for both levels versus the old 524,288 bytes for level zero alone. This measures temporary CPU storage only. GPU appearance and frame pacing remain unverified.

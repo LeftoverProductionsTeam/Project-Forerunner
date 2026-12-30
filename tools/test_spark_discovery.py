@@ -469,6 +469,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert tracing["default"] == "off" and tracing["values"] == "off|ray|path"
         assert isinstance(tracing["rgb_mask_binding_compiled"], bool) and tracing["live_edit"] is False
         assert isinstance(tracing["specular_tint_binding_compiled"], bool)
+        assert isinstance(tracing["layer_gloss_binding_compiled"], bool)
+        assert "base alpha stays coverage" in tracing["layer_gloss"]
+        assert "layer gloss unavailable" in tracing["readback"] and "Rebuild" in tracing["reload"]
         assert "senv" in tracing["formats"] and "provider support" in tracing["readback"]
         link = catalog["live_link"]
         camera = catalog["camera_recording"]
