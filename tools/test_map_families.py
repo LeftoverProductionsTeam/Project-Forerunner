@@ -233,6 +233,11 @@ int map_file_hash_version(const char *path, unsigned int *version)
 {
 	return 0;
 }
+int map_file_hash_version_for(const char *path, unsigned int requested, unsigned int *version)
+{
+    (void)requested;
+    return map_file_hash_version(path, version);
+}
 unsigned int map_archive_header_checksum(const unsigned char *header)
 {
 	return (unsigned int)header[0x64] | (unsigned int)header[0x65] << 8 | (unsigned int)header[0x66] << 16 |

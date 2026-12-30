@@ -751,9 +751,8 @@ static struct map_family_alias
 {
 	char file[MAP_FAMILY_FILE_LENGTH];
 	char path[256];
-	/* a host's hash-named level's, kept; else a game's, forgotten when it
-	ends (map_family_aliases_forget) */
-	boolean lasting;
+	/* A guest selection can temporarily shadow the owner's local choice. */
+	char local_path[256];
 } map_family_aliases[MAXIMUM_ALIASES];
 static long map_family_alias_count;
 
@@ -804,10 +803,12 @@ void map_family_alias(
 		if (map_family_alias_count == MAXIMUM_ALIASES)
 			return;
 		index = map_family_alias_count++;
+		map_family_aliases[index].local_path[0] = 0;
 	}
 	snprintf(map_family_aliases[index].file, MAP_FAMILY_FILE_LENGTH, "%s", file);
 	snprintf(map_family_aliases[index].path, sizeof(map_family_aliases[index].path), "%s", path);
-	map_family_aliases[index].lasting = map_family_aliases[index].lasting || lasting;
+	if (lasting)
+		strcpy(map_family_aliases[index].local_path, map_family_aliases[index].path);
 }
 
 void map_family_aliases_forget(
@@ -815,10 +816,12 @@ void map_family_aliases_forget(
 {
 	long index = 0;
 
+	map_family_set_game_version(NULL, 0);
 	while (index < map_family_alias_count)
 	{
-		if (map_family_aliases[index].lasting)
+		if (map_family_aliases[index].local_path[0])
 		{
+			strcpy(map_family_aliases[index].path, map_family_aliases[index].local_path);
 			index++;
 			continue;
 		}
@@ -852,13 +855,25 @@ boolean map_family_version_matches(
 {
 	/* (the checksum first: it is in the header, the hash reads the file,
 	once a run: map_file_hash.c) */
-	return !version || map_family_file_checksum(path) == version || map_family_file_hash_version(path) == version;
+	unsigned int matched;
+	return !version || map_family_file_checksum(path) == version ||
+		(map_file_hash_version_for(path, (unsigned int)version, &matched) && matched == version);
+}
+
+/* When stripping a host suffix, a shared header checksum alone cannot
+ * identify the requested sibling. Keep searching on a digest mismatch. */
+static boolean revision_candidate_matches(char const *path, unsigned long version, unsigned int const *prefix)
+{
+	unsigned int actual;
+	return map_family_version_matches(path, version) &&
+		(!prefix || (map_file_hash_prefix(path, &actual) && actual == *prefix));
 }
 
 /* the first of the Custom Edition places' <name>.map and <name>_<hash>.map
 files whose checksum is `version` */
 static boolean version_find(
 	char const *name,
+	unsigned int const *required_prefix,
 	unsigned long version,
 	char *path,
 	long size)
@@ -879,7 +894,7 @@ static boolean version_find(
 			continue;
 		snprintf(path, (size_t)size, "%s%s%s.map", folder, name, places[index].suffix);
 		if (place_cache_file(path, size, CUSTOM_EDITION_CACHE_VERSION) &&
-			(map_family_file_checksum(path) == version || map_family_file_hash_version(path) == version))
+			revision_candidate_matches(path, version, required_prefix))
 		{
 			return TRUE;
 		}
@@ -902,7 +917,7 @@ static boolean version_find(
 				continue;
 			snprintf(path, (size_t)size, "%s%s", folder, data.cFileName);
 			if (place_cache_file(path, size, CUSTOM_EDITION_CACHE_VERSION) &&
-				(map_family_file_checksum(path) == version || map_family_file_hash_version(path) == version))
+				revision_candidate_matches(path, version, required_prefix))
 			{
 				CloseHandle(find);
 				return TRUE;
@@ -915,7 +930,13 @@ static boolean version_find(
 	return FALSE;
 }
 
-boolean map_family_find_version(
+static boolean find_version(short family, char const *file, unsigned long version, char *path, long size);
+static boolean file_name_valid(char const *file);
+
+/* Milenko, ChupathingyCE #239. Resolve a host revision independently of
+ * the current session. Keep Forerunner's legacy checksum fallback below. */
+static boolean resolve_map_revision(
+	boolean select_alias,
 	short family,
 	char const *file,
 	unsigned long version,
@@ -923,32 +944,52 @@ boolean map_family_find_version(
 	long size)
 {
 	char base[MAP_FAMILY_FILE_LENGTH];
-	size_t base_length;
+	unsigned int prefix;
 
-	if (map_family_find(family, file, path, size) &&
-		(!version || family != _map_family_custom_edition || map_family_version_matches(path, version)))
-	{
-		return TRUE;
-	}
-	if (!version || family != _map_family_custom_edition || !map_families_enabled() ||
-		strlen(file) >= MAP_FAMILY_FILE_LENGTH || strchr(file, '\\') || strchr(file, '/') || strchr(file, ':'))
-	{
+	if (!version)
+		return map_family_find(family, file, path, size);
+	if (!map_families_enabled() || !file_name_valid(file))
 		return FALSE;
+	if (family != _map_family_custom_edition)
+		return find_version(family, file, version, path, size);
+	/* A verified stock pair deliberately has two different file hashes.
+	 * The active game resolves it again by revision, without a CE alias
+	 * pointing into a retail map folder. */
+	if (select_alias && map_family_find(family, file, path, size) && map_family_version_matches(path, version))
+		return TRUE;
+	if (find_version(family, file, version, path, size))
+	{
+		if (select_alias)
+		{
+			char candidate[256];
+			snprintf(candidate, sizeof(candidate), "%s", path);
+			if (place_cache_file(candidate, sizeof(candidate), CUSTOM_EDITION_CACHE_VERSION))
+				map_family_alias(file, path, FALSE);
+		}
+		return TRUE;
 	}
 	/* (the name's own files and its hash-named ones; for a name with a
 	hash, its base name's too: custom_maps\<name>_<hash> of a host is this
 	machine's <name>.map when that is the host's version) */
-	if (!version_find(file, version, path, size))
+	if (!version_find(file, NULL, version, path, size))
 	{
-		base_length = hashed_name_base_length(file);
-		if (!base_length)
-			return FALSE;
-		snprintf(base, sizeof(base), "%.*s", (int)base_length, file);
-		if (!version_find(base, version, path, size))
+		if (!map_archive_hashed_name(file, base, sizeof(base), &prefix) ||
+			!version_find(base, &prefix, version, path, size))
 			return FALSE;
 	}
-	map_family_alias(file, path, FALSE);
+	if (select_alias)
+		map_family_alias(file, path, FALSE);
 	return TRUE;
+}
+
+boolean map_family_find_version(short family, char const *file, unsigned long version, char *path, long size)
+{
+	return resolve_map_revision(TRUE, family, file, version, path, size);
+}
+
+boolean map_family_probe_version(short family, char const *file, unsigned long version, char *path, long size)
+{
+	return resolve_map_revision(FALSE, family, file, version, path, size);
 }
 
 /* a hashed name's map (<base>_<8 hex digits>, the naming other builds use
@@ -1028,7 +1069,7 @@ static boolean version_matches(
 	CloseHandle(file);
 	if (map_archive_version_matches((unsigned int)version, checksum, 0))
 		return TRUE;
-	return map_file_hash_version(path, &hash_version) &&
+	return map_file_hash_version_for(path, (unsigned int)version, &hash_version) &&
 		map_archive_version_matches((unsigned int)version, checksum, hash_version);
 }
 
@@ -1730,6 +1771,12 @@ static boolean map_downloaded_name_is(
 	char const *stripped = strrchr(map_name, '\\');
 
 	stripped = stripped ? stripped + 1 : map_name;
+	/* Peer transfers also persist the physical file name. A sibling
+	   selected directly loads under its @ce name, including after restart. */
+	if (length > 4 && (long)strlen(stripped) == length - 1 &&
+		!_strnicmp(name + length - 4, ".map", 4) &&
+		!_stricmp(stripped + length - 4, "@ce"))
+		return !_strnicmp(name, stripped, length - 4);
 	return length > 0 && (long)strlen(stripped) == length && !_strnicmp(name, stripped, length);
 }
 

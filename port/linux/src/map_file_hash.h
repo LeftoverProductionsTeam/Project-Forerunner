@@ -16,6 +16,9 @@ the platform's both call it.
 #ifndef MAP_FILE_HASH_H
 #define MAP_FILE_HASH_H
 
+/* After writing a replacement, discard all cached revisions of this path
+ * before checking the new bytes. The writer owns the path during replacement. */
+void map_file_hash_forget(const char *path);
 /* the hash prefix of the file at path (a game path, d:\...): 1 with it in
 *prefix, else 0 (no such file, or not read whole). A file is read once for
 its path, size and modification time; any thread may ask */
@@ -31,5 +34,8 @@ int map_file_hash_both(const char *path, unsigned char *hash, unsigned char *sha
 /* ... and the version of the map in it, as a host of network version 29
 sends it (map_archive_hash_version: the prefix, or 1 for 0) */
 int map_file_hash_version(const char *path, unsigned int *version);
+/* Resolve a host revision against the catalog's whole-file BLAKE2b-256
+ * and OpenCE share versions. Never use the alternate for file suffixes. */
+int map_file_hash_version_for(const char *path, unsigned int requested, unsigned int *version);
 
 #endif

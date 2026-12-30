@@ -242,6 +242,8 @@ a name with a hash (<base>_<8 hex digits>) its base's file of that version.
 The file found is the name's for the rest of the game (map_family_find
 finds it), until map_family_aliases_forget. No file is renamed. */
 boolean map_family_find_version(short family, char const *file, unsigned long version, char *path, long size);
+/* Check availability before joining without selecting a session alias. */
+boolean map_family_probe_version(short family, char const *file, unsigned long version, char *path, long size);
 /* a Custom Edition name's file from now on (map_family_find's): for the
 game (lasting FALSE: forgotten by map_family_aliases_forget, when this
 machine leaves a network game), or for good (a host's map of another

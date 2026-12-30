@@ -9,6 +9,7 @@ same pass (Chupathingy maps' blacklist names a file by either).
 
 #include "platform.h"
 #include "map_archive.h"
+#include "monocypher.h"
 #include "map_file_hash.h"
 #include "playlist_manifest.h"
 
@@ -35,6 +36,8 @@ struct map_file_hash_entry
 	unsigned int size;
 	unsigned int time_low;
 	unsigned int time_high;
+	unsigned int blake_version;
+	int has_blake;
 	unsigned char hash[MAP_ARCHIVE_HASH_SIZE];
 	unsigned char sha256[PLAYLIST_MANIFEST_SHA256_SIZE];
 };
@@ -57,6 +60,7 @@ struct hashed_file
 	HANDLE file;
 	unsigned int next;
 	struct playlist_sha256 sha256;
+	crypto_blake2b_ctx *blake;
 };
 
 static int file_read(void *context, unsigned int offset, void *buffer, unsigned int size)
@@ -68,14 +72,34 @@ static int file_read(void *context, unsigned int offset, void *buffer, unsigned 
 	if (offset != hashed->next || !ReadFile(hashed->file, buffer, size, &read, NULL) || read != size)
 		return 0;
 	hashed->next += size;
+	if (hashed->blake)
+		crypto_blake2b_update(hashed->blake, buffer, size);
 	playlist_sha256_add(&hashed->sha256, buffer, size);
 	return 1;
 }
 
 /* ---------- public code */
 
-int map_file_hash_both(const char *path, unsigned char *hash, unsigned char *sha256)
+void map_file_hash_forget(const char *path)
 {
+	pthread_mutex_lock(&map_file_hashes.lock);
+	/* A whole-file read and an alternate version lookup may have separate
+	 * entries. Walk backwards so a swapped-in survivor is already checked. */
+	for (int i = map_file_hashes.count - 1; i >= 0; --i)
+	{
+		if (!strcmp(path, map_file_hashes.entries[i].path))
+		{
+			int last = --map_file_hashes.count;
+			if (i != last)
+				map_file_hashes.entries[i] = map_file_hashes.entries[last];
+		}
+	}
+	pthread_mutex_unlock(&map_file_hashes.lock);
+}
+
+static int hash_file(const char *path, unsigned char *hash, unsigned char *sha256, unsigned int *blake_version)
+{
+	crypto_blake2b_ctx blake;
 	struct map_file_hash_entry entry;
 	struct hashed_file hashed;
 	FILETIME written;
@@ -108,8 +132,10 @@ int map_file_hash_both(const char *path, unsigned char *hash, unsigned char *sha
 		struct map_file_hash_entry const *kept = &map_file_hashes.entries[index];
 
 		if (!strcmp(kept->path, entry.path) && kept->size == entry.size && kept->time_low == entry.time_low &&
-			kept->time_high == entry.time_high)
+			kept->time_high == entry.time_high && (!blake_version || kept->has_blake))
 		{
+			if (blake_version)
+				*blake_version = kept->blake_version;
 			memcpy(hash, kept->hash, MAP_ARCHIVE_HASH_SIZE);
 			if (sha256)
 				memcpy(sha256, kept->sha256, PLAYLIST_MANIFEST_SHA256_SIZE);
@@ -121,11 +147,23 @@ int map_file_hash_both(const char *path, unsigned char *hash, unsigned char *sha
 	pthread_mutex_unlock(&map_file_hashes.lock);
 	memset(&hashed, 0, sizeof(hashed));
 	hashed.file = file;
+	if (blake_version)
+	{
+		hashed.blake = &blake;
+		crypto_blake2b_init(&blake, MAP_ARCHIVE_HASH_SIZE);
+	}
 	playlist_sha256_begin(&hashed.sha256);
 	ok = map_archive_map_hash(file_read, NULL, &hashed, entry.size, hash) && hashed.next == entry.size;
 	CloseHandle(file);
 	if (!ok)
 		return 0;
+	if (blake_version)
+	{
+		unsigned char raw[MAP_ARCHIVE_HASH_SIZE];
+		crypto_blake2b_final(&blake, raw);
+		entry.has_blake = 1;
+		*blake_version = entry.blake_version = map_archive_hash_prefix(raw);
+	}
 	playlist_sha256_end(&hashed.sha256, entry.sha256);
 	memcpy(entry.hash, hash, MAP_ARCHIVE_HASH_SIZE);
 	if (sha256)
@@ -140,6 +178,21 @@ int map_file_hash_both(const char *path, unsigned char *hash, unsigned char *sha
 	}
 	map_file_hashes.entries[index] = entry;
 	pthread_mutex_unlock(&map_file_hashes.lock);
+	return 1;
+}
+
+int map_file_hash_both(const char *path, unsigned char *hash, unsigned char *sha256)
+{
+	return hash_file(path, hash, sha256, NULL);
+}
+
+int map_file_hash_version_for(const char *path, unsigned int requested, unsigned int *version)
+{
+	unsigned char hash[MAP_ARCHIVE_HASH_SIZE];
+	unsigned int raw;
+	if (!hash_file(path, hash, NULL, &raw))
+		return 0;
+	*version = requested && requested == raw ? raw : map_archive_hash_version(hash);
 	return 1;
 }
 
