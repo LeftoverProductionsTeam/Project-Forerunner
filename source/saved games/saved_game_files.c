@@ -1038,9 +1038,13 @@ boolean saved_game_file_open(
 		583,
 		(n >= 0) && (n < MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT));
 
-	success = get_nth_entry_in_mapfile(memory_unit, n, &file) &&
+	/* Removing an entry shifts later slots. Never open another profile
+	 * kind or treat a default that moved into this slot as writable. */
+	success = memory_unit == _memory_unit_hard_drive &&
+		get_nth_entry_in_mapfile(memory_unit, n, &file) &&
+		file.type == type &&
+		(!!file.read_only == !!TEST_FLAG(profile_index, _saved_game_file_index_read_only_bit)) &&
 		file_reference_create_from_path(saved_game_file, file.path, FALSE) &&
-		(memory_unit==_memory_unit_hard_drive) &&
 		file_open(saved_game_file, FLAG(_permission_read_bit)|FLAG(_permission_write_bit));
 
 	return success;
@@ -1172,6 +1176,9 @@ boolean synchronize_metadata_display_name_with_profile_name(
 
 	if (get_nth_entry_in_mapfile(memory_unit, n, &file))
 	{
+		if (file.type != type ||
+			!!file.read_only != !!TEST_FLAG(profile_index, _saved_game_file_index_read_only_bit))
+			return FALSE;
 		if ((game_display_name != NULL) && (game_display_name[0] != 0) &&
 			ustrcmp(file.display_name, game_display_name))
 		{
@@ -1642,6 +1649,11 @@ boolean delete_enumerated_saved_game_file(
 			{
 				char root_path[MEMORY_UNIT_ROOT_PATH_SIZE] = {0};
 
+				/* A stale default index must not remove a writable entry
+				 * from the mapfile after another profile was deleted. */
+				if (file.type != type ||
+					!!file.read_only != !!TEST_FLAG(profile_index, _saved_game_file_index_read_only_bit))
+					return FALSE;
 				/* only the hard drive is ever mounted in this build */
 				success = (memory_unit == _memory_unit_hard_drive);
 
@@ -1653,8 +1665,8 @@ boolean delete_enumerated_saved_game_file(
 								wide_to_ascii(memory_unit_root_path[memory_unit], root_path, sizeof(root_path)),
 								file.display_name))
 						{
-							error(_error_silent, "XDeleteSaveGame() failed... ghost meta data likely");
-							success = FALSE;
+							error(_error_silent, "XDeleteSaveGame() failed; keeping the saved game entry");
+							return FALSE;
 						}
 					}
 

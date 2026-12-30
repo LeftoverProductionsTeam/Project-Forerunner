@@ -10,6 +10,13 @@ regional-ready-retry. The host READY handler withheld objects after a refused
 region send and preserved first-load scores across a rejected baseline.
 Transport, checkpoint boundary and object delivery were simulated.
 
+## Desktop profile slot protection
+
+Win64 saved-game code compiled. Native Win32 open and delete checks passed
+for player and gametype slots with both read-only states, rejecting changes
+of type or permission before storage callbacks. Storage was simulated.
+Rename compiled only. Same-type writable substitutions remain unverified.
+
 ## Host checkpoint notifications
 
 Win64 network code compiled. Three native fixtures passed repeated host

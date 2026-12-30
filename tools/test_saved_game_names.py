@@ -154,3 +154,55 @@ int main(void) {
     subprocess.run([cc, "-std=gnu99", "-I", str(ROOT / "port/linux/src"), str(source),
                     str(ROOT / "port/windows/src/win32_files.c"), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
+
+
+def test_shifted_read_only_profile_slot(tmp_path):
+    """A stale index must not open or remove the opposite kind of slot."""
+    from harness import function
+    from test_hud_button_style import run_c
+    files = (SAVED / "saved_game_files.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+typedef int boolean;
+enum {FALSE=0, TRUE=1, _memory_unit_hard_drive=0, NUMBER_OF_MEMORY_UNITS=1,
+ NUMBER_OF_SAVED_GAME_FILE_TYPES=2, MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT=4,
+ MEMORY_UNIT_ROOT_PATH_SIZE=16, _saved_game_file_index_read_only_bit=0};
+#define SAVED_GAME_FILE_INDEX_TYPE(i) ((i)>>1)
+#define SAVED_GAME_FILE_INDEX_MEMORY_UNIT(i) 0
+#define SAVED_GAME_FILE_INDEX_FILE_INDEX(i) 1
+#define TEST_FLAG(i,b) ((i)&(1<<(b)))
+#define match_assert(...)
+#define error(...)
+struct enumerated_saved_game_file { int type,read_only; };
+struct file_reference {int unused;};
+static struct {int memory_units_dirty;} saved_game_files_globals;
+static struct enumerated_saved_game_file current;
+static int opened,deleted,removed,notified;
+#define get_nth_entry_in_mapfile(m,n,f) (*(f)=current,1)
+#define file_reference_create_from_path(...) 1
+#define file_open(...) (++opened,1)
+#define XDeleteSaveGame(...) (++deleted,0)
+#define remove_nth_entry_in_mapfile(...) (++removed,1)
+#define player_ui_saved_game_file_removed(i) (++notified)
+#define reset_last_player1_profile_index() ((void)0)
+""" + function(files,"saved_game_file_open") + function(files,"delete_enumerated_saved_game_file") + r"""
+int main(void){
+ struct file_reference file;
+ int type,ro;
+ for(type=0;type<2;type++)for(ro=0;ro<2;ro++){
+  int index=2*type+ro;
+  current.type=type;current.read_only=ro;
+  opened=deleted=removed=notified=0;
+  assert(!saved_game_file_open(&file,index^1));
+  assert(!delete_enumerated_saved_game_file(index^1));
+  assert(!saved_game_file_open(&file,index^2));
+  assert(!delete_enumerated_saved_game_file(index^2));
+  assert(!opened&&!deleted&&!removed&&!notified);
+  assert(saved_game_file_open(&file,index)&&opened==1);
+  assert(delete_enumerated_saved_game_file(index));
+  assert(deleted==!ro&&removed==1&&notified==1);
+ }
+ return 0;
+}
+"""
+    )
