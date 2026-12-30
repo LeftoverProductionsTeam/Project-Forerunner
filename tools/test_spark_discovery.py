@@ -88,7 +88,7 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     if "--spark-check-map" not in json.loads(query(runtime, "1").stdout)["process_entrypoints"]:
         pytest.skip("desktop pair check unavailable")
     # Only a header and receipt. This checks admission, never tag loading.
-    cache = folder / "Creator Test.map"
+    cache = folder / "Creator Test \u96ea.map"
     header = bytearray(2048)
     header[:8] = b"daeh" + (13).to_bytes(4, "little")
     cache.write_bytes(header)
@@ -107,6 +107,8 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
         assert result.returncode == expected, result.stderr
         if expected:
             assert not result.stdout and reason in result.stderr
+            if reason != "Missing matching":
+                assert "Missing matching" not in result.stderr
         else:
             reply = {"mode": mode["mode"], "cacheVersion": 13, "scenarioType": mode["scenarioType"]}
             if custom:
@@ -114,6 +116,12 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
             assert json.loads(result.stdout) == reply
 
     check(3, "Missing matching")
+    sidecar.write_bytes(b"{")
+    check(3, "syntax")
+    sidecar.write_bytes(json.dumps(mode).encode().ljust(32767))
+    check(0)
+    sidecar.write_bytes(json.dumps(mode).encode().ljust(32768))
+    check(3, "32767 bytes")
     sidecar.write_text(json.dumps(mode))
     check(0)
     sidecar.write_text(json.dumps(dict(mode, requiredMapFunctions=["ai_place", "sleep_until"])))

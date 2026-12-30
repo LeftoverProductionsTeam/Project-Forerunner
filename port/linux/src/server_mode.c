@@ -1452,7 +1452,12 @@ static void answer_command_line(void)
 		if (!strcmp(argument, "--spark-check-map"))
 		{
 			char path[512];
+#ifdef _WIN32
+			extern int win32_spark_map_argument(int index, char *path, int size);
+			if (!win32_spark_map_argument(index + 1, path, sizeof(path)))
+#else
 			if (!posix_command_line_argument(index + 1, path, sizeof(path)))
+#endif
 			{
 				fprintf(stderr, "--spark-check-map requires a .map path.\n");
 				exit(SERVER_EXIT_CONFIGURATION);

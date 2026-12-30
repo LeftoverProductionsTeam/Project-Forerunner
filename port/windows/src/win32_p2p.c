@@ -8,6 +8,8 @@ links, the user's secret, and Discord's local pipe.
 */
 
 #include <windows.h>
+#include <shellapi.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +19,32 @@ links, the user's secret, and Discord's local pipe.
 #include "link_register.h"
 
 /* ---------- the process */
+
+/* Spark receipts store UTF-8 filenames. Keep legacy ANSI arguments and
+   emulated disc paths on their existing code paths. */
+#pragma comment(lib, "shell32.lib")
+int win32_spark_map_argument(int index, char *path, int size)
+{
+	int count = 0;
+	wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
+	int ok = args && index >= 0 && index < count && size > 0 &&
+		WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, args[index], -1, path, size, NULL, NULL) > 1;
+	if (args)
+		LocalFree(args);
+	return ok;
+}
+
+FILE *win32_spark_open_map_input(char const *path)
+{
+	wchar_t wide[512];
+	FILE *file = NULL;
+	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 512))
+	{
+		errno = EINVAL;
+		return NULL;
+	}
+	return _wfopen_s(&file, wide, L"rb") ? NULL : file;
+}
 
 int posix_command_line_argument(int index, char *buffer, posix_ulong size)
 {

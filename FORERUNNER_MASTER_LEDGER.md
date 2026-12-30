@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Windows Spark map pair diagnostics
+
+Win64 map list, server mode and platform helpers compiled. A focused Windows executable opened Creator Test 雪.map from a wide command line, distinguished missing and malformed receipts, reached the stubbed catalog boundary with 32,767 bytes and rejected 32,768. Real JSON parser, no gameplay or installed catalog claim.
+
 ## Win64 cache file sizing
 
 Linked the Windows file implementation and exercised a disposable file under the shared guard. Extension to 1 MiB returned zero bytes in the new region. Shrinking preserved the prefix and file position, then truncation to zero passed. No gameplay timing claim.

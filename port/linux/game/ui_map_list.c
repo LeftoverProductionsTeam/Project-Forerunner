@@ -83,6 +83,7 @@ is fetched (its page shows the pictures itself: online_client.js).
 #include "halo_spark_map_features.h"
 #include "mcc_cache_format.h"
 #include "mcc_sha256.h"
+#include <errno.h>
 #endif
 
 /* Halo PC's multiplayer maps, in the order of its map list (its strings and
@@ -462,8 +463,13 @@ static FILE *spark_open_input(char const *path, boolean host_path)
 	/* A creator's D: drive is a Windows path, not the emulated Xbox disc. */
 	if (host_path)
 	{
+#ifdef _WIN32
+		extern FILE *win32_spark_open_map_input(char const *path);
+		return win32_spark_open_map_input(path);
+#else
 		FILE *file = NULL;
 		return fopen_s(&file, path, "rb") ? NULL : file;
+#endif
 	}
 #else
 	(void)host_path;
@@ -1007,12 +1013,22 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	memcpy(receipt + name_length - 4, suffix, sizeof(suffix));
 	file = spark_open_input(receipt, validated_mode != NULL);
 	if (!file)
+	{
+		if (validated_mode)
+			wide_copy(description, size, errno == ENOENT ? L"Missing matching .spark-mode.json" :
+				L"Cannot open .spark-mode.json. Check file access.");
 		return _ui_map_mode_unspecified;
+	}
 	length = fread(text, 1, sizeof(text), file);
 	/* The parser counts object key tokens in the parent chain. A regional
 	 * pool quantity is seven links below the receipt root. */
-	if (!ferror(file) && length < sizeof(text) &&
-		server_json_parse_tokens(&json, text, (int)length, 7, 4096))
+	if (ferror(file))
+		label = L"Cannot read .spark-mode.json. Check file access.";
+	else if (length == sizeof(text))
+		label = L"Shorten .spark-mode.json to 32767 bytes or less.";
+	else if (!server_json_parse_tokens(&json, text, (int)length, 7, 4096))
+		label = L"Check .spark-mode.json syntax, nesting and field count.";
+	else
 	{
 		if (slash && (!base || slash > base))
 			base = slash;
@@ -1059,7 +1075,7 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 int ui_map_list_validate_spark_pair(char const *path)
 {
 	unsigned char header[0x64];
-	wchar_t label[128] = L"Missing matching .spark-mode.json or invalid map path";
+	wchar_t label[128] = {0};
 	struct spark_mode_selection selected = {0};
 	FILE *file = spark_open_input(path, TRUE);
 	size_t bytes = file ? fread(header, 1, sizeof(header), file) : 0;
@@ -1081,6 +1097,8 @@ int ui_map_list_validate_spark_pair(char const *path)
 	ui_map_list_spark_read(path, (short)version, !header[0x60], label, NUMBEROF(label), NULL, &selected, FALSE);
 	if (!selected.accepted)
 	{
+		if (!label[0])
+			fprintf(stderr, "Invalid .map path or matching .spark-mode.json path too long.");
 		for (i = 0; label[i]; i++)
 			if (label[i] != L'\r')
 				fputc(label[i] == L'\n' ? ' ' : (int)label[i], stderr);
