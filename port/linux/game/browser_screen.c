@@ -2190,11 +2190,20 @@ static void wait_for_host(
 				 * or one present only under its hash-suffixed filename. */
 				boolean same_file = browser_screen.connecting_after_download &&
 					!csstrcasecmp(file, browser_screen.offer_file);
-				if (same_file) present = TRUE;
-				if (advertisement.map_version && (!same_file || advertisement.map_version != browser_screen.offer_version))
+				if (same_file && !advertisement.map_version) present = TRUE;
+				if (advertisement.map_version)
 				{
 					char path[256];
 					present = map_family_probe_version(family, file, advertisement.map_version, path, sizeof(path));
+					/* A finished transfer may no longer be discoverable. Avoid both
+					 * joining on a stale listing and repeating the same transfer. */
+					if (!present && same_file && advertisement.map_version == browser_screen.offer_version)
+					{
+						browser_screen.connecting_after_download = FALSE;
+						browser_screen.connecting = FALSE;
+						set_status("Downloaded map revision unavailable. Check maps_ce and join again.");
+						return;
+					}
 					if (browser_screen.connecting_after_download && !present &&
 						!map_download_possible(file) && !map_archive_stock_name(file))
 					{

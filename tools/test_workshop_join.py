@@ -324,38 +324,43 @@ static void finished(void){
 int main(void){
  finished(); wait_for_host();
  assert(!joins && !offers && browser_screen.connecting);
- available=1; wait_for_host();
- assert(joins==1 && !offers && !probes);
+ available=1; installed=1; wait_for_host();
+ assert(joins==1 && !offers && probes==1);
  finished(); ad.map_version=43; installed=1; wait_for_host();
- assert(joins==2 && probes==1 && !offers);
+ assert(joins==2 && probes==2 && !offers);
  finished(); installed=0; wait_for_host();
- assert(joins==2 && probes==2 && offers==1 && requested==43);
+ assert(joins==2 && probes==3 && offers==1 && requested==43);
  finished(); can_fetch=0; wait_for_host();
  assert(joins==2 && errors==1 && !browser_screen.connecting);
  finished(); can_fetch=1; ad.map_name="other"; wait_for_host();
- assert(joins==2 && offers==2 && probes==4);
+ assert(joins==2 && offers==2 && probes==5);
  finished(); ad.map_name="Sneak"; browser_screen.offer_version=0; wait_for_host();
- assert(joins==2 && offers==3 && requested==43 && probes==5);
+ assert(joins==2 && offers==3 && requested==43 && probes==6);
  /* Same version number on a different map cannot reuse the previous success. */
  finished(); ad.map_name="other"; ad.map_version=42; listed=1; wait_for_host();
- assert(joins==2 && offers==4 && requested==42 && probes==6);
+ assert(joins==2 && offers==4 && requested==42 && probes==7);
  /* A matching side-by-side revision may not yet be indexed in the menu. */
  finished(); listed=0; installed=1; wait_for_host();
- assert(joins==3 && offers==4 && probes==7);
+ assert(joins==3 && offers==4 && probes==8);
  /* An unversioned host still uses ordinary catalog presence. */
  finished(); listed=1; ad.map_version=0; wait_for_host();
- assert(joins==4 && offers==4 && probes==7);
+ assert(joins==4 && offers==4 && probes==8);
  /* First join must check the actual revision even before a download. */
  browser_screen.connecting_map_checked=0; ad.map_version=43; installed=0; wait_for_host();
- assert(joins==4 && offers==5 && requested==43 && probes==8);
+ assert(joins==4 && offers==5 && requested==43 && probes==9);
  browser_screen.connecting_map_checked=0; listed=0; installed=1; wait_for_host();
- assert(joins==5 && offers==5 && probes==9);
+ assert(joins==5 && offers==5 && probes==10);
  /* Missing peer-only content still gets a chance to ask the host. */
  browser_screen.connecting_map_checked=0; installed=0; can_fetch=0; wait_for_host();
- assert(joins==6 && offers==5 && probes==10 && errors==1);
+ assert(joins==6 && offers==5 && probes==11 && errors==1);
  /* A host that disappears during the transfer cannot be joined on stale data. */
  finished(); available=0; now=browser_screen.connecting_time+CONNECT_TIMEOUT+1; wait_for_host();
- assert(!browser_screen.connecting && joins==6 && offers==5 && probes==10);
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==11);
+ /* A stale listing cannot revive a removed download or cause a retry loop. */
+ finished(); available=1; listed=1; can_fetch=1; ad.map_name="Sneak"; ad.map_version=42;
+ wait_for_host();
+ assert(!browser_screen.connecting && !browser_screen.connecting_after_download);
+ assert(joins==6 && offers==5 && probes==12);
  return 0;
 }
 """)
