@@ -30,6 +30,18 @@ blocking and clearance. It does not establish precise texture orientation,
 projectile response or synchronized contact. The temporary caches were
 disposed. Reuse the existing sign fixture for the remaining checks.
 
+### Paired collision
+
+Spark docs/CONTAMINATION.md e759872a, candidate aa69be1d and installed
+Forerunner 400da259 used CE cache SHA-256
+84b92196cf93150350dad51205d12e728ea6786fc19d3abde9d05d1b7c677328.
+Two local CTF clients agreed that guest slot 1 stopped at X 66.699
+under forward input from tick 211 through 301. The host cleared the
+parallel lane (X 68.024 host, 68.073 guest). This covers the first
+artwork revision and same-PC contact only. Use SPARK_QA_SIGN_PAIR=1
+with SPARK_QA_ZANZIBAR_SIGN=1 and the nearer team flag starts.
+Projectile acceptance needs a private build including 7724ba781f.
+
 ### Contact evidence
 
 In a native test session set HALO_NETWORK_TEST_ITEMS=1 and

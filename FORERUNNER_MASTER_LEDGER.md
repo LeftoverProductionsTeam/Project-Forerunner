@@ -26,6 +26,17 @@ nine specialized rules, including native defaults and Infection ranges.
 Compiled the discovery and rotation units with cached SDL 3.4.16 headers.
 The installed command and Spark UI still require a matching release.
 
+## Explicit download failure dismissal
+
+Win64 browser compiled. Ten native button cases passed for CE and Workshop,
+including rejoin, ordinary listings and Steam Guide exits. Explicit Close
+no longer queues a deferred second error. Timed failures and content
+approval checks are unchanged. Live public download still pending.
+
+C-001 supplementary evidence in CONTAMINATION.md now includes Spark's
+two-client contact result. The Windows build reservation exceeds project
+headroom by 4,219,325,913 bytes. No new impact-enabled executable.
+
 ## Download and rejoin ownership
 
 Win64 menu compilation and the native Win32 single-owner fixture passed.

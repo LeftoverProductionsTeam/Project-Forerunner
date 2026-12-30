@@ -198,6 +198,63 @@ int main(void)
     subprocess.run([str(binary)], check=True, timeout=10)
 
 
+def test_acknowledged_download_failure(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    browser = read("port/linux/game/browser_screen.c")
+    buttons = function(browser, "offer_button").split("case _offer_failed:")[1].split("case _offer_stock:")[0]
+    path = tmp_path / "dismiss.c"
+    path.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+enum { FALSE, TRUE, _offer_none=0, _offer_failed, _gamepad_analog_button_a,
+       _gamepad_analog_button_b, _gamepad_analog_button_y, _workshop_why_other };
+static struct {
+ int offer, active, connecting, rejoin_pending, offer_workshop;
+ char offer_join_invite[32], offer_workshop_why[64], offer_display[32];
+} browser_screen;
+static int guide, resets, clears;
+#define BROWSER_MAP_LENGTH 32
+#define JOIN_REASON_MAP_MISSING "%s"
+#define rejoin_given_up(reason) assert(0)
+#define set_status(reason) (assert(!*(reason)), ++clears)
+#define map_download_reset() (++resets)
+#define workshop_why_kind(reason) 99
+#define workshop_why_open(reason) (assert(!strcmp(reason,"Link Steam")), ++guide)
+#define csstrncpy strncpy
+#define platform_log(...) ((void)0)
+""" + function(browser, "offer_given_up") + function(browser, "dismiss_download_failure") + """
+static void press(int button) { switch (_offer_failed) { case _offer_failed:
+""" + buttons + r"""
+}}
+int main(void) {
+ for(int pending=0;pending<=1;pending++)
+ for(int steam=0;steam<=1;steam++)
+ for(int button=_gamepad_analog_button_a;button<=_gamepad_analog_button_y;button++) {
+    if(!steam && button==_gamepad_analog_button_y) continue;
+    guide=resets=clears=0;
+    browser_screen.offer=_offer_failed;
+    browser_screen.active=browser_screen.connecting=1;
+    browser_screen.rejoin_pending=pending;
+    browser_screen.offer_workshop=steam;
+    strcpy(browser_screen.offer_join_invite,"previous");
+    strcpy(browser_screen.offer_workshop_why,"Link Steam");
+    press(button);
+    assert(!browser_screen.rejoin_pending && !browser_screen.connecting && !browser_screen.offer);
+    assert(!browser_screen.offer_workshop && !browser_screen.offer_join_invite[0]);
+    assert(browser_screen.active==!pending && resets==1 && clears==1);
+    assert(guide==(button==_gamepad_analog_button_y));
+ }
+ return 0;
+}
+""")
+    exe = tmp_path / "dismiss.exe"
+    subprocess.run([cc, "-std=c99", str(path), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=5)
+
+
 def test_ce_cancel_during_rejoin(tmp_path):
     cc = compiler()
     if not cc:

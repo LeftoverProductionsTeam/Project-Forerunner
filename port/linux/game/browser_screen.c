@@ -1530,6 +1530,17 @@ static void follow_download(
 	}
 }
 
+/* The player just acknowledged the failure in this panel. Do not queue
+ * another main-menu alert or replace the reason with a missing-map hint. */
+static void dismiss_download_failure(void)
+{
+	if (browser_screen.rejoin_pending)
+		browser_screen.active = FALSE;
+	browser_screen.rejoin_pending = FALSE;
+	browser_screen.offer_workshop = FALSE;
+	offer_given_up("");
+}
+
 /* the offer's buttons: while asking, A downloads, B doesn't, Y ticks
 "Don't ask again" (kept with the answer: network.map_downloads); while
 downloading, B cancels; once failed, A or B closes */
@@ -1614,7 +1625,7 @@ static void offer_button(
 		break;
 	case _offer_failed:
 		if (button == _gamepad_analog_button_a || button == _gamepad_analog_button_b)
-			offer_given_up(NULL);
+			dismiss_download_failure();
 		/* (a Workshop fetch Steam refused for want of the game or the link:
 		the player's choice of the Guide's page for it, the offer closed
 		without the error; a game left for it is not joined again) */
@@ -1627,13 +1638,7 @@ static void offer_button(
 			why[sizeof(why) - 1] = 0;
 			platform_log("map download: %s not downloaded (%s): the player went to the Delta Guide for it",
 				browser_screen.offer_display, why);
-			if (browser_screen.rejoin_pending)
-			{
-				browser_screen.rejoin_pending = FALSE;
-				browser_screen.active = FALSE;
-			}
-			browser_screen.offer_workshop = FALSE;
-			offer_given_up(NULL);
+			dismiss_download_failure();
 			workshop_why_open(why);
 		}
 		break;
