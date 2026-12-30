@@ -4764,11 +4764,9 @@ void players_capture_bsp_crossing_clearance(
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
 		long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
-		struct unit_datum const *unit = unit_try_and_get(player->unit_index);
 		long root_index;
 
-		if (!VALID_INDEX(slot, NUMBEROF(clearance->source)) || !unit || player->quit_out_of_game ||
-			TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+		if (!VALID_INDEX(slot, NUMBEROF(clearance->source)) || !players_coop_live_body(iterator.datum_index, player))
 			continue;
 		root_index = object_get_ultimate_parent(player->unit_index);
 		clearance->source[slot].root_index = root_index;
@@ -4840,11 +4838,12 @@ static boolean players_continuous_bsp_crossing_valid(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		struct unit_datum const *unit = unit_try_and_get(player->unit_index);
+		struct unit_datum const *unit = regional ? players_coop_live_body(iterator.datum_index, player) :
+			unit_try_and_get(player->unit_index);
 		long root_index;
 		long root_slot;
 
-		if (!unit || (regional && player->quit_out_of_game) || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+		if (!unit || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 			continue;
 		root_index = object_get_ultimate_parent(player->unit_index);
 		root_slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(root_index);
@@ -7156,8 +7155,7 @@ unsigned long players_occupied_regional_bsps(void)
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		struct unit_datum const *unit = unit_try_and_get(player->unit_index);
-		if (!unit || player->quit_out_of_game || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+		if (!players_coop_live_body(iterator.datum_index, player))
 			continue;
 		bsp = object_get_regional_bsp(object_get_ultimate_parent(player->unit_index));
 		if (VALID_INDEX(bsp, count))
@@ -7181,11 +7179,10 @@ void players_compute_regional_pvs(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		struct unit_datum const *unit = unit_try_and_get(player->unit_index);
 		long root_index;
 		short cluster_index;
 
-		if (!unit || player->quit_out_of_game || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+		if (!players_coop_live_body(iterator.datum_index, player))
 			continue;
 		root_index = object_get_ultimate_parent(player->unit_index);
 		if (object_get_regional_bsp(root_index) != bsp)

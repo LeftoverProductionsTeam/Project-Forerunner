@@ -1907,6 +1907,29 @@ int main(int argc,char **argv)
         regional_test_other_root_bsp=destination;
         CHECK(!players_queue_regional_bsp_switch(&switches[0]),
               "a living player in another BSP did not prevent the shared switch");
+        mcc_loaded=TRUE;
+        scenario.type=_scenario_type_multiplayer;
+        scenario.structure_bsp_references.count=2;
+        CHECK(players_occupied_regional_bsps()==3,"living players lost regional residency");
+        objects[1].unit.player_index ^= 0x10000;
+        CHECK(players_occupied_regional_bsps()==FLAG(old),"invalid body retained remote region");
+        CHECK(players_continuous_bsp_crossing_valid(&switches[0],NULL,NULL),"MCC cold crossing blocked");
+        /* The fixture has classic BSP references for the actual queue. */
+        mcc_loaded=FALSE;
+        CHECK(players_queue_regional_bsp_switch(&switches[0]),
+              "a recycled player slot held a remote region or prevented crossing");
+        main_globals.switch_to_structure_bsp_index=NONE;
+        mcc_loaded=TRUE;
+        objects[1].unit.player_index=players[1];
+        objects[1].object.damage_flags=FLAG(_object_die_act_of_god_bit);
+        CHECK(players_occupied_regional_bsps()==FLAG(old),"invalid body retained remote region");
+        CHECK(players_continuous_bsp_crossing_valid(&switches[0],NULL,NULL),"MCC cold crossing blocked");
+        /* The fixture has classic BSP references for the actual queue. */
+        mcc_loaded=FALSE;
+        CHECK(players_queue_regional_bsp_switch(&switches[0]),
+              "a retiring body held a remote region or prevented crossing");
+        main_globals.switch_to_structure_bsp_index=NONE;
+        objects[1].object.damage_flags=0;
         people[1].quit_out_of_game=TRUE;
         CHECK(players_queue_regional_bsp_switch(&switches[0]),
               "a departed player's stale unit prevented the shared switch");

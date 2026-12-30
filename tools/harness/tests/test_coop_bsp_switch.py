@@ -155,7 +155,7 @@ def generated(fault=None):
             'players_coop_own_vehicle', 'players_coop_vehicle_fits', 'players_coop_bring_vehicle'))),
         ('players.inc', structure(read('source/game/players.h'), 'players_bsp_crossing_clearance') + '\n' +
          '\n'.join(function(players, name) for name in (
-            'player_teleport_with_policy', 'player_teleport', 'players_coop_teleport_stacked', 'is_player_in_trigger',
+            'players_coop_live_body', 'player_teleport_with_policy', 'player_teleport', 'players_coop_teleport_stacked', 'is_player_in_trigger',
             'player_teleport_on_bsp_switch', 'players_cancel_bsp_switch_gather',
             'players_regional_crossing_active', 'player_in_bsp_switch_volume', 'players_coop_bsp_switch_trigger',
             'continuous_bsp_route_contains', 'player_bsp_continuous_route_contains', 'players_position_crosses_bsp_route',
@@ -164,7 +164,7 @@ def generated(fault=None):
             'player_root_destination_blocker',
             'players_capture_bsp_crossing_clearance', 'player_root_bsp_crossing_failure', 'players_continuous_bsp_crossing_valid',
             'players_coop_can_activate_structure_bsp',
-            'players_coop_live_body', 'players_vehicle_has_living_rider', 'players_coop_vehicle_passenger_crossing_bsp')) + '\n' + reconnect + '\n' + rescue),
+            'players_vehicle_has_living_rider', 'players_coop_vehicle_passenger_crossing_bsp')) + '\n' + reconnect + '\n' + rescue),
         ('region_location.inc', '\n'.join(function(read('source/scenario/scenario.c'), name) for name in
             ('scenario_location_in_bsp_tree', 'scenario_location_from_point_in_structure',
              'scenario_structure_bsp_contains_point',

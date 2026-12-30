@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Regional residency and crossing clearance
+
+Regional occupancy, simulation visibility, source contact capture and crossing checks now use live biped ownership. Win64 players object compiled. Six native harness cases passed across the batch, including recycled player handles and retiring riders in regional-source-ownership. MCC occupancy and cold preflight exercised separately from queueing with classic fixture references. Loaded MCC destination collision, live reunion and installed acceptance remain open.
+
 ## Regional crossing and passenger ownership
 
 Dedicated votes, living rider checks and independent host transfers now require live owned player bodies. Stale riders cannot invalidate another occupant's region acknowledgement. Win64 player module compiled. Six native cases passed covering ownership, overlapping majority routes, connected AI passenger, independent host crossing, source ownership and root trigger. Sustained separated-peer combat and reunion remain open.
