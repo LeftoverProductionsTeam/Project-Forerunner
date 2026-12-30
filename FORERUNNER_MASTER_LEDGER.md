@@ -12,6 +12,14 @@ variant apply/readback run matched team starts, six Infection fields and
 both Gun Game fields. It supplied zeroed variant storage, so preset default
 construction, interactive menu and live dedicated rotation remain open.
 
+Native preset follow-up. Win64 game_engine.c compiled with the twelve
+additional stock name bindings. All 36 built-ins matched engine and team
+defaults and retained base identity, universal rules, engine rules and
+options after rename, TOML formatting, parsing and rebuild. Customized
+Infection and Gun Game also passed, covering all nine added controls.
+The focused executable used extracted native builders and CRT string and
+memory functions. No UI, disk persistence or multiplayer match was exercised.
+
 ## Late-join region ordering
 
 Win64 network_distributed.c compiled. Four Win32 BSP cases passed, including

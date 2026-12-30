@@ -9741,6 +9741,30 @@ struct game_variant *game_engine_get_variant_by_name(
 	else if (csstrcmp(name, "team_king") == 0)
 		result = *build_game_variant_team_king(&temporary);
 #ifdef HALO_GAME_BROWSER
+	else if (csstrcmp(name, "slayer_pro") == 0)
+		result = *build_game_variant_slayer_pro(&temporary);
+	else if (csstrcmp(name, "phantoms") == 0)
+		result = *build_game_variant_phantoms(&temporary);
+	else if (csstrcmp(name, "endurance") == 0)
+		result = *build_game_variant_endurance(&temporary);
+	else if (csstrcmp(name, "rockets") == 0)
+		result = *build_game_variant_rockets(&temporary);
+	else if (csstrcmp(name, "snipers") == 0)
+		result = *build_game_variant_snipers(&temporary);
+	else if (csstrcmp(name, "ctf_pro") == 0)
+		result = *build_game_variant_ctf_pro(&temporary);
+	else if (csstrcmp(name, "invasion") == 0)
+		result = *build_game_variant_invasion(&temporary);
+	else if (csstrcmp(name, "reverse_tag") == 0)
+		result = *build_game_variant_reverse_tag(&temporary);
+	else if (csstrcmp(name, "juggernaut") == 0)
+		result = *build_game_variant_juggernaut(&temporary);
+	else if (csstrcmp(name, "king_pro") == 0)
+		result = *build_game_variant_king_pro(&temporary);
+	else if (csstrcmp(name, "crazy_king") == 0)
+		result = *build_game_variant_crazy_king(&temporary);
+	else if (csstrcmp(name, "team_rally") == 0)
+		result = *build_game_variant_team_rally(&temporary);
 	else if (csstrcmp(name, "bomb") == 0)
 		result = *build_game_variant_bomb(&temporary);
 	else if (csstrcmp(name, "grifball") == 0)
