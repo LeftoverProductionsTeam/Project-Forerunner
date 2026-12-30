@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Extraction kill attribution during account handoff
+
+Reproduced a replacement account adding an NPC kill to the prior deployment before the next player update. Damage credit now checks the current gear owner and deployment body. Win64 Extraction module compiled. Five native debrief cases passed, including account swap, proof loss, body replacement and subsequent valid kill, remote, restart and statistics reset. Live authenticated account handoff remains pending.
+
 ## Firefight destroyed transport recovery
 
 Inbound and unloading wrecks release tracked AI via native seat exit. Already detached passengers keep their roster slots. The director deletes only empty wrecks and grants no synthetic kills. Occupied outbound wrecks, invalid seats, player riders and stale attached handles still fail safely. Win64 director compiled. Thirteen native fixture cases passed, including crash through final victory, detached survivors, paid returns and unsafe cleanup refusal. Seat placement, damage and remote replication require a linked gameplay test.

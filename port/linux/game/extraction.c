@@ -1125,6 +1125,15 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 	return TRUE;
 }
 
+/* Damage and aircraft callbacks may run before the next per-player update. The player
+ * datum can survive an account change, so check the live binding too. */
+static boolean extraction_gear_owner_current(struct extraction_run const *run, struct player_datum const *player)
+{
+	byte owner[GEAR_ID_BYTES];
+	return run->gear.opened && !memcmp(run->gear.record.owner, run->owner, GEAR_ID_BYTES) &&
+		!extraction_resolve_owner(player, run->player, owner) && !memcmp(owner, run->owner, GEAR_ID_BYTES);
+}
+
 /* Native lethal damage still has an actor binding here. Script removals,
  * respawns and replica death presentation never award a personal kill. */
 void extraction_npc_eliminated(long unit_index, long player_index)
@@ -1149,7 +1158,8 @@ void extraction_npc_eliminated(long unit_index, long player_index)
 	if (!player || player->quit_out_of_game || !victim || victim->unit.player_index != NONE ||
 		!TEST_FLAG(victim->object.damage_flags, _object_dead_bit) ||
 		(victim->unit.actor_index == NONE && victim->unit.swarm_actor_index == NONE) ||
-		!game_team_is_enemy((short)player->team_index, victim->object.owner_team_index)) return;
+		!game_team_is_enemy((short)player->team_index, victim->object.owner_team_index) ||
+		player->unit_index != run->unit || !extraction_gear_owner_current(run, player)) return;
 
 	run->npc_kills++;
 	platform_log("extraction: player %08lx eliminated NPC %08lx, operation NPC kills %d",
@@ -2253,15 +2263,6 @@ static long extraction_supply_spawn(short faction, struct extraction_supply_orde
 			!scenario_trigger_volume_test_point(extraction.pools.stores[faction].zone, &placement.position)) return NONE;
 	}
 	return object_new_in_bsp(&placement, bsp, structure);
-}
-
-/* Aircraft callbacks may run before the next per-player update. The player
- * datum can survive an account change, so check the live binding too. */
-static boolean extraction_gear_owner_current(struct extraction_run const *run, struct player_datum const *player)
-{
-	byte owner[GEAR_ID_BYTES];
-	return run->gear.opened && !memcmp(run->gear.record.owner, run->owner, GEAR_ID_BYTES) &&
-		!extraction_resolve_owner(player, run->player, owner) && !memcmp(owner, run->owner, GEAR_ID_BYTES);
 }
 
 static struct extraction_run *extraction_supply_buyer(struct extraction_supply_order const *order, short faction)

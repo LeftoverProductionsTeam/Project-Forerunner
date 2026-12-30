@@ -2680,6 +2680,18 @@ int main(int argc,char **argv)
    extraction_npc_eliminated(npc,player_handles[1]);
    connection = _game_connection_network_server;
    CHECK(!r->npc_kills,"environmental, living, allied or replica kill credited");
+   remote_account[0]++;
+   extraction_npc_eliminated(npc,player_handles[1]);
+   remote_account[0]--;
+   CHECK(!r->npc_kills,"replacement account earned credit on a prior deployment");
+   verified=FALSE;
+   extraction_npc_eliminated(npc,player_handles[1]);
+   verified=TRUE;
+   CHECK(!r->npc_kills,"unverified attacker earned personal credit");
+   players[1].unit_index+=0x10000;
+   extraction_npc_eliminated(npc,player_handles[1]);
+   players[1].unit_index-=0x10000;
+   CHECK(!r->npc_kills,"replacement body earned credit on a prior deployment");
    extraction_npc_eliminated(npc,player_handles[1]);
    victim->unit.actor_index = NONE;
    extraction_npc_eliminated(npc,player_handles[1]);
