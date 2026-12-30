@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Survival evacuation and paid respawns
+
+Reproduced premature victory after loss of identity proof. Return now requires the current unit and gear owner. A connected teammate with a reserved respawn holds evacuation open until respawn or departure. Both Win64 objects compiled. Five native evacuation cases (proof, account, body, paid return and quit) and eight evacuation and wipe regressions passed. Linked gameplay and live peers remain open.
+
 ## Extraction automatic retries
 
 Reproduced stale account state on a timed bank retry without a terminal visit. Pending bank, loss and refund retries now check the persistent binding before publishing personal results. Win64 object compiled. Twelve distinct native fixture cases passed, including changed and unverified accounts with storage available or still failing, receipt isolation, original owner recovery, refund, aircraft and squad loss. Simulated accounts and storage only. Installed authenticated restarts remain pending.

@@ -334,24 +334,29 @@ boolean coop_enemies_firefight_can_spawn(long player_index)
 		(firefight.lives > 0 || firefight_respawn_reserved(player_index)));
 }
 
-/* Team-wipe respawns and defeat both include already paid-for respawns. Quit
-players and recycled slots cannot keep the encounter alive with an old grant. */
-boolean coop_enemies_firefight_out_of_lives(void)
+static boolean firefight_respawn_pending(void)
 {
 	struct data_iterator iterator;
 	struct player_datum *player;
 
+	data_iterator_new(&iterator, player_data);
+	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+		if (!player->quit_out_of_game && firefight_respawn_reserved(iterator.datum_index))
+			return TRUE;
+	return FALSE;
+}
+
+/* Team-wipe respawns and defeat both include already paid-for respawns. Quit
+players and recycled slots cannot keep the encounter alive with an old grant. */
+boolean coop_enemies_firefight_out_of_lives(void)
+{
 	if (!coop_enemies_firefight_active())
 		return FALSE;
 	if (firefight.phase >= 4)
 		return TRUE;
 	if (firefight.lives > 0)
 		return FALSE;
-	data_iterator_new(&iterator, player_data);
-	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
-		if (!player->quit_out_of_game && firefight_respawn_reserved(iterator.datum_index))
-			return FALSE;
-	return TRUE;
+	return !firefight_respawn_pending();
 }
 
 static void firefight_notice(char const *text)
@@ -1646,7 +1651,7 @@ static void firefight_resupply_players(void)
 static void firefight_try_evacuation(long now)
 {
 	if (!coop_enemies_firefight_gear_active() || firefight.phase >= 4 ||
-		!extraction_survival_evacuation_ready()) return;
+		!extraction_survival_evacuation_ready() || firefight_respawn_pending()) return;
 	firefight.phase = 4;
 	firefight.victory = TRUE;
 	firefight.wipe_deadline = 0;

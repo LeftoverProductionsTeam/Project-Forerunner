@@ -5359,6 +5359,31 @@ int main(int argc,char **argv)
      CHECK(run(1)->phase==_extraction_settling&&!firefight.victory,"uncertain banking ended encounter early");
      publish_failure=FALSE;advance(30);
      CHECK(run(1)->gear.record.count==1,"banking retry lost or duplicated escaped loot");
+    } else if(!strcmp(case_name,"evac-proof")||!strcmp(case_name,"evac-account")||!strcmp(case_name,"evac-body")) {
+     units[0].object.position.x=20.f;escape(1);units[0].object.position.x=0.f;
+     if(!strcmp(case_name,"evac-proof"))verified=FALSE;
+     else if(!strcmp(case_name,"evac-account"))remote_account[0]++;
+     else {unit_handles[1]+=0x10000;players[1].unit_index=unit_handles[1];}
+     firefight_try_evacuation(tick);
+     CHECK(!firefight.victory&&!extraction_survival_evacuation_ready(),"stale survivor receipt won evacuation");
+     if(!strcmp(case_name,"evac-proof"))verified=TRUE;
+     else if(!strcmp(case_name,"evac-account"))remote_account[0]--;
+     else {unit_handles[1]-=0x10000;players[1].unit_index=unit_handles[1];}
+     advance(1);
+    } else if(!strcmp(case_name,"evac-paid")||!strcmp(case_name,"evac-paid-quit")) {
+     firefight.lives=1;units[1].object.damage_flags=FLAG(_object_dead_bit);
+     coop_enemies_firefight_player_died(unit_handles[1]);
+     CHECK(firefight_respawn_reserved(player_handles[1]),"last life was not reserved");
+     players[1].unit_index=NONE;advance(1);
+     CHECK(!firefight.victory,"evacuation cancelled a paid respawn");
+     if(!strcmp(case_name,"evac-paid-quit")) { players[1].quit_out_of_game=TRUE;advance(1); }
+     else {
+      players[1].unit_index=unit_handles[1]+=0x10000;units[1].object.damage_flags=0;
+      for(short j=0;j<4;j++)units[1].unit.weapon_object_indices[j]=NONE;
+      coop_enemies_firefight_player_spawned(player_handles[1]);advance(1);
+      CHECK(!firefight.victory&&run(1)->phase==_extraction_deployed,"paid survivor could not resume");
+      escape(1);
+     }
     } else if(!strcmp(case_name,"evac-presence")) {
      units[0].object.position.x=20.f;escape(1);
      CHECK(!firefight.victory&&!extraction_survival_evacuation_ready(),"evacuation ignored a living player's physical return");

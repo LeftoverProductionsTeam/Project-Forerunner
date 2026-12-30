@@ -62,7 +62,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
         survival = mutated(survival, 'firefight.victory ? 1 : -1', '1')
     files.append(('survival.inc', survival))
     files.append(('survival_lives.inc', '\n'.join(function(director, name) for name in (
-        'firefight_respawn_reserved', 'coop_enemies_firefight_can_spawn', 'coop_enemies_firefight_out_of_lives',
+        'firefight_respawn_reserved', 'firefight_respawn_pending', 'coop_enemies_firefight_can_spawn', 'coop_enemies_firefight_out_of_lives',
         'coop_enemies_firefight_player_died', 'coop_enemies_firefight_player_spawned',
         'firefight_unit_can_act', 'firefight_check_defeat', 'firefight_opening_ready'))))
     files.append(('survival_notices.inc', function(director, 'firefight_notice') + '\n' + function(director, 'firefight_equipment_reports')))
@@ -139,6 +139,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
                                  'survival-win', 'survival-loss', 'survival-retry',
                                  'survival-restore', 'survival-respawn',
                                  'evac-loop', 'evac-pending', 'evac-presence', 'evac-binding',
+                                 'evac-proof', 'evac-account', 'evac-body', 'evac-paid', 'evac-paid-quit',
                                  'evac-finite-win', 'evac-finite-loss', 'evac-no-survivors',
                                  'medical-authority', 'medical-revive', 'medical-interrupt',
                                  'medical-target-nearest', 'medical-target-continue',

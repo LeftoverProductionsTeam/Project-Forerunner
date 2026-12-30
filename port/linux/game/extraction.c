@@ -6580,7 +6580,9 @@ static boolean extraction_players_returned(void)
 		if (TEST_FLAG(unit->object.damage_flags, _object_dead_bit)) continue;
 		if (extraction_unit_pending_death(unit)) return FALSE;
 		if (!VALID_INDEX(slot, NUMBEROF(extraction_runs)) || extraction_runs[slot].player != iterator.datum_index ||
-			extraction_runs[slot].phase != _extraction_returned || extraction_medical_incapacitated(player->unit_index) ||
+			extraction_runs[slot].phase != _extraction_returned || extraction_runs[slot].unit != player->unit_index ||
+			!extraction_gear_owner_current(&extraction_runs[slot], player) ||
+			extraction_medical_incapacitated(player->unit_index) ||
 			!extraction_at_return(&extraction_runs[slot], player->unit_index)) return FALSE;
 		survivors++;
 	}
