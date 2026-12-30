@@ -77,6 +77,8 @@ wchar_t *saved_game_file_get_display_name(
 boolean saved_game_file_open(
 	struct file_reference *saved_game_file,
 	long profile_index);
+boolean saved_game_file_write_playlist(long profile_index, void const *block,
+	boolean (*publish)(void *), void *context);
 boolean saved_game_file_write_player_profile(
 	long profile_index,
 	void const *block);

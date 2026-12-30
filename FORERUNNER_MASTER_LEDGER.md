@@ -38,6 +38,13 @@ test_bound_playlist_rename passed both processes across restart, including
 conflicting changes, title and score readback, lock refusal and deletion.
 These isolated fixtures do not qualify installed menus or player renames.
 
+Win64 storage compilation and test_profile_slot_during_lock passed. Twelve
+cases exercised both record types with real Windows file locks and simulated
+slot changes and publication. Changed path, type, write permission or missing
+slot after locking left the original bytes intact. Refused publication restored
+the original block. The pending playlist rename rollback fixture also passed
+on Win64. Changes after the second lookup remain outside this check.
+
 ## Host checkpoint notifications
 
 Win64 network code compiled. Three native fixtures passed repeated host

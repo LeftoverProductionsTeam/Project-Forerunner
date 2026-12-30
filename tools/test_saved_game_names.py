@@ -156,6 +156,66 @@ int main(void) {
     subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native save locks")
+def test_profile_slot_during_lock(tmp_path):
+    from harness import function
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("clang required")
+    files = (SAVED / "saved_game_files.c").read_text()
+    code = r"""
+#include <windows.h>
+#include <stdio.h>
+#include <assert.h>
+#include "posix.h"
+#define NATIVE_ATOMIC_PLAYER_PROFILES
+#define SAVED_GAME_FILE_BLOCK_SIZE 4096
+#define SAVED_GAME_FILE_INDEX_TYPE(i) (i)
+#define SAVED_GAME_FILE_INDEX_MEMORY_UNIT(i) 0
+#define SAVED_GAME_FILE_INDEX_FILE_INDEX(i) 0
+#define MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT 10
+#define TEST_FLAG(i,b) (b)
+#define _saved_game_file_index_valid_bit 1
+#define _saved_game_file_index_read_only_bit 0
+#define _memory_unit_hard_drive 0
+#define error(...) abort()
+struct enumerated_saved_game_file {int type,read_only; char path[256];};
+static int kind,reads,change,published;
+static void platform_translate_path(const char *p,char *out,unsigned long size){snprintf(out,size,"%s",p);}
+static int get_nth_entry_in_mapfile(int a,int b,struct enumerated_saved_game_file *f){
+    f->type=kind;f->read_only=0;strcpy(f->path,"slot.bin");
+    if(++reads==2){
+        if(change==1)strcpy(f->path,"other.bin");
+        if(change==2)f->read_only=1;
+        if(change==3)f->type=!kind;
+        if(change==4)return 0;
+    }
+    return 1;
+}
+static boolean publish(void *context){published++;return change!=5;}
+""" + function(files,"saved_game_file_write_profile_block") + r"""
+int main(void){
+    unsigned char before[4096]={41},after[4096]={42},actual[4096];
+    posix_ulong size;
+    for(kind=0;kind<=1;kind++)for(change=0;change<=5;change++){
+        reads=published=0;
+        assert(posix_gear_replace("slot.bin",before,sizeof(before)));
+        assert(saved_game_file_write_profile_block(kind,kind,after,publish,NULL)==(change==0));
+        assert(published==(change==0||change==5));
+        assert(posix_gear_read("slot.bin",actual,sizeof(actual),&size)==1);
+        assert(size==sizeof(actual)&&!memcmp(actual,change?before:after,size));
+        int lock=posix_gear_lock("slot.bin.lock");assert(lock>=0);posix_gear_unlock(lock);
+    }
+    return 0;
+}
+"""
+    source, exe = tmp_path / "slot.c", tmp_path / "slot.exe"
+    source.write_text(code)
+    subprocess.run([cc, "-std=gnu99", "-I", str(ROOT / "port/linux/src"), str(source),
+                    str(ROOT / "port/windows/src/win32_files.c"), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
+
+
 def test_editor_tracks_profile_directory(tmp_path):
     """Exercise both native editor entry points against a moving profile list."""
     from harness import function

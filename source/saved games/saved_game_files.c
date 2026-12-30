@@ -1052,12 +1052,14 @@ boolean saved_game_file_open(
 
 /* The caller holds the saved-game mutex. On desktop native hosts, the
  * profile remains readable until a complete checksummed block replaces it. */
-boolean saved_game_file_write_player_profile(
+static boolean saved_game_file_write_profile_block(
+	long expected_type,
 	long profile_index,
-	void const *block)
+	void const *block,
+	boolean (*publish)(void *), void *context)
 {
 #ifdef NATIVE_ATOMIC_PLAYER_PROFILES
-	struct enumerated_saved_game_file file;
+	struct enumerated_saved_game_file file, current;
 	struct posix_file_information information;
 	char path[1024], lock_path[1024 + sizeof(".lock") - 1];
 	byte previous[SAVED_GAME_FILE_BLOCK_SIZE];
@@ -1068,11 +1070,12 @@ boolean saved_game_file_write_player_profile(
 
 	if (!TEST_FLAG(profile_index, _saved_game_file_index_valid_bit) ||
 		TEST_FLAG(profile_index, _saved_game_file_index_read_only_bit) ||
-		SAVED_GAME_FILE_INDEX_TYPE(profile_index) != _saved_game_file_type_player_profile ||
+		SAVED_GAME_FILE_INDEX_TYPE(profile_index) != expected_type ||
 		SAVED_GAME_FILE_INDEX_MEMORY_UNIT(profile_index) != _memory_unit_hard_drive ||
 		n >= MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT ||
 		!get_nth_entry_in_mapfile(_memory_unit_hard_drive, n, &file) ||
-		file.type != _saved_game_file_type_player_profile)
+		file.type != expected_type || file.read_only ||
+		!memchr(file.path, 0, sizeof(file.path)))
 		return FALSE;
 
 	platform_translate_path(file.path, path, sizeof(path));
@@ -1085,22 +1088,50 @@ boolean saved_game_file_write_player_profile(
 	if (lock < 0)
 		return FALSE;
 
+	/* The file lock protects a path, not the menu slot used by publish. */
+	if (!get_nth_entry_in_mapfile(_memory_unit_hard_drive, n, &current) ||
+		current.type != expected_type || current.read_only ||
+		strncmp(current.path, file.path, sizeof(file.path)))
+	{
+		posix_gear_unlock(lock);
+		return FALSE;
+	}
+
 	/* Refuse missing, linked or nonstandard files rather than replacing them.
 	 * Keep the same native record size and existing profile checksum. */
 	written = posix_gear_read(path, previous, sizeof(previous), &previous_size) == 1 &&
 		previous_size == sizeof(previous) &&
 		posix_gear_replace(path, block, SAVED_GAME_FILE_BLOCK_SIZE);
+	/* A bound TOML can reject a concurrent editor change. Keep the native
+	 * lock through publication and restore the exact prior block on failure. */
+	if (written && publish && !publish(context))
+	{
+		if (!posix_gear_replace(path, previous, sizeof(previous)))
+			error(_error_silent, "playlist rollback failed after companion write failure");
+		written = FALSE;
+	}
 	posix_gear_unlock(lock);
 	return written;
 #else
 	struct file_reference file;
 	boolean written;
 
-	if (!saved_game_file_open(&file, profile_index))
+	if (SAVED_GAME_FILE_INDEX_TYPE(profile_index) != expected_type || !saved_game_file_open(&file, profile_index))
 		return FALSE;
 	written = file_set_position(&file, 0) && file_write(&file, SAVED_GAME_FILE_BLOCK_SIZE, block);
-	return saved_game_file_close(&file, profile_index) && written;
+	return saved_game_file_close(&file, profile_index) && written && (!publish || publish(context));
 #endif
+}
+
+boolean saved_game_file_write_player_profile(long profile_index, void const *block)
+{
+	return saved_game_file_write_profile_block(_saved_game_file_type_player_profile, profile_index, block, NULL, NULL);
+}
+
+boolean saved_game_file_write_playlist(long profile_index, void const *block,
+	boolean (*publish)(void *), void *context)
+{
+	return saved_game_file_write_profile_block(_saved_game_file_type_game_variant, profile_index, block, publish, context);
 }
 
 #ifdef NATIVE_ATOMIC_PLAYER_PROFILES
