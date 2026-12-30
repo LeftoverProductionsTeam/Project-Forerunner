@@ -17,6 +17,10 @@ def test_workshop_join(tmp_path):
         pytest.skip("no C compiler")
     browser = read("port/linux/game/browser_screen.c")
     workshop = read("port/linux/game/mcc_workshop.c")
+    share = read("port/linux/game/mcc_share.c")
+    client = read("source/networking/network_client_manager.c")
+    update = function(client, "network_game_client_game_settings_updated")
+    assert update.index("network_game_client_localize_map(") < update.index("network_game_client_map_changed(") < update.index("mcc_identity_accept(")
     # Only the Workshop side of follow_download and the download button case.
     poll = function(browser, "follow_download").split("#ifdef HALO_HOST_MAP_DOWNLOADS")[0] + "}\n"
     cancel = function(browser, "offer_button").split("case _offer_downloading:")[1].split("case _offer_failed:")[0]
@@ -47,6 +51,34 @@ static int enabled, setting, check, starts, cancelled, joins, errors;
 #define config_boolean(name) enabled
 #define config_integer(name) 1
 #define csstrncpy strncpy
+#define csstrcmp strcmp
+#define csmemcpy memcpy
+#define mcc_level_name(n) (!strncmp(n,"mcc_maps\\",9))
+struct network_game {
+    struct { char name[128]; unsigned version; } map;
+    unsigned char mcc_content_sha256[32],mcc_metadata_sha256[32];
+};
+struct network_game_client {struct network_game *game;};
+static struct network_game_client guest;
+static unsigned char mcc_share_digest[32],mcc_share_metadata[32];
+static struct network_game_client *local_client=&guest;
+#define global_network_game_client_get() local_client
+static int mcc_share_ready=1,mcc_share_prompt_pending,mcc_share_prompt_visible,mcc_share_prompt_download;
+static int mcc_share_validation_token, stopped, requested, closed;
+static char mcc_share_prompt_message[512];
+#define mcc_admission_client_token() 7
+#define mcc_share_release_validation() ((void)0)
+#define mcc_share_client_busy(s) 1
+#define mcc_share_client_level(s,n) (!strcmp(n,mcc_share_name))
+#define mcc_share_client_cancel(s) (++stopped)
+#define mcc_share_client_begin(s,n,d) (++requested)
+#define mcc_share_close_prompt() (++closed,mcc_share_prompt_visible=0)
+#define global_network_game_server_get() 0
+#define network_game_client_get_game(c) ((c)->game)
+static void map_family_from_wire_name(const char *wire,char *name,long size) {
+    assert(!strcmp(wire,"custom_maps\\arena"));
+    snprintf(name,size,"arena@ce");
+}
 #define system_milliseconds() 1
 #define platform_log(...) ((void)0)
 #define error(...) ((void)0)
@@ -77,6 +109,11 @@ static int enabled, setting, check, starts, cancelled, joins, errors;
         "\n".join(function(browser, name) for name in (
             "mcc_map_item", "browser_screen_workshop_missing", "browser_screen_offer_missing_mcc",
             "follow_workshop_check")) + "\n" +
+        function(share, "mcc_share_same_origin") + "\n" +
+        function(share, "mcc_share_missing") + "\n" +
+        function(share, "mcc_share_client_current") + "\n" +
+        function(client, "network_game_client_localize_map") + "\n" +
+        function(client, "network_game_client_map_changed") + "\n" +
         function(read("port/linux/game/mcc_share.c"), "mcc_share_offer_workshop") + "\n" + poll +
         "static void press(int button) { switch (browser_screen.offer) { case _offer_downloading:" +
         cancel + " } }\n" + r"""
@@ -86,7 +123,33 @@ int main(void)
     enabled = 1;
     setting = WORKSHOP_JOIN_ALWAYS;
     assert(!mcc_share_offer_workshop()); /* Ordinary local package, no origin. */
-    mcc_workshop_wire_pack(mcc_share_name, &item);
+    struct network_game game = {0}, previous;
+    struct mcc_workshop_item readback, changed = { "987654321", "Test" };
+    strcpy(game.map.name,mcc_share_name);
+    mcc_workshop_wire_pack(game.map.name,&item);
+    previous=game;
+    network_game_client_localize_map(&game);
+    assert(!network_game_client_map_changed(&previous,&game));
+    assert(mcc_workshop_host_item(game.map.name,&readback) && !strcmp(readback.id,item.id));
+    memcpy(mcc_share_name,game.map.name,sizeof(mcc_share_name));
+    guest.game=&game;
+    assert(mcc_share_client_current());
+    mcc_share_prompt_visible=mcc_share_prompt_download=1;
+    assert(mcc_share_missing(game.map.name,game.mcc_content_sha256,game.mcc_metadata_sha256,NULL));
+    assert(!stopped && !requested && !closed && mcc_share_prompt_download);
+    mcc_workshop_wire_pack(game.map.name,&changed);
+    network_game_client_localize_map(&game);
+    assert(network_game_client_map_changed(&previous,&game));
+    assert(!mcc_share_client_current());
+    assert(mcc_share_missing(game.map.name,game.mcc_content_sha256,game.mcc_metadata_sha256,NULL));
+    assert(stopped==1 && requested==1 && closed==1 && !mcc_share_prompt_download);
+    assert(mcc_share_validation_token==7 && !mcc_share_prompt_pending && !mcc_share_prompt_visible);
+    assert(mcc_share_client_current());
+    memcpy(mcc_share_name,previous.map.name,sizeof(mcc_share_name));
+    assert(mcc_workshop_host_item(game.map.name,&readback) && !strcmp(readback.id,changed.id));
+    strcpy(game.map.name,"custom_maps\\arena");
+    network_game_client_localize_map(&game);
+    assert(!strcmp(game.map.name,"arena@ce") && !mcc_workshop_wire_unpack(game.map.name,&readback));
     enabled = 0;
     assert(!mcc_share_offer_workshop());
     enabled = 1;

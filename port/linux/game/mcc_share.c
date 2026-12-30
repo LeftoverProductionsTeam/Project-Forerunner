@@ -424,6 +424,16 @@ static void mcc_share_finished(
 		message[0] ? message : "none given");
 }
 
+/* The same package name and bytes can be published as a different
+ * Workshop item. Consent and attribution belong to the offered origin. */
+static int mcc_share_same_origin(char const name[128])
+{
+    return !memcmp(name + MCC_WORKSHOP_WIRE_OFFSET, mcc_share_name + MCC_WORKSHOP_WIRE_OFFSET,
+        MCC_WORKSHOP_WIRE_SIZE);
+}
+
+static void mcc_share_close_prompt(void);
+
 /* The joiner's package matches nothing installed. Ask for an offer when downloads
  * are enabled; obtaining the manifest does not accept its files. */
 static int mcc_share_missing(char const name[128], unsigned char const digest[32],
@@ -433,13 +443,17 @@ static int mcc_share_missing(char const name[128], unsigned char const digest[32
     if (!mcc_share_ready || global_network_game_server_get() || !global_network_game_client_get() ||
         !mcc_package_name(name,canonical) || !strchr(canonical+9,'\\')) return 0;
     if (mcc_share_client_busy(&mcc_share_globals)) {
-        if (mcc_share_client_level(&mcc_share_globals,canonical) &&
+        if (mcc_share_client_level(&mcc_share_globals,canonical) && mcc_share_same_origin(name) &&
             !memcmp(mcc_share_digest,digest,32) && !memcmp(mcc_share_metadata,metadata,32)) {
             mcc_share_validation_token=mcc_admission_client_token();
             return 1;
         }
         mcc_share_client_cancel(&mcc_share_globals);
     }
+    /* Retire the old offer before replacing its identity. Validation may
+     * finish during the same update that would otherwise dismiss it. */
+    if (mcc_share_prompt_visible) mcc_share_close_prompt();
+    mcc_share_prompt_pending=mcc_share_prompt_download=FALSE;
     memcpy(mcc_share_name,name,sizeof(mcc_share_name));
     memcpy(mcc_share_digest,digest,32); memcpy(mcc_share_metadata,metadata,32);
     mcc_share_validation_token=mcc_admission_client_token();
@@ -519,6 +533,7 @@ static int mcc_share_client_current(void)
     char canonical[64];
     return !global_network_game_server_get() && game && mcc_share_name[0] &&
         mcc_package_name(game->map.name,canonical) && !strcmp(canonical,mcc_share_name) &&
+        mcc_share_same_origin(game->map.name) &&
         !memcmp(game->mcc_content_sha256,mcc_share_digest,32) &&
         !memcmp(game->mcc_metadata_sha256,mcc_share_metadata,32);
 }

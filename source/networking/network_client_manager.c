@@ -1520,6 +1520,36 @@ boolean network_game_client_idle(
 	return success;
 }
 
+/* MCC stores Workshop provenance after the level string in the same
+ * fixed-width field. A string-only conversion loses the host item ID.
+ * CE aliases and pack names carry no tail. Clear their unused bytes. */
+static void network_game_client_localize_map(struct network_game *game)
+{
+	char local[sizeof(game->map.name)] = { 0 };
+
+	if (mcc_level_name(game->map.name))
+		return;
+	map_family_from_wire_name(game->map.name, local, sizeof(local));
+	csmemcpy(game->map.name, local, sizeof(local));
+}
+
+/* A deferred start belongs to the same content that passed map admission.
+   A host can replace a cache or its Workshop manifest under the same name. */
+static boolean network_game_client_map_changed(
+	struct network_game const *current,
+	struct network_game const *next)
+{
+	return csstrcmp(next->map.name, current->map.name) ||
+		/* port: MCC validation also belongs to the advertised origin in the name tail. */
+		(mcc_level_name(next->map.name) &&
+		 memcmp(next->map.name, current->map.name, sizeof(next->map.name))) ||
+		next->map.version != current->map.version ||
+		/* port: the host's MCC content may change without changing its stored checksum */
+		memcmp(next->mcc_content_sha256, current->mcc_content_sha256, 32) ||
+		/* port: a changed MCC campaign manifest also requires admission. */
+		memcmp(next->mcc_metadata_sha256, current->mcc_metadata_sha256, 32);
+}
+
 boolean network_game_client_game_settings_updated(
 	struct network_game_client *client,
 	struct network_game *message_packet)
@@ -1566,24 +1596,8 @@ boolean network_game_client_game_settings_updated(
 			return TRUE;
 		}
 #endif
-		/* port: a Halo PC map named as the game's protocol names it
-		(custom_maps\\<name>) as this port names it (<name>@ce:
-		halo_map_families.h), for everything that reads it from here */
-		{
-			char map_name[sizeof(message_packet->map.name)];
-
-			map_family_from_wire_name(message_packet->map.name, map_name, sizeof(map_name));
-			csmemcpy(message_packet->map.name, map_name, sizeof(map_name));
-		}
-		if (csstrcmp(message_packet->map.name, client->game.map.name) ||
-			/* port: MCC validation also belongs to the advertised origin in the name tail. */
-			(mcc_level_name(message_packet->map.name) &&
-			 memcmp(message_packet->map.name, client->game.map.name, sizeof(message_packet->map.name))) ||
-			message_packet->map.version != client->game.map.version ||
-			/* port: the host's MCC content may change without changing its stored checksum */
-			memcmp(message_packet->mcc_content_sha256, client->game.mcc_content_sha256, 32) ||
-			/* port: a changed MCC campaign manifest also requires admission. */
-			memcmp(message_packet->mcc_metadata_sha256, client->game.mcc_metadata_sha256, 32))
+		network_game_client_localize_map(message_packet);
+		if (network_game_client_map_changed(&client->game, message_packet))
 		{
 			char build[0x20];
 
@@ -1622,6 +1636,11 @@ boolean network_game_client_game_settings_updated(
 				the failure would otherwise give) */
 				display_error_when_main_menu_loaded(_error_network_failed_to_join_game);
 				return FALSE;
+			}
+			if (network_game_client_start_pending)
+			{
+				network_game_client_start_pending = FALSE;
+				network_event("map changed during download: waiting for a fresh start from the host");
 			}
 			network_event("precaching map '%s'...", message_packet->map.name);
 			main_set_multiplayer_map_name(message_packet->map.name);
