@@ -1596,6 +1596,9 @@ void players_extraction_deployment_commit(long player_index, real_vector3d const
 {
 	struct player_datum const *player = player_get(player_index);
 	struct biped_datum *biped = biped_get(player->unit_index);
+	short slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	short destination = game_connection() == _game_connection_network_server &&
+		network_regional_independent_bsp_ready() ? object_get_regional_bsp(player->unit_index) : NONE;
 
 	biped->object.translational_velocity = *global_zero_vector3d;
 	biped->unit.desired_facing_vector = *forward;
@@ -1603,7 +1606,12 @@ void players_extraction_deployment_commit(long player_index, real_vector3d const
 	biped->unit.desired_looking_vector = *forward;
 	if (player->local_player_index != NONE)
 		player_control_set_facing(player->local_player_index, forward);
-	network_coop_note_player_structure_bsp((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index), NONE);
+	/* Publish only the committed pose. A failed gear transaction restores the
+	 * original pose before this point and must retain its input boundary. */
+	if (destination != NONE)
+		network_coop_expect_player_bsp(slot, destination);
+	else
+		network_coop_note_player_structure_bsp(slot, NONE);
 }
 
 static long player_spawn_default_biped(struct game_globals const *globals)

@@ -73,7 +73,8 @@ struct object_datum {
         real_vector3d forward,up,translational_velocity,angular_velocity;short name_index;
         unsigned long flags,damage_flags;struct location location;} object;
     long definition_index,weapon;short ammunition;
-    struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];unsigned long flags;} unit;
+    struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];unsigned long flags;
+        real_vector3d desired_facing_vector,desired_aiming_vector,desired_looking_vector;} unit;
 };
 #define biped_datum object_datum
 #define unit_datum object_datum
@@ -1474,6 +1475,12 @@ static boolean keep_vehicles;
 #define normalize3d rescue_normalize
 #define object_set_position rescue_move
 #define objects_in_sphere(a,b,c,d,e,f,g) rescue_neighbors(f,g)
+static long deployment_camera_player=NONE;
+static void player_control_set_facing(long player,real_vector3d const *forward)
+{
+    CHECK(forward->j==1,"wrong local deployment orientation");
+    deployment_camera_player=player;
+}
 #include "vehicle_rescue.inc"
 #undef config_boolean
 #undef global_forward3d
@@ -1857,6 +1864,32 @@ int main(int argc,char **argv)
         splitscreen_local=FALSE;
         regional_room_ready=TRUE;
         CHECK(network_regional_bsp_room_ready(),"a negotiated remote room lost regional play");
+        return 0;
+    }
+    if (!strcmp(name, "pool-deployment"))
+    {
+        real_vector3d forward={0,1,0};
+        connection=_game_connection_network_server;
+        regional_match=independent_bsp_room=TRUE;
+        regional_test_root=units[1];
+        regional_test_root_bsp=destination;
+        objects[1].object.parent_object_index=NONE;
+        objects[1].object.translational_velocity.i=1;
+        host_player_structure_bsps[0]=host_player_structure_bsps[1]=old;
+        players_extraction_deployment_commit(players[1],&forward);
+        CHECK(host_player_structure_bsps[1]==destination && host_player_bsp_pending[1],
+              "remote deployment lost destination or enabled stale input");
+        CHECK(host_player_structure_bsps[0]==old && !host_player_bsp_pending[0] && deployment_camera_player==NONE,
+              "guest deployment affected host");
+        CHECK(!objects[1].object.translational_velocity.i && objects[1].unit.desired_facing_vector.j==1 &&
+              objects[1].unit.desired_aiming_vector.j==1 && objects[1].unit.desired_looking_vector.j==1,
+              "guest deployment lost orientation or retained velocity");
+        CHECK(network_coop_note_player_structure_bsp(1,destination) && !host_player_bsp_pending[1],
+              "destination acknowledgement did not restore input");
+        independent_bsp_room=FALSE;
+        players_extraction_deployment_commit(players[0],&forward);
+        CHECK(host_player_structure_bsps[0]==NONE && deployment_camera_player==people[0].local_player_index,
+              "shared deployment changed local camera or readiness behavior");
         return 0;
     }
     if (!strcmp(name, "independent-host-crossing") || !strcmp(name, "duplicate-rider-crossing") ||

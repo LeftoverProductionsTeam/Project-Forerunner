@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Extraction regional deployment
+
+Committed pool deployment retains the host-observed destination while waiting for fresh client input in independent rooms. Shared deployments still clear the prior acknowledgement. Win64 players compiled. Native pool-deployment and shared-rider-crossing passed, including guest isolation, facing, velocity, local camera slot and acknowledgement. This exercises post-confirmation behavior only. Live deployment, return and settlement remain open.
+
 ## Passenger recovery before first destination report
 
 A successful independent vehicle transfer now retains the destination for each live rider while awaiting input. A delayed source report cannot return a rider to the old region after body removal. Win64 players and network_coop compiled. Native shared-rider, independent-host, duplicate-rider and independent input cases passed. Vehicle transfer and input recovery were tested separately with fixture objects. Live multiplayer acceptance remains open.
