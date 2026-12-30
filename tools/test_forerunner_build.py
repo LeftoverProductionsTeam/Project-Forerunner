@@ -186,3 +186,59 @@ def test_latest_queue_timeout_preserves_owner(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="Timed out"), build.intensive_lease("build"):
         pytest.fail("unexpected admission")
     assert lock.read_text() == "Spark"
+
+
+def test_windows_sdl_recovery(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import zipfile
+    from tools import windows_build as win
+
+    # Flatten the SDK fixture to exercise the cache without a real download.
+    class Flat(type(tmp_path)):
+        def __truediv__(self, name):
+            return Flat(str(self) + "-" + name)
+
+    monkeypatch.setattr(win, "THIRD_PARTY", tmp_path)
+    monkeypatch.setattr(win, "SDL_DIR", Flat(tmp_path / "sdk"))
+    required = ["sdk-include-SDL3-SDL.h", "sdk-include-SDL3-SDL_version.h"]
+    required += [f"sdk-lib-{arch}-SDL3.{ext}" for arch in ("x86", "x64") for ext in ("dll", "lib")]
+    for file in required:
+        (tmp_path / file).write_bytes(b"ok")
+    monkeypatch.setattr(win.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("unexpected download"))
+    win.fetch_sdl()
+    for file in required:
+        part = tmp_path / file
+        part.unlink()
+        assert not win.sdl_ready()
+        part.touch()
+        assert not win.sdl_ready()
+        part.write_bytes(b"ok")
+
+    (tmp_path / required[0]).unlink()
+    def offline(*args, **kwargs):
+        raise TimeoutError("offline")
+
+    monkeypatch.setattr(win.urllib.request, "urlopen", offline)
+    with pytest.raises(TimeoutError):
+        win.fetch_sdl()
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr(required[0], b"header")
+    data = stream.getvalue()
+    monkeypatch.setattr(win.urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(data))
+    with pytest.raises(SystemExit, match="SHA-256"):
+        win.fetch_sdl()
+    assert not win.sdl_ready()
+    monkeypatch.setattr(win, "SDL_SHA256", hashlib.sha256(data).hexdigest())
+    with monkeypatch.context() as patch:
+        def interrupted(*args):
+            raise OSError("extraction interrupted")
+
+        patch.setattr(zipfile.ZipFile, "extractall", interrupted)
+        with pytest.raises(OSError, match="extraction interrupted"):
+            win.fetch_sdl()
+    assert not win.sdl_ready()
+    win.fetch_sdl()
+    assert win.sdl_ready()
+    assert set(p.name for p in tmp_path.iterdir()) == set(required)

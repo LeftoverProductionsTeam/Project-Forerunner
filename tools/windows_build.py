@@ -37,6 +37,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from dataclasses import dataclass, replace
@@ -374,23 +375,33 @@ def _quote(path: Any) -> str:
     return f'"{text}"' if " " in text else text
 
 
+def sdl_ready() -> bool:
+    required = [SDL_DIR / "include" / "SDL3" / name for name in ("SDL.h", "SDL_version.h")]
+    required.extend(SDL_DIR / "lib" / arch / name
+                    for arch in ("x86", "x64") for name in ("SDL3.lib", "SDL3.dll"))
+    return all(file.is_file() and file.stat().st_size > 0 for file in required)
+
+
 def fetch_sdl() -> None:
-    """Downloads SDL3's Visual C++ development package (headers, import
-    library and DLL) once."""
-    if all((SDL_DIR / "lib" / arch / "SDL3.lib").is_file() for arch in ("x86", "x64")):
+    """Reuse the SDK only when both Windows targets have their inputs."""
+    if sdl_ready():
         return
     THIRD_PARTY.mkdir(parents=True, exist_ok=True)
-    archive = THIRD_PARTY / f"SDL3-devel-{SDL_VERSION}-VC.zip"
     print(f"Downloading {SDL_URL}")
-    with urllib.request.urlopen(SDL_URL) as response, open(archive, "wb") as f:
-        shutil.copyfileobj(response, f)
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    if digest != SDL_SHA256:
-        archive.unlink()
-        raise SystemExit(f"{SDL_URL}: SHA-256 {digest}, not the pinned {SDL_SHA256}")
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(THIRD_PARTY)
-    archive.unlink()
+    # Keep the pinned archive private and delete it on close, even on
+    # transport, verification or extraction failure.
+    with tempfile.TemporaryFile(dir=THIRD_PARTY) as archive:
+        with urllib.request.urlopen(SDL_URL, timeout=30) as response:
+            shutil.copyfileobj(response, archive)
+        archive.seek(0)
+        digest = hashlib.sha256(archive.read()).hexdigest()
+        if digest != SDL_SHA256:
+            raise SystemExit(f"{SDL_URL}: SHA-256 {digest}, not the pinned {SDL_SHA256}")
+        archive.seek(0)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(THIRD_PARTY)
+    if not sdl_ready():
+        raise OSError("Incomplete SDL3 headers, import libraries or runtime DLLs after extraction")
 
 
 def fetch_openxr_headers() -> None:

@@ -54,6 +54,7 @@ def linked_path(path):
 # two playtest installations are outside the scratch tree.
 GIB = 1024 ** 3
 SCRATCH_LIMIT = 32 * GIB
+PROJECT_LIMIT = 10_000_000_000  # Decimal GB, including Git, releases and saves.
 MINIMUM_FREE = 4 * GIB
 INCREMENTAL_RESERVE = 4 * GIB
 
@@ -125,12 +126,18 @@ def scratch_admission(root, reserve):
             held.write(f"{os.getpid()}\n")
             held.flush()
             used = scratch_usage(build, SCRATCH_LIMIT - reserve) if build.exists() else 0
+            project = scratch_usage(root, sys.maxsize, active_writer=True)
+            if project + reserve > PROJECT_LIMIT:
+                raise ValueError(f"Project storage limit {PROJECT_LIMIT:,} bytes: "
+                                 f"{project:,} present + {reserve:,} requested. No build started.")
             if shutil.disk_usage(root).free < reserve + MINIMUM_FREE:
                 raise ValueError("The build reservation would violate the minimum free space")
             print(f"Scratch admission: {used:,} used + {reserve:,} reserved of {SCRATCH_LIMIT:,} bytes", flush=True)
             yield
             if build.exists():
                 scratch_usage(build)
+            if scratch_usage(root, sys.maxsize, active_writer=True) > PROJECT_LIMIT:
+                raise ValueError("Project exceeded 10 GB during the job. Review its output.")
         finally:
             # An interrupted exclusive lock stays for owner review. Never
             # remove a lock that somebody replaced during this invocation.
@@ -379,6 +386,17 @@ def windows_build_stats(source):
                          "incremental_reserve_bytes": INCREMENTAL_RESERVE,
                          "remaining_after_reserve_bytes": SCRATCH_LIMIT - used - INCREMENTAL_RESERVE,
                          "native_objects": objects}
+    # Mirror scratch_admission without taking the lock or counting build twice.
+    project = scratch_usage(source, sys.maxsize, active_writer=True)
+    free = shutil.disk_usage(source).free
+    margins = {"project": PROJECT_LIMIT - project, "scratch": SCRATCH_LIMIT - used,
+               "disk": free - MINIMUM_FREE}
+    remaining = min(margins.values()) - INCREMENTAL_RESERVE
+    report["storage"] = {"project_bytes": project, "project_limit_bytes": PROJECT_LIMIT,
+                         "disk_free_bytes": free, "minimum_free_bytes": MINIMUM_FREE,
+                         "limiting_budget": min(margins, key=margins.get),
+                         "remaining_after_reserve_bytes": remaining,
+                         "incremental_shortfall_bytes": max(0, -remaining)}
     return report
 
 

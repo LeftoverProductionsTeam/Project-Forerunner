@@ -24,6 +24,10 @@ high-res HUD's are (hud_hires.c).
 #include "port_config.h"
 #include "xgpu.h"
 
+/* windows_build.py links the bundled parser directly into the executable. */
+#if defined(_WIN32) && !defined(XML_STATIC)
+#define XML_STATIC
+#endif
 #include "expat.h"
 
 #include <SDL3/SDL.h>
