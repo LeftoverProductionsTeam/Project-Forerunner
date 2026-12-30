@@ -291,7 +291,7 @@ int main(void) {
 
 
 
-def test_coop_missing_game_over(tmp_path):
+def coop_handlers(tmp_path, native=False):
     from harness import read, function
     client = read('source/networking/network_client_message_handler.c')
     code = guest_source(tmp_path, single=True)
@@ -302,19 +302,73 @@ typedef unsigned short word;
 struct network_game_client {int state;};
 struct transport_address {int host;};
 enum { _network_game_client_state_ingame=1, _network_game_client_state_postgame,
-       _message_server_game_over, _network_game_packet_class_ingame,
-       _message_server_switch_to_pregame, NETWORK_GAME_MESSAGE_VERSION, _network_game_packet_class_postgame };
+       _message_server_game_over=23, _network_game_packet_class_ingame=4,
+       _message_server_switch_to_pregame=30, NETWORK_GAME_MESSAGE_VERSION=1, _network_game_packet_class_postgame=6 };
 static long wire;
 static int decoded=1, transitions;
 #define network_event(...) ((void)0)
 #define network_game_client_address_matches_server(c,s) ((s)->host)
 #define network_game_client_get_state(c,p) ((c)->state)
+#ifndef CAMPAIGN_NATIVE_CODEC
 #define decode_network_game_message(out,data,size,...) (--*(size),(out)->campaign_completion=wire,decoded)
+#endif
 #define network_game_client_switch_to_postgame(c) ((c)->state=_network_game_client_state_postgame)
 #define network_game_client_switch_to_pregame(c) (assert((c)->state==_network_game_client_state_postgame),++transitions,(c)->state=0,1)
 '''
     code += function(client,'network_game_client_handle_message_server_game_over') + '\n'
     code += function(client,'network_game_client_handle_message_server_switch_to_pregame')
+    if native:
+        # Reuse the wire driver's capture buffer and engine support functions.
+        driver = read('tools/tests/network_messages_test.c').split('/* ---------- the test */')[0]
+        code = '#define CAMPAIGN_NATIVE_CODEC\n' + driver + '\n#define error journal_error\n' + code
+    return code
+
+
+def campaign_codec_source(tmp_path):
+    # Link with the packet objects from test_network_messages and the Win32
+    # journal backend. Run first without arguments, then with "reopen".
+    return coop_handlers(tmp_path, native=True) + r'''
+static struct network_game_client c={1};
+static struct transport_address addr={1};
+static int send_result(int lobby, long credit, const unsigned char *tail, short length) {
+    word msg[7]={0};
+    assert(create_network_game_message_with_tail_bytes(lobby ? 30 : 23,
+        &credit, sizeof(credit), tail, length));
+    assert(captured_size+sizeof(word)<=sizeof(msg));
+    memcpy(msg+1,captured,captured_size);
+    return lobby ?
+        network_game_client_handle_message_server_switch_to_pregame(&c,msg,captured_size+sizeof(word),&addr) :
+        network_game_client_handle_message_server_game_over(&c,msg,captured_size+sizeof(word),&addr);
+}
+int main(int argc, char **argv) {
+    unsigned char tag[]={ 'F','R',0,0,0,1 };
+    long won;
+    player_spawn_count=1;guest=1;test_loaded="mcc_maps\\local\\one";
+    if (argc==2 && !strcmp(argv[1],"reopen")) {
+        assert(mcc_progress_flags(0,test_loaded)==12 && !warnings);
+        return 0;
+    }
+    assert(sizeof(long)==4 && !mcc_progress_flags(0,test_loaded));
+    initialize_network_game_packets();
+    won=main_mcc_coop_completion_code();
+    assert(won && send_result(0,won,NULL,0));
+    assert(send_result(1,won,NULL,0) && transitions==1 && mcc_progress_flags(0,test_loaded)==4);
+    c.state=1;test_difficulty=3;++session.number_of_games_played;
+    assert(!send_result(0,won,NULL,0) && c.state==1);
+    assert(send_result(1,main_mcc_coop_completion_code(),NULL,0) && transitions==2);
+    assert(mcc_progress_flags(0,test_loaded)==12 && !warnings);
+    strcpy(session.map.name,"a10");c.state=1;
+    assert(!send_result(0,0x46524303L,tag,6) && !stock_wins && c.state==1);
+    tag[5]=3;
+    assert(send_result(0,0x46524303L,tag,6) && stock_wins==1);
+    assert(send_result(1,0x43000303L,NULL,0) && transitions==3 && stock_wins==1);
+    return 0;
+}
+'''
+
+
+def test_coop_missing_game_over(tmp_path):
+    code = coop_handlers(tmp_path)
     run_c(tmp_path, code + r'''
 int main(void) {
     struct network_game_client c={1};
