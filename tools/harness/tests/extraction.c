@@ -5510,13 +5510,32 @@ int main(int argc,char **argv)
   CHECK(extraction.survival && !extraction_owns_map(),"gear policy stole Firefight map/lives ownership");
   CHECK(run(0)->phase==_extraction_deployed && run(1)->phase==_extraction_deployed,"Survival gear not reserved at live spawn");
   a=pickup(0,1); pickup(1,2);
-  if(!strcmp(case_name,"survival-refund-win")||!strcmp(case_name,"survival-refund-loss")) {
+  if(!strcmp(case_name,"survival-refund-win")||!strcmp(case_name,"survival-refund-loss")||
+     !strcmp(case_name,"survival-refund-disconnect")||!strcmp(case_name,"survival-issued-disconnect")) {
+   boolean issued=!strcmp(case_name,"survival-issued-disconnect");
    byte recovered[GEAR_ID_BYTES];
    firefight.phase=4;firefight.victory=TRUE;advance(1);
    CHECK(run(0)->gear.record.count==1,"missing initial recovered weapon");
    memcpy(recovered,run(0)->gear.record.items[0].id,sizeof(recovered));
    extraction_reset();players[1].quit_out_of_game=TRUE;
-   firefight.phase=1;firefight.victory=FALSE;fail_confirm=TRUE;advance(1);
+   firefight.phase=1;firefight.victory=FALSE;fail_confirm=!issued;advance(1);
+   if(issued||!strcmp(case_name,"survival-refund-disconnect")){
+    CHECK(run(0)->gear.record.phase==(issued?_gear_deployed:_gear_reserved),"wrong saved issue phase");
+    fail_write=TRUE;firefight.phase=4;firefight.deadline=tick;
+    players[0].quit_out_of_game=TRUE;advance(1);finish_round(tick);
+    CHECK(!run(0)->gear.opened&&lobby_transitions==1,"disconnect kept lock or pinned lobby");
+    unit_delete_all_weapons(players[0].unit_index);
+    extraction_reset();players[0].quit_out_of_game=FALSE;
+    fail_write=fail_confirm=FALSE;firefight.phase=1;advance(1);
+    CHECK(run(0)->phase==_extraction_deployed&&!run(0)->gear.record.count&&
+          run(0)->gear.record.reserved_count==(issued?0:1),"wrong reissue after disconnect");
+    CHECK((units[0].unit.weapon_object_indices[0]==NONE)==issued&&
+          units[0].unit.weapon_object_indices[1]==NONE,"fresh spawn lost or duplicated a grant");
+    if(!issued) CHECK(!memcmp(run(0)->gear.record.reserved[0].id,recovered,sizeof(recovered))&&
+          weapon_get(units[0].unit.weapon_object_indices[0])->weapon.magazines[0].rounds_loaded==7,
+          "reconnected refund changed identity or ammunition");
+    extraction_reset();return 0;
+   }
    CHECK(run(0)->phase==_extraction_cancelling&&run(0)->gear.record.reserved_count==1,
          "failed issue did not retain its original refund");
    firefight.phase=4;firefight.victory=!strcmp(case_name,"survival-refund-win");firefight.deadline=tick;

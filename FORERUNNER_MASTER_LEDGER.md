@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Survival disconnect during storage failure
+
+Native survival-refund-disconnect and survival-issued-disconnect passed with writes unavailable through disconnect. Both released the account and lobby. On a fresh inventory after recovery the failed issue restored the same weapon once with seven rounds, while confirmed deployed gear stayed lost. Fixture storage and players only. Guarded compile 2.41 s, peak commit 131.7 MiB, temporary output removed. Live authenticated reconnect remains open.
+
 ## Survival refund and reissue
 
 Native harness cases survival-refund-win and survival-refund-loss passed against the Firefight lobby decision and Extraction gear code. Both held the lobby through a failed refund retry, returned once after storage recovered, restored the original weapon ID and issued seven loaded rounds next match. Guarded batch 3.36 s, peak commit 131.3 MiB. Fixture storage and units only. Installed gameplay and authenticated restart remain open.
