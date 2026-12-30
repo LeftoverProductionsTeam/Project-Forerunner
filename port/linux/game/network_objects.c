@@ -4116,15 +4116,23 @@ void network_objects_handle_changes(
 	}
 }
 
+/* A completion marker already in flight cannot repair a failed create.
+ * Do not release checkpoint predictions before a retry has queued. */
+boolean network_objects_waiting_to_retry(void)
+{
+	return objects_client_ask_again ||
+		(objects_client_failed_time != NONE && objects_client_ready_time <= objects_client_failed_time);
+}
+
 void network_objects_handle_synchronized(
 	void)
 {
 	/* (a create failed since this machine last asked: not all of them, it
 	asks again) */
+	if (network_objects_waiting_to_retry())
+		return;
 	if (objects_client_failed_time != NONE)
 	{
-		if (objects_client_ready_time <= objects_client_failed_time)
-			return;
 		objects_client_failed_time = NONE;
 		objects_client_retry_ticks = CLIENT_RETRY_TICKS;
 	}
@@ -5622,16 +5630,13 @@ void network_objects_client_tick(
 	if (!objects_client_synchronized &&
 		(objects_client_ready_time == NONE || game_time_get() - objects_client_ready_time >= objects_client_ready_interval))
 	{
-		struct distributed_message_header message;
-
-		/* (asked, less often the longer the host takes: a slow link does
-		not queue up the asking) */
+		/* Keep the full-snapshot request across a rejected stream write.
+		 * Still back off to avoid retrying every tick under pressure. */
 		if (objects_client_ready_time != NONE)
 			objects_client_ready_interval = MIN(2 * objects_client_ready_interval, CLIENT_READY_MAXIMUM_INTERVAL_TICKS);
 		objects_client_ready_time = game_time_get();
-		distributed_send(&message, _distributed_message_client_ready, objects_client_ask_again ? 1 : 0,
-			(word)sizeof(message), _distributed_to_host_reliably);
-		objects_client_ask_again = FALSE;
+		if (distributed_queue_client_ready(objects_client_ask_again))
+			objects_client_ask_again = FALSE;
 #ifdef HALO_GAME_BROWSER
 		delta_client_hold_ticks = 0;
 		delta_client_pass_tick = NONE;

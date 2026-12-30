@@ -127,6 +127,7 @@ static long distributed_received_times[MAXIMUM_SENDERS][NUMBER_OF_DISTRIBUTED_ME
 struct network_rules_layout {int epoch_kind;};
 static struct network_rules_layout const *distributed_wire_layout(void){static struct network_rules_layout layout;return &layout;}
 static int network_objects_client_synchronized(void){return 1;}
+static int network_objects_waiting_to_retry(void){return 0;}
 static int distributed_legacy_host(void){return 0;}
 static int network_regional_independent_bsp_ready(void){return 0;}
 static int network_rules_client_takes_unsynchronized(int type,int stream,int batch){(void)type;(void)stream;(void)batch;return 1;}
@@ -572,7 +573,7 @@ static boolean distributed_held_back(byte type){(void)type;return FALSE;}
     code += function(source, "distributed_wire_write")
     code += ("static boolean distributed_wire_send(short route,long machine_index,void *message,word size)"
              "{return distributed_wire_write(route,machine_index,message,size);}\n")
-    for name in ("distributed_fill_header", "distributed_entry_size", "distributed_send",
+    for name in ("distributed_fill_header", "distributed_queue_client_ready", "distributed_entry_size", "distributed_send",
                  "distributed_send_to_machine", "distributed_send_to_machine_reliably",
                  "distributed_packer_flush"):
         code += function(source, name)
@@ -604,7 +605,7 @@ int main(void){
  assert(wire_calls==6);
  connection=1;in_game=0;
  distributed_send(&message,_distributed_message_chat_up,0,sizeof(message),_distributed_to_host_reliably);
- assert(wire_calls==7);return 0;
+ assert(wire_calls==7);assert(distributed_queue_client_ready(TRUE)&&wire_calls==8);return 0;
 }
 '''
     run_c(tmp_path, code)

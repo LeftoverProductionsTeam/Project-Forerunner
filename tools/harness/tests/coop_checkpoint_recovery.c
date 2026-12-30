@@ -422,6 +422,7 @@ static boolean distributed_checkpoint_to_machine(long machine) {
 }
 static long local_player_get_player_index(short local) {return local==0?DATUM_INDEX_NEW(0,7):NONE;}
 static int client_ready_sends,prediction_ticks;
+static boolean refuse_ready,requested_full;
 static void distributed_send(void *message,short type,short count,word size,short destination) {
     if(type==_distributed_message_object_changes) {
         CHECK(destination==_distributed_to_clients_reliably,"host allegiance uses existing reliable messages");
@@ -436,6 +437,13 @@ static void distributed_send(void *message,short type,short count,word size,shor
     }
     (void)message;CHECK(type==_distributed_message_client_ready&&count<=1&&size==sizeof(struct distributed_message_header)&&
         destination==_distributed_to_host_reliably,"client tick keeps bounded readiness alive");client_ready_sends++;
+}
+static boolean distributed_queue_client_ready(boolean again){
+    struct distributed_message_header message={0};
+    requested_full=again;
+    if(refuse_ready)return FALSE;
+    distributed_send(&message,_distributed_message_client_ready,again?1:0,sizeof(message),_distributed_to_host_reliably);
+    return TRUE;
 }
 static void distributed_client_remove_own_objects(void) { }
 static void distributed_client_ready_picked_up_weapons(void) {prediction_ticks++;}
@@ -1123,9 +1131,33 @@ static int exercise(char const *name) {
         network_objects_handle_synchronized();CHECK(!objects_client_synchronized,"premature completion cannot clear pending failure");
         for(i=0;i<20;i++){objects_client_ready_time=++now;now++;distributed_handle_unit_state(now,&state);}
         CHECK(objects_client_retry_ticks==CLIENT_RETRY_MAXIMUM_TICKS,"bounded retry growth");
-        objects_client_ready_time=++now;network_objects_handle_synchronized();
+        struct distributed_message_header marker={0};
+        marker.type=_distributed_message_objects_synchronized;
+        marker.checkpoint_epoch=distributed_checkpoint_epoch;
+        distributed_checkpoint_synchronized=FALSE;
+        refuse_ready=TRUE;
+        now+=objects_client_ready_interval;
+        network_objects_client_tick(TRUE);
+        CHECK(requested_full&&objects_client_ask_again&&!client_ready_sends,"failed READY dropped repair request");
+        CHECK(!distributed_message_epoch_valid(NONE,&marker,sizeof(marker))&&!distributed_checkpoint_synchronized,
+              "premature completion released predictions");
+        network_objects_handle_synchronized();
+        CHECK(!objects_client_synchronized,"premature completion released objects");
+        refuse_ready=FALSE;requested_full=FALSE;
+        network_objects_client_tick(TRUE);
+        CHECK(!client_ready_sends,"retry ignored backoff");
+        now+=objects_client_ready_interval;
+        network_objects_client_tick(TRUE);
+        CHECK(requested_full&&client_ready_sends==1&&!objects_client_ask_again,"retry omitted full snapshot flag");
+        finish_snapshot();
+        network_objects_handle_synchronized();
         CHECK(objects_client_synchronized&&objects_client_failed_time==NONE&&objects_client_retry_ticks==CLIENT_RETRY_TICKS,"completed request resets retry");return 0;
     }
+    /* The host response follows our request. Advance the actual retry
+       timer so the test cannot bypass the pending-repair gate. */
+    now+=objects_client_ready_interval;
+    network_objects_client_tick(TRUE);
+    CHECK(requested_full&&client_ready_sends==1&&!objects_client_ask_again,"missing recovery request");
     if(!strcmp(name,"allocation-failure"))fail_allocation=TRUE;
     if(!strcmp(name,"late-inventory")){
         weapon=DATUM_INDEX_NEW(4,0x1234);inventory=inventory_for(index,weapon);
@@ -1139,7 +1171,12 @@ static int exercise(char const *name) {
         CHECK(deleted==1&&constructed==1&&!object_try_and_get(index),"failed replacement leaves no partial object");
         CHECK(!network_objects_client_has(index)&&objects_client_has[3]==NONE,"failed replacement is not known");
         CHECK(player_get(player_index)->unit_index==NONE&&control_unit==NONE,"failed replacement never binds");
-        CHECK(objects_statistics.create_failures==1&&objects_client_ask_again,"failed allocation retains retry");return 0;
+        CHECK(objects_statistics.create_failures==1&&objects_client_ask_again,"failed allocation retains retry");
+        struct distributed_message_header marker={0};
+        marker.type=_distributed_message_objects_synchronized;marker.checkpoint_epoch=distributed_checkpoint_epoch;
+        CHECK(!distributed_message_epoch_valid(NONE,&marker,sizeof(marker))&&!distributed_checkpoint_synchronized,
+              "failed allocation admitted gameplay");
+        return 0;
     }
     CHECK(constructed==constructed_before+1&&deleted==deleted_before+(cosmetic!=NONE?2:1),"replacement constructor and destructor");
     CHECK(!TEST_FLAG(object_get(index)->object.damage_flags,_object_dead_bit),"new live replica");

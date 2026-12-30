@@ -10,6 +10,14 @@ regional-ready-retry. The host READY handler withheld objects after a refused
 region send and preserved first-load scores across a rejected baseline.
 Transport, checkpoint boundary and object delivery were simulated.
 
+## Guest checkpoint recovery
+
+Win64 network and object code compiled. Ten Win32 recovery cases and eight
+checkpoint cases passed. A rejected READY kept the full retry flag and
+backoff. An early marker after failed allocation did not release predictions.
+The fixture now advances the retry timer before simulating a repair response.
+Live two-player recovery remains open.
+
 ## Standard co-op join recovery
 
 Win64 network_objects.c and network_distributed.c compiled. Win32 empty

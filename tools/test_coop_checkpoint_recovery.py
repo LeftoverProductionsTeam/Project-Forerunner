@@ -144,7 +144,7 @@ def generated(fault=None):
         "network_objects_expect_live_unit", "distributed_client_own_object",
         "distributed_client_change_valid", "distributed_client_apply_change",
         "distributed_client_reuses_object", "distributed_client_create",
-        "network_objects_handle_changes", "network_objects_handle_synchronized",
+        "network_objects_handle_changes", "network_objects_waiting_to_retry", "network_objects_handle_synchronized",
         "network_objects_discard_client_effects"))
     code += "\n" + "\n".join(function(distributed, name) for name in (
         "distributed_vector_pack", "distributed_vector_unpack", "distributed_unit_vector_unpack",

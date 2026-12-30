@@ -564,6 +564,8 @@ boolean network_objects_client_asked(long machine_index, boolean again);
 void distributed_finish_client_ready(long machine_index, boolean loaded);
 void network_objects_host_reverted(void);
 void network_objects_handle_changes(void const *entries, short count);
+boolean distributed_queue_client_ready(boolean again);
+boolean network_objects_waiting_to_retry(void);
 void network_objects_handle_synchronized(void);
 /* (a client) whether it has the host's objects, and their reset at a newer
 checkpoint epoch (FALSE) or at its snapshot's end (TRUE) */

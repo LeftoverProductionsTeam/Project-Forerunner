@@ -1605,6 +1605,16 @@ static word distributed_entry_size(
 	return (word)(entries_size / count);
 }
 
+boolean distributed_queue_client_ready(boolean again)
+{
+	struct distributed_message_header message;
+	if (distributed_held_back(_distributed_message_client_ready) ||
+		!distributed_fill_header(&message, _distributed_message_client_ready, again ? 1 : 0, sizeof(message)))
+		return FALSE;
+	return distributed_wire_send(_distributed_wire_to_host_reliably, NONE,
+		WIRE_MESSAGE(&message, sizeof(message)), sizeof(message));
+}
+
 void distributed_send(
 	void *message,
 	byte type,
@@ -8740,7 +8750,7 @@ static boolean distributed_message_epoch_valid(
 		if (header->type == _distributed_message_objects_synchronized)
 		{
 			if (network_connection_last_read_was_unreliable() || distributed_handling_batch ||
-				size != sizeof(*header) || header->count != 0)
+				size != sizeof(*header) || header->count != 0 || network_objects_waiting_to_retry())
 				return FALSE;
 			if (!distributed_checkpoint_synchronized)
 			{
@@ -9351,7 +9361,8 @@ static void distributed_handle_message(
 		if (distributed_wire_layout()->epoch_kind)
 		{
 			if (machine_index != NONE || network_connection_last_read_was_unreliable() || distributed_handling_batch ||
-				header.count != 0 || size != sizeof(header) || network_objects_client_synchronized())
+				header.count != 0 || size != sizeof(header) || network_objects_client_synchronized() ||
+				network_objects_waiting_to_retry())
 			{
 				break;
 			}
