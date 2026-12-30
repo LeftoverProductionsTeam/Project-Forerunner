@@ -644,18 +644,39 @@ function gametypeFields(schema, base, builtin, values = {}) {
 function gametypeConflicts(base, builtin, values) {
   const conflicts = [];
   const teams = values.universal?.teams;
-  const ctf = engineOf(base, builtin) === 'ctf';
+  const engine = engineOf(base, builtin);
+  const ctf = engine === 'ctf';
+  // Even an empty engine table binds the file to that engine in server_toml.c.
+  for (const table of ['ctf', 'slayer', 'king', 'oddball', 'race']) {
+    if (engine && table !== engine && values[table]) conflicts.push([table, null]);
+  }
   if (((base === 'infection' || ctf) && teams === false) || (base === 'gun_game' && teams === true))
     conflicts.push(['universal', 'teams']);
   if (values.options?.force_team_spawns === true &&
       (base === 'gun_game' || (!ctf && base !== 'infection' && teams === false)))
     conflicts.push(['options', 'force_team_spawns']);
-  for (const key of Object.keys(values.slayer || {})) {
+  for (const key of Object.keys(engine === 'slayer' ? values.slayer || {} : {})) {
     if ((key.startsWith('infection_') && base !== 'infection') ||
         (key.startsWith('gun_game_') && base !== 'gun_game'))
       conflicts.push(['slayer', key]);
   }
   return conflicts;
+}
+
+// Preserve disabled rules and their comments in the editable file.
+function disableGametypeOverride(text, baseList, table, key) {
+  const parsed = parseToml(text);
+  if (parsed.errors.length || !gametypeConflicts(parsed.values[''].base, baseList, parsed.values)
+    .some(([group, field]) => group === table && field === key)) return text;
+  let active = false;
+  return text.split('\n').map((line) => {
+    const content = stripComment(line).trim();
+    const header = /^\[\s*([A-Za-z_]\w*)\s*\]$/.exec(content);
+    if (header) active = header[1] === table;
+    if (!active || !content) return line;
+    const pair = /^([A-Za-z_]\w*)\s*=/.exec(content);
+    return key === null || (pair && pair[1] === key) ? '# ' + line : line;
+  }).join('\n');
 }
 
 // a control's text as a field's value (undefined: the base's)
@@ -1141,9 +1162,9 @@ function startPage(root) {
       groups.push(h('fieldset', {}, [h('legend', { text: 'Incompatible overrides' }),
         ...conflicts.map(([table, key]) => h('button', {
           type: 'button', disabled: disabled || parsed.errors.length > 0,
-          text: 'Remove ' + table + '.' + key,
+          text: key === null ? 'Comment out [' + table + '] rules' : 'Comment out ' + table + '.' + key,
           listen: { click: () => {
-            $('gametype-text').value = setTomlValue($('gametype-text').value, table, key, undefined);
+            $('gametype-text').value = disableGametypeOverride($('gametype-text').value, page.gametypes.builtin, table, key);
             renderGametypeForm();
           } },
         }))]));
@@ -1683,7 +1704,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rulesText, mapToken, makeEntry, rotationMaps, coopRules, makeCoopEntry, rotationMove, rotationRemove, rotationInsert,
     rotationReplace, rotationRequest, rotationGametypeOptions, markRejected, settingControl,
     settingsChanges, settingValue, normalizeSetting, settingEditable, settingRole, OWNER_SETTINGS, parseToml, setTomlValue,
-    formatTomlValue, engineOf, builtinNames, gametypeFields, gametypeConflicts, fieldValue, newGametypeText, titleOf, playBody,
+    formatTomlValue, engineOf, builtinNames, gametypeFields, gametypeConflicts, disableGametypeOverride, fieldValue, newGametypeText, titleOf, playBody,
     commandsFromHelp, complete, historyStep, h, setDocument, createLive,
   };
 } else {

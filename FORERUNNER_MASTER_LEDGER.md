@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Dedicated game type conversion
+
+Switching between CTF, Slayer, King, Oddball and Race exposes incompatible tables, including empty headers. Explicitly commenting out the old settings keeps them recoverable. All 29 UI logic cases passed. Native Win32 server_toml readback of 20 directed editor conversions matched the new base, engine, mode rule and retained time limit. Simulated form handlers passed conflict recovery. No installed or multiplayer claim.
+
 ## Embedded server editor mode switches
 
 The web form respects fixed teams for Infection, Gun Game and CTF. It offers explicit removal for incompatible specialized overrides after a base change and refreshes on raw TOML edits. All 28 logic tests passed. A separate simulated document check exercised Infection to Gun Game, malformed text, recovery and removal through the actual form handlers. Installed browser session pending.

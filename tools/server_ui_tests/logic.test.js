@@ -506,10 +506,28 @@ test('dedicated preset switches expose incompatible rules without deleting them'
   const conflicts = app.gametypeConflicts('gun_game', [], app.parseToml(text).values);
   assert.deepStrictEqual(conflicts, [['universal', 'teams'], ['options', 'force_team_spawns'], ['slayer', 'infection_countdown']]);
   assert.strictEqual(text, before);
-  for (const [table, key] of conflicts) text = app.setTomlValue(text, table, key, undefined);
+  for (const [table, key] of conflicts) text = app.disableGametypeOverride(text, [], table, key);
   assert.deepStrictEqual(app.gametypeConflicts('gun_game', [], app.parseToml(text).values), []);
   assert.ok(text.includes('# retain\nno_death_bonus = true'));
   assert.deepStrictEqual(app.gametypeConflicts('infection', [], {
     universal: { teams: false }, slayer: { gun_game_order: 'random' },
   }), [['universal', 'teams'], ['slayer', 'gun_game_order']]);
+});
+
+test('switching engines preserves inactive rules, empty headers and comments', () => {
+  const engines = ['slayer', 'king', 'race', 'oddball', 'ctf'];
+  for (const from of engines) for (const to of engines) {
+    if (from === to) continue;
+    const file = 'base = "' + to + '"\r\n[ ' + from + ' ] # old\r\n# note\r\n  custom = "a#b"\r\n' +
+      '[options]\r\ntime_limit = 8\r\n[' + to + ']\r\n';
+    const fix = (text) => app.disableGametypeOverride(text, [], from, null);
+    const result = fix(file);
+    assert.strictEqual(result, file.replace('[ ', '# [ ').replace('  custom', '#   custom'));
+    assert.deepStrictEqual(app.gametypeConflicts(to, [], app.parseToml(result).values), []);
+    assert.strictEqual(fix(result), result);
+    assert.strictEqual(fix(file + 'broken ='), file + 'broken =');
+    const empty = 'base = "' + to + '"\n[' + from + ']\n';
+    assert.strictEqual(fix(empty), empty.replace('[', '# ['));
+    assert.strictEqual(app.disableGametypeOverride(file, [], to, null), file);
+  }
 });
