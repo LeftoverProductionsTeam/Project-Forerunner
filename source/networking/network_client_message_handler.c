@@ -401,7 +401,7 @@ struct message_server_remove_player_ingame
 
 struct message_server_switch_to_pregame
 {
-	long unused;
+	long campaign_completion; /* Same four bytes. Zero on ordinary resets. */
 };
 
 struct message_server_graceful_game_exit_postgame
@@ -1947,12 +1947,14 @@ static boolean network_game_client_handle_message_server_switch_to_pregame(
 
 	if (network_game_client_address_matches_server(client, source_address))
 	{
-		if (network_game_client_get_state(client, NULL) == _network_game_client_state_postgame)
+		short state = network_game_client_get_state(client, NULL);
+		if (state == _network_game_client_state_postgame || state == _network_game_client_state_ingame)
 		{
-			struct message_server_switch_to_pregame switch_to_pregame;
+			struct message_server_switch_to_pregame switch_to_pregame = { 0 };
 			short packet_type = _message_server_switch_to_pregame;
 			short packet_version = NETWORK_GAME_MESSAGE_VERSION;
 
+			if (message_size < (short)sizeof(word)) return FALSE;
 			message_size -= sizeof(word);
 			if (!decode_network_game_message(
 				&switch_to_pregame,
@@ -1963,6 +1965,19 @@ static boolean network_game_client_handle_message_server_switch_to_pregame(
 				_network_game_packet_class_postgame))
 			{
 				network_event("failed to decode a message_server_switch_to_pregame packet");
+				return FALSE;
+			}
+
+			/* If game-over was lost, only the current host and exact loaded
+			 * MCC mission, round and difficulty can complete this transition.
+			 * An ordinary postgame switch never awards credit again. */
+			if (state == _network_game_client_state_ingame)
+			{
+				long code = switch_to_pregame.campaign_completion;
+				if (!code || code != main_mcc_coop_completion_code())
+					return FALSE;
+				main_coop_campaign_complete(code);
+				network_game_client_switch_to_postgame(client);
 			}
 
 			result = network_game_client_switch_to_pregame(client);

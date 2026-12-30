@@ -656,7 +656,7 @@ struct message_server_graceful_game_exit_pregame
 
 struct message_server_switch_to_pregame
 {
-	long unused;
+	long campaign_completion; /* Same four bytes. Zero on ordinary resets. */
 };
 
 struct message_server_graceful_game_exit_postgame
@@ -6066,6 +6066,8 @@ void network_game_server_port_clear_queued_players(
 	}
 }
 
+static boolean network_game_server_reset_after_round(struct network_game_server *server, long campaign_completion);
+
 void network_game_server_port_cooperative_won(
 	char const *next_map,
 	long campaign_completion)
@@ -6082,7 +6084,7 @@ void network_game_server_port_cooperative_won(
 	or change. Multiplayer leaves the postgame when the host presses a button
 	on its scoreboard (game_engine.c); co-op has neither, and every machine
 	was left on the level's last screen. */
-	network_game_server_reset_to_pregame(server);
+	network_game_server_reset_after_round(server, campaign_completion);
 }
 
 /* A campaign already owns its variant, admission limits, difficulty and
@@ -7093,8 +7095,15 @@ static boolean network_game_server_idle_pregame_tasks(
 boolean network_game_server_reset_to_pregame(
 	struct network_game_server *server)
 {
+	return network_game_server_reset_after_round(server, 0);
+}
+
+static boolean network_game_server_reset_after_round(
+	struct network_game_server *server,
+	long campaign_completion)
+{
 	boolean success = FALSE;
-	struct message_server_switch_to_pregame message_packet = { 0 };
+	struct message_server_switch_to_pregame message_packet = { campaign_completion };
 	struct network_message *message;
 	int i;
 

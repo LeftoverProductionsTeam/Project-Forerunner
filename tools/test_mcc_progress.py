@@ -201,11 +201,11 @@ int main(void) {
 ''', journal=True)
 
 
-def test_coop_guest_completion(tmp_path):
+def guest_source(tmp_path, single=False):
     from harness import function, read
     main = read('source/main/main.c')
     crc = read('source/memory/crc.c')
-    code = journal_source(tmp_path) + r'''
+    code = journal_source(tmp_path, single=single) + r'''
 typedef unsigned char byte;
 #define match_assert(file,line,test) assert(test)
 #define VALID_INDEX(i,n) ((unsigned)(i)<(n))
@@ -242,6 +242,11 @@ static struct crc_globals crc_globals;
     code += function(read('port/linux/game/mcc_package.c'), 'mcc_package_name') + '\n'
     for name in ('main_mcc_coop_completion_code','main_coop_campaign_complete'):
         code += function(main, name) + '\n'
+    return code
+
+
+def test_coop_guest_completion(tmp_path):
+    code = guest_source(tmp_path)
     run_c(tmp_path, code + r'''
 int main(void) {
     long won=main_mcc_coop_completion_code();
@@ -282,6 +287,51 @@ int main(void) {
 ''', journal=True)
     for profile in ('0','1'):
         assert (tmp_path/profile/'mcc_completed.dat').stat().st_size == 76
+
+
+
+def test_coop_missing_game_over(tmp_path):
+    from harness import read, function
+    client = read('source/networking/network_client_message_handler.c')
+    code = guest_source(tmp_path, single=True)
+    code += re.search(r'^struct message_server_switch_to_pregame\s*\{[^}]+\};',client,re.M).group(0)
+    code += r'''
+typedef unsigned short word;
+struct network_game_client {int state;};
+struct transport_address {int host;};
+enum { _network_game_client_state_ingame=1, _network_game_client_state_postgame,
+       _message_server_switch_to_pregame, NETWORK_GAME_MESSAGE_VERSION, _network_game_packet_class_postgame };
+static long wire;
+static int decoded=1, transitions;
+#define network_event(...) ((void)0)
+#define network_game_client_address_matches_server(c,s) ((s)->host)
+#define network_game_client_get_state(c,p) ((c)->state)
+#define decode_network_game_message(out,...) ((out)->campaign_completion=wire,decoded)
+#define network_game_client_switch_to_postgame(c) ((c)->state=_network_game_client_state_postgame)
+#define network_game_client_switch_to_pregame(c) (assert((c)->state==_network_game_client_state_postgame),++transitions,(c)->state=0,1)
+'''
+    code += function(client,'network_game_client_handle_message_server_switch_to_pregame')
+    run_c(tmp_path, code + r'''
+int main(void) {
+    struct network_game_client c={1};
+    struct transport_address addr={1};
+    word msg[3]={0};
+    long won=main_mcc_coop_completion_code();
+    player_spawn_count=1;guest=1;test_loaded="mcc_maps\\local\\one";
+#define deliver() network_game_client_handle_message_server_switch_to_pregame(&c,msg,sizeof(msg),&addr)
+    assert(won && !deliver());
+    wire=won;addr.host=0;deliver();addr.host=1;
+    decoded=0;assert(!deliver());decoded=1;
+    ++session.number_of_games_played;assert(!deliver());--session.number_of_games_played;
+    assert(!transitions && c.state==1 && !mcc_progress_flags(0,test_loaded));
+    assert(deliver() && transitions==1 && mcc_progress_flags(0,test_loaded)==4);
+    deliver();assert(transitions==1);
+    c.state=_network_game_client_state_postgame;test_difficulty=3;
+    wire=main_mcc_coop_completion_code();
+    assert(deliver() && transitions==2 && mcc_progress_flags(0,test_loaded)==4);
+    return 0;
+}
+''',journal=True)
 
 
 def test_completion_uses_loaded_package(tmp_path):

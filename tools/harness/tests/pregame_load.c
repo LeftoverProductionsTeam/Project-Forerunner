@@ -93,7 +93,7 @@ static long timeout_setting = 90;
 static unsigned long settings_changes = 1;
 static char server_map[64] = "putput";
 static struct network_message last_message;
-static long completion = -1;
+static long completion = -1, switch_completion = -1;
 static int game_over_broadcasts;
 static int budget_resets[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static int dropped[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
@@ -133,6 +133,8 @@ static void *create_network_game_message(short type, void *data, long size)
 		CHECK(size == sizeof(struct message_server_game_over), "wrong completion message size");
 		completion = ((struct message_server_game_over *)data)->campaign_completion;
 	}
+	if (type == _message_server_switch_to_pregame)
+		switch_completion = ((struct message_server_switch_to_pregame *)data)->campaign_completion;
 	last_message.type = type;
 	return &last_message;
 }
@@ -357,6 +359,7 @@ static void play_a_game_with_a_late_joiner(boolean campaign, boolean restart)
 		server.state = _network_game_server_state_postgame;
 		CHECK(network_game_server_reset_to_pregame(&server), "the server did not go back to the pregame");
 	}
+	CHECK(switch_completion == (campaign && !restart ? 123 : 0), "incorrect lobby recovery code");
 	CHECK(server.state == _network_game_server_state_pregame, "the server is not in the pregame");
 	CHECK(!server.queued_player_valid && !server.waiting_player_count,
 		"the previous game's player requests survived the pregame reset");
