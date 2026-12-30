@@ -200,7 +200,8 @@ static inline int direct_address_name(const char *text, size_t length)
 
 	if (length && text[length - 1] == '.')
 		length--;
-	if (!length || length > DIRECT_ADDRESS_HOST_SIZE - 1)
+	/* Forerunner: after the optional root dot, require a final label. */
+	if (!length || text[length - 1] == '.' || length > DIRECT_ADDRESS_HOST_SIZE - 1)
 		return 0;
 	while (at < length)
 	{

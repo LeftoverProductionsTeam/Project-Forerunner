@@ -247,6 +247,25 @@ int main(void)
 			join_request_version_test_network_version, version);
 	}
 
+	/* Exercise both the local offer and the combined ChupathingyCE
+	 * offer through the real packet table, including the high bit. */
+	if (join_request_version_test_network_version == 45)
+	{
+		uint16_t words[] = {0x802d, 0xc02d, 44, 45};
+		for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); ++i)
+		{
+			memcpy(request + size - 2, &words[i], sizeof(words[i]));
+			encoded_size = encode_for(request, size, 45);
+			CHECK(encoded_size == size + 2, "offer %x encoded size %d", words[i], encoded_size);
+			if (encoded_size != size + 2)
+				continue;
+			memcpy(encoded, captured, (size_t)encoded_size);
+			version = host_reads(encoded, encoded_size, size, decoded);
+			CHECK(version == words[i], "offer %x read as %x", words[i], version);
+			CHECK(!memcmp(decoded, request, (size_t)size), "payload changed for %x", words[i]);
+		}
+	}
+
 	/* (the control: the request cut to the Xbox's 0x70 for a host of 39,
 	which such a host reads; a host of this build reads it as version 0 and
 	refuses it, or drops it at its pre-check where the layout it announces
@@ -260,6 +279,21 @@ int main(void)
 		version = host_reads(encoded, encoded_size, size, decoded);
 		CHECK(version == 0 || version == -2,
 			"a request cut to 0x70 reads as version %d, not 0 or dropped: the checks above prove nothing", version);
+	}
+
+	/* OpenCE 40/41 retain the pass and proof but lack the agreement
+	 * word. A padded request must never inherit a current version. */
+	for (unsigned peer = 40; peer <= 41; ++peer)
+	{
+		int body = XBOX_REQUEST + REQUEST_40_EXTRA;
+		encoded_size = encode_for(request, size, peer);
+		CHECK(encoded_size == body + 2, "host %u: wrong request size %d", peer, encoded_size);
+		if (encoded_size != body + 2)
+			continue;
+		version = host_reads(captured, encoded_size, size, decoded);
+		CHECK(version == 0 || version == -2, "host %u: unexpected agreement %d", peer, version);
+		if (!version)
+			CHECK(!memcmp(decoded, request, (size_t)body), "host %u: legacy fields changed", peer);
 	}
 
 	free(request);

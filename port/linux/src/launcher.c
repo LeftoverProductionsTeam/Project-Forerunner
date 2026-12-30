@@ -3374,13 +3374,22 @@ static int ark_join_address(const char *text, char *out, size_t size)
 		direct_address_parse(text, &address) != _direct_address_ok || address.kind == _direct_address_ipv6 ||
 		(address.kind == _direct_address_name && !address.port))
 		return 0;
-	text += strspn(text, " \t");
-	size_t length = strcspn(text, " \r\n\t");
-	if (!length || length >= size)
-		return 0;
-	memcpy(out, text, length);
-	out[length] = 0;
-	return 1;
+	/* Milenko's ChupathingyCE parser resolves mapped IPv6 and decimal
+	 * octets to IPv4. Pass that endpoint to Ark, not the original spelling. */
+	char ip[16];
+	const char *host = address.host;
+	if (address.kind == _direct_address_ipv4)
+	{
+		unsigned long v = address.ipv4;
+		snprintf(ip, sizeof(ip), "%lu.%lu.%lu.%lu", v >> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255);
+		host = ip;
+	}
+	/* Keep the root dot of an explicitly absolute DNS name. */
+	const char *colon = address.kind == _direct_address_name ? strchr(text, ':') : NULL;
+	const char *root = colon && colon > text && colon[-1] == '.' ? "." : "";
+	int written = address.port ? snprintf(out, size, "%s%s:%u", host, root, (unsigned)address.port) :
+		snprintf(out, size, "%s", host);
+	return written > 0 && (size_t)written < size;
 }
 
 /* Like upstream launcher_switch_title, but scoped to this child only. */

@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Direct join and version negotiation
+
+The Ark launcher fixture passed mapped IPv4, normalized decimal addresses and ports, absolute DNS names, malformed labels and output bounds using Milenko's ChupathingyCE parser (see UPSTREAM_FEATURE_MATRIX.md). Four CE source checks and the Win64 packet round trip passed for network 45, 348 bytes, including 0x802d and 0xc02d. Standalone harness used CRT strnlen. No live cross-fork session or sanitizer claim.
+
 ## Guest weapon transfer and recovery
 
 Win64 network objects compiled. Fourteen native inventory cases passed including late recipients, retained secondary weapons and pre-marker checkpoint ammunition. Four co-op ammunition cases passed including the authored 180-round secondary reserve versus the ordinary multiplayer limit of 120 in this fixture. Live peer recovery remains open.

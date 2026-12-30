@@ -321,6 +321,14 @@ int main(void)
     if (!ark_join_address(" 192.0.2.1\r\n", out, sizeof(out)) || strcmp(out, "192.0.2.1")) return 3;
     if (!ark_join_address("host.example:2302", out, sizeof(out)) || strcmp(out, "host.example:2302")) return 4;
     if (ark_join_address("host.example:2302", out, 5)) return 5;
+    if (!ark_join_address("[::ffff:192.0.2.1]:2302", out, sizeof(out)) || strcmp(out, "192.0.2.1:2302")) return 6;
+    if (!ark_join_address("::ffff:c000:201", out, sizeof(out)) || strcmp(out, "192.0.2.1")) return 7;
+    if (!ark_join_address("010.009.000.001:00001", out, sizeof(out)) || strcmp(out, "10.9.0.1:1")) return 8;
+    if (!ark_join_address("255.255.255.255:65535", out, 22) || strcmp(out, "255.255.255.255:65535")) return 9;
+    if (ark_join_address("255.255.255.255:65535", out, 21)) return 10;
+    if (ark_join_address("[2001:db8::1]:2302", out, sizeof(out))) return 11;
+    if (ark_join_address("host.example..:2302", out, sizeof(out))) return 12;
+    if (!ark_join_address("Host.Example.:02302", out, sizeof(out)) || strcmp(out, "host.example.:2302")) return 13;
     return 0;
 }
 """)
