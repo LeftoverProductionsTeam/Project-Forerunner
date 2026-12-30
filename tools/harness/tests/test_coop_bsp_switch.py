@@ -173,6 +173,10 @@ def generated(fault=None):
         ('scripted_bsp.inc', function(read('source/hs/hs.c'), 'scenario_switch_structure_bsp_evaluate')),
         ('queue_bsp_switch.inc', '\n'.join(function(players, name) for name in
             ('player_report_regional_crossing', 'player_transfer_regional_root', 'player_queue_structure_bsp_switch'))),
+        ('coop_admission.inc', '\n'.join(line for line in players.splitlines() if line.startswith(
+            ('#define COOP_BSP_SWITCH_SETTLE_TICKS ', '#define COOP_BSP_SWITCH_WAIT_TICKS '))) + '\n' +
+            '\n'.join(function(players, name) for name in ('players_coop_bsp_switch_ready',
+                'players_coop_host_alive', 'players_coop_queue_bsp_switch'))),
         ('queue_regional_bsp_switch.inc', function(players, 'players_queue_regional_bsp_switch')),
         ('majority_bsp_vote.inc', '\n'.join(function(players, name) for name in
             ('players_coop_bsp_switch_majority', 'players_coop_finish_bsp_switch'))),
@@ -229,7 +233,7 @@ def generated(fault=None):
     'mcc-prepare-space-above', 'mcc-prepare-space-below', 'mcc-prepare-cold-crossing', 'mcc-prepare-cold-regional-clearance', 'mcc-prepare-cold-vehicle-clearance',
     'mcc-prepare-preview', 'mcc-prepare-listen-frame', 'mcc-prepare-occupied-preview', 'mcc-prepare-success', 'mcc-prepare-relocated', 'mcc-prepare-fractures', 'mcc-prepare-terrain-sight', 'mcc-prepare-crossing',
     'mcc-prepare-regional-crossing', 'mcc-prepare-three-regions', 'mcc-prepare-fourth-region', 'mcc-prepare-occupied-regions', 'mcc-prepare-evict', 'mcc-prepare-refused', 'mcc-prepare-limits', 'mcc-prepare-overlap',
-    'scripted-selection', 'qualified-object-clusters', 'regional-local-room', 'regional-preview-admission', 'independent-host-crossing', 'regional-source-ownership', 'regional-teleporters', 'regional-starts', 'regional-scenery', 'regional-equipment', 'regional-loose-objects', 'regional-bodies', 'regional-projectiles', 'regional-actions', 'regional-triggers', 'regional-devices', 'regional-environment', 'overlapping-coop-routes', 'majority-overlapping-routes', 'crossing-ownership',
+    'scripted-selection', 'qualified-object-clusters', 'regional-local-room', 'regional-preview-admission', 'independent-host-crossing', 'regional-source-ownership', 'regional-teleporters', 'regional-starts', 'regional-scenery', 'regional-equipment', 'regional-loose-objects', 'regional-bodies', 'regional-projectiles', 'regional-actions', 'regional-triggers', 'regional-devices', 'regional-environment', 'overlapping-coop-routes', 'majority-overlapping-routes', 'coop-admission', 'crossing-ownership',
     'forward', 'reverse', 'split-forward', 'same-vehicle', 'restore-refused', 'retry-refused',
     'connected-vehicles', 'connected-reverse', 'connected-foot', 'connected-offset-seats',
     'connected-stranded', 'connected-stranded-host', 'connected-unrelated', 'connected-ai-passenger',

@@ -1138,10 +1138,7 @@ static boolean network_objects_client_asked(long machine,boolean again)
 #undef DATUM_INDEX_NEW
 #include "bsp_damage_history.inc"
 
-static boolean players_coop_queue_bsp_switch(long unit, short trigger, short destination)
-{
-    return unit == units[0] && trigger >= 0 && main_switch_structure_bsp(destination);
-}
+static boolean players_coop_queue_bsp_switch(long unit, short trigger, short destination);
 
 static boolean preview_available;
 static int preview_requests;
@@ -1214,6 +1211,10 @@ static void network_coop_note_bsp_switch(short from, short to, long const *cross
     memcpy(voted_players, crossers, (size_t)count * sizeof(long));
 }
 #include "majority_bsp_vote.inc"
+static long switch_cooldown;
+static long network_coop_bsp_switch_cooldown_ticks(void) {return switch_cooldown;}
+static boolean network_coop_bsp_switch_majority(void) {return dedicated_vote_routes;}
+#include "coop_admission.inc"
 
 enum {MAXIMUM_SCENARIO_NETGAME_EQUIPMENT_PER_SCENARIO=200, _equipment_created_at_rest_bit=0,
       _item_attached_to_unit_bit=2, pickup_handle=0x40000};
@@ -3236,6 +3237,38 @@ int main(int argc,char **argv)
         CHECK(players_coop_vehicle_passenger_crossing_bsp(units[1]), "AI missed the player's alternate route to the same BSP");
         switches[1].destination_structure_bsp_index = 2;
         CHECK(!players_coop_vehicle_passenger_crossing_bsp(units[1]), "an unrelated route carried AI");
+        return 0;
+    }
+    if (!strcmp(name, "coop-admission"))
+    {
+        main_globals.switch_to_structure_bsp_index=NONE;
+        bsp_acknowledged[1]=FALSE;
+        ticks=COOP_BSP_SWITCH_SETTLE_TICKS-1;
+        CHECK(!players_coop_bsp_switch_ready(),"settle time bypassed");
+        ticks++;
+        CHECK(!players_coop_bsp_switch_ready(),"unready living guest ignored");
+        objects[1].object.damage_flags=FLAG(_object_dead_bit);
+        CHECK(!players_coop_bsp_switch_ready(),"death bypassed machine acknowledgement");
+        objects[1].object.damage_flags=0;
+        people[1].quit_out_of_game=TRUE;
+        CHECK(players_coop_bsp_switch_ready(),"departed guest held transition");
+        people[1].quit_out_of_game=FALSE;
+        objects[1].unit.player_index+=65536;
+        CHECK(players_coop_bsp_switch_ready(),"recycled guest held transition");
+        objects[1].unit.player_index=players[1];
+        ticks=COOP_BSP_SWITCH_WAIT_TICKS;
+        switch_cooldown=ticks+1;
+        CHECK(!players_coop_bsp_switch_ready(),"timeout bypassed server cooldown");
+        ticks++;
+        CHECK(players_coop_bsp_switch_ready(),"guest timeout failed");
+        bsp_acknowledged[1]=TRUE;
+        CHECK(!players_coop_queue_bsp_switch(units[1],0,destination),"guest overruled living host");
+        objects[0].object.damage_flags=FLAG(_object_die_act_of_god_bit);
+        CHECK(!players_coop_queue_bsp_switch(units[0],0,destination),"retiring host initiated transition");
+        CHECK(players_coop_queue_bsp_switch(units[1],0,destination),"guest could not lead during host respawn");
+        main_globals.switch_to_structure_bsp_index=NONE;
+        people[1].unit_index=NONE;
+        CHECK(!players_coop_queue_bsp_switch(units[1],0,destination),"former body initiated transition");
         return 0;
     }
     if (!strcmp(name, "crossing-ownership"))

@@ -5041,8 +5041,15 @@ static boolean players_coop_bsp_switch_ready(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		if (player->unit_index != NONE && !network_coop_player_has_structure_bsp(iterator.datum_index))
-			return FALSE;
+		if (!player->quit_out_of_game && player->unit_index != NONE &&
+			!network_coop_player_has_structure_bsp(iterator.datum_index))
+		{
+			/* Load acknowledgement belongs to the machine, even during death.
+			 * Ignore only detached bodies and recycled player slots here. */
+			struct unit_datum const *body = unit_try_and_get(player->unit_index);
+			if (body && body->unit.player_index == iterator.datum_index)
+				return FALSE;
+		}
 	}
 
 	return TRUE;
@@ -5059,7 +5066,7 @@ static boolean players_coop_host_alive(
 	{
 		long player_index = local_player_get_player_index(local_player_index);
 
-		if (player_index != NONE && player_get(player_index)->unit_index != NONE)
+		if (player_index != NONE && players_coop_live_body(player_index, player_try_and_get(player_index)))
 			return TRUE;
 	}
 
@@ -5093,9 +5100,12 @@ static boolean players_coop_queue_bsp_switch(
 	short bsp_switch_trigger_volume_index,
 	short destination)
 {
-	long player_index = unit_get(unit_index)->unit.player_index;
+	struct unit_datum const *unit = unit_try_and_get(unit_index);
+	long player_index = unit ? unit->unit.player_index : NONE;
+	struct player_datum const *player = player_index != NONE ? player_try_and_get(player_index) : NULL;
 
-	if (!network_coop_player_has_structure_bsp(player_index))
+	if (!player || player->unit_index != unit_index || !players_coop_live_body(player_index, player) ||
+		!network_coop_player_has_structure_bsp(player_index))
 		return FALSE;
 	if (network_regional_bsp_active())
 	{
@@ -5111,7 +5121,7 @@ static boolean players_coop_queue_bsp_switch(
 	drags the team back through the level */
 	if (network_coop_bsp_switch_majority())
 		return players_coop_bsp_switch_majority(bsp_switch_trigger_volume_index);
-	return (player_get(player_index)->local_player_index != NONE || !players_coop_host_alive()) && main_switch_structure_bsp(destination);
+	return (player->local_player_index != NONE || !players_coop_host_alive()) && main_switch_structure_bsp(destination);
 }
 
 /* port: tells a co-op client's players standing on a loading zone that the

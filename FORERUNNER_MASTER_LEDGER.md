@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Cooperative campaign transition ownership
+
+Departed and recycled player records no longer delay a shared switch. A connected owner still owes load acknowledgement during death. Only live owned bodies initiate transitions or reserve local host leadership. Replaced the queue stub with native policy. Win64 players compiled. Five native cases passed across the batch covering admission, overlapping routes, majority, independent host and preview. Final admission case includes death, host respawn, guest timeout and server cooldown. Live campaign transitions remain open.
+
 ## Patrol command sequence
 
 Win64 action_obey compiled with the initial byte sentinel explicit. Native ground-command-sequence exercised the production dispatcher and selected command branches for radius 0.30, stop, pause 0.25 and stop. A rejected second request stayed active until simulated navigation recovered and the actor reached point two. Removing recovery in the generated test copy failed the sequence as expected. Grounded aircraft halt passed. Position and navigation were supplied by the fixture. Live Blood Gulch remains open.
