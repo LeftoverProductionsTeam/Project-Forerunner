@@ -2935,7 +2935,10 @@ void network_recording_review_update(real seconds, boolean toggle, int step, int
 	if (step || seek)
 	{
 		review.playing = FALSE;
-		review.frame = seek ? (seek < 0 ? 0.0 : review.count - 1) : floor(review.frame) + step;
+		/* Between samples Previous lands on the preceding recorded view,
+		 * including when a missed render holds that view for several ticks. */
+		review.frame = seek ? (seek < 0 ? 0.0 : review.count - 1) :
+			(step < 0 ? ceil(review.frame) : floor(review.frame)) + step;
 	}
 	else if (review.playing)
 		review_advance(PIN(seconds, 0.f, 0.1f) * review.rate * review_speeds[review.speed]);

@@ -47,7 +47,8 @@ def generated(fault=None):
              "\n".join(function(source, name) for name in (
                  "review_basename", "review_order", "review_farther", "review_collect",
                  "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
-                 "review_camera_bsp_record", "network_recording_solo_end", "recording_segment_full", "recording_continue_private_game", "recording_solo_frame", "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_projectiles", "network_recording_review_has_actors", "review_read"))))
+                 "review_camera_bsp_record", "network_recording_solo_end", "recording_segment_full", "recording_continue_private_game", "recording_solo_frame", "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_projectiles", "network_recording_review_has_actors", "review_read")) + "\n#undef error\n#define error(...) ((void)0)\n" +
+             function(source, "network_recording_review_update")))
 
 
 @pytest.mark.parametrize("case", CASES)

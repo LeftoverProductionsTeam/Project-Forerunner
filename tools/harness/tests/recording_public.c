@@ -26,7 +26,7 @@ static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames, audio_packets;
     boolean cut;
-    short rate;
+    short rate, speed;
     boolean recovered;
     long count;
     boolean playing, loose_track, projectile_track;
@@ -232,6 +232,14 @@ static void recording_end(void)
 {
  recording.started=recording.solo=recording.own=recording.client=FALSE;recording.file=NULL;ends++;
 }
+#ifndef NUMBEROF
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#endif
+static void take_update(void) {}
+static real const review_speeds[] = { 0.25f, 0.5f, 1.f, 2.f, 4.f };
+#ifndef PIN
+#define PIN(v,lo,hi) ((v)<(lo)?(lo):((v)>(hi)?(hi):(v)))
+#endif
 #include "review.inc"
 #undef fread
 #undef feof
@@ -473,6 +481,17 @@ int main(int argc, char **argv)
 		CHECK(review.frame == 3.5, "camera stop retained dead time");
 		review_advance(8.0);
 		CHECK(review.frame == 4.0, "ran past end");
+		review.playing = TRUE;
+		review.frame = 1.75;
+		network_recording_review_update(0, FALSE, -1, 0, 0);
+		CHECK(!review.playing && review.frame == 1, "previous skipped the start of the gap");
+		network_recording_review_update(0, FALSE, -1, 0, 0);
+		CHECK(review.frame == 0, "previous stayed on an exact frame");
+		review.frame = 3.5;
+		network_recording_review_update(0, FALSE, -1, 0, 0);
+		CHECK(review.frame == 3, "stepping crossed the cut");
+		network_recording_review_update(0, FALSE, 1, 0, 0);
+		CHECK(review.frame == 4, "next did not advance");
 		return 0;
 	}
 	if (!strcmp(case_name, "film-window"))

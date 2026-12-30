@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Camera Review frame stepping
+
+Previous from a fractional frame now selects the preceding sample. Exact single steps still advance one sample in either direction. Win64 recording compiled. Six native fixtures passed covering timing, cuts, interrupted films, regional framing, actor poses and audio records. Playback in a rendered session remains separate.
+
 ## Server departure and gametype administration
 
 Win64 server manager compiled after removing the duplicate restart lookup. Twelve native departure cases passed. The injected stale late-join start failed slot reuse as expected. Node syntax and simulated controls passed reversed query completion, numeric bounds, choices, team dependencies and built-in locks. Live remote administration, reconnect and in-game restart remain separate.
