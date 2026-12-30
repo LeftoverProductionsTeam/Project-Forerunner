@@ -272,45 +272,14 @@ def recover_executables(root):
     originals = {*names, "SDL3.dll", "config.toml", RECEIPT}
     if {p.name for p in rollback.iterdir()} != originals or {p.name for p in replacement.iterdir()} - set(names):
         raise ValueError(refused)
+    require_idle_playtest(current)
     check_rollback(rollback)
     record = json.loads(marker.read_text(encoding="ascii"))
     if not isinstance(record, dict) or record.get("original") != {
             name: recovery_identity(rollback / name) for name in originals}:
         raise ValueError(refused)
-    installed = []
-    candidates = {}
-    for name in names:
-        target = current / name
-        if linked_path(target) or not target.is_file():
-            raise ValueError(refused)
-        staged = replacement / name
-        if not target.samefile(rollback / name):
-            if os.path.lexists(staged):
-                raise ValueError(refused)
-            installed.append(name)
-            staged = target
-        candidates[name] = recovery_identity(staged)
-    if (record.get("candidate") != candidates or candidates[names[0]][2] != candidates[names[1]][2]
-            or not (current / "SDL3.dll").samefile(rollback / "SDL3.dll")):
-        raise ValueError(refused)
-    require_idle_playtest(current)
-    if len(installed) == 1:
-        name = installed[0]
-        target = current / name
-        if recovery_identity(target) != candidates[name]:
-            raise ValueError(refused)
-        restore = replacement / name
-        os.link(rollback / name, restore)
-        try:
-            os.replace(restore, target)
-        except OSError:
-            # A sharing violation must leave the same transaction retryable.
-            if not linked_path(restore) and restore.samefile(rollback / name):
-                restore.unlink()
-            raise
-        print("Restored the original Latest executable pair after an interrupted update.", flush=True)
-    # Keep an already complete, verified pair. Only remove known staging
-    # files. Never restore config.toml over newer owner preferences.
+    _restore_executable_pair(current, rollback, replacement, record, refused)
+    # The pair is now consistent. Only remove known staging files.
     for name in names:
         (replacement / name).unlink(missing_ok=True)
     for name in originals:
@@ -319,6 +288,68 @@ def recover_executables(root):
     rollback.rmdir()
     marker.unlink()
     work.rmdir()
+
+
+def _restore_executable_pair(current, rollback, replacement, record, refused):
+    # Inspect both names after the idle check, including the unmodified peer.
+    names = ("halo.exe", GAME_EXE)
+    installed = []
+    candidates = {}
+    pending_restore = None
+    consumed = None
+    for name in names:
+        target = current / name
+        if linked_path(target) or not target.is_file():
+            raise ValueError(refused)
+        staged = replacement / name
+        if not target.samefile(rollback / name):
+            if os.path.lexists(staged):
+                # Recovery itself may have stopped between link and replace.
+                # Only the exact original hard link is safe to resume.
+                if linked_path(staged) or not staged.samefile(rollback / name):
+                    raise ValueError(refused)
+                pending_restore = name
+            installed.append(name)
+            staged = target
+        elif not os.path.lexists(staged):
+            # An atomic restore consumes the staged hard link. A second
+            # interruption can leave both originals and one unused candidate.
+            if consumed is not None:
+                raise ValueError(refused)
+            consumed = name
+            continue
+        candidates[name] = recovery_identity(staged)
+    if consumed:
+        saved = record.get("candidate")
+        prior = saved.get(consumed) if isinstance(saved, dict) else None
+        if installed or not isinstance(prior, list) or len(prior) != 3:
+            raise ValueError(refused)
+        candidates[consumed] = prior
+    if ((pending_restore and installed != [pending_restore]) or
+            record.get("candidate") != candidates or candidates[names[0]][2] != candidates[names[1]][2]
+            or not (current / "SDL3.dll").samefile(rollback / "SDL3.dll")):
+        raise ValueError(refused)
+    if len(installed) == 1:
+        name = installed[0]
+        target = current / name
+        peer = next(other for other in names if other != name)
+        restore = replacement / name
+        if pending_restore is None:
+            os.link(rollback / name, restore)
+        try:
+            # The destination or its peer can change while preparing the
+            # restore link. Never replace an owner file or discard its backup.
+            if (recovery_identity(restore) != record["original"][name]
+                    or recovery_identity(current / peer) != record["original"][peer]
+                    or recovery_identity(target) != candidates[name]):
+                raise ValueError(refused)
+            os.replace(restore, target)
+        except (OSError, ValueError):
+            # A sharing violation must leave the same transaction retryable.
+            if restore.is_file() and not linked_path(restore) and restore.samefile(rollback / name):
+                restore.unlink()
+            raise
+        print("Restored the original Latest executable pair after an interrupted update.", flush=True)
 
 
 def install_payload(root, build, current, stage, pins, *, odst_previous=None):

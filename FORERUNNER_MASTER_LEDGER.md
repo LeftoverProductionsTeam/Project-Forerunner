@@ -34,6 +34,15 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Interrupted executable recovery
+
+Windows isolated recovery helper passed both split directions and four
+same-byte file substitutions during restore link creation. The changed
+file retained its identity and the restore was refused in each substitution.
+Used real hard links with flattened paths in the existing QA folder.
+Earlier interruption cases are in TEST_EVIDENCE.md. Full updater process
+termination and installation remain pending. No installed files changed.
+
 ## Native campaign reader follow-up
 
 Win64 Workshop driver with the Spark ordered fixture in the existing QA

@@ -2059,7 +2059,7 @@ def test_ordered_campaign_native_admission(runtime):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows updater reservation lifetime")
-@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap"])
+@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap", "late_target", "late_peer"])
 def test_interrupted_executable_pair(tmp_path, monkeypatch, case):
     import sys
     import forerunner_playtest as p
@@ -2107,16 +2107,44 @@ p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
     elif case == "edited":
         with alias.open("r+b") as stream:  # hidden compatibility executable
             stream.write(b"another build")
+    elif case in ("relink", "relink_swap"):
+        os.link(work / "rollback/halo.exe", work / "replacement/halo.exe")
+    elif case == "restored":
+        restore = work / "replacement/halo.exe"
+        os.link(work / "rollback/halo.exe", restore)
+        os.replace(restore, alias)
+    elif case == "foreign_link":
+        # Same original bytes, wrong file identity.
+        os.link(work / "rollback/SDL3.dll", work / "replacement/halo.exe")
     elif case == "backup":
         (work / "rollback/halo.exe").write_bytes(b"damaged")
     elif case == "unknown":
         (work / "replacement/owner.txt").write_bytes(b"keep me")
 
     def idle(path):
+        if case == "peer_swap":
+            copy = tmp_path / "owner.exe"
+            copy.write_bytes(b"owner replacement")
+            os.replace(copy, current / p.GAME_EXE)
+        if case == "relink_swap":
+            restore = work / "replacement/halo.exe"
+            restore.unlink()
+            os.link(work / "rollback/SDL3.dll", restore)
         if case == "busy":
             raise RuntimeError("Latest is running")
 
     monkeypatch.setattr(p, "require_idle_playtest", idle)
+    if case in ("late_target", "late_peer"):
+        link = os.link
+        changed = alias if case == "late_target" else current / p.GAME_EXE
+
+        def change_during_restore(src, dest):
+            link(src, dest)
+            owner = tmp_path / "owner.exe"
+            owner.write_bytes(changed.read_bytes())
+            os.replace(owner, changed)
+
+        monkeypatch.setattr(os, "link", change_during_restore)
     if case == "retry":
         def locked(src, dest):
             raise PermissionError("sharing violation")
@@ -2125,7 +2153,7 @@ p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
             patch.setattr(os, "replace", locked)
             with pytest.raises(PermissionError, match="sharing violation"):
                 p.recover_executables(tmp_path)
-    if case in ("before", "split", "complete", "retry"):
+    if case in ("before", "split", "complete", "retry", "relink", "restored"):
         p.recover_executables(tmp_path)
         expected = b"new build" if case == "complete" else b"original"
         assert alias.read_bytes() == (current / p.GAME_EXE).read_bytes() == expected
@@ -2134,5 +2162,13 @@ p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
         before = {f: (f.stat().st_ino, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file()}
         with pytest.raises((ValueError, RuntimeError)):
             p.recover_executables(tmp_path)
+        if case in ("late_target", "late_peer"):
+            assert changed.stat().st_ino != before[changed][0]
+            before[changed] = changed.stat().st_ino, before[changed][1]
+        if case == "peer_swap":
+            peer = current / p.GAME_EXE
+            before[peer] = peer.stat().st_ino, b"owner replacement"
+        if case == "relink_swap":
+            before[work / "replacement/halo.exe"] = before[work / "rollback/SDL3.dll"]
         assert before == {f: (f.stat().st_ino, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file()}
     assert (current / "config.toml").read_bytes() == b"owner preferences"
