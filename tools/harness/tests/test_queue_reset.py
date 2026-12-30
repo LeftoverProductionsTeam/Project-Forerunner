@@ -13,7 +13,7 @@ def generated(fault=None):
     inputs='\n'.join(function(coop,n) for n in (
         'network_coop_clear_structure_bsp_acknowledgments',
         'network_coop_note_player_structure_bsp','network_coop_player_authoritative_bsp',
-        'network_coop_acknowledge_player_bsp','network_coop_player_has_structure_bsp'))
+        'network_coop_expect_player_bsp','network_coop_acknowledge_player_bsp','network_coop_player_has_structure_bsp'))
     inputs+='\n'+'\n'.join(function(source,n) for n in (
         'update_queue_make_room','update_server_add_player','update_client_add_player',
         'distributed_add_new_ticks','update_server_prediction_matches_structure_bsp',

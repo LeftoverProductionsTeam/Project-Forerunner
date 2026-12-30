@@ -126,6 +126,7 @@ short network_coop_player_authoritative_bsp(long player_index);
 boolean network_coop_player_has_structure_bsp(long player_index);
 /* network_distributed.c: the structure BSP a client's input says it has */
 void network_coop_clear_structure_bsp_acknowledgments(void);
+boolean network_coop_expect_player_bsp(short slot, short destination);
 boolean network_coop_acknowledge_player_bsp(long player_index, short reported);
 boolean network_coop_note_player_structure_bsp(short player_index, short structure_bsp_index);
 /* units.c: a vehicle left the vehicle carrying it (a Pelican's Warthog drop) */

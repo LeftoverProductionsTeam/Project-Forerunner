@@ -1859,8 +1859,11 @@ int main(int argc,char **argv)
         CHECK(network_regional_bsp_room_ready(),"a negotiated remote room lost regional play");
         return 0;
     }
-    if (!strcmp(name, "independent-host-crossing") || !strcmp(name, "duplicate-rider-crossing"))
+    if (!strcmp(name, "independent-host-crossing") || !strcmp(name, "duplicate-rider-crossing") ||
+        !strcmp(name, "shared-rider-crossing"))
     {
+        boolean shared = !strcmp(name, "shared-rider-crossing");
+        if (shared) objects[1].object.parent_object_index = units[2];
         regional_match = regional_room_ready = connected = independent_bsp_room = TRUE;
         connection = _game_connection_network_server;
         switches[0].cutscene_flag_index = NONE;
@@ -1903,7 +1906,9 @@ int main(int argc,char **argv)
               "host changed another player's region or requested a shared switch");
         CHECK(regional_report_count == 3 && strstr(regional_report, "result=transferred"),
               "success missing after a rate-limited failure: %s", regional_report);
-        CHECK(host_player_structure_bsps[0] == NONE && host_player_structure_bsps[1] == old &&
+        CHECK(host_player_bsp_pending[0] && host_player_structure_bsps[0] == destination &&
+              host_player_bsp_pending[1] == shared && host_player_structure_bsps[1] == (shared ? destination : old) &&
+              (!shared || objects[1].object.parent_object_index == units[2]) &&
               objects[0].object.parent_object_index == units[2],
               "transfer disturbed another client's input readiness or unseated the rider");
         return 0;

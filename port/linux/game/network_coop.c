@@ -4763,6 +4763,18 @@ short network_coop_player_authoritative_bsp(long player_index)
 	return global_structure_bsp_index_get();
 }
 
+/* Keep the host destination through body removal even if the rider dies
+ * before the first destination input. No client controls are enabled here. */
+boolean network_coop_expect_player_bsp(short slot, short destination)
+{
+	if (!VALID_INDEX(slot, NUMBEROF(host_player_structure_bsps)) ||
+		(host_player_bsp_pending[slot] && host_player_structure_bsps[slot] == destination))
+		return FALSE;
+	host_player_structure_bsps[slot] = destination;
+	host_player_bsp_pending[slot] = TRUE;
+	return TRUE;
+}
+
 boolean network_coop_acknowledge_player_bsp(long player_index, short reported)
 {
 	short slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
@@ -4774,13 +4786,7 @@ boolean network_coop_acknowledge_player_bsp(long player_index, short reported)
 		if (reported != owned)
 		{
 			if (network_regional_independent_bsp_ready())
-			{
-				/* Clearing readiness must not relocate a player after corpse cleanup. */
-				boolean changed = !host_player_bsp_pending[slot] || host_player_structure_bsps[slot] != owned;
-				host_player_structure_bsps[slot] = owned;
-				host_player_bsp_pending[slot] = TRUE;
-				return changed;
-			}
+				return network_coop_expect_player_bsp(slot, owned);
 			reported = NONE;
 		}
 	}

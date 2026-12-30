@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Passenger recovery before first destination report
+
+A successful independent vehicle transfer now retains the destination for each live rider while awaiting input. A delayed source report cannot return a rider to the old region after body removal. Win64 players and network_coop compiled. Native shared-rider, independent-host, duplicate-rider and independent input cases passed. Vehicle transfer and input recovery were tested separately with fixture objects. Live multiplayer acceptance remains open.
+
 ## Independent vehicle handoff identity
 
 The host passes the current iterator handle to the regional switch instead of scanning the roster for each body. Stale duplicate references cannot initiate a preview or suppress the owner. Win64 players compiled and native duplicate-rider-crossing, independent-host-crossing, overlapping-coop-routes and regional-preview-admission passed. Live scalability and frame times remain unmeasured.

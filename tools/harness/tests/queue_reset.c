@@ -236,7 +236,16 @@ static void check_independent_bsp_inputs(void)
  update_server_handle_distributed_input(second,16,5,&held,buttons,2);
  CHECK(!update_server_prediction_matches_structure_bsp(second,15)&&update_server_prediction_matches_structure_bsp(second,16),
        "corrected report did not establish fresh input boundary");
- update_server_handle_distributed_input(second,17,0,&held,buttons,2);
+ CHECK(network_coop_expect_player_bsp(1,6),"vehicle transition did not gate input");
+ CHECK(network_coop_player_authoritative_bsp(second)==6&&!network_coop_player_has_structure_bsp(second),
+       "rider lost host destination before first input after body removal");
+ update_server_handle_distributed_input(second,17,5,&held,buttons,2);
+ CHECK(!network_coop_player_has_structure_bsp(second)&&network_coop_player_authoritative_bsp(second)==6,
+       "delayed source report undid the transfer");
+ update_server_handle_distributed_input(second,18,6,&held,buttons,2);
+ CHECK(!update_server_prediction_matches_structure_bsp(second,17)&&update_server_prediction_matches_structure_bsp(second,18),
+       "rider did not resume at the new destination tick");
+ update_server_handle_distributed_input(second,19,0,&held,buttons,2);
  update_server_add_player(DATUM_INDEX_NEW(1,3));
  CHECK(network_coop_player_authoritative_bsp(DATUM_INDEX_NEW(1,3))==bsp,"new owner inherited pending region");
  CHECK(network_coop_player_has_structure_bsp(first)&&bsp==0,"second client changed the foreground scene");

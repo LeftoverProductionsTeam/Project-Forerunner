@@ -7081,8 +7081,8 @@ static void player_transfer_regional_root(
 		{
 			if (players_coop_live_body(iterator.datum_index, rider) &&
 				object_get_ultimate_parent(rider->unit_index) == root_index)
-				network_coop_note_player_structure_bsp(
-					(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index), NONE);
+				network_coop_expect_player_bsp(
+					(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index), destination);
 		}
 		return;
 	}
