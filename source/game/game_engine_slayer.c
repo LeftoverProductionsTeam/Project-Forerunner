@@ -89,6 +89,7 @@ symbols in this file:
 #include "units/units.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
 #include "../../port/linux/src/delta_peer.h"
+#include <limits.h>
 #include <string.h>
 long distributed_player_machine(short player_index);
 #endif
@@ -165,7 +166,9 @@ struct survival_credit
 {
 	unsigned char account[DELTA_WIRE_PLAYER_ID_SIZE];
 	long owner;
-	short points;
+	long points;
+	/* Only the portion that fit in this owner's native kill counter. */
+	short displayed_kills;
 };
 static struct survival_credit survival_credits[_slayer_maximum_players];
 static short survival_credit_count;
@@ -206,6 +209,7 @@ static void survival_credit_update(long index, struct player_datum *player, bool
 		memcpy(credit->account, identity.account, sizeof(credit->account));
 		credit->owner = index;
 		credit->points = 0;
+		credit->displayed_kills = 0;
 	}
 	credit = &survival_credits[i];
 	if (credit->owner != index)
@@ -218,26 +222,34 @@ static void survival_credit_update(long index, struct player_datum *player, bool
 		if (old)
 		{
 			slayer_globals.individual_score[DATUM_INDEX_TO_ABSOLUTE_INDEX(credit->owner)] -= credit->points;
-			old->statistics.kills[0] = MAX(0, old->statistics.kills[0] - credit->points);
+			old->statistics.kills[0] = MAX(0, old->statistics.kills[0] - credit->displayed_kills);
 			if (!game_engine_has_teams())
 				slayer_globals.team_score[DATUM_INDEX_TO_ABSOLUTE_INDEX(credit->owner)] -= credit->points;
 		}
 		credit->owner = index;
-		player->statistics.kills[0] = MIN(SHORT_MAX, player->statistics.kills[0] + credit->points);
+		credit->displayed_kills = (short)MIN(credit->points, SHORT_MAX - MAX(0, player->statistics.kills[0]));
+		player->statistics.kills[0] += credit->displayed_kills;
 		slayer_globals.individual_score[slot] += credit->points;
 		if (!game_engine_has_teams())
 			slayer_globals.team_score[player->team_index] += credit->points;
 	}
-	if (earned && credit->points < SHORT_MAX)
+	if (earned && credit->points < LONG_MAX)
+	{
 		credit->points++;
+		if (player->statistics.kills[0] < SHORT_MAX && credit->displayed_kills < SHORT_MAX)
+			credit->displayed_kills++;
+	}
 }
 #endif
 
 void game_engine_slayer_survival_point(long index)
 {
+	struct player_datum *player = player_get(index);
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
-	survival_credit_update(index, player_get(index), TRUE);
+	survival_credit_update(index, player, TRUE);
 #endif
+	if (player->statistics.kills[0] < SHORT_MAX)
+		player->statistics.kills[0]++;
 	slayer_engine_adjust_score(index, 1);
 }
 

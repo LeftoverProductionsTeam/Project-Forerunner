@@ -616,7 +616,7 @@ int main(int argc,char **argv) {
   CHECK(!coop_enemies_on(),"disabled scaling became enabled");
   return 0;
  }
- if(argc==2&&!strcmp(argv[1],"recovery")){
+ if(argc==2&&(!strcmp(argv[1],"recovery")||!strcmp(argv[1],"long-recovery"))){
   fixture_multiplayer=fixture_server=TRUE;
   variant.game_engine_index=game_engine_slayer;
   self.unit.actor_index=0x30000;self.unit.player_index=NONE;
@@ -628,6 +628,25 @@ int main(int argc,char **argv) {
    players[i].network_player_data.controller_index=1;
   }
   proof.bound=TRUE;proof.account[0]=5;clock_tick=30;
+  if(!strcmp(argv[1],"long-recovery")){
+   players[1].statistics.kills[0]=6;
+   slayer_globals.individual_score[1]=slayer_globals.team_score[1]=6;
+   for(long k=0;k<SHORT_MAX+3L;k++)unit_credit_survival_kill(&self,owners[1]);
+   CHECK(players[1].statistics.kills[0]==SHORT_MAX,"native kill counter wrapped");
+   players[1].quit_out_of_game=TRUE;
+   players[0].statistics.kills[0]=2;
+   survival_credit_update(owners[0],players,FALSE);
+   CHECK(slayer_globals.individual_score[0]==SHORT_MAX+3L&&slayer_globals.team_score[0]==SHORT_MAX+3L,
+    "late proof lost points past the kill display limit");
+   CHECK(players[1].statistics.kills[0]==6&&slayer_globals.individual_score[1]==6&&slayer_globals.team_score[1]==6,
+    "transfer debited unrelated kills");
+   CHECK(players[0].statistics.kills[0]==SHORT_MAX,"rejoin wrapped kills");
+   players[0].quit_out_of_game=TRUE;players[1].quit_out_of_game=FALSE;
+   unit_credit_survival_kill(&self,owners[1]);
+   CHECK(players[0].statistics.kills[0]==2&&slayer_globals.individual_score[0]==0&&
+    slayer_globals.individual_score[1]==SHORT_MAX+10L,"second transfer lost or duplicated credit");
+   return 0;
+  }
   for(int i=0;i<4;i++)unit_credit_survival_kill(&self,owners[1]);
   survival_credit_update(owners[0],players,FALSE);
   CHECK(!players[0].statistics.kills[0],"duplicate login copied live credit");

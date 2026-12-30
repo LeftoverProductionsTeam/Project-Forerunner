@@ -7482,8 +7482,6 @@ static void unit_credit_survival_kill(struct unit_datum const *unit, long player
 	player = player_try_and_get(player_index);
 	if (!player || player->quit_out_of_game || !game_team_is_enemy(actor->meta.team_index, player->team_index))
 		return;
-	if (player->statistics.kills[0] < SHORT_MAX)
-		player->statistics.kills[0]++;
 	game_engine_slayer_survival_point(player_index);
 }
 

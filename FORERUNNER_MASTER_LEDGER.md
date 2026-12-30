@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Survival reconnect score and kill counter
+
+Reproduced loss of points on reconnect after 32,770 simulated Survival kills. Host recovery now retains native long score separately from the visible kills attributable to that account in the current slot. Two transfers preserved unrelated kills and score. Both Win64 modules compiled. Native long-recovery, recovery and survival passed with simulated peer identity. No wire changes or live account acceptance.
+
 ## Extraction kill attribution during account handoff
 
 Reproduced a replacement account adding an NPC kill to the prior deployment before the next player update. Damage credit now checks the current gear owner and deployment body. Win64 Extraction module compiled. Five native debrief cases passed, including account swap, proof loss, body replacement and subsequent valid kill, remote, restart and statistics reset. Live authenticated account handoff remains pending.
