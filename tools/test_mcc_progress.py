@@ -295,12 +295,14 @@ def test_coop_missing_game_over(tmp_path):
     from harness import read, function
     client = read('source/networking/network_client_message_handler.c')
     code = guest_source(tmp_path, single=True)
+    code += re.search(r'^struct message_server_game_over\s*\{[^}]+\};',read('source/networking/network_messages.h'),re.M).group(0)
     code += re.search(r'^struct message_server_switch_to_pregame\s*\{[^}]+\};',client,re.M).group(0)
     code += r'''
 typedef unsigned short word;
 struct network_game_client {int state;};
 struct transport_address {int host;};
 enum { _network_game_client_state_ingame=1, _network_game_client_state_postgame,
+       _message_server_game_over, _network_game_packet_class_ingame,
        _message_server_switch_to_pregame, NETWORK_GAME_MESSAGE_VERSION, _network_game_packet_class_postgame };
 static long wire;
 static int decoded=1, transitions;
@@ -311,6 +313,7 @@ static int decoded=1, transitions;
 #define network_game_client_switch_to_postgame(c) ((c)->state=_network_game_client_state_postgame)
 #define network_game_client_switch_to_pregame(c) (assert((c)->state==_network_game_client_state_postgame),++transitions,(c)->state=0,1)
 '''
+    code += function(client,'network_game_client_handle_message_server_game_over') + '\n'
     code += function(client,'network_game_client_handle_message_server_switch_to_pregame')
     run_c(tmp_path, code + r'''
 int main(void) {
@@ -322,7 +325,9 @@ int main(void) {
 #define deliver() network_game_client_handle_message_server_switch_to_pregame(&c,msg,sizeof(msg),&addr)
     assert(won && !deliver());
     wire=won;addr.host=0;deliver();addr.host=1;
-    decoded=0;assert(!deliver());decoded=1;
+#define finish(n) network_game_client_handle_message_server_game_over(&c,msg,n,&addr)
+    assert(!finish(1));
+    decoded=0;assert(!finish(sizeof(msg)));assert(!deliver());decoded=1;
     ++session.number_of_games_played;assert(!deliver());--session.number_of_games_played;
     assert(!transitions && c.state==1 && !mcc_progress_flags(0,test_loaded));
     assert(deliver() && transitions==1 && mcc_progress_flags(0,test_loaded)==4);
@@ -340,6 +345,11 @@ int main(void) {
     assert(!stock_wins && transitions==2 && c.state==1);
     assert(deliver() && stock_wins==1 && transitions==3);
     deliver();assert(stock_wins==1 && transitions==3);
+    c.state=1;wire=0x46524303L;
+    decoded=0;assert(!finish(sizeof(msg)) && c.state==1);decoded=1;
+    assert(finish(sizeof(msg)) && stock_wins==2 && c.state==_network_game_client_state_postgame);
+    wire=0x43000203L;
+    assert(deliver() && stock_wins==2 && transitions==4);
     return 0;
 }
 ''',journal=True)

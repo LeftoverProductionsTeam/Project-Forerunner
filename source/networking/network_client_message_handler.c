@@ -1906,6 +1906,7 @@ static boolean network_game_client_handle_message_server_game_over(
 			short packet_type = _message_server_game_over;
 			short packet_version = NETWORK_GAME_MESSAGE_VERSION;
 
+			if (message_size < (short)sizeof(word)) return FALSE;
 			message_size -= sizeof(word);
 			if (!decode_network_game_message(
 				&game_over,
@@ -1915,13 +1916,11 @@ static boolean network_game_client_handle_message_server_game_over(
 				&packet_version,
 				_network_game_packet_class_ingame))
 			{
-				network_event("failed to decode a message_server_game_over message (not critical)");
+				/* Keep the round live for a valid retry or the lobby recovery marker. */
+				network_event("failed to decode a message_server_game_over message");
+				return FALSE;
 			}
-			else
-			{
-				main_coop_campaign_complete(game_over.campaign_completion);
-			}
-
+			main_coop_campaign_complete(game_over.campaign_completion);
 			network_game_client_switch_to_postgame(client);
 		}
 		else
