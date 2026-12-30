@@ -1,5 +1,49 @@
 # Forerunner test evidence
 
+## Gun Game draw recovery
+
+fd5abc9b27 consolidated the working-tree draw and stale-slot changes covered by the prior Win64 compile and five native cases. Updated the empty-hand negative control after ownership checks changed its source site. Eleven deliberately broken Win32 builds each failed the intended assertion, including draw restart, stale owner, parent mismatch, wrong short ladder target and client victory. Scratch empty. Live match still open.
+
+## Gun Game inventory ownership
+
+2fc44c9517 Win64 working tree Gun Game object compiled. Current and separately staged Win32 fixtures passed inventory, retry, ammunition and both ladder victories. Host repairs stale slots without deleting a weapon now owned by a different player or attached to another unit. The staged fixture required its initial shared slot to resolve as a weapon. Synthetic inventory and score delivery. Live multiplayer still open. QA cleared. Project measured 9,908,245,060 bytes before batch, including 2,606,278,446 build bytes.
+
+## Gun Game victory
+
+24f5084a6d gun_game_victory and gun_game_short_victory passed in the current working tree and independently against the staged Win32 fixture with warnings as errors. Native initialization replaced the 50-point target with 8 or 3. Each host kill advanced the equipped definition and score until Slayer requested match end on the final kill. Simulated client updates never requested victory or issued weapons. Inventory, kill delivery and end-game callback simulated. No live match claim. QA empty.
+
+## Aircraft return capacity
+
+d01ca6030f Win64 Extraction compiled. Win32 transport-stash-space refused both frag and plasma overflow before reservation, leaving inventory and generation unchanged. After clearing carried grenades, the managed boarding and return simulation settled at 32 weapons and 32767 grenades per type. Peak job commit 128.7 MiB. Scratch empty. No installed route or peer acceptance.
+
+## Power-up capacity settlement
+
+6a8ed001c2 Win64 Extraction compiled. Win32 gear-capacity and gear-overshield passed. Simulated host refused pickups beyond combined bank and carried capacity, suppressed duplicate notices, retained withdrawal and use, accepted the freed slot and settled once at 32 camo and 32 overshields. Native players.c only deletes collected pickups. Peak child commit 128.7 MiB. Scratch empty. No installed flight or live peer claim.
+
+## Checked profile writes
+
+23bf1b786b Windows profile, player UI, script console and menu objects compiled. Native worker fixture verified locked campaign reset returned failure without clearing active progress. Fresh process confirmed original disk flags, successful reset of the selected profile and unchanged second profile. Synthetic profile metadata, checksum and roster. Controls handler fixture retained editing on configuration and profile failure, closed once on successful retry. QA empty. No installed UI or live co-op claim.
+
+## Stock profile disk restart
+
+2d644e6f5e test_stock_campaign_profile_workers now exercises the production co-op credit loop, thread pool, 512-byte replacement and Windows file locks. Synthetic roster excluded quit, remote and invalid slots. Two local profiles credited once each. Fresh process saw first three mission bytes 12/1/0 and 0/9/4 after pool exhaustion fallback and a refused locked write. Prior credit survived, the refused credit did not persist. Synthetic profile fields, checksum, metadata and file index. No installed Continue or network claim. Peak child commit 54.2 MiB, scratch empty.
+
+## Stock profile worker recovery
+
+5e8abec009 Win64 thread and player profile objects compiled. test_stock_campaign_profile_workers ran native Windows workers with simulated profile storage. Three consecutive completions across two profiles drained before disposal, flags 12 and 8 respectively. With all 32 thread slots occupied the fourth write completed synchronously and preserved prior progress. Peak child tree commit 53.3 MiB, scratch empty. No installed file, live co-op or frame-time claim.
+
+## CE legacy rejoin
+
+cd85225d49 compiled browser_screen for Win64. test_ce_rotation_after_download passed native mocked admission with 16 probes, including lost host version with and without a known request revision, stale listing, missing file and successful rediscovery. No Steam, public transfer or installed rejoin claim. Scratch cleared.
+
+## Forge credit retention
+
+35f7ec8184 Win64 cheats and menu objects compiled. Battle Creek Spark exporter and native Win32 fixture passed UTF-8 author and description readback, text header credit matching, duplicate rejection, blank and oversized names. Corrected double escaping in test input. Scratch cleaned. In-game save and LiveLink still pending.
+
+## Forge import feedback
+
+89bc83802e Win64 cheats and menu objects compiled. Spark forgeHmv.ts exported Battle Creek layouts against the installed stock header. The Win32 harness decoded them, distinguished timed objects, player starts, wrong base checksum, missing physics and unavailable tags, and returned the supported fixed and phased copies for Spark readback. Tag lookup and physics availability simulated. No gameplay, rendered HUD or live editing claim. Peak job commit 90.8 MiB. Scratch empty.
+
 ## Installed Win64 63b903a0 and provider 0014
 
 Latest/Update Latest.bat --no-pause, guarded incremental Windows64 -j4.

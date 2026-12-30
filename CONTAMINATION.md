@@ -44,7 +44,10 @@ and requires a first hit on the exact object. Pair by local tick and ID.
 Check the point and surface against the compiled collision triangles,
 then check each material type. Missing records, a center hit alone or
 two hits on the same group do not verify both groups. Win64 probe
-compiled only. Live mixed-surface acceptance awaits Spark's CE export.
+compiled only. Spark's owned_ce_long_shader_and_linked_collision fixture confirmed
+saved DXT1 input, full render shader, 11 UV pairs, five collision surfaces
+and metal_thin plus ice in compiled tags. Live mixed-surface acceptance
+awaits Spark's CE cache export.
 The Win64 object compiled and native simulated rays passed target, occluded,
 clear, full collision stack and mismatched path cases. Peak job commit
 59.3 MiB. No runtime installation or converted-map acceptance claimed.

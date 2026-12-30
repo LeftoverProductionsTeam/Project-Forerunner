@@ -3,6 +3,18 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Native verification through fd5abc9b27
+
+Latest remains 63b903a0. The last measured project size was 9,908,245,060 bytes.
+The 4 GiB build reservation exceeds the 10 GB cap. No installed acceptance added.
+
+- Gun Game [draw recovery](TEST_EVIDENCE.md#gun-game-draw-recovery), [ownership](TEST_EVIDENCE.md#gun-game-inventory-ownership) and [victory](TEST_EVIDENCE.md#gun-game-victory) passed native fixtures. Live ladder victory remains open.
+- Extraction [aircraft capacity](TEST_EVIDENCE.md#aircraft-return-capacity) and [power-up settlement](TEST_EVIDENCE.md#power-up-capacity-settlement) passed simulated returns. Installed flights remain open.
+- Campaign [worker fallback](TEST_EVIDENCE.md#stock-profile-worker-recovery), [disk restart](TEST_EVIDENCE.md#stock-profile-disk-restart) and [checked writes](TEST_EVIDENCE.md#checked-profile-writes) passed with synthetic profiles. Installed Continue remains open.
+- [Forge import feedback](TEST_EVIDENCE.md#forge-import-feedback) and [credit retention](TEST_EVIDENCE.md#forge-credit-retention) passed native fixtures. In-game save remains open.
+- Native LAN consent and cache refusal fixtures passed. [CE legacy rejoin](TEST_EVIDENCE.md#ce-legacy-rejoin) passed in simulation. Verify installed wrong-revision replacement and automatic rejoin next.
+- C-001 awaits a mixed metal/ice cache. Win64 aimed material probe compiled.
+
 ## Installed CE provider 0014
 
 [Win64 63b903a0](TEST_EVIDENCE.md#installed-win64-63b903a0-and-provider-0014)
