@@ -29,7 +29,8 @@ struct unit_datum
 	struct {real speed,slide,turn;} vehicle;
 };
 struct obey_individual_complex_control {
- boolean destination_valid,destination_keep_moving,destination_facing;
+ boolean destination_valid,destination_keep_moving,destination_facing,destination_radius_valid;
+ real destination_radius;
  real_point3d destination_point,destination_facing_point;
 };
 struct obey_state_data {
@@ -157,7 +158,9 @@ static struct vehicle_definition *vehicle_specific_definition_get(long index) {(
 static void object_get_origin(long id,real_point3d *p) {*p=unit_get(id)->object.position;}
 static void object_get_orientation(long id,real_vector3d *f,real_vector3d *u) {(void)u;*f=unit_get(id)->object.forward;}
 static void object_get_velocities(long id,real_vector3d *v,real_vector3d *a) {(void)a;*v=unit_get(id)->object.translational_velocity;}
-static real actor_destination_tolerance(long index) {(void)index;return 1.8f;}
+static real actor_destination_tolerance(long index) {(void)index;
+ const struct obey_individual_complex_control *order=&native_actor.state.action_data.obey.complex_control;
+ return order->destination_radius_valid?order->destination_radius:1.8f;}
 static real distance_squared3d(real_point3d const *a,real_point3d const *b)
 {
 	real x=a->x-b->x,y=a->y-b->y,z=a->z-b->z;
@@ -397,6 +400,30 @@ int main(int argc,char **argv)
 		ship->unit.control_flags = 0;
 		pilot->unit.player_index = 1;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "player pilot acquired AI parking");
+	}
+	else CASE("ground-command-arrival")
+	{
+		long actor=0x56780000;
+		struct obey_individual_complex_control *order=&native_actor.state.action_data.obey.complex_control;
+		native_actor.input.vehicle_index=NONE;
+		native_actor.state.action=_actor_action_obey;
+		order->destination_valid=order->destination_radius_valid=TRUE;
+		order->destination_radius=.30f;
+		native_actor.input.position.body_position=(real_point3d){64,-126,.988f};
+		order->destination_point=(real_point3d){64,-125,.870f};
+		native_actor.control.path.at_destination=TRUE;
+		CHECK(!actor_path_at_destination(actor),"cleared path skipped a distant patrol point");
+		native_actor.input.position.body_position.y=-125;
+		CHECK(actor_path_at_destination(actor),"first patrol point did not complete");
+		order->destination_point.y=-124;
+		CHECK(!actor_path_at_destination(actor),"previous arrival completed the next point");
+		order->destination_keep_moving=TRUE;
+		CHECK(!actor_path_at_destination(actor),"keep moving inherited stale arrival");
+		native_actor.input.position.body_position.y=-124;
+		CHECK(actor_path_at_destination(actor),"second patrol point did not complete");
+		order->destination_radius_valid=FALSE;
+		order->destination_point.y=-120;
+		CHECK(actor_path_at_destination(actor),"legacy path completion changed");
 	}
 	else CASE("plane-landing-arrival")
 	{

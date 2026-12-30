@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Authored ground patrol arrival
+
+On-foot Obey orders with an explicit destination radius now check physical range after path clear or reported arrival. Keep-moving pass-by remains in action_obey. Win64 actor_moving object compiled and native ground-command-arrival and plane-landing-arrival passed. The ground case uses Spark's initial Blood Gulch coordinates and a synthetic second point. This isolates stale arrival only. Initial path rejection and actual second-leg progression on the Spark route remain unverified.
+
 ## Loaded MCC crossing follow-up
 
 Native regional-source-ownership and regional-preview-admission passed with a shared MCC reference fixture. The server queued a vehicle into a resident destination despite a recycled or retiring remote rider, rejected a new vehicle contact and accepted the cleared route. This closes the fixture gap below. Collision masks are simulated. Installed multiplayer traversal and reunion remain open.
