@@ -15185,7 +15185,19 @@ boolean pc_menu_forge_action(char const *action)
 	terminal_command_running = was_terminal_command;
 	if (missing == _forge_layout_changed)
 		hud_print_notice(0, "Save stopped. Layout changed on disk. Reload before editing.");
-	else if (missing)
+	else if (missing == _forge_layout_base)
+		hud_print_notice(0, "HMV requires the exact map revision used in Spark.");
+	else if (missing == _forge_layout_pack)
+		hud_print_notice(0, "HMV requires a pack. Export base-map objects only.");
+	else if (missing == _forge_layout_rules)
+		hud_print_notice(0, "HMV import supports plain objects placed at start. Remove extra rules.");
+	else if (missing == _forge_layout_timer)
+		hud_print_notice(0, "Set object respawn to 0 in Spark before importing.");
+	else if (missing == _forge_layout_physics)
+		hud_print_notice(0, "This session lacks Forge physics. Use Normal on all objects.");
+	else if (missing == _forge_layout_object)
+		hud_print_notice(0, "Check object tags, teams and placement bounds in Spark.");
+	else if (missing > 0)
 	{
 		char reason[80];
 		snprintf(reason, sizeof(reason), "Layout exceeds match budget by %d object%s.", missing, missing == 1 ? "" : "s");

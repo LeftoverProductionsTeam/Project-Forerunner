@@ -24,7 +24,7 @@ static char const *tag_get_name(long definition) { return definition >= 298 ? "w
 #include "search.inc"
 #include "version.inc"
 typedef struct { real i,j,k; } real_vector3d;
-typedef struct { real yaw,pitch,roll; } real_euler_angles3d;
+typedef union { struct { real yaw,pitch,roll; }; real n[3]; } real_euler_angles3d;
 #define arctangent atan2f
 struct object_datum { struct { real_vector3d position,forward,up; } object; };
 static real_vector3d forge_live_position, forge_live_forward={1,0,0}, forge_live_up={0,0,1};
@@ -42,6 +42,15 @@ static float distance_squared3d(const real_vector3d *a,const real_vector3d *b) {
 #define cosine cosf
 #define sine sinf
 #include "pose.inc"
+typedef struct { float n[3]; } real_point3d;
+struct forge_sidecar_placement { int object; float scale; unsigned char physics; };
+static unsigned int base_crc;
+static int physics_ready, allow_tag;
+#define FORGE_SIDECAR_OBJECTS 3
+#define cache_files_get_checksum() base_crc
+#define forge_physics_supported() physics_ready
+#define forge_layout_placement(...) allow_tag
+#include "placement.inc"
 
 static int pose_round_trip(real_euler_angles3d input)
 {
@@ -63,6 +72,7 @@ int main(int argc, char **argv)
     char why[256] = {0};
     int size, status;
     long catalog[256];
+    struct forge_sidecar_placement placements[3];
     struct object_datum copy={{forge_live_position,forge_live_forward,forge_live_up}};
     if (forge_live_changed(7,&copy,FALSE) || !forge_live_changed(8,&copy,FALSE)) return 24;
     edits+=2; /* Move and Undo, before the following readback. */
@@ -94,6 +104,14 @@ int main(int argc, char **argv)
         fclose(file);
         if (forge_file_decode(bytes,size,"beavercreek",&layout,why,sizeof(why)) != _forge_file_ok ||
             layout.records[0].respawn_seconds != 30 || forge_hmv_object_record(&layout,&layout.records[0])) return 29;
+        base_crc = layout.map_hash;
+        if (forge_hmv_placement_error(&layout,placements) != _forge_layout_timer) return 31;
+        file = fopen("spawn.hmv","rb");
+        if (!file) return 32;
+        size = (int)fread(bytes,1,sizeof(bytes),file);
+        fclose(file);
+        if (forge_file_decode(bytes,size,"beavercreek",&layout,why,sizeof(why)) != _forge_file_ok ||
+            forge_hmv_placement_error(&layout,placements) != _forge_layout_rules) return 33;
     }
     file = fopen(argv[1], "rb");
     if (!file) return 3;
@@ -103,6 +121,16 @@ int main(int argc, char **argv)
     {
         puts(why);
         return 4;
+    }
+    if (argc == 2) {
+        base_crc ^= 1;
+        if (forge_hmv_placement_error(&layout,placements) != _forge_layout_base) return 34;
+        base_crc ^= 1;
+        if (forge_hmv_placement_error(&layout,placements) != _forge_layout_physics) return 35;
+        physics_ready = 1;
+        if (forge_hmv_placement_error(&layout,placements) != _forge_layout_object) return 36;
+        allow_tag = 1;
+        if (forge_hmv_placement_error(&layout,placements)) return 37;
     }
     for (int i=0;i<layout.record_count;i++) {
         real_euler_angles3d input;

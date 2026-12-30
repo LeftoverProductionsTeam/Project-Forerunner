@@ -2362,12 +2362,13 @@ static boolean forge_hmv_object_record(struct forge_file_layout const *layout,
 
 /* Validated layouts may still contain properties that the current native
  * placement path cannot express. Refuse the entire batch before spawning. */
-static boolean forge_hmv_placements(struct forge_file_layout const *layout, struct forge_sidecar_placement *placements)
+static short forge_hmv_placement_error(struct forge_file_layout const *layout, struct forge_sidecar_placement *placements)
 {
 	short i;
-	if (layout->pack_count || layout->flags || layout->record_count > FORGE_SIDECAR_OBJECTS ||
-		layout->map_hash != (unsigned int)cache_files_get_checksum())
-		return FALSE;
+	if (layout->map_hash != (unsigned int)cache_files_get_checksum()) return _forge_layout_base;
+	if (layout->pack_count) return _forge_layout_pack;
+	if (layout->flags) return _forge_layout_rules;
+	if (layout->record_count > FORGE_SIDECAR_OBJECTS) return layout->record_count - FORGE_SIDECAR_OBJECTS;
 	for (i = 0; i < layout->record_count; i++)
 	{
 		struct forge_file_record const *record = &layout->records[i];
@@ -2375,17 +2376,18 @@ static boolean forge_hmv_placements(struct forge_file_layout const *layout, stru
 		real_point3d position;
 		real_euler_angles3d angles;
 		unsigned char physics = record->flags & FORGE_RECORD_PHYSICS_MASK;
-		if (!forge_hmv_object_record(layout, record) || (physics && !forge_physics_supported()))
-			return FALSE;
+		if (!forge_hmv_object_record(layout, record))
+			return record->respawn_seconds ? _forge_layout_timer : _forge_layout_rules;
+		if (physics && !forge_physics_supported()) return _forge_layout_physics;
 		path = &layout->paths[record->path_index];
 		memcpy(position.n, record->position, sizeof(record->position));
 		memcpy(angles.n, record->angles, sizeof(record->angles));
 		if (!forge_layout_placement(path->group_tag, path->path, &position, &angles, record->team, TRUE, &placements[i].object))
-			return FALSE;
+			return _forge_layout_object;
 		placements[i].scale = 1.f;
 		placements[i].physics = physics;
 	}
-	return TRUE;
+	return 0;
 }
 static boolean forge_live_host(void)
 {
@@ -2630,7 +2632,7 @@ static void forge_live_update(void)
 		}
 		if (layout.record_count != 1 || layout.path_count != 1 ||
 			!(campaign ? forge_live_campaign_position(&layout, object, path, &destination) :
-		 (forge_hmv_placements(&layout, &placement) &&
+		 (forge_hmv_placement_error(&layout, &placement) == 0 &&
 		placement.object.definition_index == object->definition_index &&
 		placement.object.owner_team_index == object->object.owner_team_index &&
 		placement.physics == FORGE_RECORD_PHYSICS_FIXED &&
@@ -2746,7 +2748,8 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 			console_warning("Forge layout refused: %s", why);
 			goto done;
 		}
-		if (!forge_hmv_placements(layout, placements))
+		*missing = forge_hmv_placement_error(layout, placements);
+		if (*missing)
 		{
 			console_warning("Forge layout requires matching map content and supported placement records.");
 			goto done;

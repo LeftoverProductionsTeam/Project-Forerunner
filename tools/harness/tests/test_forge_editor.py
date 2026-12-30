@@ -26,6 +26,8 @@ def test_spark_hmv_round_trip(tmp_path, campaign):
     exe = build('forge_editor', (
         ('forge_files.h', read('port/linux/game/forge_files.h')),
         ('forge_files.c', read('port/linux/game/forge_files.c')),
+        ('placement.inc', 'enum forge_layout_failure' + read('source/game/cheats.h').split('enum forge_layout_failure', 1)[1].split('};', 1)[0] + '};\n' +
+                          function(source, 'forge_hmv_placement_error')),
         ('pose.inc', '\n'.join(function(source, f) for f in ('forge_layout_axes', 'forge_layout_angles', 'forge_live_changed', 'forge_hmv_object_record'))),
         ('version.inc', source[source.index('struct forge_slot_version'):source.index('#endif', source.index('struct forge_slot_version'))]),
         ('search.inc', '\n'.join(function(source, f) for f in ('forge_search_character', 'forge_search_matches',
@@ -64,6 +66,7 @@ if (campaign && process.argv[2] === 'write') {
   const props = {team:-1,respawnSeconds:30,placeAtStart:true}
   const timed = load(both).writeProperties(0,{...props,physics:'fixed'})
   writeFileSync('timed.hmv',timed)
+  writeFileSync('spawn.hmv',load(both).appendSpawn([7,16,0],0))
   props.respawnSeconds = 0
   const fixed = load(timed).writeProperties(0,{...props,physics:'fixed'})
   writeFileSync('editor.hmv',load(fixed).writeProperties(1,{...props,physics:'phased'}))
