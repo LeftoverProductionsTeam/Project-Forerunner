@@ -41,7 +41,8 @@ static short local_random_range(short lower,short upper){draws++;(void)upper;ret
 /* Hardcore's world: a killer's unit, the host or a client */
 enum { _object_dead_bit = 0, _object_shield_depleted_bit, _object_shield_charging_bit };
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
-struct player_datum { long unit_index,team_index,multiplayer_special; boolean quit_out_of_game; real speed_multiplier; };
+struct network_player { word name[12]; byte machine_index,controller_index,player_list_index; };
+struct player_datum { long unit_index,team_index,multiplayer_special; boolean quit_out_of_game; real speed_multiplier; long dead_unit_index; struct network_player network_player_data; };
 /* Keep native Slayer kill accounting and Gun Game's callbacks together.
  * No speed effects or kill-in-order targets in this fixture. */
 #define PIN(value,lo,hi) MIN(MAX(value,lo),hi)
@@ -53,7 +54,7 @@ static int endings;
 #define game_engine_clear_goal_position(...) ((void)0)
 #define game_engine_set_goal_position(...) ((void)0)
 #define game_engine_man_out(i) FALSE
-static struct player_datum players[2];
+static struct player_datum players[4];
 static struct { long team_score[2],individual_score[2]; } slayer_globals;
 static struct { struct { struct { boolean kill_in_order,no_kill_penalty,no_death_bonus; } slayer; } game_engine_variant; struct {short score_to_win;} universal_variant; } match;
 static boolean melee;
@@ -73,7 +74,8 @@ static struct player_datum killer_player = { 7 };
 static struct unit_datum killer_unit;
 static boolean hardcore=TRUE;
 static boolean game_modes_hardcore(void){return hardcore;}
-static struct player_datum *player_try_and_get(long index){return index==1?&killer_player:NULL;}
+static boolean infection_fixture;
+static struct player_datum *player_try_and_get(long index){if(infection_fixture&&VALID_INDEX(index,4))return &players[index];return index==1?&killer_player:NULL;}
 static struct unit_datum *unit_try_and_get(long index){return index==7?&killer_unit:NULL;}
 /* Simulate only object storage and the inventory insertion boundary. */
 #define MAXIMUM_WEAPONS_PER_UNIT 4
@@ -116,7 +118,13 @@ static boolean unit_add_weapon_to_inventory(long index,long weapon,short mode){
  killer_unit.unit.desired_weapon_index=0;
  return TRUE;
 }
-static struct { boolean objectives_bound; short last_human,survivors_safe; } infection;
+static struct { boolean objectives_bound; short last_human,survivors_safe;
+ struct distributed_infection_state state;
+ long participant[4],equipped_unit[4],killed_unit[4];
+ struct {void (*player_added)(long);} slayer;
+} infection;
+#define infection_delete_skull(slot) ((void)0)
+#define infection_reconcile_player(index) ((void)0)
 static float inputs[2];
 #define platform_log(...) ((void)0)
 static boolean device_group_find_named(char const *name,short *id) {*id=!strcmp(name,"gs_inf_last_human");return TRUE;}
@@ -249,6 +257,28 @@ int main(int argc,char **argv)
   CHECK(infection_round_result(2,1,limit*10,0)==NONE,"no time limit");
   CHECK(infection_round_result(3,0,10,limit)==0,"every zombie gone: the humans");
   CHECK(infection_round_result(0,0,10,limit)==2,"everyone gone: no one");
+ } else CASE("infection_finish") {
+  infection_fixture=TRUE;
+  memset(infection.participant,0xff,sizeof(infection.participant));
+  infection.state.winner=NONE;
+  infection_player_added(0);
+  infection.state.phase=_distributed_infection_active;
+  infection_player_added(1);
+  infection_player_killed_player(0,NONE,1,FALSE);
+  infection_player_killed_player(0,NONE,1,FALSE);
+  infection_player_added(0);
+  CHECK(infection_get_player_score(0,_get_score_individual)==1,"duplicate death or join lost the kill");
+  CHECK(infection_did_player_win(0)==NONE,"early win");
+  infection_finish(infection_round_result(1,1,300,300));
+  long revision=infection.state.revision;
+  infection_finish(1);
+  infection_player_added(2);
+  CHECK(endings==1&&infection.state.revision==revision&&infection_did_player_win(2)==NONE,"late join changed result");
+  client=TRUE;
+  CHECK(infection_state_valid(&infection.state,0,revision)&&infection_did_player_win(0)==1&&
+   infection_did_player_win(1)==0&&infection_get_player_score(0,_get_score_team)==1,"timeout result");
+  players[0].network_player_data.name[0]='B';
+  CHECK(infection_did_player_win(0)==NONE&&infection_get_player_score(0,_get_score_individual)==0,"slot reuse");
  } else CASE("state_valid") {
   struct distributed_infection_state state=valid_state();
   CHECK(infection_state_valid(&state,3,5),"a state of the game, as new");

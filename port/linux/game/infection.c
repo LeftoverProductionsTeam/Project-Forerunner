@@ -542,8 +542,12 @@ static void infection_player_added(
 		infection.slayer.player_added(player_index);
 	if (!VALID_INDEX(slot, HALO_PORT_MAXIMUM_NETWORK_PLAYERS))
 		return;
+	/* A late join during the scoreboard must not inherit a win or replace
+	 * the final scores. Repeated adds for the same live datum are idempotent. */
+	if (infection.state.phase == _distributed_infection_finished)
+		return;
 	role = &infection.state.players[slot];
-	if (!network_game_distributed_client())
+	if (!network_game_distributed_client() && infection.participant[slot] != player_index)
 	{
 		infection_delete_skull(slot);
 		csmemset(role, 0, sizeof(*role));
@@ -931,7 +935,7 @@ static long infection_did_player_win(
 {
 	struct distributed_infection_player *role = infection_player(player_index);
 
-	if (infection.state.winner == NONE || !role)
+	if (infection.state.winner == NONE || !role || role->role == _distributed_infection_role_none)
 		return NONE;
 	return (role->role == _distributed_infection_role_zombie ? 1 : 0) == infection.state.winner;
 }
