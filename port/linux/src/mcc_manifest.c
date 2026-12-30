@@ -75,7 +75,7 @@ static char *read_relative(const char *root, const char *relative, int *length)
 		if (n >= sizeof(part)) return NULL;
 		memcpy(part, c, n); part[n] = 0;
 		if (!posix_find_entry_case_insensitive(path, part, found, sizeof(found)) ||
-			snprintf(next, sizeof(next), "%s/%s", path, found) >= (int)sizeof(next)) return NULL;
+			snprintf(next, sizeof(next), "%s/%s", path, found) >= (int)sizeof(next) || posix_is_link(next)) return NULL;
 		strcpy(path, next);
 		c += n;
 		if (*c) c++;
@@ -144,9 +144,17 @@ int mcc_manifest_load(const char *folder, struct mcc_manifest *manifest, char re
 		manifest->title[0] = 0;
 	for (index = 0; index < count; index++)
 	{
-		if (!relative_path(paths[index])) break;
+		if (!relative_path(paths[index]))
+		{
+			snprintf(reason, 128, "Chapter %d: invalid mission metadata path in CampaignMaps.", index + 1);
+			break;
+		}
 		for (other = 0; other < index; other++) if (equal(paths[other], paths[index])) break;
-		if (other != index) break;
+		if (other != index)
+		{
+			snprintf(reason, 128, "Chapter %d repeats chapter %d mission metadata.", index + 1, other + 1);
+			break;
+		}
 	}
 	free(text);
 	if (count <= 0 || index != count) return -1;
@@ -155,18 +163,23 @@ int mcc_manifest_load(const char *folder, struct mcc_manifest *manifest, char re
 		char kind[32], scenario[256];
 		int valid;
 		text = read_relative(folder, paths[index], &length);
-		valid = steam_workshop_read_map(text, length, &manifest->missions[index]);
-		if (!valid) { free(text); break; }
+		if (!text || !steam_workshop_read_map(text, length, &manifest->missions[index]))
+		{
+			snprintf(reason, 128, "Chapter %d: %s mission metadata %.72s.", index + 1,
+				text ? "invalid" : "missing or unreadable", paths[index]);
+			free(text);
+			break;
+		}
 		/* (no kind is the default; one that is there must be a string that says so) */
 		valid = !mcc_json_find(text, length, kind_path, &value) ||
 			(mcc_json_string(text, length, kind_path, kind, sizeof(kind)) && mcc_manifest_default_kind(kind));
 		valid = valid && mcc_json_string(text, length, scenario_path, scenario, sizeof(scenario)) &&
 			relative_path(scenario);
 		free(text);
-		if (!valid) { strcpy(reason, "Unsupported campaign mission kind or scenario path."); break; }
+		if (!valid) { snprintf(reason, 128, "Chapter %d: Unsupported campaign mission kind or scenario path.", index + 1); break; }
 		for (other = 0; other < index; other++)
 			if (equal(manifest->missions[other].name, manifest->missions[index].name)) break;
-		if (other != index) { strcpy(reason, "Duplicate campaign mission filenames are ambiguous."); break; }
+		if (other != index) { snprintf(reason, 128, "Chapter %d: Duplicate campaign mission filenames are ambiguous.", index + 1); break; }
 	}
 	if (index != count) { memset(manifest, 0, sizeof(*manifest)); return -1; }
 	manifest->count = count; reason[0] = 0;

@@ -28,6 +28,7 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "game/game.h"
 #include "networking/network_server_manager.h"
 #include "networking/network_game_manager.h"
+#include "../src/server_mode.h"
 #include "../src/port_config.h"
 
 /* The script may spell a path or .map suffix, but only its last component
@@ -60,7 +61,6 @@ boolean mcc_main_script_level_resolve(char const *current, char const *requested
 
 boolean mcc_main_campaign_won(char const *requested)
 {
-    struct network_game *game;
     char const *current;
     char next[64];
     wchar_t text[512];
@@ -68,13 +68,22 @@ boolean mcc_main_campaign_won(char const *requested)
     boolean server;
     if (!mcc_cache_tags_loaded() || mcc_cache_scenario_type() != 0) return FALSE;
     server = game_connection() == _game_connection_network_server;
-    game = server ? network_game_get_game() : NULL;
-    current = game ? game->map.name : main_get_map_name();
+    /* Match guest badges and local manifests even when the host advertised
+     * a different package alias. The cache resolved it at load time. */
+    current = mcc_cache_loaded_level();
+    if (!current || !*current) return FALSE;
+    /* Guests wait for host round settings even with local manifest ordering off. */
+    if (game_connection() == _game_connection_network_client) return TRUE;
     /* (game.mcc_campaigns, or a Workshop item's own levels: mcc_maps.c) */
     /* A resolved script destination needs no external campaign manifest. */
     if (!requested && !mcc_maps_campaign_order(current)) return FALSE;
-    /* Clients follow the host's existing round/settings messages. */
-    if (game_connection() == _game_connection_network_client) return TRUE;
+    /* As in main_won_map_private, keep the admitted map through the
+     * immediate pregame broadcast. The dedicated director applies its
+     * rotation afterwards and has no host profile or ready screen. */
+    if (server && halo_server_mode()) {
+        network_game_server_port_cooperative_won(NULL, main_mcc_coop_completion_code());
+        return TRUE;
+    }
     mcc_progress_complete(current, game_difficulty_level_get());
     if (requested && strlen(requested) < sizeof(next)) {
         strcpy(next, requested);
@@ -96,7 +105,8 @@ boolean mcc_main_campaign_won(char const *requested)
         main_set_map_name(next);
         main_disallow_persistent_storage();
     } else {
-        error(_error_silent, "mcc campaign: %s completed; returning to the menu", current);
+        if (state >= 0)
+            error(_error_silent, "mcc campaign: %s completed; returning to the menu", current);
         main_goto_main_menu();
     }
     return TRUE;

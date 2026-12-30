@@ -331,3 +331,119 @@ def test_a_workshop_items_map_is_listed(register, tmp_path):
     results, entries = register(tmp_path, "3477809506\\1")
     assert results["3477809506\\1"][0] == "listed"
     assert entries == ["mcc_maps\\3477809506\\1|0"]
+
+
+def test_campaign_route_states(tmp_path):
+    """Use the actual catalog assignment and lookup for each host route."""
+    compiler = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
+    if not compiler:
+        pytest.skip("no C compiler")
+    code = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
+#define csstrcasecmp strcasecmp
+#endif
+#define NONE -1
+#define MCC_MAPS_LEVEL_PREFIX "mcc_maps\\"
+#define TRUE 1
+#define error(...) ((void)0)
+struct mcc_manifest { int count; char title[64]; struct { char name[32], title[64]; } missions[2]; };
+struct mcc_menu_map {
+    char level_name[64], next_mission[64], campaign_title[64];
+    int campaign, mission_order, next_state, titled;
+    wchar_t name[64];
+};
+static struct { short count; struct mcc_menu_map maps[2]; } mcc_menu_catalog;
+static int status, enabled = 1;
+static int mcc_maps_campaign_order(const char *level) { return enabled; }
+static int mcc_workshop_package_folder(const char *level,char *out) { strcpy(out,"demo"); return 1; }
+static int mcc_manifest_for_level(const char *level,struct mcc_manifest *m,char *reason) {
+    m->count=2; strcpy(m->missions[0].name,"a"); strcpy(m->missions[1].name,"b"); return status;
+}
+static int mcc_map_order(const void *a,const void *b) {
+    return strcmp(((const struct mcc_menu_map *)a)->level_name, ((const struct mcc_menu_map *)b)->level_name);
+}
+static short mcc_maps_find(const char *name) {
+    for(short i=0;i<mcc_menu_catalog.count;i++)
+        if(!strcmp(name,mcc_menu_catalog.maps[i].level_name)) return i;
+    return NONE;
+}
+""" + function(SOURCE, "mcc_maps_campaign_metadata") + "\n" + function(SOURCE, "mcc_maps_next_mission") + r"""
+typedef int boolean;
+#define FALSE 0
+enum { _game_connection_network_server=2, _game_connection_network_client };
+static int role, warnings, menus, lobbies, credits, queued, resets, dedicated;
+static const char *loaded, *destination;
+#define game_connection() role
+#define mcc_cache_tags_loaded() 1
+#define mcc_cache_scenario_type() 0
+#define mcc_cache_loaded_level() loaded
+#define halo_server_mode() dedicated
+#define main_mcc_coop_completion_code() 17
+#define game_difficulty_level_get() 2
+#define mcc_progress_complete(level,d) (assert(!strcmp(level,loaded)),credits++)
+#define main_disallow_persistent_storage() ((void)0)
+#define main_goto_main_menu() (++menus)
+#define mcc_error_text(level,message,text,size) (assert(strstr(message,"missing or invalid")),text[0]=1)
+#define display_error_text_deferred(text,id) (assert(text[0]),warnings++)
+static void main_set_map_name(const char *name){assert(destination&&!strcmp(name,destination));queued++;}
+static void mcc_ui_network_campaign_won(const char *name){
+    assert(destination ? name&&!strcmp(name,destination) : !name);lobbies++;
+}
+static void network_game_server_port_cooperative_won(const char *name,long code){
+    assert(dedicated&&!name&&code==17);resets++;
+}
+""" + function((ROOT / "port/linux/game/mcc_main.c").read_text(), "mcc_main_campaign_won") + r"""
+int main(void) {
+    char next[64];
+    const char *a="mcc_maps\\demo\\a", *b="mcc_maps\\demo\\b";
+    for(status=-1;status<=1;status++) {
+        memset(&mcc_menu_catalog,0,sizeof(mcc_menu_catalog));
+        mcc_menu_catalog.count=2;
+        strcpy(mcc_menu_catalog.maps[0].level_name,a);
+        strcpy(mcc_menu_catalog.maps[1].level_name,b);
+        mcc_menu_catalog.maps[0].campaign=mcc_menu_catalog.maps[1].campaign=1;
+        mcc_maps_campaign_metadata();
+        assert(mcc_maps_next_mission(a,next)==status);
+        if(status==1) assert(!strcmp(next,b));
+        assert(mcc_maps_next_mission(b,next)==(status==1 ? 2 : status));
+        enabled=0;
+        assert(mcc_maps_next_mission(a,next)==0);
+        enabled=1;
+    }
+    mcc_menu_catalog.count=1;
+    assert(mcc_maps_next_mission(a,next)==-1 && !strcmp(next,b));
+    loaded=a;
+    assert(mcc_main_campaign_won(NULL)&&menus==1&&warnings==1&&!queued);
+    role=_game_connection_network_server;
+    assert(mcc_main_campaign_won(NULL)&&lobbies==1&&warnings==2&&credits==2);
+    role=_game_connection_network_client;
+    assert(mcc_main_campaign_won(NULL)&&lobbies==1&&warnings==2&&credits==2);
+    role=_game_connection_network_server;
+    dedicated=1;
+    assert(mcc_main_campaign_won(NULL)&&resets==1&&warnings==2&&credits==2);
+    dedicated=0;
+    mcc_menu_catalog.count=2;
+    destination=b;
+    assert(mcc_main_campaign_won(NULL)&&lobbies==2&&warnings==2);
+    role=0;
+    assert(mcc_main_campaign_won(NULL)&&queued==1&&menus==1);
+    loaded=b;
+    destination=NULL;
+    assert(mcc_main_campaign_won(NULL)&&menus==2&&queued==1);
+    role=_game_connection_network_server;
+    assert(mcc_main_campaign_won(NULL)&&lobbies==3&&warnings==2&&credits==6);
+    return 0;
+}
+"""
+    source = tmp_path / "routes.c"
+    source.write_text(code)
+    exe = tmp_path / ("routes.exe" if sys.platform == "win32" else "routes")
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True, timeout=10)

@@ -267,6 +267,8 @@ static void mcc_maps_campaign_metadata(void)
 			result = mcc_manifest_for_level(map->level_name, &manifest, reason);
 			if (result < 0) error(_error_silent, "mcc campaign %s: %s", package, reason);
 		}
+		/* A broken manifest must not look like a standalone finale. */
+		if (result < 0) map->next_state = -1;
 		if (result != 1) continue;
 		for (mission = 0; mission < manifest.count; mission++)
 		{
@@ -551,7 +553,9 @@ int mcc_maps_next_mission(char const *level_name, char next[64])
 	index = mcc_maps_find(level_name);
 	if (index == NONE) return 0;
 	map = &mcc_menu_catalog.maps[index];
-	if (!map->campaign || !map->mission_order) return 0;
+	if (!map->campaign) return 0;
+	if (map->next_state < 0) return -1;
+	if (!map->mission_order) return 0;
 	if (map->next_state != 1) return map->next_state;
 	strcpy(next, map->next_mission);
 	target = mcc_maps_find(next);

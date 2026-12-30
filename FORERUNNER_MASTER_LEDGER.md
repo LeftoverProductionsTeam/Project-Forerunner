@@ -34,6 +34,16 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## MCC campaign handoff
+
+Win64 test_campaign_route_states now connects catalog ordering to the
+native win handler. Missing chapter two warned and returned solo to menu
+or host to lobby without skipping. Guest deferred and dedicated reset
+without local credit. Restoring the chapter advanced both solo and host,
+then ended without wrapping. Manifest inputs, UI, network and badge writes
+were simulated. See TEST_EVIDENCE.md for prior native manifest and journal
+checks. Live host and guest transition and visible warning remain open.
+
 ## Late-join region ordering
 
 Win64 network_distributed.c compiled. Four Win32 BSP cases passed, including
