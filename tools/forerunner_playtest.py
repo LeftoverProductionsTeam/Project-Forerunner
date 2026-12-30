@@ -876,14 +876,23 @@ def spark_campaign_inputs(path, sources, inputs, parsed):
         return value
 
     order = document("campaign", "CampaignInfo.json").get("CampaignMaps")
-    document("mod", "ModInfo.json")
+    mod = document("mod", "ModInfo.json")
+    contents = mod.get("GameModContents")
+    if mod.get("Engine") != "Halo1":
+        raise ValueError("ModInfo.json must target Engine Halo1")
+    if not isinstance(contents, dict) or contents.get("HasCampaign") is not True:
+        raise ValueError("Set GameModContents.HasCampaign to true in ModInfo.json")
     if not isinstance(order, list) or not 2 <= len(order) <= 64:
         raise ValueError("Expected 2 to 64 ordered chapters in CampaignInfo.json")
     chapters = []
     for index, filename in enumerate(order, 1):
         if not isinstance(filename, str) or not re.fullmatch(r"mission-[1-9][0-9]?\.json", filename):
             raise ValueError(f"Chapter {index} must reference a local Spark mission-N.json")
-        name = document(f"mission{index}", filename).get("ScenarioFile")
+        mission = document(f"mission{index}", filename)
+        kind = mission.get("CampaignMapKind", "Default")
+        if not isinstance(kind, str) or not kind.isascii() or kind.lower() != "default":
+            raise ValueError(f"Chapter {index}: set CampaignMapKind to Default in {filename}")
+        name = mission.get("ScenarioFile")
         if (not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,30}", name)
                 or name.casefold() in (*chapters, "bitmaps", "sounds", "loc") or Path(name + ".map").is_reserved()):
             raise ValueError(f"Check the unique chapter name in {filename}")
@@ -1283,8 +1292,25 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
     if campaign:
         prefix = f"mcc_maps/{package}/".casefold()
         result["campaignLoads"] = [name[len(prefix):] for name in observed if name.startswith(prefix)]
-        result["selectedMccLoaded"] = prefix + campaign[0] in observed
-        if not result["selectedMccLoaded"]:
+        # Only the selected package counts. Reopening the current chapter
+        # after death or checkpoint recovery does not advance the sequence.
+        order = [name.casefold() for name in campaign]
+        matched = 0
+        for name in result["campaignLoads"]:
+            if matched and name == order[matched - 1]:
+                continue
+            if matched == len(order) or name != order[matched]:
+                result["campaignOrderMismatch"] = name
+                break
+            matched += 1
+        result["campaignOrderedLoads"] = order[:matched]
+        result["campaignSequenceLoaded"] = matched == len(order) and "campaignOrderMismatch" not in result
+        if matched < len(order):
+            result["campaignNextExpected"] = order[matched]
+        result["selectedMccLoaded"] = matched > 0
+        if not matched and result["campaignLoads"]:
+            problems.append(f"Campaign opened {result['campaignLoads'][0]} instead of {order[0]}. Select the first chapter")
+        elif not matched:
             problems.append(f"No native load recorded for {prefix}{campaign[0]}. Select the first chapter")
     elif expected_mcc:
         result["selectedMccLoaded"] = f"mcc_maps/{expected_mcc}".casefold() in observed

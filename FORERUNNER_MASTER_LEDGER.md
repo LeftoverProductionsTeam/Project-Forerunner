@@ -34,6 +34,14 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Spark campaign selection and recovery receipts
+
+The playtest reader rejected ten invalid metadata variants and accepted
+two valid mission forms. Six simulated log sequences covered missing or
+wrong entry, checkpoint reloads, skips, restart and ordered progression.
+Only the selected package advances the receipt. This verifies the reader,
+not in-game chapter transitions or checkpoint restoration.
+
 ## Halo 2 campaign file selection
 
 Win64 h2_cache.c compiled. Ten native picker checks used renamed copies

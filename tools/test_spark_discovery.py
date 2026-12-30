@@ -1981,6 +1981,57 @@ def test_ordered_campaign_private_launch(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "result.json").read_text())["campaignLoads"] == ["second", "first"]
 
 
+def test_campaign_stage_metadata(tmp_path):
+    import forerunner_playtest as p
+    manifest = _ordered_campaign(tmp_path / "night_shift")
+    def read():
+        return p.spark_campaign_inputs(manifest, {}, {}, {})
+    for filename, key, invalid in (
+        ("ModInfo.json", "Engine", ["Halo2", None]),
+        ("ModInfo.json", "GameModContents", [None, {}, {"HasCampaign": 1}, {"HasCampaign": False}]),
+        ("mission-1.json", "CampaignMapKind", ["Survival", "Default2", None, 1]),
+    ):
+        path = manifest.parent / filename
+        original = path.read_text()
+        for value in invalid:
+            path.write_text(json.dumps({**json.loads(original), key: value}))
+            with pytest.raises(ValueError, match=key):
+                read()
+        path.write_text(original)
+    for value in ({"CampaignMapKind": "dEfAuLt"}, {}):
+        path.write_text(json.dumps({"ScenarioFile": "first", **value}))
+        assert read() == ["second", "first"]
+
+
+def test_campaign_load_order_with_recovery(tmp_path):
+    import forerunner_playtest as p
+
+    def observe(*names):
+        (tmp_path / "runtime.log").write_text("renderer=gl\n" + "".join(
+            f"mcc: loaded mcc_maps/night_shift/{name} (10 tags)\n" for name in names))
+        p.record_playtest_result(tmp_path, tmp_path, "gl", False, 0,
+                                 campaign=["second", "first", "last"], package="night_shift")
+        return json.loads((tmp_path / "result.json").read_text())
+
+    with pytest.raises(RuntimeError, match="No native load"):
+        observe()
+    with pytest.raises(RuntimeError, match="Campaign opened first instead of second"):
+        observe("first", "second")
+    partial = observe("second", "second")
+    assert not partial["campaignSequenceLoaded"] and partial["campaignNextExpected"] == "first"
+    skipped = observe("second", "last", "first")
+    assert not skipped["campaignSequenceLoaded"] and skipped["campaignNextExpected"] == "first"
+    restarted = observe("second", "first", "last", "second")
+    assert not restarted["campaignSequenceLoaded"] and restarted["campaignOrderMismatch"] == "second"
+    assert skipped["campaignOrderedLoads"] == ["second"]
+    assert skipped["campaignOrderMismatch"] == "last"
+    resumed = observe("Second", "second", "first", "first", "last")
+    assert resumed["campaignOrderedLoads"] == ["second", "first", "last"]
+    assert "campaignOrderMismatch" not in resumed
+    assert len(resumed["campaignLoads"]) == 5
+    assert resumed["campaignSequenceLoaded"] and "campaignNextExpected" not in resumed
+
+
 def test_ordered_campaign_native_admission(runtime):
     folder, _ = runtime
     assert "--spark-check-campaign" in json.loads(query(runtime, "1").stdout)["process_entrypoints"]
