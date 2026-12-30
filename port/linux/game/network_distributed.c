@@ -1652,7 +1652,7 @@ void distributed_send_to_machine(
 	distributed_batch_add((short)machine_index, message, size, distributed_entry_size(count, size));
 }
 
-void distributed_send_to_machine_reliably(
+boolean distributed_send_to_machine_reliably(
 	long machine_index,
 	void *message,
 	byte type,
@@ -1660,9 +1660,9 @@ void distributed_send_to_machine_reliably(
 	word size)
 {
 	if (!distributed_fill_header(message, type, count, size))
-		return;
+		return FALSE;
 	WIRE_MESSAGE_OUT(message, size);
-	distributed_wire_send(_distributed_wire_to_machine_reliably, machine_index, message, size);
+	return distributed_wire_send(_distributed_wire_to_machine_reliably, machine_index, message, size);
 }
 
 /* FHJ1 adapts erin.cena's OpenH1/goath1 #1095 host stream decisions

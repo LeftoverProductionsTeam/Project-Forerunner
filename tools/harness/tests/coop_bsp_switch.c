@@ -929,6 +929,7 @@ static struct
     long count;
     short structure_bsp_index;
     boolean refresh;
+    long refresh_cursor;
     struct regional_object_replica objects[MAXIMUM_TRACKED_OBJECTS];
 } objects_host_regional[9];
 static struct {long time;} objects_host_machines[9];
@@ -951,13 +952,16 @@ static long distributed_player_machine(short player_index)
     return player_index==0?7:8;
 }
 static boolean bsp_acknowledged[2]={TRUE,TRUE};
-static void distributed_host_send_inventories_to_machine(long machine, long const *subset, long subset_count)
+static int fail_type=-1;
+static boolean distributed_host_send_inventories_to_machine(long machine, long const *subset, long subset_count)
 {
     if(subset)
         CHECK(machine==7&&subset_count==1&&subset[0]==objects_host_told[1]&&checked_change_count[0]==7,
               "reunion must send only the arrival after the stowed weapon");
     CHECK(checked_change_count[machine-7]>0,"inventory preceded object creation");
+    if(fail_type==-2)return FALSE;
     checked_inventories[machine-7]++;
+    return TRUE;
 }
 static void distributed_change_from_object(long index, struct distributed_object_change *change)
 {
@@ -1008,8 +1012,9 @@ static boolean distributed_machine_has_player(long machine, short slot)
 {return (machine==7&&slot==0)||(machine==8&&slot==1);}
 static boolean network_coop_player_has_structure_bsp(long player);
 static boolean check_report_region;
-static void distributed_send_to_machine_reliably(long machine,void const *message,byte type,word count,word size)
+static boolean distributed_send_to_machine_reliably(long machine,void const *message,byte type,word count,word size)
 {
+    if(machine==7&&type==fail_type)return FALSE;
     if (type==_distributed_message_object_changes)
     {
         struct distributed_object_change_message const *batch=message;
@@ -1019,7 +1024,7 @@ static void distributed_send_to_machine_reliably(long machine,void const *messag
             CHECK(checked_change_count[machine-7]<8,"excess object changes");
             checked_changes[machine-7][checked_change_count[machine-7]++]=batch->changes[index];
         }
-        return;
+        return TRUE;
     }
     if (type==_distributed_message_damage_events)
     {
@@ -1028,7 +1033,7 @@ static void distributed_send_to_machine_reliably(long machine,void const *messag
               "invalid regional kill batch");
         checked_kills[machine-7]=batch->events[0].object_index;
         checked_kill_packets++;
-        return;
+        return TRUE;
     }
     if (type==_distributed_message_player_statistics)
     {
@@ -1036,19 +1041,20 @@ static void distributed_send_to_machine_reliably(long machine,void const *messag
         CHECK((machine==7||machine==8)&&checked_sync[machine-7]&&count==2,
               "scoreboard overtook object synchronization");
         join_score[machine-7]=batch->players[0].statistics;
-        return;
+        return TRUE;
     }
     if (type==_distributed_message_objects_synchronized)
     {
         CHECK(checked_inventories[machine-7]>0,"completion preceded inventory");
         checked_sync[machine-7]++;
-        return;
+        return TRUE;
     }
     CHECK((machine==7||machine==8)&&message&&type==_distributed_message_structure_bsp&&count==1&&size,
           "invalid targeted BSP message");
     memcpy(&bsp_machine_announcements[machine-7], (byte const *)message + sizeof(struct distributed_message_header),
            sizeof(bsp_machine_announcements[0]));
     bsp_announcement_targeted++;
+    return TRUE;
 }
 static void distributed_send(void *message, byte type, word count, word size, int delivery)
 {
@@ -3586,6 +3592,16 @@ int main(int argc,char **argv)
         distributed_handle_structure_bsp_ack(7,&ack);
         ack=(struct distributed_structure_bsp){destination,40};
         distributed_handle_structure_bsp_ack(8,&ack);
+        fail_type=_distributed_message_object_changes;
+        distributed_host_send_regional_objects();
+        CHECK(!checked_change_count[0]&&!checked_sync[0]&&!join_state[0],"failed creates released baseline");
+        fail_type=-2;
+        distributed_host_send_regional_objects();
+        CHECK(checked_change_count[0]==1&&!checked_sync[0]&&!join_state[0],"failed inventory released baseline");
+        fail_type=_distributed_message_objects_synchronized;
+        distributed_host_send_regional_objects();
+        CHECK(checked_change_count[0]==1&&checked_inventories[0]==1&&!checked_sync[0]&&!join_state[0],"failed marker released baseline");
+        fail_type=-1;
         distributed_host_send_regional_objects();
         CHECK(checked_change_count[0]==1&&checked_changes[0][0].object_index==units[2]&&
               checked_sync[0]==1&&!checked_change_count[1]&&!checked_sync[1],
@@ -3607,8 +3623,13 @@ int main(int argc,char **argv)
         CHECK(checked_change_count[0]==1,"handoff changed object lifetimes before acknowledgment");
 
         distributed_handle_structure_bsp_ack(7,&(struct distributed_structure_bsp){destination,40});
+        fail_type=_distributed_message_object_changes;
         distributed_host_send_regional_objects();
-        CHECK(checked_change_count[0]==3&&checked_change_count[1]==1&&checked_inventories[0]==2&&
+        CHECK(checked_change_count[0]==1&&objects_host_regional[7].objects[0].index==units[2],
+              "failed removal discarded replica before slot reuse");
+        fail_type=-1;
+        distributed_host_send_regional_objects();
+        CHECK(checked_change_count[0]==3&&checked_change_count[1]==1&&checked_inventories[0]==3&&
               checked_changes[0][1].change==_object_change_delete&&checked_changes[0][1].object_index==units[2]&&
               checked_changes[0][2].change==_object_change_create&&checked_changes[0][2].object_index==units[3],
               "handoff did not withdraw old objects before delivering the new region");
@@ -3636,10 +3657,10 @@ int main(int argc,char **argv)
         regional_test_other_root_bsp=old;
         distributed_host_send_regional_objects();
         CHECK(checked_change_count[0]==7&&checked_changes[0][5].object_index==units[3]&&
-              checked_changes[0][6].object_index==0x80002&&checked_inventories[0]==4,
+              checked_changes[0][6].object_index==0x80002&&checked_inventories[0]==5,
               "a stationary peer missed the returning carrier's unchanged inventory");
         distributed_host_send_regional_objects();
-        CHECK(checked_inventories[0]==4&&checked_inventories[1]==1,
+        CHECK(checked_inventories[0]==5&&checked_inventories[1]==1,
               "unchanged replicas repeated the inventory snapshot");
         return 0;
     }

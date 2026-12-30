@@ -482,6 +482,7 @@ static struct
 	long count;
 	short structure_bsp_index;
 	boolean refresh;
+	long refresh_cursor;
 	struct regional_object_replica objects[MAXIMUM_TRACKED_OBJECTS];
 } objects_host_regional[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 /* ... each client's player's latest vehicle prediction, taken at the next
@@ -1556,15 +1557,38 @@ enum
 	NUMBER_OF_SEND_RANKS
 };
 
-static void distributed_host_send_inventories_to_machine(long machine_index, long const *subset, long subset_count);
+static boolean distributed_host_send_inventories_to_machine(long machine_index, long const *subset, long subset_count);
 
-static void distributed_flush_regional_changes(long machine, struct distributed_object_change_message *message,
-	short *count)
+/* Commit only batches accepted by this guest's reliable stream. */
+static boolean distributed_flush_regional_changes(long machine, struct distributed_object_change_message *message,
+	short *count, long const *slots, boolean removing)
 {
-	if (*count)
-		distributed_send_to_machine_reliably(machine, message, _distributed_message_object_changes, *count,
-			(word)(sizeof(message->header) + *count * sizeof(message->changes[0])));
+	short entry;
+	if (!*count)
+		return TRUE;
+	if (!distributed_send_to_machine_reliably(machine, message, _distributed_message_object_changes, *count,
+		(word)(sizeof(message->header) + *count * sizeof(message->changes[0]))))
+		return FALSE;
+	for (entry = 0; entry < *count; entry++)
+	{
+		long slot = slots[entry];
+		struct regional_object_replica *replica = &objects_host_regional[machine].objects[slot];
+		if (removing)
+		{
+			replica->index = NONE;
+			objects_statistics.deletes++;
+		}
+		else
+		{
+			replica->index = objects_host_told[slot];
+			replica->team = objects_host_told_team[slot];
+			objects_statistics.creates++;
+			if (objects_host_regional[machine].refresh && objects_host_regional[machine].refresh_cursor <= slot)
+				objects_host_regional[machine].refresh_cursor = slot + 1;
+		}
+	}
 	*count = 0;
+	return TRUE;
 }
 
 static void distributed_host_send_regional_objects(void)
@@ -1609,6 +1633,7 @@ static void distributed_host_send_regional_objects(void)
 		long arrival_count = 0;
 		short structure_bsp_index = distributed_machine_replication_bsp(machine);
 		short count = 0;
+		long slots[MAXIMUM_ENTRIES_PER_MESSAGE];
 
 		if (objects_host_machines[machine].time == NONE || !distributed_machine_replication_bsp_acknowledged(machine))
 			continue;
@@ -1621,24 +1646,26 @@ static void distributed_host_send_regional_objects(void)
 				(replicas[slot].index == objects_host_told[slot] &&
 				 distributed_machine_replication_bsp_matches(machine, regions[slot])))
 				continue;
+			slots[count] = slot;
 			change = &message.changes[count++];
 			csmemset(change, 0, sizeof(*change));
 			change->change = _object_change_delete;
 			change->object_index = replicas[slot].index;
-			replicas[slot].index = NONE;
-			objects_statistics.deletes++;
-			if (count == limit)
-				distributed_flush_regional_changes(machine, &message, &count);
+			if (count == limit && !distributed_flush_regional_changes(machine, &message, &count, slots, TRUE))
+				break;
 		}
-		distributed_flush_regional_changes(machine, &message, &count);
+		if (count == limit || !distributed_flush_regional_changes(machine, &message, &count, slots, TRUE))
+			continue;
+		for (slot = previous_count; slot < objects_host_told_count; slot++)
+			replicas[slot].index = NONE;
+		objects_host_regional[machine].count = objects_host_told_count;
 		for (slot = 0; slot < objects_host_told_count; slot++)
 		{
 			long index = objects_host_told[slot];
 			short team = objects_host_told_team[slot];
-			if (slot >= previous_count)
-				replicas[slot].index = NONE;
 			if (!distributed_machine_replication_bsp_matches(machine, regions[slot]) ||
-				(!refresh && replicas[slot].index == index && replicas[slot].team == team))
+				((!refresh || slot < objects_host_regional[machine].refresh_cursor) &&
+				 replicas[slot].index == index && replicas[slot].team == team))
 				continue;
 			/* A stationary viewer gets no BSP refresh when another unit
 			 * enters. The global inventory checksum may be unchanged, or
@@ -1646,24 +1673,33 @@ static void distributed_host_send_regional_objects(void)
 			 * all reliable creates, including the stowed items. */
 			if (replicas[slot].index != index && unit_try_and_get(index))
 				arrivals[arrival_count++] = index;
+			slots[count] = slot;
 			distributed_change_from_object(index, &message.changes[count++]);
-			replicas[slot].index = index;
-			replicas[slot].team = team;
-			objects_statistics.creates++;
-			if (count == limit)
-				distributed_flush_regional_changes(machine, &message, &count);
+			if (count == limit && !distributed_flush_regional_changes(machine, &message, &count, slots, FALSE))
+				break;
 		}
-		distributed_flush_regional_changes(machine, &message, &count);
-		objects_host_regional[machine].count = objects_host_told_count;
+		if (count == limit || !distributed_flush_regional_changes(machine, &message, &count, slots, FALSE))
+		{
+			/* Already accepted arrivals may still need their inventory next tick. */
+			objects_host_regional[machine].structure_bsp_index = NONE;
+			continue;
+		}
 		if (refresh || objects_host_regional[machine].structure_bsp_index != structure_bsp_index)
-			distributed_host_send_inventories_to_machine(machine, NULL, 0);
-		else if (arrival_count)
-			distributed_host_send_inventories_to_machine(machine, arrivals, arrival_count);
+		{
+			if (!distributed_host_send_inventories_to_machine(machine, NULL, 0))
+				continue;
+		}
+		else if (arrival_count && !distributed_host_send_inventories_to_machine(machine, arrivals, arrival_count))
+		{
+			objects_host_regional[machine].structure_bsp_index = NONE;
+			continue;
+		}
 		objects_host_regional[machine].structure_bsp_index = structure_bsp_index;
 		if (refresh)
 		{
-			distributed_send_to_machine_reliably(machine, &message, _distributed_message_objects_synchronized, 0,
-				(word)sizeof(message.header));
+			if (!distributed_send_to_machine_reliably(machine, &message, _distributed_message_objects_synchronized, 0,
+				(word)sizeof(message.header)))
+				continue;
 			objects_host_regional[machine].refresh = FALSE;
 			distributed_finish_client_ready(machine, TRUE);
 		}
@@ -1716,6 +1752,7 @@ boolean network_objects_client_asked(
 			if (csmemcmp(objects_host_machines[machine_index].player_indices, player_list,
 					sizeof(objects_host_machines[machine_index].player_indices)) != 0)
 				objects_host_regional[machine_index].count = 0;
+			objects_host_regional[machine_index].refresh_cursor = 0;
 			objects_host_regional[machine_index].refresh = TRUE;
 		}
 		objects_host_machines[machine_index].time = game_time_get();
@@ -2225,7 +2262,7 @@ static void distributed_inventory_from_unit(
 /* Complete the ordered snapshot, including empty inventories. The periodic
 sender stops repeating empty units; a retained checkpoint replica can still
 carry equipment from the discarded world after that window has elapsed. */
-static void distributed_host_send_inventories_to_machine(long machine_index, long const *subset, long subset_count)
+static boolean distributed_host_send_inventories_to_machine(long machine_index, long const *subset, long subset_count)
 {
 	struct distributed_inventory_message message;
 	short count = 0;
@@ -2245,16 +2282,19 @@ static void distributed_host_send_inventories_to_machine(long machine_index, lon
 		distributed_inventory_from_unit(object_index, &message.inventories[count]);
 		if (++count == limit)
 		{
-			distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_inventories, count,
-				(word)(sizeof(message.header) + count * sizeof(struct distributed_inventory)));
+			if (!distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_inventories, count,
+				(word)(sizeof(message.header) + count * sizeof(struct distributed_inventory))))
+				return FALSE;
 			count = 0;
 		}
 	}
 	if (count)
 	{
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_inventories, count,
-			(word)(sizeof(message.header) + count * sizeof(struct distributed_inventory)));
+		if (!distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_inventories, count,
+			(word)(sizeof(message.header) + count * sizeof(struct distributed_inventory))))
+			return FALSE;
 	}
+	return TRUE;
 }
 
 /* the bytes' checksum (FNV-1a) */

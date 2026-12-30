@@ -570,8 +570,8 @@ static boolean distributed_held_back(byte type){(void)type;return FALSE;}
 '''
     code += enum_with(source, "_distributed_wire_to_all_reliably")
     code += function(source, "distributed_wire_write")
-    code += ("static void distributed_wire_send(short route,long machine_index,void *message,word size)"
-             "{distributed_wire_write(route,machine_index,message,size);}\n")
+    code += ("static boolean distributed_wire_send(short route,long machine_index,void *message,word size)"
+             "{return distributed_wire_write(route,machine_index,message,size);}\n")
     for name in ("distributed_fill_header", "distributed_entry_size", "distributed_send",
                  "distributed_send_to_machine", "distributed_send_to_machine_reliably",
                  "distributed_packer_flush"):

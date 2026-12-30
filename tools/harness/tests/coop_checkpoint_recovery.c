@@ -399,7 +399,7 @@ static boolean distributed_machine_replication_bsp_matches(long machine,short bs
 {
     (void)machine;(void)bsp;CHECK(0,"regional snapshot outside fixture");return FALSE;
 }
-static struct {long count;boolean refresh;} objects_host_regional[2];
+static struct {long count;boolean refresh;long refresh_cursor;} objects_host_regional[2];
 static struct {long start;short index;} damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];
 static void distributed_host_update_objects(boolean broadcast);
 static void distributed_change_from_object(long index,struct distributed_object_change *change) {
@@ -408,11 +408,12 @@ static void distributed_change_from_object(long index,struct distributed_object_
     change->owner_team_index=object->object.owner_team_index;
     SET_FLAG(change->flags,_distributed_object_dead_bit,TEST_FLAG(object->object.damage_flags,_object_dead_bit));
 }
-static void distributed_send_to_machine_reliably(long machine,void *message,short type,short count,word size) {
+static boolean distributed_send_to_machine_reliably(long machine,void *message,short type,short count,word size) {
     struct distributed_message_header *header=message;
     CHECK(machine==1&&snapshot_count<32&&size<=MAXIMUM_MESSAGE_SIZE,"bounded reliable capture");
     header->type=(byte)type;header->count=(byte)count;header->checkpoint_epoch=distributed_checkpoint_epoch;
     memcpy(snapshot_packets[snapshot_count].bytes,message,size);snapshot_sizes[snapshot_count++]=size;
+    return TRUE;
 }
 static void distributed_checkpoint_to_machine(long machine) {
     struct distributed_message_header header={0};

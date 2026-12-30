@@ -3,6 +3,13 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Regional object recovery
+
+Win64 network_objects.c and network_distributed.c compiled. Six Win32 BSP
+cases, empty and batched inventory snapshots and the outgoing checkpoint
+boundary passed. Injected create, removal, inventory and completion failures
+did not prematurely release the guest. Live peer recovery remains open.
+
 ## Independent region handoff
 
 Win64 network_distributed.c compiled. Six Win32 co-op BSP cases passed.

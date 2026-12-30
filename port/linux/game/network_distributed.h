@@ -309,7 +309,7 @@ void distributed_client_send_build(void);
 /* ... unreliably to one client (the host) */
 void distributed_send_to_machine(long machine_index, void *message, byte type, short count, word size);
 /* ... reliably to one client (the host) */
-void distributed_send_to_machine_reliably(long machine_index, void *message, byte type, short count, word size);
+boolean distributed_send_to_machine_reliably(long machine_index, void *message, byte type, short count, word size);
 /* (port, this fork) a client: whether its host's messages have network
 version 42's header (the checkpoint epoch); and whether the game is played
 by the rules of a version (a client's by its host's) */
