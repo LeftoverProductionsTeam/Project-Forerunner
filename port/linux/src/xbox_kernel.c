@@ -97,6 +97,9 @@ void platform_log(const char *format, ...)
 #endif
 #ifdef HALO_64BIT
 #if defined(_WIN32)
+	extern int windows_discovery_only;
+	if (windows_discovery_only)
+		return; /* Keep stderr diagnostics without creating debug.txt. */
 	if (log_batch.handle)
 	{
 		fprintf(log_batch.handle, PLATFORM_LOG_PREFIX "%s\n", buffer);

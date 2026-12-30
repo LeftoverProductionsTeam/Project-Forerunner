@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Read-only discovery settings
+
+Win64 config, startup and logging units compiled. Windows native config fixture with static pthread passed all five discovery flags, including reset, write and both defaults answers. Pending choices and exact file bytes survived. Minimal 73 FPS settings read without filling missing keys. Full executable directory snapshot and installed discovery remain open.
+
 ## Windows profile metadata identity
 
 Reused TEST_EVIDENCE.md Windows metadata checks. Seven native reads passed including rejection of torn, embedded-NUL and overlength names. Mock creation failures preserved the original error and left unrelated files alone. The menu restart and installed owner profile were not exercised.

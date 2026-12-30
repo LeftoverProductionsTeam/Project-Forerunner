@@ -3,6 +3,7 @@
 Set FORERUNNER_TEST_EXECUTABLE to the exact binary under test. Every case runs
 an independent runtime copy; these checks do not claim live editing or gameplay.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,18 +30,36 @@ def runtime(tmp_path):
     return folder, executable
 
 
+def discovery_snapshot(folder):
+    # Catch same-content rewrites without retaining two full copies of every DLL and map.
+    snapshot = {}
+    for path in folder.rglob("*"):
+        key = path.relative_to(folder)
+        if path.is_dir():
+            snapshot[key] = None
+            continue
+        info = path.stat()
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(256 * 1024), b""):
+                digest.update(chunk)
+        snapshot[key] = info.st_ino, info.st_mtime_ns, digest.digest()
+    return snapshot
+
+
 def query(runtime, *arguments, option="--spark-capabilities"):
     folder, executable = runtime
-    before = {p.relative_to(folder): None if p.is_dir() else p.read_bytes() for p in folder.rglob("*")}
+    before = discovery_snapshot(folder)
     environment = {k: v for k, v in os.environ.items() if not k.startswith("HALO_")}
-    environment.update(HALO_DATA_ROOT=str(folder / "missing-data"), HALO_SAVE_ROOT=str(folder / "unused-saves"),
+    environment.update(HALO_LOG_ROOT=str(folder), HALO_DATA_ROOT=str(folder / "missing-data"), HALO_SAVE_ROOT=str(folder / "unused-saves"),
                        HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_CRASH_REPORTS="no",
                        HALO_DISCORD_APPLICATION="", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     result = subprocess.run([str(executable), option, *arguments], cwd=folder,
                             env=environment, capture_output=True, text=True, timeout=15,
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-    after = {p.relative_to(folder): None if p.is_dir() else p.read_bytes() for p in folder.rglob("*")}
-    assert before == after, "discovery must not write settings, saves, logs or cache files"
+    after = discovery_snapshot(folder)
+    changed = sorted(str(k) for k in before.keys() | after.keys() if k not in before or k not in after or before[k] != after[k])
+    assert not changed, f"discovery modified files or directories: {changed}"
     return result
 
 

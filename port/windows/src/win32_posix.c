@@ -136,6 +136,8 @@ static void power_throttling_opt_out(void)
 
 /* mcc_memory.c retains failures from before the log was available. */
 void mcc_memory_log_startup(void);
+int config_discovery_query(void);
+int windows_discovery_only;
 
 __attribute__((constructor))
 static void windows_startup(void)
@@ -166,7 +168,8 @@ static void windows_startup(void)
 	paths.logs), unless stderr already goes somewhere (a pipe or a file the
 	game was started with). (Before 0.8.0 it was next to halo.exe; one there
 	is left as it was.) */
-	if (_fileno(stderr) < 0 && !crash_reporter_process())
+	windows_discovery_only = config_discovery_query();
+	if (!windows_discovery_only && _fileno(stderr) < 0 && !crash_reporter_process())
 	{
 		char path[MAX_PATH];
 

@@ -4015,6 +4015,14 @@ static int config_argument(const char *name, char *value, size_t size)
 	}
 	return 0;
 }
+
+/* Startup needs the same decision before reading settings or opening logs. */
+int config_discovery_query(void)
+{
+	return config_argument("--spark-capabilities", NULL, 0) || config_argument("--spark-check-map", NULL, 0) ||
+		config_argument("--spark-check-campaign", NULL, 0) || config_argument("--halo2-check-map", NULL, 0) ||
+		config_argument("--spark-authoring", NULL, 0);
+}
 #endif
 
 /* ---------- the file */
@@ -6872,9 +6880,7 @@ static void config_load(void)
 	settings: the file read is left as it is) */
 	config_answer_only = config_argument("--help", NULL, 0) || config_argument("--version", NULL, 0) ||
 		config_argument("--keygen", NULL, 0) || config_argument("--sign", NULL, 0) ||
-		config_argument("--spark-capabilities", NULL, 0) || config_argument("--spark-check-map", NULL, 0) ||
-		config_argument("--spark-check-campaign", NULL, 0) || config_argument("--halo2-check-map", NULL, 0) ||
-		config_argument("--spark-authoring", NULL, 0) || config_probe_mode;
+		config_discovery_query() || config_probe_mode;
 #endif
 #endif
 	text = config_read_settings(path, &size);
@@ -7412,6 +7418,8 @@ int config_new_defaults_pending(char *text, size_t size)
 		text[0] = 0;
 	/* (the file read first) */
 	config_value("game.defaults_answered", _config_integer);
+	if (config_answer_only)
+		return 0;
 	pthread_mutex_lock(&config_lock);
 	for (old = 0; old < NUMBER_OF_CONFIG_OLD_DEFAULTS; old++)
 	{
@@ -7436,6 +7444,8 @@ void config_new_defaults_answer(int use_new)
 	char path[1024];
 
 	config_value("game.defaults_answered", _config_integer);
+	if (config_answer_only)
+		return;
 	pthread_mutex_lock(&config_lock);
 	memcpy(pending, config_pending, sizeof(pending));
 	memcpy(old_value, config_pending_old, sizeof(old_value));
@@ -8024,6 +8034,13 @@ int config_reset(const char *name)
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_touched[index] = -1;
 	retire_playlist = config_retire_playlist_choice(name);
+	/* Match config_write: a probe may change session state only. */
+	if (config_answer_only)
+	{
+		config_change_count++;
+		pthread_mutex_unlock(&config_lock);
+		return 1;
+	}
 	/* (its value's line commented out at the default: it follows the
 	version's default again) */
 	snprintf(line_text, sizeof(line_text), "# %s = %s\n", dot + 1, config_settings[index].default_value);

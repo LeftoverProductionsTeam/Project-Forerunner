@@ -161,10 +161,15 @@ void SDL_free(void *memory)
 	free(memory);
 }
 
+int test_argc;
+char **test_argv;
+
 int main(int argc, char **argv)
 {
 	int index = 2;
 	char text[600];
+	test_argc = argc;
+	test_argv = argv;
 
 	if (argc >= 4 && !strcmp(argv[1], "write"))
 	{

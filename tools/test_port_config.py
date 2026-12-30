@@ -154,13 +154,14 @@ STUB_POSIX = """#include <dirent.h>
 #include <strings.h>
 #include <sys/stat.h>
 typedef unsigned long posix_ulong;
-/* (OpenCE's command line, read by port_config.c: none here) */
+extern int test_argc;
+extern char **test_argv;
 __attribute__((unused)) static int posix_command_line_argument(int index, char *buffer, posix_ulong size)
 {
-	(void)index;
-	(void)buffer;
-	(void)size;
-	return 0;
+	if (index < 0 || index >= test_argc || strlen(test_argv[index]) >= size)
+		return 0;
+	strcpy(buffer, test_argv[index]);
+	return 1;
 }
 struct posix_file_information
 {
@@ -459,6 +460,30 @@ def test_new_file(program, directory, defaults, kind):
 	before = case.text()
 	case.get("display.vsync")
 	check(case.text() == before and pending(case)[0] == 0, "new file: changed or asked on the next start")
+
+
+def test_spark_read_only(program, directory, defaults, kind):
+	if kind != "desktop":
+		return
+	case = Case(program, directory / "spark_read_only")
+	previous_release_file(case, kind)
+	before = case.path.read_bytes()
+	check(pending(case)[0] > 0, "expected outstanding defaults before discovery")
+	for flag in ("--spark-capabilities", "--spark-authoring", "--spark-check-map", "--spark-check-campaign", "--halo2-check-map"):
+		args = (flag, "1", "--config", str(case.path))
+		_, output = case.run("pending", *args)
+		check("pending=0" in output, f"{flag}: requested a defaults prompt")
+		for action in (("answer", "new"), ("answer", "keep"), ("write", "display.max_fps", "73"), ("playlist", "reset")):
+			case.run(*action, *args)
+			check(case.path.read_bytes() == before, f"{flag}: changed preferences during {action}")
+	check(pending(case)[0] > 0, "discovery consumed the owner's unanswered choices")
+	# Match the private Spark discovery regression with an incomplete layout.
+	case.path.write_text("# owner configuration\n[display]\nmax_fps = 73\n")
+	before = case.path.read_bytes()
+	for flag in ("--spark-capabilities", "--spark-authoring"):
+		values, _ = case.run("get", "display.max_fps", flag, "1", "--config", str(case.path))
+		check(values.get("display.max_fps") == "73", f"{flag}: ignored the owner's frame cap")
+		check(case.path.read_bytes() == before, f"{flag}: filled in missing settings")
 
 
 def test_previous_release_file(program, directory, defaults, kind):
@@ -1303,7 +1328,7 @@ def main():
 			if kind == "desktop32":
 				global OLD_SERVER_FILE
 				OLD_SERVER_FILE = make_old_server_file(program, directory / kind / "cases")
-			for test in (test_unique_settings, test_playlist_downloads, test_new_file, test_previous_release_file, test_answered_first_question,
+			for test in (test_unique_settings, test_playlist_downloads, test_new_file, test_spark_read_only, test_previous_release_file, test_answered_first_question,
 				test_start_alone, test_answered_earlier, test_chosen_port_kept, test_file_without_the_settings,
 				test_readded_by_older_version, test_before_config_version, test_resampler_setting, test_renamed_setting,
 				test_retired_setting, test_delta_renamed, test_interrupted_write, test_layout, test_old_browser_address, test_packaged_install,
