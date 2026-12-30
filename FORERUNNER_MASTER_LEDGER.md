@@ -44,6 +44,16 @@ surface and resolved materials. Disabled, empty, wrong tag and absent
 object produced no records. Peak job commit 58.7 MiB. Real mixed impacts,
 exact orientation and peer contact remain open.
 
+## Read-only discovery and config preservation
+
+Private cached Win64 e5ddfe3f8a0fc189203b7e8a560866ecb03b83be106eceafe3b9313a80d35422
+preserved explicit config.toml, debug.txt and halo.log snapshots on Spark
+capabilities and authoring queries and missing CE, campaign and H2 inputs.
+Peak commit 634.2 MiB. Win32 config harness passed answer-only and caught
+both deliberate write and reset guard removals. Used existing QA folder
+and redirected stderr. Does not reproduce or explain the earlier 647b2ad3
+snapshot failure. Full current executable and detached startup still open.
+
 ## Ark package and attribution handoff
 
 Installed Win64 63b903a0 discovery and package readback matched

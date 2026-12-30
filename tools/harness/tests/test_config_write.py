@@ -17,7 +17,8 @@ CASES = ["preserve-settings", "desktop-video", "lookup", "long-string", "all-esc
 # config_text_with_line, the fork's line of a value of any length made first)
 NAMES = ["config_setting_index", "config_text_is_false", "config_set_from_text", "config_append", "config_copy",
          "config_line_key", "config_line_section", "config_line_commented_key", "config_text_has_key",
-         "config_text_with_line", "config_write", "config_reset", "config_set", "config_chosen", "config_setting_set"]
+         "config_text_with_line", "config_retire_playlist_choice", "config_reset_playlist_line",
+         "config_write", "config_reset", "config_set", "config_chosen", "config_setting_set"]
 
 # a fault in the code, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -25,6 +26,7 @@ NEGATIVE_CONTROLS = {
     "strings-kept-short": (("CONFIG_MAXIMUM_WRITTEN_STRING : 256", "256 : 256"), "config_write", "long-string"),
     "no-limit": (("strlen(value) > (config_settings", "strlen(value) > 99999 + 0 * (config_settings"), "config_write",
                  "too-long"),
+    "probe-reset": (("\tif (config_answer_only)\n", "\tif (0)\n"), "config_reset", "answer-only"),
     "probe-writes": (("\tif (config_answer_only)\n", "\tif (0)\n"), "config_write", "answer-only"),
 }
 

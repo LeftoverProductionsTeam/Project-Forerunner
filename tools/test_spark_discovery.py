@@ -1824,13 +1824,28 @@ def test_private_renderer_fallback_and_page_evidence(tmp_path):
         record_playtest_result(tmp_path, tmp_path, "gl", True, 0, expected_ce="trial")
 
 
-def test_discovery_preserves_existing_configuration(runtime):
+@pytest.mark.parametrize("option,argument", [
+    ("--spark-capabilities", "1"),
+    ("--spark-authoring", "1"),
+    ("--spark-check-map", "missing.map"),
+    ("--spark-check-campaign", "missing-campaign"),
+    ("--halo2-check-map", "missing.map"),
+])
+def test_discovery_preserves_existing_configuration(runtime, option, argument):
     folder, _ = runtime
     config = folder / "config.toml"
     config.write_text('# owner configuration\n[display]\nmax_fps = 73\n', encoding="utf-8")
-    result = query(runtime, "1", "--config", str(config))
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["contract_version"] == 1
+    for name in ("debug.txt", "halo.log"):
+        (folder / name).write_bytes(b"existing diagnostic history\n")
+    result = query(runtime, argument, "--config", str(config), option=option)
+    if argument == "1":
+        assert result.returncode == 0, result.stderr
+        document = json.loads(result.stdout)
+        assert document
+        if option == "--spark-capabilities":
+            assert document["contract_version"] == 1
+    else:
+        assert result.returncode and not result.stdout and result.stderr
 
 
 def test_discovery_does_not_start_requested_server(runtime):

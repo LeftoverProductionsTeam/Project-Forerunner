@@ -267,6 +267,7 @@ int main(int argc, char **argv)
 		config_answer_only = 1;
 		CHECK(config_write("server.rotation", "prisoner"), "the write was refused");
 		CHECK(!strcmp(config_values[1].string, "prisoner"), "the value was not set");
+		CHECK(config_reset("display.vsync"), "probe reset failed");
 		CHECK(file_writes == 0 && answering_writes == 0 && strstr(file_text, "bloodgulch"), "config.toml was written");
 		return 0;
 	}

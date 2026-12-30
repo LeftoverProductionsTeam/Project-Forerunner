@@ -142,7 +142,9 @@ def mutated(text, before, after):
     return text.replace(before, after, 1)
 
 
-_directory = tempfile.TemporaryDirectory(prefix="halo-harness-")
+@functools.lru_cache(maxsize=1)
+def _directory():
+    return tempfile.TemporaryDirectory(prefix="halo-harness-")
 
 
 CHECK_FAILED = 1  # a case's exit status when a CHECK fails (harness.h)
@@ -151,7 +153,7 @@ CHECK_FAILED = 1  # a case's exit status when a CHECK fails (harness.h)
 @functools.lru_cache(maxsize=None)
 def build(test, generated):
     """tests/<test>.c compiled with the generated includes ((name, text), ...) for the game's 32-bit ABI."""
-    work = Path(_directory.name) / f"{test}-{abs(hash(generated)):x}"
+    work = Path(_directory().name) / f"{test}-{abs(hash(generated)):x}"
     work.mkdir(parents=True, exist_ok=True)
     for name, text in generated:
         (work / name).write_text(text)
