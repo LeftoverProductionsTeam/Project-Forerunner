@@ -194,7 +194,8 @@ def generated(fault=None):
                              'distributed_machine_replication_bsp_acknowledged', 'distributed_send_independent_structure_bsp',
                              'distributed_send_structure_bsp'))),
         ('bsp_object_lifecycle.inc', function(network, 'distributed_send_all_statistics') + '\n' +
-            function(network, 'distributed_finish_client_ready') + '\n' + '\n'.join(
+            function(network, 'distributed_finish_client_ready') + '\n' +
+            function(network, 'distributed_handle_client_ready') + '\n' + '\n'.join(
             function(read('port/linux/game/network_objects.c'), name) for name in
             ('distributed_flush_regional_changes', 'distributed_host_send_regional_objects'))),
         ('bsp_sight.inc', structure(damage, 'distributed_sight_context') + '\n' +
@@ -222,7 +223,7 @@ def generated(fault=None):
 
 @pytest.mark.parametrize('case', [
     'regional-inventory-boundary',
-    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'campaign-scene-edit', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
+    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'regional-ready-retry', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'campaign-scene-edit', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
     'verify-refused', 'split-refused', 'reverse-refused',
     'mcc-map-geometry-preflight', 'mcc-neighbor-geometry', 'mcc-neighbor-visibility', 'mcc-neighbor-truncated', 'mcc-neighbor-range',
     'mcc-prepare-space-above', 'mcc-prepare-space-below', 'mcc-prepare-cold-crossing', 'mcc-prepare-cold-regional-clearance', 'mcc-prepare-cold-vehicle-clearance',

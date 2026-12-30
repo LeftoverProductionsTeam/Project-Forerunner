@@ -3,6 +3,13 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Late-join region ordering
+
+Win64 network_distributed.c compiled. Four Win32 BSP cases passed, including
+regional-ready-retry. The host READY handler withheld objects after a refused
+region send and preserved first-load scores across a rejected baseline.
+Transport, checkpoint boundary and object delivery were simulated.
+
 ## Standard co-op join recovery
 
 Win64 network_objects.c and network_distributed.c compiled. Win32 empty

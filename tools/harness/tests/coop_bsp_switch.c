@@ -1118,6 +1118,18 @@ static void network_riding_map_send(long machine){join_part(machine,4);}
 static void distributed_send_game_state(long machine){join_part(machine,8);}
 static void network_coop_objective_ready(long machine){join_part(machine,16);}
 static void coop_enemies_firefight_send_status(long machine){join_part(machine,32);}
+static boolean boundary_accepted,baseline_accepted;
+static int ready_requests;
+static boolean distributed_machine_loaded(long machine){return FALSE;}
+static boolean distributed_send_boundary(long machine){return boundary_accepted;}
+static boolean network_objects_client_asked(long machine,boolean again)
+{
+    CHECK(machine==7&&bsp_announcement_targeted==ready_requests+1,"objects before region");
+    ready_requests++;
+    if(!baseline_accepted)return FALSE;
+    checked_sync[0]++;
+    return TRUE;
+}
 #include "bsp_object_lifecycle.inc"
 #undef unit_try_and_get
 #include "bsp_damage_delivery.inc"
@@ -3752,6 +3764,27 @@ int main(int argc,char **argv)
         distributed_send_structure_bsp_ack();
         CHECK(bsp_geometry_acks==1&&checked_geometry_ack.structure_bsp_index==destination&&
               checked_geometry_ack.handoff==90,"client did not acknowledge installed geometry independently of input");
+        return 0;
+    }
+    if(!strcmp(name,"regional-ready-retry"))
+    {
+        regional_match=TRUE;
+        global_structure_bsp_index=destination;
+        distributed_machine_ready[7]=FALSE;
+        people[0].statistics=42;
+        distributed_handle_client_ready(7,FALSE);
+        CHECK(!bsp_announcement_targeted&&!ready_requests,"boundary refusal skipped");
+        boundary_accepted=TRUE;
+        fail_type=_distributed_message_structure_bsp;
+        distributed_handle_client_ready(7,FALSE);
+        CHECK(!ready_requests&&!distributed_machine_ready[7]&&!join_state[0],"failed region released objects");
+        fail_type=-1;
+        distributed_handle_client_ready(7,FALSE);
+        CHECK(ready_requests==1&&!distributed_machine_ready[7]&&!join_state[0],"partial baseline released scores");
+        baseline_accepted=TRUE;
+        distributed_handle_client_ready(7,FALSE);
+        CHECK(ready_requests==2&&distributed_machine_ready[7]&&join_state[0]==127&&join_score[0]==42&&
+              bsp_machine_announcements[0].structure_bsp_index==destination,"retry missed region or first-load state");
         return 0;
     }
     if(!strcmp(name,"regional-late-join"))

@@ -6356,7 +6356,9 @@ static void distributed_send_independent_structure_bsp(long machine_index, boole
 	}
 }
 
-static void distributed_send_structure_bsp(
+/* FALSE blocks an inline snapshot. Independent regions instead wait
+ * for a separate geometry acknowledgment before releasing objects. */
+static boolean distributed_send_structure_bsp(
 	long machine_index)
 {
 	struct distributed_structure_bsp_message message;
@@ -6382,22 +6384,22 @@ static void distributed_send_structure_bsp(
 					distributed_send_independent_structure_bsp(machines[machine], FALSE);
 			}
 		}
-		return;
+		return TRUE;
 	}
 
 	message.structure_bsp.structure_bsp_index = index;
 	message.structure_bsp.handoff = 0;
 	if (machine_index != NONE)
 	{
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_structure_bsp,
+		return distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_structure_bsp,
 			1, (word)sizeof(message));
-		return;
 	}
 	if (switched && distributed_sent_structure_bsp_index != NONE)
 		distributed_host_structure_bsp_start = game_time_get();
 	distributed_send(&message, _distributed_message_structure_bsp, 1, (word)sizeof(message),
 		switched ? _distributed_to_clients_reliably : _distributed_to_clients);
 	distributed_sent_structure_bsp_index = index;
+	return TRUE;
 }
 
 static void distributed_handle_structure_bsp(
@@ -6622,6 +6624,31 @@ void distributed_finish_client_ready(long machine_index, boolean loaded)
 		distributed_send_game_state(machine_index);
 		network_coop_objective_ready(machine_index);
 		coop_enemies_firefight_send_status(machine_index);
+	}
+}
+
+static void distributed_handle_client_ready(long machine_index, boolean again)
+{
+	boolean loaded;
+	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+		return;
+	loaded = distributed_machine_loaded(machine_index) || !distributed_machine_ready[machine_index];
+	if (!distributed_send_boundary(machine_index))
+		return;
+	/* Regional snapshots need READY to drive the geometry handoff.
+	 * Inline joins retain first-load status until the marker queues. */
+	if (network_regional_independent_bsp_ready())
+		distributed_machine_ready[machine_index] = TRUE;
+	/* A late peer starts with BSP 0. Send the current region before
+	 * the object snapshot, even if the host last switched long ago. */
+	if (network_regional_bsp_active() && !distributed_send_structure_bsp(machine_index))
+		return;
+	/* (its count 1: the client asks again, having failed to make one of
+	the host's objects) */
+	if (network_objects_client_asked(machine_index, again))
+	{
+		distributed_machine_ready[machine_index] = TRUE;
+		distributed_finish_client_ready(machine_index, loaded);
 	}
 }
 
@@ -9446,30 +9473,8 @@ static void distributed_handle_message(
 		break;
 	}
 	case _distributed_message_client_ready:
-	{
-		boolean loaded;
-		if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
-			break;
-		loaded = distributed_machine_loaded(machine_index) || !distributed_machine_ready[machine_index];
-		if (!distributed_send_boundary(machine_index))
-			break;
-		/* Regional snapshots need READY to drive the geometry handoff.
-		 * Inline joins retain first-load status until the marker queues. */
-		if (network_regional_independent_bsp_ready())
-			distributed_machine_ready[machine_index] = TRUE;
-		/* A late peer starts with BSP 0. Send the current region before
-		 * the object snapshot, even if the host last switched long ago. */
-		if (network_regional_bsp_active())
-			distributed_send_structure_bsp(machine_index);
-		/* (its count 1: the client asks again, having failed to make one of
-		the host's objects) */
-		if (network_objects_client_asked(machine_index, header.count != 0))
-		{
-			distributed_machine_ready[machine_index] = TRUE;
-			distributed_finish_client_ready(machine_index, loaded);
-		}
+		distributed_handle_client_ready(machine_index, header.count != 0);
 		break;
-	}
 	case _distributed_message_damage_events:
 		if (!network_regional_independent_bsp_ready() || distributed_can_apply_bsp_snapshot(header.game_time))
 			network_damage_handle_events(entries, header.count);
