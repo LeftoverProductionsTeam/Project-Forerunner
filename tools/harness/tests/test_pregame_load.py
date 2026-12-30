@@ -15,23 +15,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, ROOT, build, enum_with, function, mutated, read, run  # noqa: E402
 
 MANAGER = 'source/networking/network_server_manager.c'
-CASES = ['state-reset', 'coop-chapter-check', 'ordinary-download', 'coop-round-rules', 'coop-no-playlist', 'coop-restart', 'late-joiner-reports', 'late-joiner-silent', 'timeout-off', 'timeout-setting',
+CASES = ['isolated-settings-retry', 'settings-recovery', 'join-send-recovery', 'join-deadline', 'split-hint', 'variant-switch', 'state-reset', 'coop-chapter-check', 'ordinary-download', 'coop-round-rules', 'coop-no-playlist', 'coop-restart', 'late-joiner-reports', 'late-joiner-silent', 'timeout-off', 'timeout-setting',
          'countdown-not-over', 'host-never-dropped']
 FUNCTIONS = (
+    'network_game_server_variant_options', 'network_game_server_change_game_variant',
     'network_game_server_client_machine_is_joined_to_game', 'network_game_server_machine_has_players',
-    'network_game_server_machine_player_count', 'network_game_server_late_join_wait_milliseconds',
-    'network_game_server_start_late_joiner', 'network_game_server_late_joiner_loaded',
+    'network_game_server_machine_player_count', 'network_game_server_late_joiner_expects_players', 'network_game_server_late_join_wait_milliseconds',
+    'network_game_server_start_late_joiner', 'network_game_server_machine_has_waiting_players',
+    'network_game_server_start_waiting_late_joiners', 'network_game_server_late_joiner_loaded',
     'network_game_server_cooperative_round', 'network_game_server_reset_after_round', 'network_game_server_reset_to_pregame',
     'network_game_server_end_round', 'network_game_server_port_cooperative_won',
     'network_game_server_client_machine_is_precached',
     'network_game_server_have_all_machines_have_precached', 'network_game_server_pregame_load_timeout_milliseconds',
     'network_game_server_pregame_load_timeout')
-STATICS = ('late_joiner_players', 'network_game_server_late_joiner_waiting',
+STATICS = ('late_join_send_failed', 'late_join_send_failed_at', 'late_joiner_players', 'network_game_server_late_joiner_waiting',
            'network_game_server_late_joiner_first_added', 'network_game_server_frequent_updates_until',
            'network_game_server_pregame_load_held_since')
 STRUCTURES = ('message_server_begin_game', 'message_server_remove_player_ingame',
               'message_server_graceful_game_exit_pregame', 'message_server_switch_to_pregame')
 CONTROLS = {
+    'retry-all': ('network_game_server_settings_sent(machine_index, FALSE);',
+                  'network_game_server_settings_sent(machine_index, FALSE); network_game_settings_update_pending = TRUE;',
+                  'isolated-settings-retry'),
+    'settings-lost': ('network_game_server_settings_sent(slot, FALSE);',
+                      'network_game_server_settings_sent(slot, TRUE);', 'settings-recovery'),
+    'no-retry': ('late_join_send_failed_at[slot] = now;\n\t\t\tnetwork_game_server_late_joiner_waiting[slot] = TRUE;',
+                 'late_join_send_failed_at[slot] = now;', 'join-send-recovery'),
+    'zero-clock': ('network_game_server_late_joiner_first_added[slot] = now;',
+                   'network_game_server_late_joiner_first_added[slot] = now ? now : 1;', 'split-hint'),
+    'ignore-hint': ('return present < expected;', 'return present < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS;', 'split-hint'),
+    'stale-teams': ('server->game.maximum_teams = variant->universal_variant.teams ? 2 : 1;', '', 'variant-switch'),
     # no drop: the lobby waits for ever, as on HCH 1
     'no-drop': ('\t\tif (!network_game_server_drop_client_machine(server, machine))\n'
                 '\t\t\tnetwork_event("failed to remove client machine %x from game", machine_index);\n', '',
@@ -51,6 +64,14 @@ def generated(control=None):
     source = read(MANAGER)
     code = function(read('source/main/main.c'), 'main_coop_switch_marker') + '\n'
     code += '\n'.join(function(source, name) for name in FUNCTIONS)
+    handler = read('source/networking/network_server_message_handler.c')
+    code += '\n' + re.search(r'^static struct network_game_server_settings_machine\s*\{[^}]+\} '
+                             r'network_game_server_settings_machines\[[^;]+;', handler, re.M).group(0)
+    code += '\n' + function(handler, 'network_game_server_settings_sent')
+    code += '\n' + function(handler, 'network_game_server_settings_frame')
+    code += '\n' + function(handler, 'network_game_server_settings_owed')
+    code += '\n' + function(handler, 'network_game_server_send_game_settings_to_all_machines')
+    code += '\n' + function(handler, 'network_game_server_flush_game_data_pregame')
     if control:
         before, after, _ = CONTROLS[control]
         code = mutated(code, before, after)

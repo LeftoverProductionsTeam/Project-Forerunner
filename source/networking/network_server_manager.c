@@ -3981,11 +3981,15 @@ that announces 35 or later waits for a joining machine's HELLO first,
 network_server_message_handler.c); started by
 network_game_server_start_waiting_late_joiners once it is known */
 static boolean network_game_server_late_joiner_waiting[MAXIMUM_NETWORK_MACHINE_COUNT];
+/* Valid only during the current wait. Do not resend a full settings
+ * record every frame when a connection temporarily cannot queue it. */
+static unsigned long late_join_send_failed_at[MAXIMUM_NETWORK_MACHINE_COUNT];
+static boolean late_join_send_failed[MAXIMUM_NETWORK_MACHINE_COUNT];
 /* port: ... and for the rest of its players: a machine's first player joins
 the game in progress, and its pregame screen stays up a few seconds more,
 long enough for the players on its other controllers to press A and join
 too (split screen); started at once when all four are in. When its first
-player was added (system_milliseconds, 0 for not yet) */
+player was added (system_milliseconds, valid while waiting, including zero) */
 long config_integer(const char *name);
 unsigned long config_changes(void);
 
@@ -4051,17 +4055,22 @@ static void network_game_server_start_late_joiner(
 {
 	struct message_server_begin_game begin_game = { 0 };
 	struct network_message *message;
+	long slot = machine - server->client_machines;
+	unsigned long now = system_milliseconds();
 
 	{
-		long slot = machine - server->client_machines;
-		unsigned long now = system_milliseconds();
 		long wait_milliseconds = network_game_server_late_join_wait_milliseconds();
 
 		/* (the time for its other players to join: above) */
 		if (slot >= 0 && slot < MAXIMUM_NETWORK_MACHINE_COUNT)
 		{
-			if (!network_game_server_late_joiner_first_added[slot])
-				network_game_server_late_joiner_first_added[slot] = now ? now : 1;
+			if (!network_game_server_late_joiner_waiting[slot])
+			{
+				network_game_server_late_joiner_first_added[slot] = now;
+				late_join_send_failed[slot] = FALSE;
+			}
+			else if (late_join_send_failed[slot] && now - late_join_send_failed_at[slot] < 1000UL)
+				return;
 			if (wait_milliseconds > 0 &&
 				now - network_game_server_late_joiner_first_added[slot] < (unsigned long)wait_milliseconds &&
 				network_game_server_late_joiner_expects_players(server, machine->machine_index))
@@ -4085,11 +4094,6 @@ static void network_game_server_start_late_joiner(
 			}
 			return;
 		}
-		if (slot >= 0 && slot < MAXIMUM_NETWORK_MACHINE_COUNT)
-		{
-			network_game_server_late_joiner_waiting[slot] = FALSE;
-			network_game_server_late_joiner_first_added[slot] = 0;
-		}
 	}
 
 	/* (the message carries 16 bits: the client has the rest from its first
@@ -4099,8 +4103,24 @@ static void network_game_server_start_late_joiner(
 		!(message = create_network_game_message(_message_server_begin_game, &begin_game, sizeof(begin_game))) ||
 		!network_game_server_send_message_to_client_machine(server, machine, message))
 	{
-		network_event("failed to start machine #%d in the game in progress", machine->machine_index);
+		/* The receiver discards a partial record at offset zero. Restart
+		 * with current settings and tick, retaining the original join time. */
+		if (slot >= 0 && slot < MAXIMUM_NETWORK_MACHINE_COUNT &&
+			network_game_server_client_machine_is_joined_to_game(server, machine) &&
+			machine->connection && network_connection_active(machine->connection))
+		{
+			if (!late_join_send_failed[slot])
+				network_event("machine #%d: late join send failed, retrying in one second", machine->machine_index);
+			late_join_send_failed[slot] = TRUE;
+			late_join_send_failed_at[slot] = now;
+			network_game_server_late_joiner_waiting[slot] = TRUE;
+		}
 		return;
+	}
+	if (slot >= 0 && slot < MAXIMUM_NETWORK_MACHINE_COUNT)
+	{
+		network_game_server_late_joiner_waiting[slot] = FALSE;
+		network_game_server_late_joiner_first_added[slot] = 0;
 	}
 	/* (its players at the start are told apart from those of an earlier
 	machine at its index by this: network_game_server_late_joiner_loaded) */
@@ -4425,6 +4445,7 @@ static void network_game_server_start_waiting_late_joiners(
 			continue;
 		if (server->state != _network_game_server_state_ingame ||
 			!network_game_server_client_machine_is_joined_to_game(server, machine) ||
+			!machine->connection || !network_connection_active(machine->connection) ||
 			TEST_FLAG(machine->flags, _network_client_machine_level_loaded_bit) ||
 			TEST_FLAG(machine->flags, _network_client_machine_started_late_bit))
 		{
@@ -5286,6 +5307,8 @@ void network_game_server_change_game_variant(
 		server->state == _network_game_server_state_pregame);
 
 	csmemcpy(&server->game.variant, variant, sizeof(server->game.variant));
+	/* Match playlist setup before publishing a change in either direction. */
+	server->game.maximum_teams = variant->universal_variant.teams ? 2 : 1;
 	network_game_server_variant_options(&server->game.variant, &server->game.variant_options);
 
 	if (!network_game_server_send_game_data_pregame(server))
@@ -5349,6 +5372,9 @@ boolean network_game_server_remove_client_machine_from_game(
 			}
 
 			{
+				/* A new connection may claim the slot before the next frame. */
+				network_game_server_late_joiner_waiting[i] = FALSE;
+				network_game_server_late_joiner_first_added[i] = 0;
 				/* players this machine queued to join in game go with it: a
 				machine that joins later may get its index */
 				long waiting_index = 0;

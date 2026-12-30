@@ -81,6 +81,7 @@ struct network_game_server
 	unsigned long time_of_first_client_loading_completion;
 	boolean sent_start_game_message, queued_player_valid;
 	short waiting_player_count;
+	struct network_player waiting_players[MAXIMUM_NETWORK_PLAYER_COUNT];
 };
 struct network_message { word header; short type; };
 
@@ -99,6 +100,13 @@ static int budget_resets[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static int dropped[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static char drop_line[256];
 static short local_machine_index = 0;
+static int join_wait, expected_players;
+static boolean waiting_settings;
+static int settings_attempts, reject_settings, reject_begin;
+static int delta_peer_game_machine_local_players(int machine)
+{
+	return machine == 3 ? expected_players : 0;
+}
 
 static unsigned long system_milliseconds(void) { return now_milliseconds; }
 static long config_integer(const char *name)
@@ -106,7 +114,7 @@ static long config_integer(const char *name)
 	if (!strcmp(name, "network.pregame_load_timeout"))
 		return timeout_setting;
 	if (!strcmp(name, "network.late_join_wait"))
-		return 0;
+		return join_wait;
 	CHECK(0, "an unknown setting was read: %s", name);
 	return 0;
 }
@@ -153,7 +161,11 @@ static boolean network_game_server_send_message_to_client_machine(struct network
 	if (type == _message_server_switch_to_pregame)
 		machine->connection->switches_sent++;
 	if (type == _message_server_begin_game)
+	{
+		if (reject_begin)
+			return FALSE;
 		machine->connection->begins_sent++;
+	}
 	return TRUE;
 }
 static boolean network_game_server_send_message_to_all_machines(struct network_game_server *server, void *message)
@@ -172,22 +184,33 @@ static boolean network_game_server_send_game_settings_to_client_machine(struct n
 	(void)machine;
 	(void)game;
 	(void)size;
-	return TRUE;
+	settings_attempts++;
+	return !reject_settings;
 }
-static boolean network_game_server_send_game_settings_to_all_machines(struct network_game_server *server,
-	void const *game, long size)
+boolean network_game_server_send_game_settings_to_all_machines(struct network_game_server *, void const *, long);
+static unsigned long network_game_settings_update_time;
+static boolean network_game_settings_update_pending;
+static int sends[HALO_PORT_MAXIMUM_NETWORK_MACHINES], fail_slot = -1, queue_change;
+static boolean send_record(int slot)
 {
-	(void)server;
-	(void)game;
-	(void)size;
-	return TRUE;
+	sends[slot]++;
+	if (queue_change) network_game_settings_update_pending = TRUE;
+	return slot != fail_slot;
 }
+#define network_game_server_send_settings_pieces(s,m,w,n,z,o) send_record((m)->machine_index)
+#define network_game_server_settings_layout(s,m,o) sizeof(struct network_game)
+#define network_game_server_settings_refused(s,m,z) FALSE
+#define network_game_server_machine_is_loading_late(s,m) FALSE
+#define network_game_server_wire_game(g,n) (g)
+#define mcc_identity_host_settings(g,n,m) (g)
+#define mcc_identity_host_ready(n) TRUE
+#define NETWORK_GAME_SETTINGS_UPDATE_INTERVAL 250
 static boolean network_game_server_settings_waiting(struct network_game_server *server,
 	struct network_game_server_client_machine *machine)
 {
 	(void)server;
 	(void)machine;
-	return FALSE;
+	return waiting_settings;
 }
 static boolean network_game_server_client_machine_is_local(struct network_game_server *server,
 	struct network_game_server_client_machine *machine)
@@ -285,6 +308,37 @@ static boolean map_share_machine_needs_map(short machine_index)
 
 static struct network_game_server server;
 static struct network_game_server *global_network_game_server_get(void) { return &server; }
+/* Capture what the lobby publishes, before a later round can correct it. */
+#define csmemcmp memcmp
+static struct game_variant selected;
+static struct game_variant_options selected_options;
+static int publications, published_teams, published_fire;
+static boolean player_ui_game_variant_specified(struct game_variant *variant)
+{
+	*variant = selected;
+	return TRUE;
+}
+static struct game_variant_options const *player_ui_get_game_variant_options(void)
+{
+	return &selected_options;
+}
+static void game_variant_options_default(struct game_variant const *variant, struct game_variant_options *options)
+{
+	(void)variant;
+	memset(options, 0, sizeof(*options));
+}
+static boolean network_game_server_send_game_data_pregame(struct network_game_server *host)
+{
+	publications++;
+	published_teams = host->game.maximum_teams;
+	published_fire = host->game.variant_options.friendly_fire;
+	return TRUE;
+}
+#define network_game_server_get_client_machine_at_index(s,i) (&(s)->client_machines[i])
+#define network_game_server_get_client_connection(m) ((m)->connection)
+#define network_game_server_get_game(s) (&(s)->game)
+#define network_game_server_settings_size(s,m) (!waiting_settings)
+#define HALO_GAME_BROWSER 1
 #include "under_test.inc"
 
 /* ---------- the session */
@@ -397,6 +451,164 @@ int main(int argc, char **argv)
 	boolean restart = !strcmp(case_name, "coop-restart");
 	boolean campaign = restart || !strcmp(case_name, "coop-round-rules") || !strcmp(case_name, "coop-no-playlist");
 
+	CASE("isolated-settings-retry")
+	{
+		server.state = _network_game_server_state_pregame;
+		add_machine(2, TRUE);
+		add_machine(3, TRUE);
+		network_game_server_settings_machines[2].connection = &connections[2];
+		network_game_server_settings_machines[3].connection = &connections[3];
+		fail_slot = 3;
+		network_game_settings_update_pending = TRUE;
+		now_milliseconds = 1000;
+		CHECK(!network_game_server_flush_game_data_pregame(&server), "missed failed send");
+		CHECK(network_game_server_settings_owed(&server), "lost guest retry");
+		for (int tick = 1; tick <= 4; tick++)
+		{
+			now_milliseconds += 250;
+			network_game_server_settings_frame(&server);
+			network_game_server_flush_game_data_pregame(&server);
+		}
+		CHECK(sends[2] == 1 && sends[3] == 1 && settings_attempts == 1,
+			"one failed guest caused a full lobby retry");
+		CHECK(!network_game_server_settings_owed(&server), "guest retry did not clear");
+		queue_change = TRUE;
+		fail_slot = -1;
+		network_game_settings_update_pending = TRUE;
+		CHECK(network_game_server_flush_game_data_pregame(&server), "new update failed");
+		CHECK(network_game_settings_update_pending, "lost change queued during send");
+		queue_change = FALSE;
+		now_milliseconds += 250;
+		CHECK(network_game_server_flush_game_data_pregame(&server), "queued update failed");
+		CHECK(sends[2] == 3 && sends[3] == 3 && !network_game_settings_update_pending,
+			"changed settings did not reach both guests");
+		return 0;
+	}
+	CASE("settings-recovery")
+	{
+		struct network_game_server_settings_machine *pending = &network_game_server_settings_machines[3];
+		server.state = _network_game_server_state_pregame;
+		add_machine(3, TRUE);
+		pending->connection = &connections[3];
+		pending->owed = TRUE;
+		waiting_settings = TRUE;
+		network_game_server_settings_frame(&server);
+		CHECK(!settings_attempts && network_game_server_settings_owed(&server), "sent before negotiation");
+		waiting_settings = FALSE;
+		reject_settings = TRUE;
+		now_milliseconds = ~0UL - 200;
+		network_game_server_settings_frame(&server);
+		CHECK(settings_attempts == 1 && network_game_server_settings_owed(&server), "discarded failed settings");
+		now_milliseconds += 999;
+		network_game_server_settings_frame(&server);
+		CHECK(settings_attempts == 1, "retried settings every frame");
+		reject_settings = FALSE;
+		now_milliseconds++;
+		network_game_server_settings_frame(&server);
+		CHECK(settings_attempts == 2 && !network_game_server_settings_owed(&server), "settings did not recover");
+		add_machine(4, TRUE);
+		network_game_server_settings_machines[4].connection = &connections[4];
+		network_game_server_settings_sent(4, FALSE);
+		network_game_server_settings_sent(3, TRUE);
+		CHECK(network_game_server_settings_owed(&server), "one send released another guest's hold");
+		network_game_server_settings_sent(4, TRUE);
+		CHECK(!network_game_server_settings_owed(&server), "new broadcast left a stale hold");
+		pending->refused = TRUE;
+		CHECK(network_game_server_settings_owed(&server), "refused version bypassed countdown hold");
+		pending->refused = FALSE;
+		pending->owed = TRUE;
+		server.client_machines[3].connection = &connections[4];
+		network_game_server_settings_frame(&server);
+		CHECK(!pending->owed && settings_attempts == 2, "stale settings reached a reused slot");
+		return 0;
+	}
+	CASE("join-send-recovery")
+	{
+		struct network_game_server_client_machine *late = &server.client_machines[3];
+		server.state = _network_game_server_state_ingame;
+		add_machine(3, TRUE);
+		now_milliseconds = ~0UL - 400;
+		reject_settings = TRUE;
+		network_game_server_start_late_joiner(&server, late);
+		CHECK(settings_attempts == 1 && !connections[3].begins_sent, "started without settings");
+		reject_settings = FALSE;
+		reject_begin = TRUE;
+		now_milliseconds += 999;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(settings_attempts == 1, "retry every frame");
+		now_milliseconds++;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(settings_attempts == 2 && !TEST_FLAG(late->flags, _network_client_machine_started_late_bit),
+			"failed begin was lost or marked started");
+		reject_begin = FALSE;
+		waiting_settings = TRUE;
+		now_milliseconds += 1000;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(settings_attempts == 2, "retry bypassed settings hold");
+		waiting_settings = FALSE;
+		network_game_server_start_waiting_late_joiners(&server);
+		now_milliseconds += 1000;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(settings_attempts == 3 && connections[3].begins_sent == 1 &&
+			TEST_FLAG(late->flags, _network_client_machine_started_late_bit), "failed to recover exactly once");
+		add_machine(4, TRUE);
+		reject_settings = TRUE;
+		network_game_server_start_late_joiner(&server, &server.client_machines[4]);
+		connections[4].active = FALSE;
+		now_milliseconds += 1000;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(settings_attempts == 4 && !network_game_server_late_joiner_waiting[4],
+			"disconnected guest kept retrying");
+		return 0;
+	}
+	CASE("join-deadline")
+	{
+		server.state = _network_game_server_state_ingame;
+		add_machine(3, TRUE);
+		join_wait = 5;
+		now_milliseconds = ~0UL - 2000;
+		network_game_server_start_late_joiner(&server, &server.client_machines[3]);
+		now_milliseconds += 4999;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(!connections[3].begins_sent, "legacy guest released before deadline");
+		now_milliseconds++;
+		server.waiting_player_count = 1;
+		server.waiting_players[0].machine_index = 3;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(!connections[3].begins_sent, "queued player skipped");
+		server.waiting_player_count = 0;
+		network_game_server_start_waiting_late_joiners(&server);
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(connections[3].begins_sent == 1, "legacy guest did not start once after clock wrap");
+		return 0;
+	}
+	CASE("split-hint")
+	{
+		struct network_game_server_client_machine *late = &server.client_machines[3];
+		server.state = _network_game_server_state_ingame;
+		add_machine(3, TRUE);
+		join_wait = 5;
+		now_milliseconds = 0;
+		expected_players = 0;
+		network_game_server_start_late_joiner(&server, late);
+		CHECK(!connections[3].begins_sent, "unknown count skipped legacy wait");
+		expected_players = 5;
+		CHECK(network_game_server_late_joiner_expects_players(&server, 3), "invalid count trusted");
+		expected_players = 2;
+		now_milliseconds += 100;
+		network_game_server_start_late_joiner(&server, late);
+		CHECK(!connections[3].begins_sent, "second controller still missing");
+		server.game.players[4] = server.game.players[3];
+		server.game.players[4].controller_index = 1;
+		server.game.players[4].player_list_index = 4;
+		waiting_settings = TRUE;
+		network_game_server_start_late_joiner(&server, late);
+		CHECK(!connections[3].begins_sent, "hint bypassed settings");
+		waiting_settings = FALSE;
+		network_game_server_start_waiting_late_joiners(&server);
+		CHECK(connections[3].begins_sent == 1, "completed split-screen machine waited for timeout");
+		return 0;
+	}
 	missing_playlist = !strcmp(case_name, "coop-no-playlist");
 	play_a_game_with_a_late_joiner(campaign, restart);
 
@@ -416,6 +628,21 @@ int main(int argc, char **argv)
 		return 0;
 	}
 
+	CASE("variant-switch")
+	{
+		struct game_variant other = { 0 };
+		server.game.maximum_teams = 1;
+		selected.universal_variant.teams = TRUE;
+		selected_options.friendly_fire = 1;
+		network_game_server_change_game_variant(&server, &selected);
+		CHECK(publications == 1 && published_teams == 2 && published_fire == 1, "team lobby published stale rules");
+		selected_options.friendly_fire = 2;
+		network_game_server_change_game_variant(&server, &selected);
+		CHECK(publications == 2 && published_teams == 2 && published_fire == 2, "options-only update lost");
+		network_game_server_change_game_variant(&server, &other);
+		CHECK(publications == 3 && published_teams == 1 && !published_fire, "FFA inherited the team lobby");
+		return 0;
+	}
 	CASE("state-reset")
 	{
 		CHECK(playlist_calls == 1 && !strcmp(server.game.map.name, "putput"), "ordinary playlist bypassed");

@@ -969,6 +969,8 @@ static struct network_game_server_settings_machine
 {
 	struct network_connection *connection;
 	unsigned long since;
+	unsigned long failed_at;
+	boolean retry;
 	long size;
 	long options;
 	boolean owed;
@@ -1087,6 +1089,14 @@ static long network_game_server_settings_layout(
 	boolean waiting = FALSE;
 	long machine_index = NONE;
 
+	/* Bind pending MCC work to this connection even when identity is
+	 * still being prepared. Never inherit a previous occupant's retry. */
+	entry = slot == NONE ? NULL : &network_game_server_settings_machines[slot];
+	if (entry && entry->connection != connection)
+	{
+		csmemset(entry, 0, sizeof(*entry));
+		entry->connection = connection;
+	}
 	/* port: an MCC map's record goes out only with the host's content
 	identity: held (owed, network_game_server_settings_frame) until the
 	map's check is done, never sent with an all-zero one that every machine
@@ -1101,12 +1111,6 @@ static long network_game_server_settings_layout(
 		if (options)
 			*options = network_rules_host_settings_options(announce, 0);
 		return network_rules_host_settings_size(announce, 0, FALSE);
-	}
-	entry = &network_game_server_settings_machines[slot];
-	if (entry->connection != connection)
-	{
-		csmemset(entry, 0, sizeof(*entry));
-		entry->connection = connection;
 	}
 	/* (port: the host's own machine reads its server's number as it is now,
 	which a game on an MCC map changes in the lobby: delta_legacy_host_game_at) */
@@ -1288,6 +1292,17 @@ boolean network_game_server_send_game_settings_to_client_machine(
 	return network_game_server_send_settings_pieces(server, machine, game, game_size, size, options);
 }
 
+/* A failed write is not delivery. Keep the countdown hold while the
+ * current connection waits for a complete record, starting at offset 0. */
+static void network_game_server_settings_sent(long slot, boolean sent)
+{
+	struct network_game_server_settings_machine *entry = &network_game_server_settings_machines[slot];
+	entry->owed = !sent;
+	entry->retry = !sent;
+	if (!sent)
+		entry->failed_at = system_milliseconds();
+}
+
 /* port: each frame, the record to the machines it was held back from whose
 size is now known; and whether any machine in the game still waits for its
 record (the game does not start until none does) */
@@ -1299,24 +1314,32 @@ void network_game_server_settings_frame(
 	for (slot = 0; slot < MAXIMUM_NETWORK_MACHINE_COUNT; slot++)
 	{
 		struct network_game_server_client_machine *machine;
+		struct network_game_server_settings_machine *entry = &network_game_server_settings_machines[slot];
 
-		if (!network_game_server_settings_machines[slot].owed)
+		if (!entry->owed)
 			continue;
 		machine = network_game_server_get_client_machine_at_index(server, slot);
 		if (!network_game_server_client_machine_is_joined_to_game(server, machine) ||
-			network_game_server_get_client_connection(machine) != network_game_server_settings_machines[slot].connection)
+			network_game_server_get_client_connection(machine) != entry->connection)
 		{
-			network_game_server_settings_machines[slot].owed = FALSE;
+			entry->owed = entry->retry = FALSE;
 			continue;
 		}
+		if (entry->retry && system_milliseconds() - entry->failed_at < 1000UL)
+			continue;
 		if (!network_game_server_settings_size(server, machine))
 			continue;
-		network_game_server_settings_machines[slot].owed = FALSE;
+		/* A changed layout may set owed again during the send. */
+		entry->owed = FALSE;
 		if (!network_game_server_send_game_settings_to_client_machine(server, machine,
 			network_game_server_get_game(server), sizeof(struct network_game)))
 		{
-			network_event("failed to send machine #%ld its game settings", slot);
+			if (!entry->retry)
+				network_event("failed to send machine #%ld its game settings; retrying", slot);
+			network_game_server_settings_sent(slot, FALSE);
 		}
+		else
+			entry->retry = FALSE;
 	}
 }
 
@@ -1677,12 +1700,10 @@ boolean network_game_server_send_game_settings_to_all_machines(
 	wire = network_game_server_wire_game(game, &wire_size);
 	if (wire_size <= 0)
 		return FALSE;
-	/* port: to each machine (of the size it takes: network_game_server_
-	settings_size), as network_game_server_send_message_to_all_machines
-	picks them. Every machine is sent every piece even if one fails for
-	another: the others would otherwise keep the old settings (a machine
-	whose connection failed is closed, and is skipped when the update is
-	sent again) */
+	/* The record is ready. Each failed recipient owns its retry through
+	 * settings_frame. Do not rebroadcast to healthy peers or erase a new
+	 * settings change queued while sending this one. */
+	network_game_settings_update_pending = FALSE;
 	for (machine_index = 0; machine_index < MAXIMUM_NETWORK_MACHINE_COUNT; machine_index++)
 	{
 		struct network_game_server_client_machine *machine =
@@ -1707,15 +1728,17 @@ boolean network_game_server_send_game_settings_to_all_machines(
 		/* (port, this fork: refused a game of OpenCE's game types, and dropped) */
 		if (network_game_server_settings_refused(server, machine, size))
 			continue;
-		if (!network_game_server_send_settings_pieces(server, machine, wire, wire_size, size, options))
+		if (network_game_server_send_settings_pieces(server, machine, wire, wire_size, size, options))
+			network_game_server_settings_sent(machine_index, TRUE);
+		else
 		{
+			network_game_server_settings_sent(machine_index, FALSE);
 			network_event(
 				"failed to send message_server_game_settings_update message to all machines");
 			result = FALSE;
 		}
 	}
 
-	network_game_settings_update_pending = !result;
 	network_game_settings_update_time = system_milliseconds();
 
 	return result;
