@@ -3,6 +3,12 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Multiplayer score updates
+
+Win64 dispatch compiled. All 24 Win32 game_modes cases passed. mode_envelope
+injected failed, oversized and exact-fit writer results for CTF, Slayer,
+Oddball, King, Race and Bomb. Stateless fallback preserved. Live transport open.
+
 ## Infection round results
 
 Win64 infection.c compiled. All 22 Win32 game_modes cases passed, including

@@ -52,8 +52,12 @@ static int endings;
 static struct { long postgame_state; } game_engine_globals;
 #define game_engine_end_game() (game_engine_globals.postgame_state=1,++endings)
 #define game_engine TRUE
-#define game_engine_get_type() game_engine_slayer
-#define infection_enabled() TRUE
+static long engine_type=game_engine_slayer,mode_written;
+static boolean infection_mode=TRUE;
+#define game_engine_get_type() engine_type
+#define infection_enabled() infection_mode
+#define game_engine_bomb_read_network_state(...) 0
+#define game_engine_bomb_write_network_state(...) mode_written
 #define network_game_get_number_of_games_played() 3
 #define csmemcpy memcpy
 static boolean game_engine_network_state_read;
@@ -61,15 +65,15 @@ struct data_iterator { long datum_index; };
 #define data_iterator_new(it,data) ((it)->datum_index=NONE)
 #define data_iterator_next(it) (++(it)->datum_index<2)
 #define game_engine_ctf_read_network_state(...) 0
-#define game_engine_ctf_write_network_state(...) 0
+#define game_engine_ctf_write_network_state(...) mode_written
 #define game_engine_slayer_read_network_state(...) 0
-#define game_engine_slayer_write_network_state(...) 0
+#define game_engine_slayer_write_network_state(...) mode_written
 #define game_engine_king_read_network_state(...) 0
-#define game_engine_king_write_network_state(...) 0
+#define game_engine_king_write_network_state(...) mode_written
 #define game_engine_oddball_read_network_state(...) 0
-#define game_engine_oddball_write_network_state(...) 0
+#define game_engine_oddball_write_network_state(...) mode_written
 #define game_engine_race_read_network_state(...) 0
-#define game_engine_race_write_network_state(...) 0
+#define game_engine_race_write_network_state(...) mode_written
 
 #define match_vassert(...) ((void)0)
 #define game_engine_clear_goal_position(...) ((void)0)
@@ -300,6 +304,19 @@ int main(int argc,char **argv)
    infection_did_player_win(1)==0&&infection_get_player_score(0,_get_score_team)==1,"timeout result");
   players[0].network_player_data.name[0]='B';
   CHECK(infection_did_player_win(0)==NONE&&infection_get_player_score(0,_get_score_individual)==0,"slot reuse");
+ } else CASE("mode_envelope") {
+  /* Inject each writer result at the native dispatch boundary. */
+  byte packet[2*sizeof(long)];
+  infection_mode=FALSE;
+  for(engine_type=game_engine_ctf;engine_type<=game_engine_bomb;engine_type++){
+   mode_written=0;
+   CHECK(!game_engine_write_network_state(packet,sizeof(packet)),"missing scores sent as postgame");
+   mode_written=sizeof(long);
+   CHECK(!game_engine_write_network_state(packet,sizeof(packet)-1),"oversized state");
+   CHECK(game_engine_write_network_state(packet,sizeof(packet))==sizeof(packet),"exact fit");
+  }
+  engine_type=game_engine_stub;
+  CHECK(game_engine_write_network_state(packet,sizeof(packet))==sizeof(long),"stateless mode");
  } else CASE("infection_wire") {
   byte live[sizeof(long)+sizeof(infection.state)],final[sizeof(live)];
   infection_fixture=TRUE;
