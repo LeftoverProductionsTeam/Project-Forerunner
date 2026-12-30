@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Extraction debrief account handoff
+
+Reproduced a second account inheriting a pending escape phase on the same player slot. Close the original run before dropping its squad operation. Seven native fixture cases passed including a failed bank write, changed owner at debrief, recovery of the original item, one squad completion and no repeat on another debrief. Identity and storage were simulated. Live authenticated restart remains open.
+
 ## Dedicated game type conversion
 
 Switching between CTF, Slayer, King, Oddball and Race exposes incompatible tables, including empty headers. Explicitly commenting out the old settings keeps them recoverable. All 29 UI logic cases passed. Native Win32 server_toml readback of 20 directed editor conversions matched the new base, engine, mode rule and retained time limit. Simulated form handlers passed conflict recovery. No installed or multiplayer claim.

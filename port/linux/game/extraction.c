@@ -1086,23 +1086,23 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 		extraction_block(run, blocked);
 		return FALSE;
 	}
-	if (memcmp(run->owner, owner, GEAR_ID_BYTES))
+	/* Account changes can reuse the same player datum. Close the old
+	 * session before clearing its squad and operation, so a pending
+	 * escape keeps the original owner's receipt and retry context. */
+	if (run->gear.opened && memcmp(run->owner, owner, GEAR_ID_BYTES))
+	{
+		long player_index = run->player;
+		extraction_run_close(run);
+		run->player = player_index;
+	}
+	else if (memcmp(run->owner, owner, GEAR_ID_BYTES))
 	{
 		run->squad = NONE; run->squad_operation = 0;
 		run->discard_deadline = 0;
 		run->stash_preview = FALSE; run->gear_browser = FALSE; run->gear_sale_at = 0;
 		run->hud_bank.page = _extraction_bank_closed;
-		if (run->gear.opened)
-		{
-			run->overshields = run->camouflage = 0;
-			run->overshield_active = FALSE;
-		}
 		memset(&run->report, 0, sizeof(run->report));
 		run->report_page = 0; run->statistics_started = FALSE;
-	}
-	if (run->gear.opened && memcmp(run->owner, owner, GEAR_ID_BYTES))
-	{
-		gear_lose(&run->gear); gear_close(&run->gear);
 	}
 	if (!run->gear.opened)
 	{

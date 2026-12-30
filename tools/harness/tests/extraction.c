@@ -2033,6 +2033,7 @@ int main(int argc,char **argv)
    }
    scenario.hs_scripts.count=6;
   }
+  if(!strcmp(case_name,"squad-reconnect-deferred-escrow-account"))strcpy(names[2].name,"extraction_debrief");
   if(!strcmp(case_name,"squad-duplicate"))strcpy(names[10].name,names[9].name);
   if(!strcmp(case_name,"squad-alias"))control_handles[6]=control_handles[5];
   if(!strcmp(case_name,"squad-missing"))control_handles[6]=NONE;
@@ -2116,6 +2117,22 @@ int main(int argc,char **argv)
    publish_failure=TRUE;units[1].object.position.x=0;advance(1);
    CHECK(run(1)->phase==_extraction_settling&&!weapon_try_and_get(a)&&!squad_wakes[0],
          "reconnect fixture did not reach durable escape escrow");
+   if(!strcmp(case_name,"squad-reconnect-deferred-escrow-account")) {
+    byte previous[GEAR_ID_BYTES];
+    memcpy(previous,run(1)->owner,sizeof(previous));
+    remote_account[0]++;touch(2,1);
+    CHECK(!run(1)->gear.opened||memcmp(previous,run(1)->owner,sizeof(previous)),
+          "new account still using previous owner's session");
+    CHECK(run(1)->phase==_extraction_hub&&!run(1)->gear.record.count&&
+          !run(1)->squad_operation&&!run(1)->report.ready,"new account inherited the previous escape");
+    publish_failure=FALSE;
+    remote_account[0]--;touch(2,1);advance(1);
+    CHECK(run(1)->gear.record.count==1&&squad_wakes[0]==1&&!squad_aborts[0],
+          "returning owner lost escrow or its squad completion");
+    touch(2,1);advance(1);
+    CHECK(run(1)->gear.record.count==1&&squad_wakes[0]==1,"repeated debrief duplicated settlement");
+    extraction_reset();return 0;
+   }
    if(churn) {
     newcomer.squad=1;
     for(i=0;i<2*NUMBEROF(extraction.squad_choices);i++) {
