@@ -42,6 +42,7 @@ without a display to wait for, and its exits.
 #if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #define SPARK_PAIR_CHECK
 #include "ark_component.h"
+#include "steam_workshop.h"
 #include "mcc_manifest.h"
 extern int ui_map_list_validate_spark_pair(char const *path);
 extern int pathtrace_provider_has_mask_binding(void);
@@ -249,21 +250,49 @@ static void print_spark_capabilities(void)
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "id", "stubbs");
 	server_json_string(&json, "support", "experimental_pack");
+	const char *stubbs_problem = platform_stubbs_discovery_problem();
+	server_json_boolean(&json, "ui_header_supported", !stubbs_problem);
+	if (stubbs_problem)
+		server_json_string(&json, "file_problem", stubbs_problem);
 	server_json_object_end(&json);
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "id", "reach");
 	server_json_string(&json, "support", "reserved");
-	server_json_string(&json, "mcc_marker", "haloreach/maps/shared.map");
+	server_json_string(&json, "mcc_marker", STEAM_REACH_MARKER);
+	server_json_boolean(&json, "mcc_marker_present", steam_workshop_reach_detected());
 	server_json_object_end(&json);
 	server_json_array_end(&json);
 	/* A companion is not a native compiler or a CE network endpoint. */
+	const char *ark_base = SDL_GetBasePath();
+	const char *package_error = ark_package_problem(ark_base, 0);
+	const char *companion_error = package_error ? package_error : ark_package_problem(ark_base, 1);
+	/* An incomplete companion blocks ODST. Only an absent executable
+	 * permits its Nightly fallback. Map assets are checked separately. */
+	int odst_companion = !package_error && ark_companion_present(ark_base);
+	int odst_ready = !package_error && (!odst_companion || !companion_error);
 	server_json_array_begin(&json, "compatibility_components");
 	for (int game = 0; game < ARK_GAME_COUNT; ++game)
 	{
 		server_json_object_begin(&json, NULL);
+		struct ark_mcc_inventory inventory = {0};
+		int is_odst = !strcmp(ark_games[game].mode, "halo3odst");
+		if (is_odst || !strcmp(ark_games[game].mode, "halo3"))
+			ark_mcc_inventory_read(ark_base, is_odst, &inventory);
+		server_json_boolean(&json, "package_verified", !package_error);
+		if (package_error)
+			server_json_string(&json, "package_problem", package_error);
 		server_json_string(&json, "title", ark_games[game].title);
 		server_json_string(&json, "mode", ark_games[game].mode);
 		server_json_string(&json, "formats", ark_games[game].formats);
+		if (!strcmp(ark_games[game].mode, "s"))
+		{
+			const char *marker = ark_shadowrun_marker(ark_base);
+			server_json_boolean(&json, "ui_cache_present", marker != NULL);
+			if (marker)
+				server_json_string(&json, "ui_cache_path", marker);
+			else
+				server_json_string(&json, "file_problem", "Add prototype maps including ui.map under Ark/assets_shadowrun/maps.");
+		}
 		if (ark_games[game].disc)
 		{
 			server_json_string(&json, "mode_mcc", ark_games[game].mcc);
@@ -273,6 +302,9 @@ static void print_spark_capabilities(void)
 			 * Never advertise it as the default or as a CE simulation. */
 			int h2 = !strcmp(ark_games[game].mode, "halo2");
 			server_json_object_begin(&json, "preview_component");
+			server_json_boolean(&json, "package_verified", !companion_error);
+			if (companion_error)
+				server_json_string(&json, "package_problem", companion_error);
 			server_json_string(&json, "setting", "launcher.ark_preview");
 			server_json_boolean(&json, "default", 0);
 			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
@@ -354,6 +386,10 @@ static void print_spark_capabilities(void)
 		}
 		if (ark_games[game].join_label)
 		{
+			/* Setup always runs Nightly. Play and Join never silently fall back. */
+			int preview = config_boolean("launcher.ark_preview");
+			server_json_string(&json, "selected_route", preview ? "preview_component" : "nightly");
+			server_json_boolean(&json, "route_verified", preview ? !companion_error : !package_error);
 			server_json_string(&json, "experimental_join_action", ark_games[game].join_label);
 			server_json_string(&json, "join_input", "clipboard_ipv4_or_hostname_with_port");
 		}
@@ -361,6 +397,9 @@ static void print_spark_capabilities(void)
 		{
 			server_json_string(&json, "offline_lives_setting", "launcher.odst_firefight_lives");
 			server_json_object_begin(&json, "offline_component");
+			server_json_boolean(&json, "package_verified", !companion_error);
+			if (companion_error)
+				server_json_string(&json, "package_problem", companion_error);
 			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
 			server_json_string(&json, "revision", ARK_ODST_REVISION);
 			server_json_integer(&json, "patch_level", ARK_ODST_PATCH_LEVEL);
@@ -410,6 +449,11 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "title", ark_odst_arenas[a].title);
 				server_json_integer(&json, "insertion", ark_odst_arenas[a].insertion);
 				server_json_integer(&json, "start_insertion", ark_odst_arenas[a].start);
+				server_json_boolean(&json, "package_allows_start", odst_ready &&
+					(odst_companion || !ark_alpha_site((int)a)));
+				server_json_boolean(&json, "files_verified", !inventory.arenas[a]);
+				if (inventory.arenas[a])
+					server_json_string(&json, "file_problem", inventory.arenas[a]);
 				if (ark_alpha_site((int)a))
 				{
 					server_json_boolean(&json, "requires_offline_component", 1);
@@ -424,6 +468,32 @@ static void print_spark_capabilities(void)
 			int odst = !strcmp(ark_games[game].mode, "halo3odst");
 			const struct ark_mission *missions = odst ? ark_odst_missions : ark_h3_missions;
 			int count = odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT;
+			int use_companion = odst ? odst_companion : config_boolean("launcher.ark_preview");
+			int route_ready = odst ? odst_ready : (use_companion ? !companion_error : !package_error);
+
+			server_json_object_begin(&json, "direct_mcc_files");
+			server_json_boolean(&json, "shared_verified", !inventory.shared_problem);
+			server_json_boolean(&json, "level_verified", inventory.level_verified);
+			server_json_boolean(&json, "campaign_verified", inventory.campaign_verified);
+			if (inventory.selected_root)
+			{
+				server_json_string(&json, "selected_root", inventory.selected_root);
+				server_json_boolean(&json, "nested_maps", inventory.nested_maps);
+			}
+			if (inventory.shared_problem)
+				server_json_string(&json, "shared_problem", inventory.shared_problem);
+			server_json_array_begin(&json, "ark_relative_roots");
+			for (const char *const *dir = ark_mcc_roots(odst); *dir; ++dir)
+				server_json_string(&json, NULL, *dir);
+			server_json_array_end(&json);
+#if HALO_MCC
+			server_json_string(&json, "steam_fallback", ark_mcc_steam_maps(odst));
+#endif
+			server_json_string(&json, "selection", "Check each root then its maps subfolder. First MCC shared cache with a recognized level wins. Never combine roots.");
+			server_json_string(&json, "validation", "Menu and join need a complete level in the selected folder. Direct missions and arenas require complete MCC shared.map, campaign.map and <scenario>.map in that folder. Match the internal cache name to the file stem ignoring case and verify the declared size.");
+			if (odst)
+				server_json_string(&json, "alpha_site_info", ARK_ALPHA_SITE_INFO);
+			server_json_object_end(&json);
 
 			server_json_object_begin(&json, "frame_lighting");
 			server_json_string(&json, "bloom_setting", "launcher.halo3_bloom");
@@ -450,11 +520,17 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "reload", "Next Select Game launch. No map edit or LiveLink write. Independent of shared graphics preferences.");
 			server_json_object_end(&json);
 			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");
+			const char *players = config_string("launcher.ark_campaign_players");
 			server_json_object_begin(&json, "direct_campaign_players");
+			server_json_string(&json, "selected_players", players ? players : "1");
 			server_json_string(&json, "setting", "launcher.ark_campaign_players");
 			server_json_string(&json, "entry", "Play > Select Game > MCC Campaign Players");
 			server_json_string(&json, "environment", "HALO_H3_COOP_PLAYERS");
 			server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
+			server_json_string(&json, "selected_route", use_companion ?
+				(odst ? "offline_component" : "preview_component") : "nightly");
+			server_json_boolean(&json, "route_verified", route_ready);
+			server_json_boolean(&json, "package_allows_split_screen", route_ready && use_companion);
 			server_json_string(&json, "serialization", "Launcher TOML string from 1 to 4. No cache or sidecar fields.");
 			server_json_integer(&json, "default", 1);
 			server_json_integer(&json, "max_local_players", 4);
@@ -469,6 +545,10 @@ static void print_spark_capabilities(void)
 			{
 				server_json_object_begin(&json, "local_difficulty");
 				server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
+			server_json_string(&json, "selected_route", use_companion ?
+				(odst ? "offline_component" : "preview_component") : "nightly");
+			server_json_boolean(&json, "route_verified", route_ready);
+				server_json_boolean(&json, "package_allows_difficulty", route_ready && use_companion);
 				server_json_string(&json, "setting", "launcher.ark_local_difficulty");
 				server_json_string(&json, "default", "normal");
 				server_json_string(&json, "values", "easy|normal|heroic|legendary");
@@ -491,6 +571,10 @@ static void print_spark_capabilities(void)
 			}
 			server_json_object_begin(&json, "solo_restart");
 			server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
+			server_json_string(&json, "selected_route", use_companion ?
+				(odst ? "offline_component" : "preview_component") : "nightly");
+			server_json_boolean(&json, "route_verified", route_ready);
+			server_json_boolean(&json, "package_allows_restart", route_ready && use_companion);
 			server_json_string(&json, "revision", ARK_ODST_REVISION);
 			server_json_string(&json, "entry", "Title basic menu > Restart Solo");
 			server_json_string(&json, "formats", "Installed MCC story levels in this title's campaign list. Excludes cinematics.");
@@ -508,9 +592,25 @@ static void print_spark_capabilities(void)
 				server_json_object_begin(&json, NULL);
 				server_json_string(&json, "scenario", missions[m].id);
 				server_json_string(&json, "title", missions[m].title);
-				server_json_integer(&json, "max_local_players", ark_mission_local_limit(&missions[m]));
+				server_json_boolean(&json, "files_verified", !inventory.missions[m]);
+				if (inventory.missions[m])
+					server_json_string(&json, "file_problem", inventory.missions[m]);
+				int limit = ark_mission_local_limit(&missions[m]);
+				int requires_companion = odst && ark_mission_requires_companion(&missions[m]);
+				server_json_integer(&json, "max_local_players", limit);
+				server_json_integer(&json, "package_player_limit", !route_ready ? 0 :
+					use_companion ? limit : requires_companion ? 0 : 1);
+				const char *issue = ark_campaign_selection_problem(&missions[m], players, odst,
+					use_companion, use_companion && route_ready);
+				if (!route_ready)
+					issue = use_companion ? companion_error : package_error;
+				else if (!issue)
+					issue = inventory.missions[m];
+				server_json_boolean(&json, "selection_ready", !issue);
+				if (issue)
+					server_json_string(&json, "selection_problem", issue);
 				server_json_boolean(&json, "playable", ark_mission_playable(&missions[m]));
-				if (odst && !strcmp(missions[m].id, "sc130"))
+				if (requires_companion)
 					server_json_boolean(&json, "requires_offline_component", 1);
 				server_json_object_end(&json);
 			}
@@ -518,6 +618,10 @@ static void print_spark_capabilities(void)
 		}
 		if (!strcmp(ark_games[game].mode, "halo2"))
 		{
+			const char *support_issue = ark_halo2_steam_problem();
+			server_json_boolean(&json, "steam_mcc_support_files_present", !support_issue);
+			if (support_issue)
+				server_json_string(&json, "steam_mcc_support_problem", support_issue);
 			server_json_string(&json, "experimental_menu_setting", "launcher.halo2_extended_menu");
 			server_json_string(&json, "campaign_levels_setting", "launcher.halo2_all_levels");
 			server_json_string(&json, "campaign_levels_environment", "HALO_H2_ALL_LEVELS");

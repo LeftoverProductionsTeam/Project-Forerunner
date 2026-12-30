@@ -1,5 +1,38 @@
 # Spark–Forerunner integration contract status
 
+## Direct MCC party selection
+
+For Windows Halo 3 and ODST query --spark-capabilities 1. On builds with direct_campaign_players.selected_players (launcher.ark_campaign_players TOML string, 1 through 4, default 1), read mcc_campaign[].selection_ready for that selection. False includes selection_problem with a package path, player guidance or file diagnostic. Absent fields mean unknown. Cinematics can be selected solo without being playable starts. Requery after changing the launcher profile or installation. Local preflight only, no map writes, LiveLink, online seats, controller detection or proof of gameplay.
+
+## Ark direct MCC file selection
+
+On private Win64 builds exposing `direct_mcc_files.shared_verified` through `--spark-capabilities 1`, false includes `shared_problem` of `installation` (no selected root) or `shared.map` (incomplete or mismatched). Missing fields mean unknown. True covers only the selected shared cache and presence of a recognized level file. For menu and join readiness also check `level_verified`.
+
+For Halo 3 and ODST MCC, private Win64 45264b102c71-dirty.14455c3b167a adds read-only discovery fields. `selected_root` names an entry in `ark_relative_roots` beneath Ark or `steam` for the resolved Steam fallback. Append /maps only if `nested_maps` is true. No selected folder omits both fields. Selection precedes integrity checks and is independent of gameplay. `campaign_verified` requires complete shared.map and campaign.map in that folder. Check each mission separately. Older responses without these fields give no additional evidence. Query again after any installation change. No edits, network authority or restart required.
+
+ True requires at least one recognized level with an intact MCC header, matching internal name and declared length in that same folder. Absent means unknown. Also check the selected package, mission or arena separately. Read-only discovery on request, no profile writes, LiveLink edits or multiplayer authority implied.
+
+Halo 3 and ODST report `compatibility_components[].direct_mcc_files`. Resolve each `ark_relative_roots` entry beneath Ark, checking the directory then its maps subfolder before the next entry. Try `steam_fallback` relative to MCC last when present. The first MCC shared header with a recognized level selects the folder. For explicit Halo 3 MCC Play and Join, require a complete shared.map and at least one verified level. A missing campaign.map alone does not block multiplayer. Direct mission and arena starts also require complete campaign and scenario caches. Auto and Xbox 360 selection retain their own discovery paths. The 32-byte internal name at MCC header offset 0xc0 must match the requested stem ignoring case, with a terminating NUL. Do not fill gaps from another installation. ODST Alpha Site also requires `alpha_site_info` relative to that folder. These are read-only search rules for the next launch, not evidence of installation or live editing.
+
+## Ark package verification
+
+On Windows, read `package_verified` on each compatibility component and its
+`preview_component` or `offline_component` when present. Missing fields mean
+unknown on older runtimes. A false result names the first absent, unreadable
+or mismatched relative file in `package_problem`. Restore that file from the
+matching distribution and query again. The nested result requires the base
+package too. Check it before offering direct local split screen. The declared
+mission player limit is a capability ceiling. Game files, build selection,
+controllers and actual gameplay require separate checks.
+
+## Ark documentation hashes (private Win64 build)
+
+Discovery v1 compatibility_components for Ark may include license_sha256
+and notices_sha256 together. They identify Ark/LICENSE.txt and
+Ark/THIRD-PARTY-NOTICES.txt. Compare both across modes and against
+the installed files. Older catalogs omit both. The nested companion
+notices_sha256 still identifies Ark/odst/THIRD-PARTY-NOTICES.txt only.
+
 ## CE private game rotations
 
 Check `--spark-authoring` for `custom_mode.gametype_rotation`. Requires
@@ -224,6 +257,15 @@ the same edited cache and Preview 65. No new controls or file format.
 Preview 64 skips unused ranges between MCC Halo 3 page requests when
 an existing restart point is available. Use preview_component.patch_level
 and the verified executable hash. No format, authoring or protocol change.
+Win64 discovery v1, experimental Shadowrun mode `s` only. Read optional
+`ui_cache_present` independently of `package_verified`. When true,
+`ui_cache_path` is the first nonempty regular `maps/ui.map` file under
+`Ark/assets_shadowrun`, `Ark/assets_shadowrun_2005` or `Ark/assets_shadowrun_r6`
+in that order. False includes `file_problem`. Missing field means unknown.
+This read-only marker does not validate the cache contents or confer gameplay,
+networking, editing or compilation support. Requery after installing files.
+Select Game rechecks on launch. No serialized setting or live edit.
+
 Build stamp 4 and the official default runtime are unchanged.
 
 On Windows x64, Vulkan World Tracing accepts the existing native
@@ -289,6 +331,15 @@ the server's isolated data root. Set `HALO_DEDICATED_PUBLIC=0` and
 `HALO_NET_ONLINE=0` for LAN-only testing. No new public hosting or
 cross-edition claims. This setting does not apply to listen hosts,
 ODST, Halo CE or the default Nightly.
+
+Win64 discovery v1 exposes optional selected_route and route_verified on
+the Halo 2 and Halo 3 compatibility components for ordinary Play and
+Join by IP. Read the top-level path, revision and SHA256 for nightly or
+the nested preview_component values for preview_component. Missing means
+unknown. False means inspect package_problem on the selected package.
+Changing launcher.ark_preview in launcher settings applies on the next launch.
+Disc setup always uses Nightly. These fields do not validate maps or a remote
+host and supply no live edits, multiplayer authority or map serialization.
 
 ## Ark Preview 57 — multiplayer build matching
 
@@ -1112,7 +1163,27 @@ are involved.
   play. Check the normalized name, engine and score in the host log on each
   restart. There is no guest copy or live file synchronization.
 * In Windows game discovery, read `direct_campaign_players` and per-scenario
-  `mcc_campaign[].max_local_players`. Set `launcher.ark_campaign_players`
+  `mcc_campaign[].max_local_players` for design limits. When present, use
+  `direct_campaign_players.selected_route` (nightly, preview_component or
+  offline_component), `route_verified` and each mission's `package_player_limit`
+  (0 unavailable, 1 solo, 4 local maximum). A verified Nightly alone cannot
+  enable companion features. Check `direct_campaign_players.package_allows_split_screen`,
+  `local_difficulty.package_allows_difficulty` and `solo_restart.package_allows_restart`
+  when present. Older builds require a verified route matching each feature's
+  `component`. Restart also requires a saved mission. Check each ODST
+  `offline_firefight_arenas[].package_allows_start` separately. These describe
+  executable and notice checks only. Verify maps, insertion metadata and
+  controllers separately. For direct starts, also require `files_verified`
+  when present on each campaign or arena row. This checks header family,
+  declared length, scenario name, shared and campaign caches and Alpha Site
+  insertion metadata. A false result includes `file_problem` naming
+  `installation` (no recognized folder), `shared.map`, `campaign.map`,
+  `scenario` (check the row's scenario.map) or `info/sc130.mapinfo`.
+  Refresh after installing or correcting files. No map writes, LiveLink or
+  online authority are involved. Older runtimes omit these fields.
+  A partial ODST companion requires repair. An absent
+  one permits Nightly except for Alpha Site. Query again with the launch
+  config after changing builds. Set `launcher.ark_campaign_players`
   to a string from `"1"` (solo) through `"4"`. For split screen select
   Halo 3 Preview or offline ODST with matching executable and notices.
   This selects controllers for a direct playable MCC campaign start.
@@ -1718,7 +1789,7 @@ version negotiation and host authority apply. No Ark protocol translation.
 
 ### Reach discovery on Win64
 
-In builds reporting the reserved `reach` entry in `--spark-capabilities 1` under `game_runtimes`, `mcc_marker` is a relative Steam content hint. Maps shows detection on refresh. A marker cannot establish cache validity or installation completeness. No launch, compilation, serialization, live edits or network authority are available. Do not route these files to CE. Explicit Reach modes return a configuration error.
+In builds reporting the reserved `reach` entry in `--spark-capabilities 1` under `game_runtimes`, `mcc_marker` is a relative Steam content hint. The optional boolean mcc_marker_present reports whether a nonempty shared.map file was found in any discovered Steam MCC library. Omission means unknown. Maps and discovery use the same check. Refresh Maps or rerun discovery after an install. A marker cannot establish cache validity or installation completeness. No launch, compilation, serialization, live edits or network authority are available. Do not route these files to CE. Explicit Reach modes return a configuration error.
 
 ### Private ordered campaign playtests on Win64
 
@@ -1822,7 +1893,13 @@ Exit 0 means the structures were read. Exit 3 indicates missing or incompatible
 data. Neither outcome authorizes compilation, playtest, editing or networking.
 Selecting HALO 2 MAPS in the Win64 picker inspects metadata only, without importing
 assets or changing the active pack. Stubbs requires the owner's compatible
-maps_stubbs pack. Its compatibility path is experimental. No native Halo 2
+maps_stubbs pack. Its compatibility path is experimental.
+Win64 discovery v1 now includes optional `game_runtimes` Stubbs
+`ui_header_supported` for the data root's maps_stubbs/ui.map. Missing means
+unknown. False carries a file_problem for missing, invalid or PC data. True
+checks the v5 build 400 header only, not the full cache, Halo Xbox prerequisite
+or other levels. Supply original files and query again before launch. There
+is no serialized override, network authority, compiler or live-edit operation. No native Halo 2
 runtime, Stubbs engine, or corresponding live editor adapter is advertised.
 
 #### Optional Windows compatibility component
@@ -1839,7 +1916,7 @@ Only the pinned ChupathingyCE Win64 component 0b53ca82180a is supported.
 | Halo 2 | halo2 | Installed MCC or extracted original Xbox maps |
 | Halo 3 | halo3 | Installed MCC or extracted Xbox 360 maps |
 | Halo 3 ODST | halo3odst | MCC maps including shared.map and an ODST scenario, offline alpha |
-| Shadowrun | s | Owner-supplied prototype maps with ui.map |
+| Shadowrun | s | Owner-supplied prototype maps with a nonempty ui.map |
 
 Use Select Game from the main menu or Switch Game from pause. On selection
 the launcher hands off to the indicated component in Ark with private
@@ -1871,6 +1948,8 @@ Select Auto or the host's file set. Copy an IPv4 address with optional
 port or a host name with an explicit port from 1 through 65535. Activate
 Join to read the clipboard. URLs and native IPv6 endpoints are unsupported.
 The launcher passes HALO_CONNECT privately to the pinned Ark child.
+IPv4-mapped literals become dotted IPv4. Octets and ports use decimal.
+Host names retain a single explicit DNS root dot. Empty labels are invalid.
 The component may save the address in its own Direct IP history.
 Ordinary starts clear inherited direct joins and title redirects.
 No editor clipboard read, live edit, profile transfer or map serialization.
@@ -11544,3 +11623,13 @@ in the client only. Consult layer_gloss for native senv cutout behavior.
 Keep detail alpha separate from base coverage. Rebuild and reopen after
 tag edits. No LiveLink bitmap write. At play time, "layer gloss unavailable"
 means the provider retained detail colors without the gloss extension.
+
+### Halo 2 Steam support files
+On Win64 query --spark-capabilities 1 and find mode halo2 in compatibility_components.
+Optional steam_mcc_support_files_present checks one Steam halo2/h2_maps_win64_dx11 folder.
+False supplies steam_mcc_support_problem with installation or the first missing or
+unrecognized shared.map, mainmenu.map, single_player_shared.map or textures.dat.
+Map checks inspect header identity, footer and chunk table bounds. Updated discovery also checks expanded size, chunk count and individual stored or compressed ranges against the file and table. Payloads are not decompressed. Textures must be nonempty. Absent means unknown.
+Refresh after installation. No writes, live edits, network authority or map build.
+Local and Xbox sets remain independent. This inventory alone cannot establish
+campaign readiness, component selection or support for a specific level.

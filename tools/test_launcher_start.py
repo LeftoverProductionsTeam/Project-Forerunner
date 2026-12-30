@@ -224,7 +224,7 @@ def test_stubbs_pc_file_admission_and_mode_priority(tmp_path):
     src = ROOT / "port/linux/src"
     files = (src / "xbox_files.c").read_text()
     platform = (src / "sdl_platform.c").read_text()
-    detector = files.index("int platform_stubbs_pc_maps(")
+    detector = files.index("const char *platform_stubbs_ui_problem(")
     selection = platform.index("static int stubbs_mode_wanted(")
     source = tmp_path / "stubbs.c"
     source.write_text(r"""
@@ -239,6 +239,9 @@ def test_stubbs_pc_file_admission_and_mode_priority(tmp_path):
 #define SDL_strcasecmp strcasecmp
 #endif
 #define XBOX_MAP_VERSION 5
+#define STUBBS_PC_MAPS_WANTED "pc"
+#define STUBBS_UI_INVALID "invalid"
+#define STUBBS_UI_MISSING "missing"
 #define HALO_LAUNCHER 1
 static const char *pack, *saved, *args[4];
 static int posix_command_line_argument(int i, char *out, size_t size) {
@@ -268,7 +271,8 @@ int main(void) {
     pack = "stubbs";
     args[1] = "--mode"; args[2] = "vanilla";
     assert(!stubbs_mode_wanted());
-    return platform_stubbs_pc_maps(".") ? 1 : 0;
+    const char *problem = platform_stubbs_ui_problem(".");
+    return !problem ? 0 : !strcmp(problem,"pc") ? 1 : !strcmp(problem,"invalid") ? 2 : 3;
 }
 """)
     program = tmp_path / "stubbs.exe"
@@ -279,25 +283,29 @@ int main(void) {
     def check(expected):
         assert subprocess.run([program], cwd=tmp_path, timeout=5).returncode == expected
 
-    check(0)
+    check(3)
     data = bytearray(0x1000)
     data[:4] = b"daeh"
     data[4:8] = (5).to_bytes(4, "little")
     data[8:12] = len(data).to_bytes(4, "little")
     ui.write_bytes(data)
     check(1)
-    for start, value in ((0x40, b"400"), (8, (0x2000).to_bytes(4, "little")), (4, b"\x07"), (0, b"bad!")):
+    data[0x40:0x43] = b"400"
+    data[8:12] = (0x3000).to_bytes(4, "little")
+    ui.write_bytes(data)
+    check(0)
+    for start, value in ((0x40, b"401"), (8, bytes(4)), (4, b"\x07"), (0, b"bad!")):
         changed = data.copy()
         changed[start:start+len(value)] = value
         ui.write_bytes(changed)
-        check(0)
+        check(2)
     ui.write_bytes(data[:0x40])
-    check(0)
-    guard = platform[platform.index("if (stubbs_mode_wanted()"):platform.index("platform_maps_folder_check(&maps);")]
+    check(2)
+    guard = platform[platform.index("const char *stubbs_problem = stubbs_mode_wanted()"):platform.index("platform_maps_folder_check(&maps);")]
     assert "launcher_open_on_maps();" in guard and "exit(EXIT_FAILURE);" in guard
-    assert '!platform_stubbs_pc_maps(launcher.root)' in body("static void modes_find(void)\n{")
-    assert "STUBBS_PC_MAPS_WANTED" in body("static void build_rows(void)")
-    assert "STUBBS_PC_MAPS_WANTED" in body("static void play(void)\n{")
+    assert 'platform_stubbs_ui_problem(launcher.root)' in body("static void modes_find(void)\n{")
+    assert "mode->problem" in body("static void build_rows(void)")
+    assert "platform_stubbs_ui_problem" in body("static void play(void)\n{")
 
 
 def test_ark_direct_join_accepts_only_server_addresses(tmp_path):
@@ -348,16 +356,18 @@ def test_ark_alpha_site_requires_its_own_arena_metadata(tmp_path):
 #include "ark_component.h"
 #define PATH_SIZE 1024
 #define SDL_IOStream FILE
-#define SDL_IOFromFile fopen
+static FILE *open_metadata(const char *path, const char *mode) {
+    return fopen(!strcmp(path, "./info/sc130.mapinfo") ? "sc130.mapinfo" : path, mode);
+}
+#define SDL_IOFromFile open_metadata
 #define SDL_ReadIO(stream, buffer, size) fread(buffer, 1, size, stream)
 #define SDL_CloseIO fclose
 """ + body("static int ark_alpha_site_info(const char *folder)") + r"""
-int main(void) { return ark_alpha_site_info(".") ? 0 : 1; }
+int main(int argc, char **argv) { return ark_alpha_site_info(argc > 1 ? argv[1] : ".") ? 0 : 1; }
 """)
     exe = tmp_path / "mapinfo.exe"
     subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(exe), str(source)], check=True)
-    metadata = tmp_path / "info/sc130.mapinfo"
-    metadata.parent.mkdir()
+    metadata = tmp_path / "sc130.mapinfo"
 
     def check(expected):
         assert subprocess.run([str(exe)], cwd=tmp_path, timeout=5).returncode == expected
@@ -379,6 +389,17 @@ int main(void) { return ark_alpha_site_info(".") ? 0 : 1; }
         edited[offset] = replacement
         metadata.write_bytes(edited)
         check(1)
+
+
+    # Every active Firefight sibling contributes to Ark's shared BSP mask.
+    # A campaign-only row with the same zone must not suppress Alpha Site.
+    for index in (0, 8):
+        sibling = 0x1160 + index * 0xf10
+        for enabled, flags, expected in [(1, 0, 0), (0, 1, 0), (1, 3, 1)]:
+            edited = data.copy()
+            edited[sibling:sibling+4] = bytes([enabled, flags, 0, 6])
+            metadata.write_bytes(edited)
+            check(expected)
 
 
 def test_ark_halo3_reticle_control():
@@ -405,8 +426,9 @@ def test_ark_halo3_reticle_control():
 
 def test_ark_odst_local_lobby_help_is_component_specific():
     find = body("static void modes_find(void)\n{")
-    assert "launcher.ark_odst_available = launcher.ark_available &&" in find
-    assert '"%sArk/" ARK_ODST_EXE, base) > 0 && SDL_GetPathInfo(path, NULL)' in find
+    assert "launcher.ark_available = installed && !launcher.ark_missing" in find
+    assert "ark_package_check(base, 0, 0)" in find and "ark_package_check(base, 1, 0)" in find
+    assert "launcher.ark_odst_available = !launcher.ark_missing" in find
     rows = body("static void build_rows(void)")
     title = rows[rows.index("row_add(_action_play_ark,"):rows.index("row_add(_action_ark_mission,")]
     lobby = title[title.index("if (odst && launcher.ark_odst_available)"):title.index("else if (odst)")]
@@ -423,20 +445,72 @@ def test_ark_campaign_player_setting_is_direct_only():
     assert r'"launcher.ark_campaign_players", { "1", "2", "3", "4", NULL }, "\"1\""' in config
     rows = body("static void build_rows(void)")
     direct = rows[rows.index("row_add(_action_ark_mission,"):rows.index("row_add(_action_ark_arena,")]
-    assert direct.index("if (launcher.ark_odst_available)") < direct.index('"MCC CAMPAIGN PLAYERS"')
+    assert direct.index('launcher.ark_odst_available || (saved_players && strcmp(saved_players, "1"))') < direct.index('"MCC CAMPAIGN PLAYERS"')
+    cycle = body("static void cycle(const struct row *row, int step)")
+    recovery = cycle[cycle.index('!launcher.ark_odst_available && !strcmp(row->key, "launcher.ark_campaign_players")'):]
+    assert recovery.index("config_reset(row->key)") < recovery.index("return;") < recovery.index("settings_key_change(")
     field = direct.split('"MCC CAMPAIGN PLAYERS"', 1)[1]
     assert '"launcher.ark_campaign_players"' in field and "row->cycles = 1" in field
     launch = body("static void play_ark(int index, int action)")
+    assert launch.index("ark_campaign_environment(NULL, mission,") < launch.index("ark_mcc_ready(") < launch.index("ark_package_problem(base, 0)")
     assert (launch.index("corrected = 1;") < launch.index("!ark_join_environment(") <
             launch.index("if (mission)") < launch.index('ark_campaign_environment(env, mission,') <
             launch.index("if (campaign_error)") < launch.index("else if (odst && !ark_odst_environment") <
             launch.index("SDL_CreateProcessWithProperties"))
 
 
+def test_shadowrun_marker(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "marker.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define PATH_SIZE 128
+#define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
+#define SDL_PATHTYPE_FILE 1
+typedef struct { int type, size; } SDL_PathInfo;
+static int found;
+static int SDL_GetPathInfo(const char *path, SDL_PathInfo *info) {
+    info->type = 1;
+    info->size = 1;
+    if (!strcmp(path,"X:/Ark/assets_shadowrun/maps/ui.map")) info->type = found==1;
+    else if (!strcmp(path,"X:/Ark/assets_shadowrun_2005/maps/ui.map")) info->size = found==2;
+    else if (!strcmp(path,"X:/Ark/assets_shadowrun_r6/maps/ui.map")) return found==3;
+    else assert(0);
+    return 1;
+}
+""" + body("const char *ark_shadowrun_marker(const char *base)") + r"""
+int main(void) {
+    char long_path[PATH_SIZE+1];
+    memset(long_path,'z',PATH_SIZE);
+    long_path[PATH_SIZE]=0;
+    assert(!ark_shadowrun_marker(NULL) && !ark_shadowrun_marker("") && !ark_shadowrun_marker(long_path));
+    assert(!ark_shadowrun_marker("X:/"));
+    const char *expected[]={"", "Ark/assets_shadowrun/maps/ui.map",
+        "Ark/assets_shadowrun_2005/maps/ui.map", "Ark/assets_shadowrun_r6/maps/ui.map"};
+    for (found=1;found<=3;found++)
+        assert(!strcmp(ark_shadowrun_marker("X:/"),expected[found]));
+    return 0;
+}
+""")
+    exe = tmp_path / "marker.exe"
+    subprocess.run([cc, str(source), "-o", str(exe)], check=True, timeout=20)
+    subprocess.run([str(exe)], check=True, timeout=5)
+
+
 def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
     cc = shutil.which("clang") or shutil.which("cc")
     if not cc:
         pytest.skip("no C compiler")
+    from test_ark_firefight import patched_function
+
+    patch = "0008-local-difficulty.patch"
+    _, select = patched_function(patch, "static short odst_difficulty(")
+    _, direct = patched_function(patch, "void h3_menu_direct_campaign_players(")
+    _, levels = patched_function("0007-campaign-restart.patch", "boolean h3_menu_odst_campaign_file(char const *mission)\n{")
     source = tmp_path / "arena.c"
     source.write_text(r"""
 #include <stdbool.h>
@@ -463,7 +537,39 @@ static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
     "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST",
     "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS",
-    "HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO", "HALO_H3_LOCAL_DIFFICULTY"
+    "HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO", "HALO_H3_LOCAL_DIFFICULTY",
+    "HALO_H2_BETA_MENU", "HALO_H2_CAMPAIGN", "HALO_H2_PHYSICS_ENGINE", "HALO_H3_MENUS", "HALO_NETWORK_TEST",
+    "HALO_TEST_COMMANDS", "HALO_TEST_COMMANDS_FRONT_END", "HALO_TEST_FRONT_END",
+    "HALO_TEST_INPUT", "HALO_TEST_PAD", "HALO_TEST_SLOW_IO",
+    "HALO_TEST_H2_MENU", "HALO_TEST_H2_PAUSE", "HALO_TEST_H3_MENU",
+    "HALO_TEST_H3_PAUSE", "HALO_TEST_H3_MENU_STEP_MS", "HALO_TEST_H3_INVITE_AGAIN",
+    "HALO_TEST_H3_PASSWORD", "HALO_TEST_H2_BUILD_SECONDS", "HALO_TEST_BUILD_FILE_PROBE",
+    "HALO_TEST_HIT_AREA", "HALO_H3_RUN", "HALO_H3_RUN_CHAIN",
+    "HALO_H3_RUN_CINEMATICS", "HALO_H3_RUN_DEVICES", "HALO_H3_RUN_EMPTY_END",
+    "HALO_H3_RUN_HOLD", "HALO_H3_RUN_PASSIVE", "HALO_H3_RUN_SHOTS",
+    "HALO_H3_RUN_VEHICLES",
+    "HALO_H2_RUN", "HALO_H2_RUN_SHOTS", "HALO_H2_TEST_EMBLEMS",
+    "HALO_H2_AI_TEST_PLACE", "HALO_H2_AI_TEST_KILL", "HALO_H2_AI_TEST_GOTO",
+    "HALO_H2_AI_TEST_CAMERA", "HALO_H2_AI_TEST_CAMERA_FAR", "HALO_H2_AI_TEST_CAMERA_SQUAD",
+    "HALO_H2_AI_MELEE_TEST", "HALO_H2_AI_MELEE_TEST_EVERY", "HALO_H2_AI_MELEE_TEST_REFILL",
+    "HALO_H2_BOARD_TEST", "HALO_H2_BOARD_TEST_BOARDER", "HALO_H2_BOARD_TEST_VEHICLE",
+    "HALO_H2_OBJECTIVE_TEST", "HALO_H2_OBJECTIVE_TEST_KILL", "HALO_H2_OBJECTIVE_TEST_PLAYER",
+    "HALO_H2_OBJECTIVE_TEST_CONTEST", "HALO_H2_DUAL_WIELD_TEST", "HALO_H2_DUAL_WIELD_TEST_LEFT",
+    "HALO_H2_TEST_HEAD_SHOT", "HALO_H2_TEST_HIDE", "HALO_H2_TEST_HIT",
+    "HALO_H2_TEST_KILL_ALL", "HALO_H2_TEST_KINDS", "HALO_H2_TEST_OBJECTIVES",
+    "HALO_H2_TEST_PLAYER_COUNT", "HALO_H2_TEST_STICK", "HALO_H2_TEST_TIME_LIMIT",
+    "HALO_H3_TEST_DEVICE", "HALO_H3_TEST_DIE", "HALO_H3_TEST_DROPSHIP_LOOK",
+    "HALO_H3_TEST_GIANT_REVERT", "HALO_H3_TEST_JOIN", "HALO_H3_TEST_LAPSE",
+    "HALO_H2_CINEMATIC_TEST", "HALO_H2_NO_DEFAULT_PROFILE", "HALO_H3_NO_PROFILES",
+    "HALO_H3_START_PROFILE", "HALO_H3_SPAWN_PROFILE", "HALO_H3_MP_START_PROFILE",
+    "HALO_H3_START_WEAPON_AT_PLAYER", "HALO_H3_START_GRENADES", "HALO_H3_COOP_SEATS",
+    "HALO_H3_SEAT_TEST_ANY", "HALO_H3_FX_TEST_FIRE", "HALO_H3_FX_TEST_IMPACT", "HALO_H3_FX_TEST_PROJECTILE",
+    "HALO_H3_TEST_PLACE", "HALO_H3_TEST_PROFILE", "HALO_H3_TEST_TOUR",
+    "HALO_H3_NEXT_MISSION", "HALO_H3_NEXT_STOP_PARTS", "HALO_ARK_SHARED_AUDIO",
+    "HALO_H2_NO_CHECKPOINT_SAVE", "HALO_H3_CHECKPOINTS",
+    "HALO_H3_SCRIPT_KILL_PLAYER", "HALO_H3_SURVIVAL_ADVANCE",
+    "HALO_H2_GLASS_TEST_BREAK", "HALO_H2_LOAD_TAGS_TEST",
+    "HALO_H2_BUILD_STAMP_TEST", "HALO_H3_HOST_MIGRATION_TEST_START", "HALO_H2_NO_VEHICLES"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -490,10 +596,81 @@ static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
         body("static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)") +
         body("static const char *ark_campaign_environment(") +
         body("static int ark_odst_environment(SDL_Environment *env, int arena)") + r"""
-int main(void) {
+/* Run the patched Ark consumer against the actual launcher output.
+   Use the launcher lists as fixtures, not a test of installed map assets. */
+#include <stdlib.h>
+typedef int boolean;
+enum { NONE=-1, TRUE=1, FALSE=0, _game_difficulty_level_normal=1 };
+static SDL_Environment *child;
+static int is_odst, applied, joined;
+#define getenv(key) SDL_GetEnvironmentVariable(child,key)
+#define halo3odst_mode_active() is_odst
+#define BASIC_ODST_ARENAS ARK_ODST_ARENA_COUNT
+#define basic_odst_arenas ark_odst_arenas
+#define BASIC_ODST_LEVELS ARK_ODST_MISSION_COUNT
+#define basic_odst_levels ark_odst_missions
+#define file id
+static void main_set_difficulty(short d) { applied=d; }
+static void h3_coop_lobby_start(void) { ++joined; }
+static int h3_coop_campaign_level(const char *id) {
+    for(int i=0;i<ARK_H3_MISSION_COUNT;i++) if(!strcmp(ark_h3_missions[i].id,id)) return 1;
+    return 0;
+}
+""" + levels + select + direct + r"""
+#undef file
+#undef getenv
+static void consume(SDL_Environment *env,int odst,int expected,int split) {
+    const char *level=slot(env,"HALO_H3_LOCAL_DIFFICULTY");
+    assert(expected<0 ? !*level : level[0]=='0'+expected && !level[1]);
+    child=env; is_odst=odst; applied=-1; joined=0;
+    h3_menu_direct_campaign_players(SDL_GetEnvironmentVariable(env,"HALO_H3_START_MISSION"));
+    assert(applied==expected && joined==split);
+}
+int main(int argc, char **argv) {
     SDL_Environment env = {0};
     for (int i = 0; i < (int)SDL_arraysize(keys); i++) strcpy(env.values[i], "stale");
     assert(ark_join_environment(&env, NULL));
+    assert(!*slot(&env, "HALO_NETWORK_TEST"));
+    const char *build_flags[] = {
+        "HALO_TEST_COMMANDS", "HALO_TEST_COMMANDS_FRONT_END", "HALO_TEST_FRONT_END",
+        "HALO_TEST_INPUT", "HALO_TEST_PAD", "HALO_TEST_SLOW_IO",
+        "HALO_TEST_H2_MENU", "HALO_TEST_H2_PAUSE", "HALO_TEST_H3_MENU",
+        "HALO_TEST_H3_PAUSE", "HALO_TEST_H3_MENU_STEP_MS", "HALO_TEST_H3_INVITE_AGAIN",
+        "HALO_TEST_H3_PASSWORD", "HALO_TEST_H2_BUILD_SECONDS", "HALO_TEST_BUILD_FILE_PROBE",
+        "HALO_TEST_HIT_AREA", "HALO_H3_RUN", "HALO_H3_RUN_CHAIN",
+        "HALO_H3_RUN_CINEMATICS", "HALO_H3_RUN_DEVICES", "HALO_H3_RUN_EMPTY_END",
+        "HALO_H3_RUN_HOLD", "HALO_H3_RUN_PASSIVE", "HALO_H3_RUN_SHOTS",
+        "HALO_H3_RUN_VEHICLES",
+        "HALO_H2_RUN", "HALO_H2_RUN_SHOTS", "HALO_H2_TEST_EMBLEMS",
+        "HALO_H2_AI_TEST_PLACE", "HALO_H2_AI_TEST_KILL", "HALO_H2_AI_TEST_GOTO",
+        "HALO_H2_AI_TEST_CAMERA", "HALO_H2_AI_TEST_CAMERA_FAR", "HALO_H2_AI_TEST_CAMERA_SQUAD",
+        "HALO_H2_AI_MELEE_TEST", "HALO_H2_AI_MELEE_TEST_EVERY", "HALO_H2_AI_MELEE_TEST_REFILL",
+        "HALO_H2_BOARD_TEST", "HALO_H2_BOARD_TEST_BOARDER", "HALO_H2_BOARD_TEST_VEHICLE",
+        "HALO_H2_OBJECTIVE_TEST", "HALO_H2_OBJECTIVE_TEST_KILL", "HALO_H2_OBJECTIVE_TEST_PLAYER",
+        "HALO_H2_OBJECTIVE_TEST_CONTEST", "HALO_H2_DUAL_WIELD_TEST", "HALO_H2_DUAL_WIELD_TEST_LEFT",
+        "HALO_H2_TEST_HEAD_SHOT", "HALO_H2_TEST_HIDE", "HALO_H2_TEST_HIT",
+        "HALO_H2_TEST_KILL_ALL", "HALO_H2_TEST_KINDS", "HALO_H2_TEST_OBJECTIVES",
+        "HALO_H2_TEST_PLAYER_COUNT", "HALO_H2_TEST_STICK", "HALO_H2_TEST_TIME_LIMIT",
+        "HALO_H3_TEST_DEVICE", "HALO_H3_TEST_DIE", "HALO_H3_TEST_DROPSHIP_LOOK",
+        "HALO_H3_TEST_GIANT_REVERT", "HALO_H3_TEST_JOIN", "HALO_H3_TEST_LAPSE",
+        "HALO_H2_CINEMATIC_TEST", "HALO_H2_NO_DEFAULT_PROFILE", "HALO_H3_NO_PROFILES",
+        "HALO_H3_START_PROFILE", "HALO_H3_SPAWN_PROFILE", "HALO_H3_MP_START_PROFILE",
+        "HALO_H3_START_WEAPON_AT_PLAYER", "HALO_H3_START_GRENADES", "HALO_H3_COOP_SEATS",
+        "HALO_H3_SEAT_TEST_ANY", "HALO_H3_FX_TEST_FIRE", "HALO_H3_FX_TEST_IMPACT", "HALO_H3_FX_TEST_PROJECTILE",
+        "HALO_H3_TEST_PLACE", "HALO_H3_TEST_PROFILE", "HALO_H3_TEST_TOUR",
+        "HALO_H3_NEXT_MISSION", "HALO_H3_NEXT_STOP_PARTS", "HALO_ARK_SHARED_AUDIO",
+        "HALO_H2_NO_CHECKPOINT_SAVE", "HALO_H3_CHECKPOINTS",
+        "HALO_H3_SCRIPT_KILL_PLAYER", "HALO_H3_SURVIVAL_ADVANCE",
+        "HALO_H2_GLASS_TEST_BREAK", "HALO_H2_LOAD_TAGS_TEST",
+        "HALO_H2_NO_VEHICLES", "HALO_NETWORK_TEST", "HALO_H2_BUILD_STAMP_TEST", "HALO_H3_HOST_MIGRATION_TEST_START", "HALO_H2_BETA_MENU", "HALO_H2_CAMPAIGN", "HALO_H2_PHYSICS_ENGINE", "HALO_H3_MENUS"};
+    for (int i = 0; i < (int)SDL_arraysize(build_flags); ++i) {
+        env.fail = build_flags[i];
+        strcpy(slot(&env, env.fail), "stale");
+        assert(!ark_join_environment(&env, "127.0.0.1:2302"));
+        assert(!*slot(&env, "HALO_CONNECT"));
+        env.fail = NULL;
+        assert(ark_join_environment(&env, NULL) && !*slot(&env, build_flags[i]));
+    }
     assert(ark_odst_environment(&env, -1));
     for (int i = 0; i < (int)SDL_arraysize(keys); i++) assert(!strcmp(env.values[i], i == 3 ? "7" : ""));
     const char *names[] = {"easy","normal","heroic","legendary",NULL,"invalid"};
@@ -510,6 +687,43 @@ int main(void) {
             if (patch<8 || !apply) assert(!*v);
             else assert(!v[1] && *v=='0'+(level<4 ? level : 1));
         }
+    }
+    /* A new process per difficulty keeps Ark's menu-local static defaults intact. */
+    assert(argc==2);
+    int d=atoi(argv[1]);
+    difficulty=names[d];
+    for(int a=0;a<ARK_ODST_ARENA_COUNT;a++) {
+        assert(ark_join_environment(&env,NULL));
+        assert(ark_local_difficulty_environment(&env,8,1,NULL));
+        assert(ark_odst_environment(&env,a));
+        consume(&env,1,d,0);
+        /* Switch to the same scenario in campaign, including both sc130 starts. */
+        int match=0;
+        for(int j=0;j<ARK_ODST_MISSION_COUNT;j++) {
+            const struct ark_mission *m=&ark_odst_missions[j];
+            if(strcmp(m->id,ark_odst_arenas[a].id)) continue;
+            ++match;
+            assert(ark_join_environment(&env,NULL));
+            assert(ark_local_difficulty_environment(&env,8,1,m));
+            assert(!ark_campaign_environment(&env,m,"2",1,0,1));
+            assert(!*slot(&env,"HALO_H3_INSERTION") && !*slot(&env,"HALO_H3_SURVIVAL_LIVES"));
+            consume(&env,1,d,1);
+        }
+        assert(match==1);
+    }
+    for(int title=1;title>=0;title--)
+    for(int i=0;i<(title ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT);i++)
+    for(int n=1;n<=4;n++) {
+        const struct ark_mission *m=title ? &ark_odst_missions[i] : &ark_h3_missions[i];
+        if(n>ark_mission_local_limit(m)) continue;
+        char count[2]={'0'+n,0};
+        assert(ark_join_environment(&env,NULL));
+        assert(ark_local_difficulty_environment(&env,8,title,m));
+        assert(!ark_campaign_environment(&env,m,count,title,!title,1));
+        assert(!*slot(&env,"HALO_H3_SURVIVAL") && !*slot(&env,"HALO_H3_INSERTION"));
+        assert(!strcmp(slot(&env,"HALO_H3_START_MISSION"),m->id));
+        assert(!strcmp(slot(&env,"HALO_H3_COOP_PLAYERS"),n>1 ? count : ""));
+        consume(&env,title,ark_mission_playable(m) ? d : -1,n>1);
     }
     env.fail="HALO_H3_LOCAL_DIFFICULTY";
     assert(!ark_local_difficulty_environment(&env,8,1,0));
@@ -533,6 +747,9 @@ int main(void) {
     assert(ark_join_environment(&env, NULL));
     const struct ark_mission *mission = ark_campaign_mission("halo3odst", 3);
     assert(mission && !strcmp(mission->id, "sc130"));
+    assert(ark_mission_requires_companion(mission));
+    assert(!ark_alpha_site(3) && ark_alpha_site(4));
+    assert(strstr(ark_campaign_environment(NULL, mission, "1", 1, 0, 0), "companion"));
     assert(!ark_campaign_environment(&env, mission, "1", 1, 0, 1));
     assert(!strcmp(env.values[0], "sc130"));
     for (int i = 1; i < (int)SDL_arraysize(keys); i++) assert(!env.values[i][0]);
@@ -548,11 +765,15 @@ int main(void) {
         char number[2] = { '0' + count, 0 };
         int scene = !strcmp(m->id, "005_intro") || !strcmp(m->id, "130_epilogue");
         int allowed = count == 1 || (patched && (odst || preview) && !scene);
+        if (odst && !patched && !strcmp(m->id, "sc130")) allowed = 0;
+        if (!odst && preview && !patched) allowed = 0;
         strcpy(slot(&env, players), "4");
         assert(ark_join_environment(&env, NULL));
         const char *help = ark_campaign_environment(NULL, m, number, odst, preview, patched);
         const char *error = ark_campaign_environment(&env, m, number, odst, preview, patched);
         assert(allowed ? !help && !error : help && error && *error && !strcmp(help, error));
+        if (!odst && preview && !patched)
+            assert(strstr(help, "Nightly") && strstr(help, "solo"));
         assert(!strcmp(env.values[0], allowed ? m->id : ""));
         assert(!strcmp(slot(&env, players), allowed && count > 1 ? number : ""));
     }
@@ -640,7 +861,8 @@ int main(void) {
     program = tmp_path / "arena.exe"
     subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"),
                     "-o", str(program), str(source)], check=True)
-    subprocess.run([str(program)], check=True)
+    for difficulty in range(4):
+        subprocess.run([str(program), str(difficulty)], check=True, timeout=5)
 
 
 def test_odst_child_stays_offline(tmp_path):
@@ -653,17 +875,7 @@ def test_odst_child_stays_offline(tmp_path):
 #include <stdbool.h>
 #include <string.h>
 #define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
-typedef struct { bool stale, reject; int online, discovery, update, clipboard; } SDL_Environment;
-static const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *key) {
-    assert(!strcmp(key, "HALO_NETWORK_TEST"));
-    return env->stale ? "host" : NULL;
-}
-static bool SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
-    assert(!strcmp(key, "HALO_NETWORK_TEST"));
-    if (env->reject) return false;
-    env->stale = false;
-    return true;
-}
+typedef struct { bool reject; int online, discovery, update, clipboard; } SDL_Environment;
 static bool SDL_SetEnvironmentVariable(SDL_Environment *env, const char *key, const char *value, bool overwrite) {
     assert(overwrite);
     if (env->reject) return false;
@@ -678,13 +890,12 @@ static bool SDL_SetEnvironmentVariable(SDL_Environment *env, const char *key, co
 }
 """ + body("static int ark_offline_environment(SDL_Environment *env)") + r"""
 int main(void) {
-    SDL_Environment env = {true};
+    SDL_Environment env = {0};
     assert(ark_offline_environment(&env));
-    assert(!env.stale && env.online && env.discovery && env.update && env.clipboard);
+    assert(env.online && env.discovery && env.update && env.clipboard);
     env.reject = true;
     assert(!ark_offline_environment(&env));
-    env.stale = true;
-    assert(!ark_offline_environment(&env));
+
 }
 """)
     exe = tmp_path / "offline.exe"
@@ -701,14 +912,24 @@ def test_ark_preview_controls_and_isolation():
         assert f'"launcher.{key}", _config_boolean, "false"' in config
         row = choices.split(f'row_add(_action_setting_key, "{label}")', 1)[1].split("row_add(", 1)[0]
         assert f'"launcher.{key}"' in row and "row->cycles = 1" in row
-    assert choices.index("if (preview)") < choices.index('"HALO 2 VEHICLE PHYSICS"') < choices.index(
-        '"HALO 3 MENUS"') < choices.index("else") < choices.index('"HALO 2 EXPANDED MENU"')
+    assert choices.index("if (preview && launcher.ark_odst_available)") < choices.index('"HALO 2 VEHICLE PHYSICS"') < choices.index(
+        '"HALO 3 MENUS"') < choices.index("else if (!preview)") < choices.index('"HALO 2 EXPANDED MENU"')
 
     launch = body("static void play_ark(int index, int action)")
     gate = launch[launch.index("preview = ark_preview_enabled(ark_games[index].mode, pick);"):launch.index("if (joining)")]
-    assert '"%s/" ARK_ODST_EXE' in gate and '"%s/odst/THIRD-PARTY-NOTICES.txt"' in gate
-    for guard in ("if (!ark_file_matches(path, ARK_ODST_SHA256))",
-                  "if (!ark_file_matches(path, ARK_ODST_NOTICES_SHA256))", "else if (preview)"):
+    checks = body("static const char *ark_package_check(const char *base, int companion, int verify)\n{")
+    assert "return ark_package_check(base, companion, 1);" in body("const char *ark_package_problem(")
+    assert "info.type != SDL_PATHTYPE_FILE || !info.size" in checks
+    assert '"%s/" ARK_ODST_EXE' in gate and '"Ark/odst/THIRD-PARTY-NOTICES.txt"' in checks
+    assert "ark_file_matches(path, files[i].sha)" in checks
+    for pin in ("ARK_EXE_SHA256", "ARK_SDL_SHA256", "ARK_LICENSE_SHA256", "ARK_NOTICES_SHA256",
+                "ARK_ODST_SHA256", "ARK_ODST_NOTICES_SHA256"):
+        assert pin in checks
+    changed = gate.index("if (companion_present != launcher.ark_odst_available)")
+    verified = gate.index("ark_package_problem(base, 1)")
+    assert "return;" in gate[changed:verified] and "Restart Forerunner" in gate[changed:verified]
+    assert gate.index("ark_package_problem(base, 1)") < gate.index("if (package_error)")
+    for guard in ("if (package_error)", "else if (preview)"):
         assert "return;" in gate[gate.index(guard):].split("}", 1)[0]
     for field, leaf in (("DATA_ROOT", ""), ("LOG_ROOT", ""), ("CONFIG_FILE", "config.toml"),
                         ("SAVE_ROOT", "saves"), ("CACHE_ROOT", "cache")):
@@ -718,6 +939,72 @@ def test_ark_preview_controls_and_isolation():
     assert 'if (!is_directory(path))' in paths
     assert 'SDL_SetEnvironmentVariable(env, "HALO_CONFIG_PATH", path, true)' in paths
     assert "if (preview && !ark_preview_environment(env, ark_games[index].mode))" in paths
+
+
+def test_ark_child_profile_paths(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    launch = body("static void play_ark(int index, int action)\n{")
+    paths = launch[launch.index("static const struct"):launch.index("if (index < 0")]
+    loop = launch[launch.index("for (i = 0; i < (int)SDL_arraysize(paths);"):launch.index("if (!ark_local_difficulty_environment")]
+    source = tmp_path / "profile.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+#define SDL_arraysize(a) (sizeof(a)/sizeof(*(a)))
+#define set_status(...) ((void)0)
+#define SDL_DestroyEnvironment(e) ((void)0)
+#define SDL_DestroyProperties(p) ((void)0)
+static int created, writes, fail, ready;
+static char values[6][256];
+static void make_directories(const char *p) {
+    assert(!strstr(p,"config.toml"));
+    created++;
+}
+static int is_directory(const char *p) { return created != fail; }
+static int SDL_SetEnvironmentVariable(int env,const char *key,const char *p,bool overwrite) {
+    const char *keys[]={"HALO_DATA_ROOT","HALO_SAVE_ROOT","HALO_CONFIG_FILE",
+                        "HALO_CONFIG_PATH","HALO_LOG_ROOT","HALO_CACHE_ROOT"};
+    assert(writes<6 && !strcmp(key,keys[writes]) && strlen(p)<256);
+    strcpy(values[writes++],p);
+    return 1;
+}
+static void prepare(int preview,int corrected,const char *mode) {
+    struct { const char *mode; } ark_games[]={{mode}};
+    int i,index=0,env=0;
+    char path[256], root[]="D:/Game Files/Ark";
+    created=writes=ready=0;
+""" + paths + loop + r"""
+    ready=1;
+done: return;
+}
+int main(void) {
+    const char *modes[]={"halo2","halo3","halo3odst","halo2","halo3"};
+    const char *dirs[]={"","","odst/","preview/halo2/","preview/halo3/"};
+    const char *leaves[]={"","saves","config.toml","config.toml","","cache"};
+    for(int n=0;n<5;n++) {
+        fail=0;
+        prepare(n>=3,n>=2,modes[n]);
+        assert(ready && writes==6 && created==(n>=2?3:0));
+        for(int j=0;j<6;j++) {
+            char want[256];
+            snprintf(want,sizeof(want),"D:/Game Files/Ark/%s%s",j?dirs[n]:"",leaves[j]);
+            assert(!strcmp(values[j],want));
+        }
+        if(n>=2) for(fail=1;fail<=3;fail++) {
+            prepare(n>=3,1,modes[n]);
+            assert(!ready && created==fail);
+        }
+    }
+    return 0;
+}
+""")
+    program = tmp_path / "profile.exe"
+    subprocess.run([cc, "-std=c99", "-o", str(program), str(source)], check=True)
+    subprocess.run([str(program)], check=True)
 
 
 def test_ark_preview_build_and_title_settings(tmp_path):
@@ -1076,3 +1363,99 @@ int main(void) {
     exe = tmp_path / "desktop_start"
     subprocess.run([cc, "-std=c99", "-Wall", "-Werror", str(source), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
+
+
+def test_h2_texture_bank(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source, exe = tmp_path / "bank.c", tmp_path / "bank.exe"
+    source.write_text(r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef uint64_t Uint64;
+typedef int64_t Sint64;
+typedef FILE SDL_IOStream;
+#define SDL_IO_SEEK_SET SEEK_SET
+#define SDL_ReadIO(f,p,n) fread(p,1,n,f)
+#define SDL_SeekIO(f,n,s) (fseek(f,n,s) ? -1L : ftell(f))
+""" + body("static int ark_h2_texture_readable(") + r"""
+int main(int argc, char **argv) {
+    FILE *f = fopen(argv[1], "rb");
+    if (!f || fseek(f, 0, SEEK_END)) return 2;
+    Uint64 length = argc > 3 ? strtoull(argv[3], NULL, 10) : (Uint64)ftell(f);
+    rewind(f);
+    int ok = ark_h2_texture_readable(f, length);
+    fclose(f);
+    return ok != (*argv[2] == '1');
+}
+""")
+    subprocess.run([cc, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    bank = tmp_path / "bank.bin"
+    for length, reported, expected in [(0, 0, 0), (8, 8, 0), (8, 9, 0), (9, 9, 1),
+                                       (16, 17, 0), (16, 16, 1), (16, 2**64 - 1, 0)]:
+        bank.write_bytes(bytes(length))
+        subprocess.run([exe, bank, str(expected), str(reported)], check=True, timeout=5)
+
+
+def test_h2_support_ranges(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source, exe = tmp_path / "ranges.c", tmp_path / "ranges.exe"
+    source.write_text(r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+typedef uint32_t Uint32;
+typedef uint64_t Uint64;
+typedef int64_t Sint64;
+typedef FILE SDL_IOStream;
+#define SDL_IO_SEEK_SET SEEK_SET
+#define SDL_Swap32LE(x) (x)
+#define SDL_ReadIO(f,p,n) fread(p,1,n,f)
+#define SDL_SeekIO(f,n,s) (fseek(f,n,s) ? -1L : ftell(f))
+""" + body("static int ark_h2_support_ranges(") + r"""
+int main(int argc, char **argv) {
+    for (int i=1;i<argc;i+=2) {
+        FILE *f=fopen(argv[i],"rb");
+        unsigned char h[896];
+        assert(f && fread(h,1,sizeof h,f)==sizeof h);
+        assert(!fseek(f,0,SEEK_END));
+        int valid=ark_h2_support_ranges(f,h,ftell(f));
+        fclose(f);
+        if (valid!=(*argv[i+1]=='1')) return 1;
+    }
+    return 0;
+}
+""")
+    subprocess.run([cc, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    import struct
+    cache = tmp_path / "ranges.bin"
+    for size, offset, count, expected in [
+        (8, 896, 1, True), (-8, 896, 1, True), (9, 896, 1, False),
+        (-7, 896, 1, False), (2, 896, 1, False),
+        (0, 896, 1, False), (-262145, 896, 1, False), (3, 0xffffffff, 1, False),
+        (2, 896, 0xffffffff, False), (2, 896, 0, False)
+    ]:
+        h = bytearray(912)
+        struct.pack_into("<I", h, 8, 904)
+        struct.pack_into("<II", h, 0x310, 904, count)
+        h[892:896] = b"toof"
+        struct.pack_into("<iI", h, 904, size, offset)
+        cache.write_bytes(h)
+        subprocess.run([exe, cache, str(int(expected))], check=True, timeout=5)
+    # The second table read still has a full page before the short tail.
+    for penultimate, last, expected in [(262144, 8, True), (262143, 8, False), (262144, 7, False)]:
+        table = 896 + 64 * 3 + 262144 + 8
+        h = bytearray(table + 66 * 8)
+        struct.pack_into("<I", h, 8, 896 + 65 * 262144 + 8)
+        struct.pack_into("<II", h, 0x310, table, 66)
+        h[892:896] = b"toof"
+        for i in range(64):
+            struct.pack_into("<iI", h, table + i * 8, 3, 896 + i * 3)
+        struct.pack_into("<iIiI", h, table + 64 * 8, -penultimate, 896 + 64 * 3, -last, table - 8)
+        cache.write_bytes(h)
+        subprocess.run([exe, cache, str(int(expected))], check=True, timeout=5)

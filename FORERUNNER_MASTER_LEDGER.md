@@ -65,6 +65,10 @@ both deliberate write and reset guard removals. Used existing QA folder
 and redirected stderr. Does not reproduce or explain the earlier 647b2ad3
 snapshot failure. Full current executable and detached startup still open.
 
+## Spark native campaign routing
+
+Native server_mode.c compatibility output with server_json.c passed 64 combinations across Halo 3 and ODST. Mocked package presence, verification, selected build, solo/four-player and missing scenario inputs. Checked route choice, party limits, per-mission rejection reasons and Firefight package eligibility. Installed discovery and playable sessions remain open.
+
 ## Direct MCC inventory verification
 
 Current working tree at base 7427127368. Native cache identity, menu level headers and direct inventory fixtures passed. Win64 launcher, server_mode, xbox_files and sdl_platform compiled individually against existing SDL 3.4.16 headers (51.3 MiB maximum job commit). Scratch files removed. This does not cover linking, installed selection or gameplay.

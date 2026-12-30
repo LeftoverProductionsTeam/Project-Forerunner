@@ -162,7 +162,11 @@ struct platform_maps_folder
 };
 void platform_maps_folder_check(struct platform_maps_folder *maps);
 /* The 2005 PC release of Stubbs uses a different layout despite version 5. */
-int platform_stubbs_pc_maps(const char *root);
+/* NULL only for a version 5 Stubbs Xbox UI header. */
+const char *platform_stubbs_ui_problem(const char *root);
+const char *platform_stubbs_discovery_problem(void);
+#define STUBBS_UI_MISSING "Add your Stubbs Xbox maps including ui.map to maps_stubbs."
+#define STUBBS_UI_INVALID "Check maps_stubbs/ui.map. Expected the Stubbs Xbox cache (version 5, build 400)."
 #define STUBBS_PC_MAPS_WANTED \
 	"These are Stubbs PC maps. Put the maps from your Stubbs Xbox disc in maps_stubbs, then check again."
 /* the older folders of Halo PC maps that can be moved into their new ones

@@ -514,9 +514,10 @@ static void data_check_maps(void)
 	BOOL quiet = platform_run_is_quiet();
 
 	new_defaults_offer(quiet);
-	if (stubbs_mode_wanted() && platform_stubbs_pc_maps(platform_data_root()))
+	const char *stubbs_problem = stubbs_mode_wanted() ? platform_stubbs_ui_problem(platform_data_root()) : NULL;
+	if (stubbs_problem)
 	{
-		platform_log("maps folder: %s", STUBBS_PC_MAPS_WANTED);
+		platform_log("maps folder: %s", stubbs_problem);
 #ifdef HALO_LAUNCHER
 		if (!quiet)
 		{
@@ -525,7 +526,7 @@ static void data_check_maps(void)
 		}
 #endif
 		if (!quiet)
-			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", STUBBS_PC_MAPS_WANTED, NULL);
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", stubbs_problem, NULL);
 		exit(EXIT_FAILURE);
 	}
 	platform_maps_folder_check(&maps);

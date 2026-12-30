@@ -7,6 +7,43 @@ import pytest
 from test_ark_firefight import PATCHES, compiler, patched_function
 
 
+def test_direct_mcc_identity(compiler, tmp_path):
+    launcher = (PATCHES.parents[1] / "port/linux/src/launcher.c").read_text(encoding="utf-8")
+    start = launcher.index("static int ark_mcc_file_matches(")
+    function = launcher[start:launcher.index("\n}", start) + 2]
+    source, exe = tmp_path / "cache_identity.c", tmp_path / "cache_identity.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#ifdef _WIN32
+#define SDL_strncasecmp _strnicmp
+#else
+#include <strings.h>
+#define SDL_strncasecmp strncasecmp
+#endif
+typedef int64_t Sint64;
+typedef uint32_t Uint32;
+#define SDL_Swap32LE(x) (x)
+""" + function + r"""
+int main(int argc, char **argv) {
+    unsigned char h[0x4000] = {0};
+    h[9] = 0x40;
+    memcpy(h + 0xc0, "L200", 5);
+    assert(ark_mcc_file_matches(h, sizeof h, "l200"));
+    assert(!ark_mcc_file_matches(h, sizeof h - 1, "l200"));
+    assert(!ark_mcc_file_matches(h, sizeof h, "l300"));
+    assert(!ark_mcc_file_matches(h, sizeof h, "l20"));
+    assert(!ark_mcc_file_matches(h, sizeof h, ""));
+    memset(h + 0xc0, 'x', 32);
+    assert(!ark_mcc_file_matches(h, sizeof h, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"));
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_h3_zoom_per_player(compiler, tmp_path):
     text, getter = patched_function("0076-h3-zoom-aim.patch", "float h3_first_person_aim_fraction(short")
     assert "game == 2 ? HUD1_H2_AIM_K : h3_first_person_aim_fraction(local_player_index)" in text
@@ -177,6 +214,142 @@ int main(void){
 }
 """)
     subprocess.run([compiler, "-std=c99", source, "-lm", "-o", exe], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_mcc_menu_level_headers(compiler, tmp_path):
+    from harness import function
+    launcher = (PATCHES.parents[1] / "port/linux/src/launcher.c").read_text(encoding="utf-8")
+    source, exe = tmp_path / "levels.c", tmp_path / "levels.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#ifdef _WIN32
+#define SDL_strncasecmp _strnicmp
+#else
+#include <strings.h>
+#define SDL_strncasecmp strncasecmp
+#endif
+#define PATH_SIZE 1024
+#define SDL_Swap32LE(x) (x)
+typedef int64_t Sint64;
+typedef uint32_t Uint32;
+typedef struct {int type;} SDL_PathInfo;
+enum { SDL_PATHTYPE_FILE=1 };
+typedef struct { unsigned char bytes[0x4000]; int length; } SDL_IOStream;
+static SDL_IOStream first, second;
+static int reads;
+static SDL_IOStream *SDL_IOFromFile(const char *path, const char *mode) {
+    if(!strcmp(path,"local/010_jungle.map") || !strcmp(path,"local/c100.map")) return &first;
+    if(!strcmp(path,"local/guardian.map") || !strcmp(path,"local/sc130.map")) return &second;
+    return NULL;
+}
+static int SDL_GetPathInfo(const char *p, SDL_PathInfo *info) {
+    info->type=SDL_PATHTYPE_FILE; return SDL_IOFromFile(p,"rb")!=NULL;
+}
+static int SDL_GetIOSize(SDL_IOStream *stream) {return stream->length;}
+static size_t SDL_ReadIO(SDL_IOStream *stream, void *dst, size_t n) {
+    reads++;
+    if (stream->length<(int)n) return 0;
+    memcpy(dst,stream->bytes,n);return n;
+}
+static void SDL_CloseIO(SDL_IOStream *stream) {(void)stream;}
+""" + "\n".join(function(launcher, name) for name in
+                  ("ark_mcc_file_matches", "ark_h3_cache", "ark_has_level")) + r"""
+int main(void) {
+    assert(ark_has_level("local",0,0) && !reads);
+    assert(!ark_has_level("local",0,1));
+    second.length=0x4000;
+    memcpy(second.bytes,"daeh",4);second.bytes[4]=13;second.bytes[9]=0x40;
+    memcpy(second.bytes+0x3ffc,"toof",4);
+    strcpy((char*)second.bytes+0xc0,"Guardian");
+    assert(ark_has_level("local",0,1) && !ark_has_level("local",1,1));
+    strcpy((char*)second.bytes+0xc0,"sc130");
+    assert(!ark_has_level("local",0,1) && ark_has_level("local",1,1));
+    second.length++;
+    assert(!ark_has_level("local",1,1));
+    second.length--;
+    memcpy(second.bytes+0x7fc,"toof",4);
+    assert(!ark_has_level("local",1,1));
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_direct_mcc_inventory(compiler, tmp_path):
+    src = PATCHES.parents[1] / "port/linux/src"
+    launcher = (src / "launcher.c").read_text(encoding="utf-8")
+    functions = []
+    for declaration in ("static const char *ark_mcc_folder_problem(",
+                        "static const char *ark_mcc_level_problem(",
+                        "void ark_mcc_inventory_read("):
+        start = launcher.index(declaration)
+        functions.append(launcher[start:launcher.index("\n}", start) + 2])
+    source, exe = tmp_path / "inventory.c", tmp_path / "inventory.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#ifndef _WIN64
+#define _WIN64 1
+#endif
+#include "ark_component.h"
+#define PATH_SIZE 1024
+#define HALO_MCC 0
+static const char *bad;
+static int ark_h3_cache(const char *folder, const char *id, int *complete) {
+    assert(!strcmp(folder,"test/Ark/maps_halo3odst") || !strcmp(folder,"test/Ark/maps_halo3_mcc"));
+    *complete = strcmp(id,bad) != 0;
+    return 1;
+}
+static int ark_has_level(const char *folder, int odst, int verify) {
+    if (verify && !strcmp(bad,"all")) return 0;
+    return odst || !strcmp(folder,"test/Ark/maps_halo3_mcc");
+}
+static int ark_alpha_site_info(const char *folder) {return 0;}
+""" + "\n".join(functions) + r"""
+int main(void) {
+    char folder[PATH_SIZE];
+    bad="shared";
+    assert(!strcmp(ark_mcc_folder_problem("test/Ark",0,0,folder,NULL),"shared.map"));
+    bad="campaign";
+    assert(!ark_mcc_folder_problem("test/Ark",0,0,folder,NULL));
+    assert(!strcmp(ark_mcc_folder_problem("test/Ark",0,1,folder,NULL),"campaign.map"));
+    struct ark_mcc_inventory state = {0};
+    bad="shared";
+    ark_mcc_inventory_read("test/",1,&state);
+    assert(!strcmp(state.missions[0],"shared.map"));
+    assert(!strcmp(state.shared_problem,"shared.map"));
+    assert(!state.level_verified);
+    bad="all";
+    ark_mcc_inventory_read("test/",1,&state);
+    assert(!state.shared_problem && !state.level_verified);
+    bad="campaign";
+    ark_mcc_inventory_read("test/",1,&state);
+    assert(!strcmp(state.arenas[4],"campaign.map"));
+    assert(!state.shared_problem && state.level_verified && !state.campaign_verified);
+    assert(!strcmp(state.selected_root,"maps_halo3odst") && !state.nested_maps);
+    ark_mcc_inventory_read(NULL,1,&state);
+    assert(!state.selected_root && !state.campaign_verified && !state.level_verified);
+    bad="h100";
+    ark_mcc_inventory_read("test/",1,&state);
+    assert(state.campaign_verified);
+    for(int a=0;a<ARK_ODST_ARENA_COUNT;a++) {
+        if(!strcmp(ark_odst_arenas[a].id,"h100"))
+            assert(!strcmp(state.arenas[a],"scenario"));
+        else if(ark_alpha_site(a))
+            assert(!strcmp(state.arenas[a],ARK_ALPHA_SITE_INFO));
+        else assert(!state.arenas[a]);
+    }
+    for(int m=0;m<ARK_ODST_MISSION_COUNT;m++)
+        assert(!!state.missions[m] == !strcmp(ark_odst_missions[m].id,"h100"));
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", "-I", src, source, "-o", exe], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
 
 
@@ -2084,3 +2257,65 @@ int main(void) {
 """)
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_native_campaign_route_matrix(compiler, tmp_path):
+    from pathlib import Path
+    import json
+    from test_spark_discovery import check_ark_campaign_routes
+    src = Path(__file__).resolve().parents[1] / "port/linux/src"
+    code = (src / "server_mode.c").read_text(encoding="utf-8")
+    block = code[code.index("const char *ark_base = SDL_GetBasePath();"):code.index('#endif\n\tserver_json_array_begin(&json, "process_entrypoints")')]
+    source, exe = tmp_path / "route_matrix.c", tmp_path / "route_matrix.exe"
+    source.write_text(r"""
+#include <stdio.h>
+#include <stdlib.h>
+#ifndef _WIN64
+#define _WIN64 1
+#endif
+#define FALSE 0
+#define HALO_MCC 1
+#include "ark_component.h"
+#include "server_json.h"
+static int state;
+#define SDL_GetBasePath() "fixture/"
+#define config_boolean(key) (state & 8)
+#define config_string(key) ((state & 16) ? "4" : "1")
+const char *ark_package_problem(const char *base,int companion){
+    return (state & (companion ? 2 : 1)) ? NULL : "missing";
+}
+int ark_companion_present(const char *base){return !!(state & 6);}
+const char *ark_shadowrun_marker(const char *base){return NULL;}
+const char *ark_halo2_steam_problem(void){return "missing";}
+void ark_mcc_inventory_read(const char *base,int odst,struct ark_mcc_inventory *i){
+    i->selected_root="steam";
+    i->campaign_verified=i->level_verified=1;
+    if(state & 32){i->missions[0]="scenario";i->arenas[0]="scenario";}
+}
+int main(void){
+ for(state=0;state<64;state++){
+    struct server_json json;
+    server_json_begin(&json);
+    server_json_object_begin(&json,NULL);
+""" + block + r"""
+    server_json_object_end(&json);
+    if(json.failed || json.depth) return 1;
+    puts(json.text);
+    server_json_free(&json);
+ }
+ return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", "-I", src, source, src / "server_json.c", "-o", exe], check=True, timeout=30)
+    rows = subprocess.run([exe], capture_output=True, check=True, timeout=10).stdout.splitlines()
+    assert len(rows) == 64
+    for state, line in enumerate(rows):
+        games = {g["mode"]: g for g in json.loads(line)["compatibility_components"]}
+        for mode in ("halo3", "halo3odst"):
+            game = games[mode]
+            check_ark_campaign_routes(game)
+            party = game["direct_campaign_players"]
+            companion = bool(state & 8) if mode == "halo3" else bool(state & 1 and state & 6)
+            assert (party["selected_route"] != "nightly") == companion
+            assert party["route_verified"] == bool(state & 1 and (not companion or state & 2))
+            assert game["mcc_campaign"][0]["files_verified"] == (not state & 32)

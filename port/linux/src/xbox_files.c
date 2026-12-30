@@ -69,9 +69,11 @@ static void trim_separators(char *path)
 		path[strlen(path) - 1] = '\0';
 }
 
-const char *platform_data_root(void)
+static const char *resolve_data_root(int interactive)
 {
-	static char root[MAX_PATH];
+	/* Discovery must never suppress a subsequent interactive setup. */
+	static char roots[2][MAX_PATH];
+	char *root = roots[interactive];
 
 	if (!root[0])
 	{
@@ -79,11 +81,11 @@ const char *platform_data_root(void)
 
 		if (*environment)
 		{
-			snprintf(root, sizeof(root), "%s", environment);
+			snprintf(root, sizeof(roots[0]), "%s", environment);
 		}
 		else if (has_maps("."))
 		{
-			snprintf(root, sizeof(root), ".");
+			snprintf(root, sizeof(roots[0]), ".");
 		}
 		else
 		{
@@ -106,16 +108,16 @@ const char *platform_data_root(void)
 				if (slash)
 					*slash = '\0';
 			}
-			snprintf(root, sizeof(root), ".");
+			snprintf(root, sizeof(roots[0]), ".");
 			if (executable_directory[0] && has_maps(executable_directory))
 			{
 				/* next to the executable, where the desktop ports' first start
 				extracts it (platform_offer_game_data) */
-				snprintf(root, sizeof(root), "%s", executable_directory);
+				snprintf(root, sizeof(roots[0]), "%s", executable_directory);
 			}
 			else if (has_maps("assets"))
 			{
-				snprintf(root, sizeof(root), "assets");
+				snprintf(root, sizeof(roots[0]), "assets");
 			}
 			else if (length > 0)
 			{
@@ -135,7 +137,7 @@ const char *platform_data_root(void)
 					snprintf(test_assets, sizeof(test_assets), "%s/assets", executable);
 					if (has_maps(test_assets))
 					{
-						snprintf(root, sizeof(root), "%s", test_assets);
+						snprintf(root, sizeof(roots[0]), "%s", test_assets);
 						break;
 					}
 				}
@@ -146,7 +148,7 @@ const char *platform_data_root(void)
 				{
 					strcat(executable, "/assets");
 					if (has_maps(executable))
-						snprintf(root, sizeof(root), "%s", executable);
+						snprintf(root, sizeof(roots[0]), "%s", executable);
 				}
 #endif
 			}
@@ -163,31 +165,43 @@ const char *platform_data_root(void)
 
 				snprintf(offered, sizeof(offered), "%s", destination);
 				if (!has_maps(root) && destination[0] && has_maps(destination))
-					snprintf(root, sizeof(root), "%s", destination);
+					snprintf(root, sizeof(roots[0]), "%s", destination);
 				/* (a dedicated server asks nobody: it says what is missing and
 				stops, server_mode.c) */
-				else if (!has_maps(root) && destination[0] && !halo_server_mode() &&
+				else if (interactive && !has_maps(root) && destination[0] && !halo_server_mode() &&
 					platform_offer_game_data(offered, sizeof(offered)) &&
 					has_maps(offered))
 				{
-					snprintf(root, sizeof(root), "%s", offered);
+					snprintf(root, sizeof(roots[0]), "%s", offered);
 				}
 				/* (with no maps anywhere, the log still goes where it can
 				be written) */
 				else if (!has_maps(root) && destination == app_folder)
-					snprintf(root, sizeof(root), "%s", destination);
+					snprintf(root, sizeof(roots[0]), "%s", destination);
 			}
 #endif
-			if (!has_maps(root))
+			if (interactive && !has_maps(root))
 				platform_log("no maps/ folder found; set paths.data in config.toml to the folder that holds maps/");
 		}
 		trim_separators(root);
+		if (!interactive)
+			return root;
 		/* (the logs folder first, the log's place: "logs folder: ...", the
 		game's log, debug.txt, in it) */
 		platform_folder(_port_folder_logs);
 		platform_log("data root: %s", root);
 	}
 	return root;
+}
+
+const char *platform_data_root(void)
+{
+	return resolve_data_root(1);
+}
+
+const char *platform_stubbs_discovery_problem(void)
+{
+	return platform_stubbs_ui_problem(resolve_data_root(0));
 }
 
 /* creates every missing directory along path */
@@ -766,33 +780,35 @@ static long map_file_version(const char *path, unsigned short *scenario_type)
 /* Milenko, ChupathingyCE PR #4090, f3d9991086c4522515ea744c693bdc163440bad6.
  * Both Stubbs editions have v5 caches. The Xbox UI is compressed, build
  * "400". Only identify a whole PC cache with no build in this pack. */
-int platform_stubbs_pc_maps(const char *root)
+const char *platform_stubbs_ui_problem(const char *root)
 {
 	char folder[1300], entry[256], path[1600];
-	unsigned char header[0x41];
+	unsigned char header[0x44];
 	unsigned long length;
 	int written;
 	long size = -1;
 	FILE *file;
 
 	if (!root || !posix_find_entry_case_insensitive(root, "maps_stubbs", entry, sizeof(entry)))
-		return 0;
+		return STUBBS_UI_MISSING;
 	written = snprintf(folder, sizeof(folder), "%s/%s", root, entry);
 	if (written <= 0 || (size_t)written >= sizeof(folder) ||
 		!posix_find_entry_case_insensitive(folder, "ui.map", entry, sizeof(entry)))
-		return 0;
+		return STUBBS_UI_MISSING;
 	written = snprintf(path, sizeof(path), "%s/%s", folder, entry);
 	if (written <= 0 || (size_t)written >= sizeof(path) || !(file = fopen(path, "rb")))
-		return 0;
+		return STUBBS_UI_MISSING;
 	if (fread(header, 1, sizeof(header), file) == sizeof(header) &&
 		!memcmp(header, "daeh", 4) && header[4] == XBOX_MAP_VERSION && !header[5] && !header[6] && !header[7] &&
-		!header[0x40] && fseek(file, 0, SEEK_END) == 0)
+		fseek(file, 0, SEEK_END) == 0)
 		size = ftell(file);
 	fclose(file);
 	if (size < 0x800)
-		return 0;
+		return STUBBS_UI_INVALID;
 	length = header[8] | (unsigned long)header[9] << 8 | (unsigned long)header[10] << 16 | (unsigned long)header[11] << 24;
-	return length == (unsigned long)size;
+	if (!header[0x40] && length == (unsigned long)size)
+		return STUBBS_PC_MAPS_WANTED;
+	return !memcmp(header + 0x40, "400", 4) && length >= 0x800 ? NULL : STUBBS_UI_INVALID;
 }
 
 static BOOL map_version_is_pc(long version)

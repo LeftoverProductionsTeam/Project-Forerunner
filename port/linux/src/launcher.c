@@ -230,7 +230,7 @@ struct family
 	int broken;
 	/* MCC maps (cache version 13): not played yet */
 	int unsupported;
-	int stubbs_pc;
+	const char *stubbs_problem;
 	/* Halo PC maps in the Xbox's folder */
 	int stray;
 	/* a known pack's maps the folder doesn't have; Custom Edition's resource
@@ -278,6 +278,7 @@ struct mode
 	char tag[8];
 	char folder[64];
 	int installed;
+	const char *problem;
 };
 
 struct map_entry
@@ -379,6 +380,7 @@ static struct
 #ifdef _WIN64
 	int ark_available;
 	int ark_odst_available;
+	const char *ark_missing;
 	int ark_pick[ARK_GAME_COUNT];
 	int ark_join_pick[ARK_GAME_COUNT];
 	int ark_mission, ark_odst_mission, ark_arena;
@@ -455,6 +457,9 @@ static struct
 } launcher;
 
 static void modes_find(void);
+#ifdef _WIN64
+static const char *ark_package_check(const char *base, int companion, int verify);
+#endif
 
 /* ---------- small helpers */
 
@@ -823,13 +828,13 @@ static void family_scan(struct family *family, int list)
 	family->ui_version = 0;
 	if (list)
 		launcher.map_entry_count = 0;
-	family->stubbs_pc = family->kind == _family_pack && !SDL_strcasecmp(family->folder, "maps_stubbs") &&
-		platform_stubbs_pc_maps(launcher.root);
-	if (family->stubbs_pc)
+	family->stubbs_problem = family->kind == _family_pack && !SDL_strcasecmp(family->folder, "maps_stubbs") ?
+		platform_stubbs_ui_problem(launcher.root) : NULL;
+	if (family->stubbs_problem)
 	{
 		family->exists = 1;
 		if (list)
-			map_entry_add("ui.map", "Stubbs PC, Xbox needed", COLOR_AMBER);
+			map_entry_add("ui.map", "Check Stubbs Xbox UI", COLOR_AMBER);
 		return;
 	}
 	root_path(family->folder, folder, sizeof(folder));
@@ -945,11 +950,7 @@ static void scan(void)
 	int index;
 
 #if HALO_MCC && defined(_WIN64)
-	{
-		char folder[PATH_SIZE], marker[256];
-		launcher.reach_detected = steam_workshop_mcc_folder("haloreach/maps", folder, sizeof(folder)) &&
-			posix_find_entry_case_insensitive(folder, "shared.map", marker, sizeof(marker));
-	}
+	launcher.reach_detected = steam_workshop_reach_detected();
 #endif
 	launcher.family_count = 0;
 	family_add(_family_xbox, "maps", "XBOX MAPS", "XBX");
@@ -1013,7 +1014,7 @@ static int xbox_maps_ready(void)
 static void family_state(const struct family *family, char *text, size_t size, unsigned int *color)
 {
 	*color = COLOR_GREEN;
-	if (family->stubbs_pc)
+	if (family->stubbs_problem)
 	{
 		snprintf(text, size, "Stubbs Xbox needed");
 		*color = COLOR_AMBER;
@@ -1076,7 +1077,7 @@ static void family_state(const struct family *family, char *text, size_t size, u
 static void family_check_text(const struct family *family, char *text, size_t size, unsigned int *color)
 {
 	*color = COLOR_GREEN;
-	if (family->stubbs_pc)
+	if (family->stubbs_problem)
 		family_state(family, text, size, color);
 	else if (!family->good && !family->broken && !family->unsupported && !family->stray)
 	{
@@ -1145,12 +1146,18 @@ static void modes_find(void)
 	{
 		char path[PATH_SIZE];
 		const char *base = SDL_GetBasePath();
-		launcher.ark_available = base && strlen(base) + 64 < sizeof(path) &&
-			snprintf(path, sizeof(path), "%sArk/chupathingy.exe", base) > 0 && SDL_GetPathInfo(path, NULL);
-		/* The offline ODST component adds a local Campaign lobby. play_ark
-		 * verifies the component hash at launch, outside menu refreshes. */
-		launcher.ark_odst_available = launcher.ark_available &&
-			snprintf(path, sizeof(path), "%sArk/" ARK_ODST_EXE, base) > 0 && SDL_GetPathInfo(path, NULL);
+		int installed = base && strlen(base) + 64 < sizeof(path) &&
+			snprintf(path, sizeof(path), "%sArk", base) > 0 && is_directory(path);
+		launcher.ark_missing = installed ? ark_package_check(base, 0, 0) : NULL;
+		launcher.ark_available = installed && !launcher.ark_missing;
+		/* A missing optional executable permits Nightly. A partial companion
+		 * needs repair before ODST can use its separate profile. */
+		launcher.ark_odst_available = 0;
+		if (launcher.ark_available && ark_companion_present(base))
+		{
+			launcher.ark_missing = ark_package_check(base, 1, 0);
+			launcher.ark_odst_available = !launcher.ark_missing;
+		}
 	}
 #endif
 	mode_add("vanilla", "Halo: Combat Evolved", "CE", "maps", 1);
@@ -1181,7 +1188,10 @@ static void modes_find(void)
 #if !defined(HALO_CONSOLE_NO_STUBBS)
 			/* Milenko's ChupathingyCE PR #4090. Keep the unsupported
 			 * pack visible for repair but out of playable defaults. */
-			mode_add("stubbs", "Stubbs the Zombie (early)", "STUB", name, !platform_stubbs_pc_maps(launcher.root));
+			const char *problem = platform_stubbs_ui_problem(launcher.root);
+			struct mode *stubbs = mode_add("stubbs", "Stubbs the Zombie (early)", "STUB", name, !problem);
+			if (stubbs)
+				stubbs->problem = problem;
 #endif
 		}
 		else
@@ -1615,18 +1625,10 @@ static const struct ark_mission *ark_campaign_mission(const char *mode, int sele
 static const char *ark_campaign_environment(SDL_Environment *env, const struct ark_mission *mission,
 	const char *players, int odst, int preview, int corrected)
 {
+	const char *problem = ark_campaign_selection_problem(mission, players, odst, preview, corrected);
+	if (problem)
+		return problem;
 	int split = players && strcmp(players, "1");
-	if (split)
-	{
-		if (players[0] < '2' || players[0] > '4' || players[1])
-			return "Choose 1 to 4 MCC Campaign Players.";
-		if (!odst && !preview)
-			return "For Halo 3 split screen, select Preview under Halo 2 + 3 Build or set MCC Campaign Players to 1.";
-		if (!corrected)
-			return "Install the matching Ark companion for split screen or set launcher.ark_campaign_players to 1.";
-		if (ark_mission_local_limit(mission) == 1)
-			return "This cutscene is solo. Choose a playable mission or set MCC Campaign Players to 1.";
-	}
 	if (env && (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", mission->id, true) ||
 		(split && !SDL_SetEnvironmentVariable(env, "HALO_H3_COOP_PLAYERS", players, true))))
 		return "Could not prepare local campaign players. Try starting the mission again.";
@@ -1660,7 +1662,7 @@ static void build_rows(void)
 			if (!mode->installed && !strcmp(mode->id, "stubbs"))
 			{
 				snprintf(row->value, sizeof(row->value), "Xbox maps needed");
-				snprintf(row->help, sizeof(row->help), "%s", STUBBS_PC_MAPS_WANTED);
+				snprintf(row->help, sizeof(row->help), "%s", mode->problem);
 				row->value_color = COLOR_AMBER;
 			}
 			else if (!mode->installed)
@@ -1685,12 +1687,21 @@ static void build_rows(void)
 			if (!index)
 			{
 				int game;
+				if (launcher.ark_missing)
+				{
+					row = row_add(_action_none, launcher.ark_available ? "ARK COMPANION" : "ARK PACKAGE");
+					snprintf(row->value, sizeof(row->value), "Repair needed");
+					row->value_color = COLOR_AMBER;
+					snprintf(row->help, sizeof(row->help), "Restore %s, then restart.", launcher.ark_missing);
+				}
 				for (game = 0; launcher.ark_available && game < ARK_GAME_COUNT; ++game)
 				{
 					int pick = launcher.ark_pick[game];
 					int odst = !strcmp(ark_games[game].mode, "halo3odst");
 					const struct ark_mission *mission = ark_campaign_mission(ark_games[game].mode,
 						odst ? launcher.ark_odst_mission : launcher.ark_mission);
+					if (odst && launcher.ark_missing)
+						continue;
 					row = row_add(_action_play_ark, ark_games[game].title);
 					row->argument = game;
 					snprintf(row->tag, sizeof(row->tag), "ARK");
@@ -1703,6 +1714,8 @@ static void build_rows(void)
 						snprintf(row->help, sizeof(row->help), "Offline alpha. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
 					else if (pick == 3)
 						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
+					else if (row->cycles && config_boolean("launcher.ark_preview") && !launcher.ark_odst_available)
+						snprintf(row->help, sizeof(row->help), "Preview unavailable. Restore the companion or choose Nightly under Halo 2 + 3 Build.");
 					else if (row->cycles)
 						snprintf(row->help, sizeof(row->help), "%s. Switch between Auto, MCC, %s and Disc setup.",
 							config_boolean("launcher.ark_preview") ? "Preview with separate saves" : "Experimental nightly", ark_games[game].console);
@@ -1732,17 +1745,25 @@ static void build_rows(void)
 						else
 							snprintf(row->help, sizeof(row->help), "Start this mission solo. Experimental. Progress may not carry over.");
 					}
-					if (odst)
+					/* When ODST is unavailable, keep the shared solo reset under Halo 3. */
+					if (odst || (launcher.ark_missing && mission))
 					{
-						if (launcher.ark_odst_available)
+						const char *saved_players = config_string("launcher.ark_campaign_players");
+						/* A removed companion must not leave an unreachable split-screen setting. */
+						if (launcher.ark_odst_available || (saved_players && strcmp(saved_players, "1")))
 						{
 							row = row_add(_action_setting_key, "MCC CAMPAIGN PLAYERS");
 							snprintf(row->tag, sizeof(row->tag), "EXP");
 							snprintf(row->key, sizeof(row->key), "launcher.ark_campaign_players");
 							settings_key_value(row->key, row->value, sizeof(row->value));
 							row->cycles = 1;
-							snprintf(row->help, sizeof(row->help), "Direct MCC missions only. 1 for solo, 2-4 for local split screen in Halo 3 Preview or offline ODST.");
+							snprintf(row->help, sizeof(row->help), "%s", launcher.ark_odst_available ?
+								"Direct MCC missions only. 1 for solo, 2-4 for local split screen in Halo 3 Preview or offline ODST." :
+								"Split screen component missing. Select to reset to 1 player for solo campaign.");
 						}
+					}
+					if (odst)
+					{
 						if (launcher.ark_odst_available && ARK_ODST_PATCH_LEVEL >= 8)
 						{
 							row = row_add(_action_setting_key, "H3 + ODST DIFFICULTY");
@@ -1756,7 +1777,9 @@ static void build_rows(void)
 						row->cycles = 1;
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->value, sizeof(row->value), "%s", ark_odst_arenas[launcher.ark_arena].title);
-						snprintf(row->help, sizeof(row->help), "Offline alpha. Play solo. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
+						snprintf(row->help, sizeof(row->help), "%s", !launcher.ark_odst_available && ark_alpha_site(launcher.ark_arena) ?
+							"Alpha Site requires the offline ODST companion. Restore it or choose Security Zone." :
+							"Offline alpha. Play solo. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
 						row = row_add(_action_setting_key, "ODST FIREFIGHT LIVES");
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->key, sizeof(row->key), "launcher.odst_firefight_lives");
@@ -1779,7 +1802,9 @@ static void build_rows(void)
 						snprintf(row->value, sizeof(row->value), "%s", pick == 1 ? "MCC" :
 							pick == 2 ? ark_games[game].console : "Auto");
 						const char *join_help = "Copy the server's IPv4 address or host:port. Choose matching files, then Join to use the clipboard.";
-						if (launcher.ark_odst_available && config_boolean("launcher.ark_preview"))
+						if (!launcher.ark_odst_available && config_boolean("launcher.ark_preview"))
+							join_help = "Preview unavailable. Restore the companion or choose Nightly to join a Nightly host.";
+						else if (launcher.ark_odst_available && config_boolean("launcher.ark_preview"))
 							join_help = !strcmp(ark_games[game].mode, "halo2") ?
 								"Copy host:port. Match Preview builds. On 12 shared maps, PC players can mix Xbox and MCC map files." :
 								"Copy host:port. Use the same Preview build and Halo 3 map edition as the host.";
@@ -1810,7 +1835,7 @@ static void build_rows(void)
 							"Preview adds Halo 2 co-op and vehicle fixes, plus Halo 3 navigation fixes. Separate saves. Match your host's build." :
 							"Preview is missing. Select Nightly to use your existing Halo 2 and 3 saves.");
 					}
-					if (preview)
+					if (preview && launcher.ark_odst_available)
 					{
 						row = row_add(_action_setting_key, "HALO 2 VEHICLE PHYSICS");
 						snprintf(row->key, sizeof(row->key), "launcher.halo2_rukus");
@@ -1825,7 +1850,7 @@ static void build_rows(void)
 						row->cycles = 1;
 						snprintf(row->help, sizeof(row->help), "Auto uses original menus where available. Compact uses Ark's MCC menus with either file set.");
 					}
-					else
+					else if (!preview)
 					{
 						row = row_add(_action_setting_key, "HALO 2 EXPANDED MENU");
 						snprintf(row->tag, sizeof(row->tag), "EXP");
@@ -1868,7 +1893,7 @@ static void build_rows(void)
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
 				snprintf(row->value, sizeof(row->value), "Inspect map");
-				snprintf(row->help, sizeof(row->help), "Inspect an original Xbox or MCC map. Native Halo 2 gameplay is unavailable.");
+				snprintf(row->help, sizeof(row->help), "Check an Xbox disc image or an Xbox or MCC map. For experimental play, select Halo 2 in Ark.");
 				row->value_color = COLOR_AMBER;
 			}
 #endif
@@ -1902,8 +1927,8 @@ static void build_rows(void)
 			snprintf(row->tag, sizeof(row->tag), "%s", family->tag);
 			row->tag_color = family->kind == _family_xbox ? COLOR_TAG_GREEN : COLOR_TAG_BLUE;
 			family_state(family, row->value, sizeof(row->value), &row->value_color);
-			if (family->stubbs_pc)
-				snprintf(row->help, sizeof(row->help), "%s", STUBBS_PC_MAPS_WANTED);
+			if (family->stubbs_problem)
+				snprintf(row->help, sizeof(row->help), "%s", family->stubbs_problem);
 			if (row->value_color == COLOR_GREY)
 				row->dim = 1;
 		}
@@ -1933,8 +1958,8 @@ static void build_rows(void)
 		row = row_add(_action_check_family, "CHECK MY MAPS");
 		family_check_text(family, row->value, sizeof(row->value), &row->value_color);
 		/* (what is wrong, where something is: the missing files by name) */
-		if (family->stubbs_pc)
-			snprintf(row->help, sizeof(row->help), "%s", STUBBS_PC_MAPS_WANTED);
+		if (family->stubbs_problem)
+			snprintf(row->help, sizeof(row->help), "%s", family->stubbs_problem);
 		else if ((family->kind == _family_custom_edition || family_needs_resources(family) ||
 			family->kind == _family_pack) && family->missing)
 		{
@@ -3242,9 +3267,64 @@ static int ark_file_matches(const char *path, const char *expected)
 	return !strcmp(hex, expected);
 }
 
+/* Discovery and launch use the same pinned files. No user paths or game
+ * assets are returned to the editor. Never hash on menu refresh. */
+static const char *ark_package_check(const char *base, int companion, int verify)
+{
+	struct ark_file { const char *path, *sha; };
+	static const struct ark_file nightly[] = {
+		{ "Ark/chupathingy.exe", ARK_EXE_SHA256 },
+		{ "Ark/SDL3.dll", ARK_SDL_SHA256 },
+		{ "Ark/LICENSE.txt", ARK_LICENSE_SHA256 },
+		{ "Ark/THIRD-PARTY-NOTICES.txt", ARK_NOTICES_SHA256 }
+	};
+	static const struct ark_file preview[] = {
+		{ "Ark/" ARK_ODST_EXE, ARK_ODST_SHA256 },
+		{ "Ark/odst/THIRD-PARTY-NOTICES.txt", ARK_ODST_NOTICES_SHA256 }
+	};
+	char path[PATH_SIZE];
+	if (!base || !*base || strlen(base) + 64 >= sizeof(path))
+		return "Ark/";
+	const struct ark_file *files = companion ? preview : nightly;
+	size_t count = companion ? SDL_arraysize(preview) : SDL_arraysize(nightly);
+	for (size_t i = 0; i < count; ++i)
+	{
+		snprintf(path, sizeof(path), "%s%s", base, files[i].path);
+		SDL_PathInfo info;
+		if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || !info.size)
+			return files[i].path;
+		if (verify && !ark_file_matches(path, files[i].sha))
+			return files[i].path;
+	}
+	return NULL;
+}
+
+int ark_companion_present(const char *base)
+{
+	char path[PATH_SIZE];
+	return base && *base && strlen(base) + 64 < sizeof(path) &&
+		snprintf(path, sizeof(path), "%sArk/" ARK_ODST_EXE, base) > 0 && SDL_GetPathInfo(path, NULL);
+}
+
+const char *ark_package_problem(const char *base, int companion)
+{
+	return ark_package_check(base, companion, 1);
+}
+
 /* ChupathingyCE 0b53ca82180a content_map_header.h and halo2_files.c.
  * Several MCC games use version 13. Match Ark's footer precedence before
  * choosing a set. A truncated file in the selected set must fail closed. */
+/* Direct MCC starts select a fixed scenario. A different, intact cache
+ * renamed to that slot must not satisfy the requested mission. */
+static int ark_mcc_file_matches(const unsigned char *header, Sint64 size, const char *id)
+{
+	Uint32 length;
+	size_t n = strlen(id);
+	memcpy(&length, header + 8, sizeof(length));
+	return size == SDL_Swap32LE(length) && n > 0 && n < 32 &&
+		header[0xc0 + n] == 0 && !SDL_strncasecmp((const char *)header + 0xc0, id, n);
+}
+
 static int ark_h3_cache(const char *folder, const char *id, int *complete)
 {
 	char file[PATH_SIZE];
@@ -3261,15 +3341,11 @@ static int ark_h3_cache(const char *folder, const char *id, int *complete)
 		memcmp(header + 0x37c, "toof", 4) && !memcmp(header + 0x3ffc, "toof", 4);
 	SDL_CloseIO(stream);
 	if (valid)
-	{
-		Uint32 length;
-		memcpy(&length, header + 8, sizeof(length));
-		*complete = size == SDL_Swap32LE(length);
-	}
+		*complete = ark_mcc_file_matches(header, size, id);
 	return valid;
 }
 
-static int ark_has_level(const char *folder, int odst)
+static int ark_has_level(const char *folder, int odst, int verify)
 {
 	/* halo2_files.h HALO3_FILES_LEVELS deliberately excludes the cutscenes. */
 	static const char *const halo3[] = {
@@ -3288,7 +3364,11 @@ static int ark_has_level(const char *folder, int odst)
 		SDL_PathInfo info;
 		int n = snprintf(path, sizeof(path), "%s/%s.map", folder, *level);
 		if (n > 0 && n < (int)sizeof(path) && SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE)
-			return 1;
+		{
+			int complete = 0;
+			if (!verify || (ark_h3_cache(folder, *level, &complete) && complete))
+				return 1;
+		}
 	}
 	return 0;
 }
@@ -3314,55 +3394,237 @@ static int ark_alpha_site_info(const char *folder)
 		return 0;
 	const unsigned char *security = record + 0x1160 + 4 * 0xf10;
 	const unsigned char *alpha = security + 0xf10;
-	return security[0] && (security[1] & 1) && alpha[0] && (alpha[1] & 1) &&
-		memcmp(security + 2, alpha + 2, 2) != 0;
+	if (!security[0] || !(security[1] & 1) || !alpha[0] || !(alpha[1] & 1))
+		return 0;
+	/* Patch 0001 subtracts every active sibling's BSPs. A shared zone
+	 * leaves no distinct Alpha Site BSP, even outside Security Zone. */
+	for (int i = 0; i < 9; ++i)
+	{
+		const unsigned char *row = record + 0x1160 + i * 0xf10;
+		if (row != alpha && row[0] && (row[1] & 1) && !memcmp(row + 2, alpha + 2, 2))
+			return 0;
+	}
+	return 1;
 }
 
-static int ark_mcc_ready(const char *root, int odst, const char *mission, int arena)
+static const char *ark_mcc_folder_problem(const char *root, int odst, int campaign, char *folder, struct ark_mcc_inventory *inventory)
 {
 	/* Ark selects by shared cache family, including a correctly typed
 	 * cache under the other edition's folder. Never mix installations. */
-	static const char *const halo3[] = {
-		"maps_halo3_mcc", "maps_halo3_xbox360", "maps_halo3", "assets_halo/maps_halo3_mcc",
-		"assets_halo/maps_halo3_xbox360", "assets_halo/maps_halo3", "assets_halo/halo3", NULL
-	};
-	static const char *const rookie[] = { "maps_halo3odst", "assets_halo/maps_halo3odst", "assets_halo/halo3odst", NULL };
-	const char *const *local = odst ? rookie : halo3;
-	char folder[PATH_SIZE];
+	const char *const *local = ark_mcc_roots(odst);
 	int complete = 0, found = 0;
 	for (int i = 0; local[i] && !found; ++i)
 		for (int nested = 0; nested <= 1 && !found; ++nested)
 		{
-			int n = snprintf(folder, sizeof(folder), "%s/%s%s", root, local[i], nested ? "/maps" : "");
-			found = n > 0 && n < (int)sizeof(folder) && ark_h3_cache(folder, "shared", &complete) &&
-				ark_has_level(folder, odst);
+			int n = snprintf(folder, PATH_SIZE, "%s/%s%s", root, local[i], nested ? "/maps" : "");
+			found = n > 0 && n < (int)PATH_SIZE && ark_h3_cache(folder, "shared", &complete) &&
+				ark_has_level(folder, odst, 0);
+			if (found && inventory)
+			{
+				inventory->selected_root = local[i];
+				inventory->nested_maps = nested;
+			}
 		}
 #if HALO_MCC
 	if (!found)
-		found = steam_workshop_mcc_folder(odst ? "halo3odst/maps" : "halo3/maps", folder, sizeof(folder)) &&
-			ark_h3_cache(folder, "shared", &complete) && ark_has_level(folder, odst);
+		found = steam_workshop_mcc_folder(ark_mcc_steam_maps(odst), folder, PATH_SIZE) &&
+			ark_h3_cache(folder, "shared", &complete) && ark_has_level(folder, odst, 0);
+	if (found && inventory && !inventory->selected_root)
+		inventory->selected_root = "steam";
 #endif
 	if (!found)
-	{
-		set_status(COLOR_AMBER, "Install %s in MCC or add shared.map and levels to Ark/%s.", odst ? "ODST" : "Halo 3", local[0]);
-		return 0;
-	}
-	if (!complete || (mission && (!ark_h3_cache(folder, "campaign", &complete) || !complete)))
-	{
-		set_status(COLOR_AMBER, "Check shared.map and %s in %s.", mission ? "campaign.map" : "ODST files", folder);
-		return 0;
-	}
+		return "installation";
+	if (!complete)
+		return "shared.map";
+	if (campaign && (!ark_h3_cache(folder, "campaign", &complete) || !complete))
+		return "campaign.map";
+	return NULL;
+}
+
+static const char *ark_mcc_level_problem(const char *folder, const char *mission, int arena)
+{
+	int complete;
 	if (mission && (!ark_h3_cache(folder, mission, &complete) || !complete))
+		return "scenario";
+	if (ark_alpha_site(arena) && !ark_alpha_site_info(folder))
+		return ARK_ALPHA_SITE_INFO;
+	return NULL;
+}
+
+/* Milenko's mode_maps_ready (ChupathingyCE c76dff1c7e), Win64.
+ * A nonempty UI cache is an installation marker only. */
+const char *ark_shadowrun_marker(const char *base)
+{
+	static const char *const markers[] = {
+		"Ark/assets_shadowrun/maps/ui.map",
+		"Ark/assets_shadowrun_2005/maps/ui.map",
+		"Ark/assets_shadowrun_r6/maps/ui.map"
+	};
+	if (!base || !*base)
+		return NULL;
+	for (int i = 0; i < (int)SDL_arraysize(markers); ++i)
 	{
-		set_status(COLOR_AMBER, "Missing, incomplete or incompatible %s.map in %s.", mission, folder);
-		return 0;
+		char path[PATH_SIZE];
+		SDL_PathInfo info;
+		int n = snprintf(path, sizeof(path), "%s%s", base, markers[i]);
+		if (n > 0 && n < (int)sizeof(path) && SDL_GetPathInfo(path, &info) &&
+			info.type == SDL_PATHTYPE_FILE && info.size > 0)
+			return markers[i];
 	}
-	if (odst && ark_alpha_site(arena) && !ark_alpha_site_info(folder))
-	{
-		set_status(COLOR_AMBER, "Alpha Site needs the matching " ARK_ALPHA_SITE_INFO " in %s.", folder);
+	return NULL;
+}
+
+#if HALO_MCC
+/* BirchWoodGod, ChupathingyCE f8265a563f texture_head_read: even one
+ * chunk needs the count, length and payload. Entries are addressed by map
+ * references, so probe readability without assuming a record at byte zero. */
+static int ark_h2_texture_readable(SDL_IOStream *stream, Uint64 size)
+{
+	unsigned char prefix[9], last;
+	return size >= sizeof(prefix) && size <= 0x7fffffffffffffffULL &&
+		SDL_ReadIO(stream, prefix, sizeof(prefix)) == sizeof(prefix) &&
+		SDL_SeekIO(stream, (Sint64)size - 1, SDL_IO_SEEK_SET) == (Sint64)size - 1 &&
+		SDL_ReadIO(stream, &last, 1) == 1;
+}
+
+/* BirchWoodGod, ChupathingyCE f8265a563f, h2_cache.c. Check MCC ranges
+ * without expanding maps or allocating from an untrusted chunk count. */
+static int ark_h2_support_ranges(SDL_IOStream *stream, const unsigned char *head, Uint64 size)
+{
+	Uint32 total, table, chunks;
+	memcpy(&total, head + 8, 4);
+	memcpy(&table, head + 0x310, 4);
+	memcpy(&chunks, head + 0x314, 4);
+	total = SDL_Swap32LE(total);
+	table = SDL_Swap32LE(table);
+	chunks = SDL_Swap32LE(chunks);
+	if (memcmp(head + 0x37c, "toof", 4) || total <= 0x380 || total > 256u * 1024 * 1024 ||
+		table < 0x380 || table > size || !chunks || chunks > (size - table) / 8 ||
+		chunks != 1 + (total - 0x381) / 0x40000 || SDL_SeekIO(stream, table, SDL_IO_SEEK_SET) != (Sint64)table)
 		return 0;
+	Uint64 table_end = (Uint64)table + chunks * 8;
+	while (chunks)
+	{
+		Uint32 entries[64][2];
+		Uint32 count = chunks > 64 ? 64 : chunks;
+		size_t bytes = count * sizeof(entries[0]);
+		if (SDL_ReadIO(stream, entries, bytes) != bytes)
+			return 0;
+		for (Uint32 i = 0; i < count; ++i)
+		{
+			Uint32 length = SDL_Swap32LE(entries[i][0]);
+			Uint32 offset = SDL_Swap32LE(entries[i][1]);
+			if (length & 0x80000000u)
+			{
+				length = 0u - length;
+				/* The lazy reader addresses fixed-size chunks. Only the
+				 * final chunk may have fewer bytes than a full page. */
+				Uint32 needed = chunks - i == 1 ? 1 + (total - 0x381) % 0x40000 : 0x40000;
+				if (length < needed || length > 0x40000)
+					return 0;
+			}
+			else if (length <= 2 || length > 0x80000)
+				return 0;
+			if (offset < 0x380 || offset > size || length > size - offset ||
+				(offset < table_end && (Uint64)offset + length > table))
+				return 0;
+		}
+		chunks -= count;
 	}
 	return 1;
+}
+#endif
+
+/* Milenko, ChupathingyCE 65587d4804 halo2_files.c. Inspect one Steam
+ * folder only. The component can independently select an Xbox or local set. */
+const char *ark_halo2_steam_problem(void)
+{
+#if HALO_MCC
+	char folder[PATH_SIZE], path[PATH_SIZE];
+	if (!steam_workshop_mcc_folder("halo2/h2_maps_win64_dx11", folder, sizeof(folder)))
+		return "installation";
+	static const char *const files[] = { "shared.map", "mainmenu.map", "single_player_shared.map", "textures.dat" };
+	for (int i = 0; i < (int)SDL_arraysize(files); ++i)
+	{
+		SDL_PathInfo info;
+		int n = snprintf(path, sizeof(path), "%s/%s", folder, files[i]);
+		if (n <= 0 || n >= (int)sizeof(path) || !SDL_GetPathInfo(path, &info) ||
+			info.type != SDL_PATHTYPE_FILE || !info.size)
+			return files[i];
+		unsigned char head[0x380];
+		SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
+		if (!stream)
+			return files[i];
+		if (!strcmp(files[i], "textures.dat"))
+		{
+			int available = ark_h2_texture_readable(stream, info.size);
+			SDL_CloseIO(stream);
+			if (!available)
+				return files[i];
+			continue;
+		}
+		size_t bytes = SDL_ReadIO(stream, head, sizeof(head));
+		int readable = bytes == sizeof(head) && ark_h2_support_ranges(stream, head, info.size);
+		SDL_CloseIO(stream);
+		size_t stem = strlen(files[i]) - 4;
+		if (!readable || memcmp(head, "daeh\r\0\0\0", 8) ||
+			memcmp(head + 0xd0, "scenarios\\", 10) || head[0xb0 + stem] ||
+			SDL_strncasecmp((const char *)head + 0xb0, files[i], stem))
+			return files[i];
+	}
+	return NULL;
+#else
+	return "installation";
+#endif
+}
+
+void ark_mcc_inventory_read(const char *base, int odst, struct ark_mcc_inventory *inventory)
+{
+	char root[PATH_SIZE], folder[PATH_SIZE];
+	const struct ark_mission *missions = odst ? ark_odst_missions : ark_h3_missions;
+	int count = odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT;
+	const char *problem = "installation";
+	memset(inventory, 0, sizeof(*inventory));
+	if (base && *base && strlen(base) + 64 < sizeof(root))
+	{
+		snprintf(root, sizeof(root), "%sArk", base);
+		problem = ark_mcc_folder_problem(root, odst, 1, folder, inventory);
+	}
+	/* campaign.map is checked last and is optional for the title menu. */
+	inventory->shared_problem = problem && strcmp(problem, "campaign.map") ? problem : NULL;
+	inventory->campaign_verified = !problem;
+	inventory->level_verified = !inventory->shared_problem && ark_has_level(folder, odst, 1);
+	for (int m = 0; m < count; ++m)
+		inventory->missions[m] = problem ? problem : ark_mcc_level_problem(folder, missions[m].id, -1);
+	if (odst)
+		for (int a = 0; a < ARK_ODST_ARENA_COUNT; ++a)
+			inventory->arenas[a] = problem ? problem : ark_mcc_level_problem(folder, ark_odst_arenas[a].id, a);
+}
+
+static int ark_mcc_ready(const char *root, int odst, const char *mission, int arena)
+{
+	char folder[PATH_SIZE];
+	const char *problem = ark_mcc_folder_problem(root, odst, mission != NULL, folder, NULL);
+	/* Match the upstream root selection first. A placeholder must never
+	   redirect the child to a different installation. */
+	if (!problem && !mission && !ark_has_level(folder, odst, 1))
+	{
+		set_status(COLOR_AMBER, "No complete %s level in %s. Restore the matching map files.", odst ? "ODST" : "Halo 3", folder);
+		return 0;
+	}
+	if (!problem)
+		problem = ark_mcc_level_problem(folder, mission, arena);
+	if (!problem)
+		return 1;
+	if (!strcmp(problem, "installation"))
+		set_status(COLOR_AMBER, "Install %s in MCC or add shared.map and levels to Ark/%s.", odst ? "ODST" : "Halo 3", ark_mcc_roots(odst)[0]);
+	else if (!strcmp(problem, "scenario"))
+		set_status(COLOR_AMBER, "Check %s.map in %s for missing data or a mismatched level name.", mission, folder);
+	else if (!strcmp(problem, ARK_ALPHA_SITE_INFO))
+		set_status(COLOR_AMBER, "Alpha Site needs the matching " ARK_ALPHA_SITE_INFO " in %s.", folder);
+	else
+		set_status(COLOR_AMBER, "Check %s in %s for missing data or a mismatched cache name.", problem, folder);
+	return 0;
 }
 
 /* Only the explicit Join action reads the clipboard. Never forward
@@ -3397,10 +3659,52 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 {
 	static const char *const stale[] = {
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
-		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
+		"HALO_DEDICATED", "HALO_NETWORK_TEST",
+		/* Scripted inputs and campaign drivers belong to the original process. */
+		"HALO_TEST_COMMANDS", "HALO_TEST_COMMANDS_FRONT_END", "HALO_TEST_FRONT_END",
+		"HALO_TEST_INPUT", "HALO_TEST_PAD", "HALO_TEST_SLOW_IO",
+		"HALO_TEST_H2_MENU", "HALO_TEST_H2_PAUSE", "HALO_TEST_H3_MENU",
+		"HALO_TEST_H3_PAUSE", "HALO_TEST_H3_MENU_STEP_MS", "HALO_TEST_H3_INVITE_AGAIN",
+		"HALO_TEST_H3_PASSWORD", "HALO_TEST_H2_BUILD_SECONDS", "HALO_TEST_BUILD_FILE_PROBE",
+		"HALO_TEST_HIT_AREA", "HALO_H3_RUN", "HALO_H3_RUN_CHAIN",
+		"HALO_H3_RUN_CINEMATICS", "HALO_H3_RUN_DEVICES", "HALO_H3_RUN_EMPTY_END",
+		"HALO_H3_RUN_HOLD", "HALO_H3_RUN_PASSIVE", "HALO_H3_RUN_SHOTS",
+		"HALO_H3_RUN_VEHICLES",
+		/* Ark mission_won_update must stop old BSP work before loading the next level.
+		 * Keep scripted combat and join overrides out of ordinary child sessions. */
+		"HALO_H2_RUN", "HALO_H2_RUN_SHOTS", "HALO_H2_TEST_EMBLEMS",
+		"HALO_H2_AI_TEST_PLACE", "HALO_H2_AI_TEST_KILL", "HALO_H2_AI_TEST_GOTO",
+		"HALO_H2_AI_TEST_CAMERA", "HALO_H2_AI_TEST_CAMERA_FAR", "HALO_H2_AI_TEST_CAMERA_SQUAD",
+		"HALO_H2_AI_MELEE_TEST", "HALO_H2_AI_MELEE_TEST_EVERY", "HALO_H2_AI_MELEE_TEST_REFILL",
+		"HALO_H2_BOARD_TEST", "HALO_H2_BOARD_TEST_BOARDER", "HALO_H2_BOARD_TEST_VEHICLE",
+		"HALO_H2_OBJECTIVE_TEST", "HALO_H2_OBJECTIVE_TEST_KILL", "HALO_H2_OBJECTIVE_TEST_PLAYER",
+		"HALO_H2_OBJECTIVE_TEST_CONTEST", "HALO_H2_DUAL_WIELD_TEST", "HALO_H2_DUAL_WIELD_TEST_LEFT",
+		"HALO_H2_TEST_HEAD_SHOT", "HALO_H2_TEST_HIDE", "HALO_H2_TEST_HIT",
+		"HALO_H2_TEST_KILL_ALL", "HALO_H2_TEST_KINDS", "HALO_H2_TEST_OBJECTIVES",
+		"HALO_H2_TEST_PLAYER_COUNT", "HALO_H2_TEST_STICK", "HALO_H2_TEST_TIME_LIMIT",
+		"HALO_H3_TEST_DEVICE", "HALO_H3_TEST_DIE", "HALO_H3_TEST_DROPSHIP_LOOK",
+		"HALO_H3_TEST_GIANT_REVERT", "HALO_H3_TEST_JOIN", "HALO_H3_TEST_LAPSE",
+		/* Never inherit QA overrides for campaign profiles, seat checks or effects. */
+		"HALO_H2_CINEMATIC_TEST", "HALO_H2_NO_DEFAULT_PROFILE", "HALO_H3_NO_PROFILES",
+		"HALO_H3_START_PROFILE", "HALO_H3_SPAWN_PROFILE", "HALO_H3_MP_START_PROFILE",
+		"HALO_H3_START_WEAPON_AT_PLAYER", "HALO_H3_START_GRENADES", "HALO_H3_COOP_SEATS",
+		"HALO_H3_SEAT_TEST_ANY", "HALO_H3_FX_TEST_FIRE", "HALO_H3_FX_TEST_IMPACT", "HALO_H3_FX_TEST_PROJECTILE",
+		"HALO_H3_TEST_PLACE", "HALO_H3_TEST_PROFILE", "HALO_H3_TEST_TOUR",
+		"HALO_H3_NEXT_MISSION", "HALO_H3_NEXT_STOP_PARTS", "HALO_ARK_SHARED_AUDIO",
+		/* Ark h2_vehicles_gather skips every vehicle even for a value of "0". */
+		"HALO_H2_NO_VEHICLES",
+		/* A parent test must not change the child build identity or start its lobby. */
+		"HALO_H2_BUILD_STAMP_TEST", "HALO_H3_HOST_MIGRATION_TEST_START",
+		/* Isolate campaign checkpoints, scripted deaths, wave movement and map tests. */
+		"HALO_H2_NO_CHECKPOINT_SAVE", "HALO_H3_CHECKPOINTS",
+		"HALO_H3_SCRIPT_KILL_PLAYER", "HALO_H3_SURVIVAL_ADVANCE",
+		"HALO_H2_GLASS_TEST_BREAK", "HALO_H2_LOAD_TAGS_TEST",
+		"HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
 		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
 		"HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO", "HALO_H3_LOCAL_DIFFICULTY",
-		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS"
+		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS",
+		/* Apply menu and physics overrides only for the selected build below. */
+		"HALO_H2_BETA_MENU", "HALO_H2_CAMPAIGN", "HALO_H2_PHYSICS_ENGINE", "HALO_H3_MENUS"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
@@ -3526,9 +3830,6 @@ static int ark_offline_environment(SDL_Environment *env)
 		"HALO_NET_REPORT_HOSTED", "HALO_NET_REPORT_GAMES", "HALO_NET_ALLOW_UPNP",
 		"HALO_NET_MAP_SHARE", "HALO_NET_MAP_SEED", "HALO_NET_MAP_DOWNLOAD", "HALO_UPDATE_AUTO"
 	};
-	if (SDL_GetEnvironmentVariable(env, "HALO_NETWORK_TEST") &&
-		!SDL_UnsetEnvironmentVariable(env, "HALO_NETWORK_TEST"))
-		return 0;
 	for (int i = 0; i < (int)SDL_arraysize(off); ++i)
 		if (!SDL_SetEnvironmentVariable(env, off[i], "false", true))
 			return 0;
@@ -3602,20 +3903,10 @@ static void play_ark(int index, int action)
 	snprintf(root, sizeof(root), "%sArk", base);
 	/* The upstream launcher has a missing-files screen for H2/H3. Its
 	 * other modes can silently fall back to CE if the title is absent. */
-	if (!strcmp(ark_games[index].mode, "s"))
+	if (!strcmp(ark_games[index].mode, "s") && !ark_shadowrun_marker(base))
 	{
-		static const char *const sets[] = { "assets_shadowrun", "assets_shadowrun_2005", "assets_shadowrun_r6" };
-		for (i = 0; i < (int)SDL_arraysize(sets); ++i)
-		{
-			snprintf(path, sizeof(path), "%s/%s/maps/ui.map", root, sets[i]);
-			if (SDL_GetPathInfo(path, NULL))
-				break;
-		}
-		if (i == (int)SDL_arraysize(sets))
-		{
-			set_status(COLOR_AMBER, "Add your prototype maps including ui.map to Ark/assets_shadowrun/maps.");
-			return;
-		}
+		set_status(COLOR_AMBER, "Add your prototype maps including a nonempty ui.map to Ark/assets_shadowrun/maps.");
+		return;
 	}
 	odst = !strcmp(ark_games[index].mode, "halo3odst");
 	if (campaign)
@@ -3623,39 +3914,59 @@ static void play_ark(int index, int action)
 		mission = ark_campaign_mission(ark_games[index].mode, odst ? launcher.ark_odst_mission : launcher.ark_mission);
 		if (!mission)
 			return;
+		/* Reject unsuitable player counts before loading maps, hashing
+		 * executables or preparing a profile. Recheck with verified files below. */
+		const char *problem = ark_campaign_environment(NULL, mission, config_string("launcher.ark_campaign_players"),
+			odst, config_boolean("launcher.ark_preview"), launcher.ark_odst_available);
+		if (problem)
+		{
+			set_status(COLOR_AMBER, "%s", problem);
+			return;
+		}
 	}
 	if (action == _action_ark_arena && (!odst || arena < 0 || arena >= ARK_ODST_ARENA_COUNT))
 		return;
-	if ((odst || campaign) && !ark_mcc_ready(root, odst,
+	if (odst && ark_alpha_site(arena) && !launcher.ark_odst_available)
+	{
+		set_status(COLOR_AMBER, "Alpha Site requires the offline ODST companion. Restore it or choose Security Zone.");
+		return;
+	}
+	pick = campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
+	if ((odst || (pick == 1 && !strcmp(ark_games[index].mode, "halo3"))) && !ark_mcc_ready(root, odst,
 		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL, arena))
 		return;
 	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
-	snprintf(path, sizeof(path), "%s/SDL3.dll", root);
-	if (!ark_file_matches(path, ARK_SDL_SHA256) || !ark_file_matches(exe, ARK_EXE_SHA256))
+	const char *package_error = ark_package_problem(base, 0);
+	if (package_error)
 	{
-		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
+		set_status(COLOR_AMBER, "Missing or changed %s. Restore the matching Ark package.", package_error);
 		return;
 	}
 	/* ODST's MCC mode is halo3odst itself. Only Halo 3 needs an edition override. */
-	pick = campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
 	preview = ark_preview_enabled(ark_games[index].mode, pick);
 	if (odst || preview)
 	{
 		snprintf(path, sizeof(path), "%s/" ARK_ODST_EXE, root);
-		if (SDL_GetPathInfo(path, NULL))
+		/* Keep the profile shown in Select Game. Installing or removing
+		 * the companion must not silently switch ODST save roots. */
+		int companion_present = SDL_GetPathInfo(path, NULL) != 0;
+		if (companion_present != launcher.ark_odst_available)
 		{
-			if (!ark_file_matches(path, ARK_ODST_SHA256))
+			if (companion_present && launcher.ark_missing)
+				set_status(COLOR_AMBER, "Restore %s and restart, or select Nightly under Halo 2 + 3 Build.", launcher.ark_missing);
+			else
+				set_status(COLOR_AMBER, "Ark files changed. Restart Forerunner before playing.");
+			return;
+		}
+		if (companion_present)
+		{
+			package_error = ark_package_problem(base, 1);
+			if (package_error)
 			{
-				set_status(COLOR_AMBER, "Ark component changed. Restore the matching build.");
+				set_status(COLOR_AMBER, "Missing or changed %s. Restore the matching Ark companion.", package_error);
 				return;
 			}
 			snprintf(exe, sizeof(exe), "%s", path);
-			snprintf(path, sizeof(path), "%s/odst/THIRD-PARTY-NOTICES.txt", root);
-			if (!ark_file_matches(path, ARK_ODST_NOTICES_SHA256))
-			{
-				set_status(COLOR_AMBER, "Ark companion notices missing or changed. Restore the matching package.");
-				return;
-			}
 			corrected = 1;
 		}
 		else if (preview)
@@ -3663,7 +3974,7 @@ static void play_ark(int index, int action)
 			set_status(COLOR_AMBER, "Preview is missing. Select Nightly under Halo 2 + 3 Build or restore the matching package.");
 			return;
 		}
-		else if ((mission && !strcmp(mission->id, "sc130")) || ark_alpha_site(arena))
+		else if (ark_mission_requires_companion(mission) || ark_alpha_site(arena))
 		{
 			set_status(COLOR_AMBER, "Alpha Site requires the corrected offline ODST component.");
 			return;
@@ -3702,22 +4013,24 @@ static void play_ark(int index, int action)
 			/* Only the two fixed mode IDs reach this branch, including
 			 * for direct joins. Never treat a server string as a path. */
 			snprintf(path, sizeof(path), "%s/preview/%s/%s", root, ark_games[index].mode, file);
-			if (strcmp(paths[i].variable, "HALO_CONFIG_FILE"))
-			{
-				make_directories(path);
-				if (!is_directory(path))
-				{
-					set_status(COLOR_AMBER, "Cannot open the Preview profile folder.");
-					SDL_DestroyEnvironment(env);
-					SDL_DestroyProperties(properties);
-					return;
-				}
-			}
 		}
 		else if (corrected && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
 			snprintf(path, sizeof(path), "%s/odst/%s", root, file);
 		else
 			snprintf(path, sizeof(path), "%s/%s", root, file);
+		/* The offline companion needs its own writable roots on first launch too. */
+		if (corrected && strcmp(paths[i].variable, "HALO_DATA_ROOT") &&
+			strcmp(paths[i].variable, "HALO_CONFIG_FILE"))
+		{
+			make_directories(path);
+			if (!is_directory(path))
+			{
+				set_status(COLOR_AMBER, "Cannot open the %s profile folder: %s", preview ? "Preview" : "ODST", path);
+				SDL_DestroyEnvironment(env);
+				SDL_DestroyProperties(properties);
+				return;
+			}
+		}
 		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true) ||
 			(!strcmp(paths[i].variable, "HALO_CONFIG_FILE") && !SDL_SetEnvironmentVariable(env, "HALO_CONFIG_PATH", path, true)))
 			goto done;
@@ -3776,10 +4089,14 @@ done:
 static void play(void)
 {
 	if (launcher.mode >= 0 && launcher.mode < launcher.mode_count &&
-		!strcmp(launcher.modes[launcher.mode].id, "stubbs") && platform_stubbs_pc_maps(launcher.root))
+		!strcmp(launcher.modes[launcher.mode].id, "stubbs"))
 	{
-		set_status(COLOR_AMBER, "%s", STUBBS_PC_MAPS_WANTED);
-		return;
+		const char *problem = platform_stubbs_ui_problem(launcher.root);
+		if (problem)
+		{
+			set_status(COLOR_AMBER, "%s", problem);
+			return;
+		}
 	}
 	if (!xbox_maps_ready())
 	{
@@ -3826,14 +4143,14 @@ static void act(const struct row *row)
 	case _action_play_mode:
 		if (!launcher.modes[row->argument].installed)
 		{
-			int stubbs = !strcmp(launcher.modes[row->argument].id, "stubbs");
+			const struct mode *selected_mode = &launcher.modes[row->argument];
 			launcher.section = _section_maps;
 			enter_screen(_screen_maps);
-			if (stubbs)
-				set_status(COLOR_AMBER, "%s", STUBBS_PC_MAPS_WANTED);
+			if (selected_mode->problem)
+				set_status(COLOR_AMBER, "%s", selected_mode->problem);
 			else
 				set_status(COLOR_AMBER, "Put the %s maps in %s, with its ui.map, then check again.",
-					launcher.modes[row->argument].title, launcher.modes[row->argument].folder);
+					selected_mode->title, selected_mode->folder);
 			break;
 		}
 		launcher.mode = row->argument;
@@ -4037,6 +4354,16 @@ static void cycle(const struct row *row, int step)
 	}
 	if (row->action == _action_setting_key)
 	{
+#ifdef _WIN64
+		if (!launcher.ark_odst_available && !strcmp(row->key, "launcher.ark_campaign_players"))
+		{
+			if (!config_reset(row->key))
+				set_status(COLOR_AMBER, "Solo selected for now. Check config.toml permissions to keep it after restart.");
+			else
+				set_status(COLOR_WHITE, "MCC Campaign Players reset to 1.");
+			return;
+		}
+#endif
 		settings_key_change(row->key, step);
 		return;
 	}
@@ -4615,7 +4942,7 @@ static void poll_work(void)
 				message("HALO 2", COLOR_WHITE, summary);
 			}
 			else
-				message("HALO 2", COLOR_AMBER, "Choose a Halo 2 Xbox disc image or a level with its matching shared files.");
+				message("HALO 2", COLOR_AMBER, summary);
 			return;
 		}
 #endif
@@ -5131,8 +5458,9 @@ void launcher_at_start(void)
 		launcher.section = _section_maps;
 		enter_screen(_screen_maps);
 		scan();
-		if (xbox_maps_ready() && platform_stubbs_pc_maps(launcher.root))
-			set_status(COLOR_AMBER, "%s", STUBBS_PC_MAPS_WANTED);
+		const char *problem = xbox_maps_ready() ? platform_stubbs_ui_problem(launcher.root) : NULL;
+		if (problem)
+			set_status(COLOR_AMBER, "%s", problem);
 		else if (launcher.families[0].ui_version == MAP_VERSION_HALO_PC ||
 			launcher.families[0].ui_version == MAP_VERSION_CUSTOM_EDITION)
 			set_status(COLOR_AMBER, "Your maps folder has Halo PC maps. Add Xbox maps there.");

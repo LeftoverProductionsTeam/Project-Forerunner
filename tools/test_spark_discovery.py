@@ -265,6 +265,58 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     check(0)
 
 
+def check_ark_campaign_routes(component):
+    party = component["direct_campaign_players"]
+    selected = party["selected_route"]
+    assert selected in ("nightly", party["component"])
+    route = component if selected == "nightly" else component[selected]
+    assert party["route_verified"] is route["package_verified"]
+    companion_ready = party["route_verified"] and selected == party["component"]
+    assert party["package_allows_split_screen"] is companion_ready
+    for feature, flag in (("local_difficulty", "package_allows_difficulty"), ("solo_restart", "package_allows_restart")):
+        details = component[feature]
+        assert details["selected_route"] == selected
+        assert details["route_verified"] is party["route_verified"]
+        assert details[flag] is companion_ready
+    files = component["direct_mcc_files"]
+    assert files["shared_verified"] is ("shared_problem" not in files)
+    assert isinstance(files["level_verified"], bool)
+    assert not files["level_verified"] or files["shared_verified"]
+    assert isinstance(files["campaign_verified"], bool)
+    assert not files["campaign_verified"] or files["shared_verified"]
+    if files.get("shared_problem") == "installation":
+        assert "selected_root" not in files and "nested_maps" not in files
+    else:
+        assert files["selected_root"] in [*files["ark_relative_roots"], "steam"]
+        assert isinstance(files["nested_maps"], bool)
+        assert files["selected_root"] != "steam" or not files["nested_maps"]
+    if not files["shared_verified"]:
+        assert files["shared_problem"] in ("installation", "shared.map")
+        assert all(row["file_problem"] == files["shared_problem"]
+                   for row in component["mcc_campaign"] + component.get("offline_firefight_arenas", []))
+    # Steam assets can be present even when the companion is absent.
+    for row in component["mcc_campaign"]:
+        assert row["files_verified"] is ("file_problem" not in row)
+        limit = row["max_local_players"]
+        if not party["route_verified"]:
+            limit = 0
+        elif selected == "nightly":
+            limit = 0 if row.get("requires_offline_component") else 1
+        assert row["package_player_limit"] == limit
+        selected_count = party["selected_players"]
+        ready = row["files_verified"] and selected_count in ("1", "2", "3", "4") and int(selected_count) <= limit
+        assert row["selection_ready"] is ready
+        assert ready is ("selection_problem" not in row)
+        if not ready:
+            assert row["selection_problem"]
+    for arena in component.get("offline_firefight_arenas", []):
+        assert arena["files_verified"] is ("file_problem" not in arena)
+        allowed = party["route_verified"] and (
+            selected == "offline_component" or not arena.get("requires_offline_component")
+        )
+        assert arena["package_allows_start"] is allowed
+
+
 def test_authoring_catalog_matches_native_contract(runtime):
     from spark_runtime import discover
 
@@ -276,8 +328,15 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert games["halo2"]["check_map"] == "--halo2-check-map"
         assert games["halo1"]["check_map"] == "--spark-check-map"
         assert games["stubbs"]["support"] == "experimental_pack"
-        assert games["reach"] == {"id": "reach", "support": "reserved",
-                                  "mcc_marker": "haloreach/maps/shared.map"}
+        stubbs = games["stubbs"]
+        assert stubbs["ui_header_supported"] is ("file_problem" not in stubbs)
+        if not stubbs["ui_header_supported"]:
+            assert "maps_stubbs" in stubbs["file_problem"]
+        reach = games["reach"]
+        assert type(reach["mcc_marker_present"]) is bool
+        assert reach == {"id": "reach", "support": "reserved",
+                         "mcc_marker": "haloreach/maps/shared.map",
+                         "mcc_marker_present": reach["mcc_marker_present"]}
         for args in [("--mode=reach",), ("--mode", "HaloReach"), ("--mode=maps_haloreach",)]:
             refused = query(runtime, *args[1:], option=args[0])
             assert refused.returncode != 0 and "No playable runtime" in refused.stderr
@@ -289,9 +348,45 @@ def test_authoring_catalog_matches_native_contract(runtime):
             assert variants == {"halo2": ("halo2_mcc", "halo2_xbox", "--setup"),
                                 "halo3": ("halo3_mcc", "halo3_xbox360", "--setup")}
             for component in components:
+                for package in (component, component.get("offline_component"), component.get("preview_component")):
+                    if package is None:
+                        continue
+                    assert type(package["package_verified"]) is bool
+                    if package["package_verified"]:
+                        assert component["package_verified"] and "package_problem" not in package
+                    else:
+                        assert package["package_problem"].startswith("Ark/")
+                        if not component["package_verified"]:
+                            assert package["package_problem"] == component["package_problem"]
                 assert not component["native_compile"] and not component["live_edit"]
                 assert component["support"] == "experimental_external"
+                mode = component["mode"]
+                if mode == "s":
+                    assert component["ui_cache_present"] is ("ui_cache_path" in component)
+                    assert component["ui_cache_present"] is ("file_problem" not in component)
+                    if component["ui_cache_present"]:
+                        assert component["ui_cache_path"] in {
+                            f"Ark/assets_shadowrun{suffix}/maps/ui.map" for suffix in ("", "_2005", "_r6")
+                        }
+                else:
+                    assert "ui_cache_present" not in component
+                if mode in ("halo3", "halo3odst"):
+                    files = component["direct_mcc_files"]
+                    roots = files["ark_relative_roots"]
+                    assert roots[0] == ("maps_halo3_mcc" if mode == "halo3" else "maps_halo3odst")
+                    assert len(roots) == len(set(roots)) == (7 if mode == "halo3" else 3)
+                    if "steam_fallback" in files:
+                        assert files["steam_fallback"] == mode + "/maps"
+                    assert files.get("alpha_site_info") == ("info/sc130.mapinfo" if mode == "halo3odst" else None)
+                else:
+                    assert "direct_mcc_files" not in component
                 if component["mode"] in ("halo2", "halo3"):
+                    route = component["selected_route"]
+                    assert route in ("nightly", "preview_component")
+                    package = component if route == "nightly" else component[route]
+                    assert component["route_verified"] is package["package_verified"]
+                    if mode == "halo3":
+                        assert route == component["direct_campaign_players"]["selected_route"]
                     assert component["experimental_join_action"] == f"JOIN {component['title'].upper()} BY IP"
                     assert component["join_input"] == "clipboard_ipv4_or_hostname_with_port"
                     preview = component["preview_component"]
@@ -304,9 +399,14 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     for pin in ("path", "revision", "sha256", "notices_sha256", "patch_level"):
                         assert preview[pin] == odm[pin]
                     import re
-                    stamp_patch = (Path(__file__).parent / "ark-patches/0056-h3-server-tags.patch").read_text(encoding="utf8")
-                    stamp = re.search(r"(?m)^\+#define H2_NET_BUILD_STAMP (\d+)$", stamp_patch)
-                    assert stamp and preview["network_build_stamp"] == int(stamp[1]) == 4
+                    # Read the last stamp actually included in the advertised component.
+                    # Staged Preview patches can carry a newer, incompatible generation.
+                    stamps = []
+                    for patch in sorted((Path(__file__).parent / "ark-patches").glob("*.patch")):
+                        if int(patch.name[:4]) <= preview["patch_level"]:
+                            stamps.extend(re.findall(r"(?m)^\+#define H2_NET_BUILD_STAMP (\d+)$",
+                                                     patch.read_text(encoding="utf8")))
+                    assert stamps and preview["network_build_stamp"] == int(stamps[-1])
                     rendering = preview["dedicated_rendering"]
                     assert rendering["scope"] == "dedicated_server"
                     assert rendering["environment"] == "HALO_H2_HEADLESS"
@@ -339,8 +439,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
                         assert "hit_line_of_sight_halo2" not in host
                 else:
                     assert "preview_component" not in component
+                    assert "selected_route" not in component and "route_verified" not in component
                     assert "experimental_join_action" not in component and "join_input" not in component
                 if component["mode"] in ("halo3", "halo3odst"):
+                    check_ark_campaign_routes(component)
                     party = component["direct_campaign_players"]
                     assert party["setting"] == "launcher.ark_campaign_players"
                     assert party["environment"] == "HALO_H3_COOP_PLAYERS"
@@ -443,6 +545,16 @@ def test_authoring_catalog_matches_native_contract(runtime):
                 assert component.get("experimental_menu_setting") == (
                     "launcher.halo2_extended_menu" if component["mode"] == "halo2" else None)
                 h2 = component["mode"] == "halo2"
+                if h2:
+                    present = component["steam_mcc_support_files_present"]
+                    assert type(present) is bool
+                    assert present == ("steam_mcc_support_problem" not in component)
+                    if not present:
+                        assert component["steam_mcc_support_problem"] in {
+                            "installation", "shared.map", "mainmenu.map", "single_player_shared.map", "textures.dat"}
+                else:
+                    assert "steam_mcc_support_files_present" not in component
+                    assert "steam_mcc_support_problem" not in component
                 assert component.get("campaign_levels_setting") == ("launcher.halo2_all_levels" if h2 else None)
                 assert component.get("campaign_levels_environment") == ("HALO_H2_ALL_LEVELS" if h2 else None)
                 assert component.get("graphics_overrides") == ({

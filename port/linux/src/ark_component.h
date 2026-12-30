@@ -3,6 +3,11 @@
 #ifndef FORERUNNER_ARK_COMPONENT_H
 #define FORERUNNER_ARK_COMPONENT_H
 #include <string.h>
+/* Returns the first missing or mismatched relative path, NULL on success. */
+#ifdef _WIN64
+const char *ark_package_problem(const char *base, int companion);
+int ark_companion_present(const char *base);
+#endif
 #define ARK_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
 #define ARK_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
 #define ARK_LICENSE_SHA256 "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
@@ -71,12 +76,70 @@ static const struct { const char *id, *title; int insertion, start; } ark_odst_a
 #define ARK_ODST_ARENA_COUNT ((int)(sizeof(ark_odst_arenas) / sizeof(ark_odst_arenas[0])))
 /* Only Alpha Site needs the second arena's extra structure to be
  * distinguished from Security Zone. Keep launcher and discovery in step. */
+static inline const char *const *ark_mcc_roots(int odst)
+{
+	static const char *const halo3[] = {
+		"maps_halo3_mcc", "maps_halo3_xbox360", "maps_halo3", "assets_halo/maps_halo3_mcc",
+		"assets_halo/maps_halo3_xbox360", "assets_halo/maps_halo3", "assets_halo/halo3", NULL
+	};
+	static const char *const rookie[] = { "maps_halo3odst", "assets_halo/maps_halo3odst", "assets_halo/halo3odst", NULL };
+	return odst ? rookie : halo3;
+}
+
+static inline const char *ark_mcc_steam_maps(int odst)
+{
+	return odst ? "halo3odst/maps" : "halo3/maps";
+}
+
 #define ARK_ALPHA_SITE_INFO "info/sc130.mapinfo"
+static inline int ark_mission_requires_companion(const struct ark_mission *mission)
+{
+	return mission && !strcmp(mission->id, "sc130");
+}
+/* Shared by launcher help, child launch and read-only Spark discovery.
+ * BirchWoodGod's local campaign player rules, ChupathingyCE PR #3995. */
+static inline const char *ark_campaign_selection_problem(const struct ark_mission *mission,
+	const char *players, int odst, int preview, int corrected)
+{
+	int split = players && strcmp(players, "1");
+	if (!odst && preview && !corrected)
+		return "Preview is missing. Select Nightly under Halo 2 + 3 Build for solo play or restore the matching package.";
+	if (odst && !corrected && ark_mission_requires_companion(mission))
+		return "ONI Alpha Site requires the offline ODST companion. Restore it or choose another mission.";
+	if (split)
+	{
+		if (players[0] < '2' || players[0] > '4' || players[1])
+			return "Choose 1 to 4 MCC Campaign Players.";
+		if (!odst && !preview)
+			return "For Halo 3 split screen, select Preview under Halo 2 + 3 Build or set MCC Campaign Players to 1.";
+		if (!corrected)
+			return "Install the Ark companion for split screen or reset MCC Campaign Players to 1.";
+		if (ark_mission_local_limit(mission) == 1)
+			return "This cutscene is solo. Choose a playable mission or set MCC Campaign Players to 1.";
+	}
+	return NULL;
+}
 static inline int ark_alpha_site(int arena)
 {
 	return arena >= 0 && arena < ARK_ODST_ARENA_COUNT &&
 		ark_odst_arenas[arena].start == 5 && !strcmp(ark_odst_arenas[arena].id, "sc130");
 }
+#ifdef _WIN64
+/* NULL means the direct launch file checks passed, not that gameplay was tested. */
+struct ark_mcc_inventory {
+	const char *shared_problem;
+	const char *selected_root;
+	int nested_maps, campaign_verified;
+	int level_verified;
+	const char *missions[ARK_H3_MISSION_COUNT + ARK_ODST_MISSION_COUNT];
+	const char *arenas[ARK_ODST_ARENA_COUNT];
+};
+/* Read-only Steam inventory, independent of Ark's selected installation. */
+const char *ark_halo2_steam_problem(void);
+void ark_mcc_inventory_read(const char *base, int odst, struct ark_mcc_inventory *inventory);
+const char *ark_shadowrun_marker(const char *base);
+#endif
+
 /* Win64 ChupathingyCE, sdl_platform.c and bgfx_backend_order.h.
  * The two pinned Ark builds call Windows Vulkan "bgfx". They accept
  * "vulkan" only on Android. Preserve their device recovery order. */
