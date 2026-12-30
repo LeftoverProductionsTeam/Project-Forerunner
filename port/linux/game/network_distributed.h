@@ -319,7 +319,7 @@ since this was last asked (a client's own recording, network_recording.c) */
 boolean network_distributed_unit_heard(short player_index);
 boolean network_distributed_rules_at_least(unsigned long version);
 /* The host's ordered world boundary, before a full object snapshot. */
-void distributed_checkpoint_to_machine(long machine_index);
+boolean distributed_checkpoint_to_machine(long machine_index);
 void distributed_hijack_send(long jacker, long rider, long vehicle, short seat, boolean cancel);
 void network_distributed_reverted(void);
 /* A client has received this epoch's ordered snapshot end (creation may retry). */

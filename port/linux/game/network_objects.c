@@ -1736,7 +1736,8 @@ boolean network_objects_client_asked(
 
 	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
 		return FALSE;
-	distributed_checkpoint_to_machine(machine_index);
+	if (!distributed_checkpoint_to_machine(machine_index))
+		return FALSE;
 	player_list = machine_get_player_list(machine_index);
 	/* (another machine in its place has other players) */
 	/* (and a machine told them at an older checkpoint epoch: a co-op revert
@@ -1766,9 +1767,8 @@ boolean network_objects_client_asked(
 	{
 		if (network_regional_independent_bsp_ready() && objects_host_regional[machine_index].refresh)
 			return FALSE;
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
+		return distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
 			(word)sizeof(message.header));
-		return TRUE;
 	}
 	if (network_regional_independent_bsp_ready())
 		return FALSE;
@@ -1794,21 +1794,30 @@ boolean network_objects_client_asked(
 			distributed_change_from_object(object_index, &message.changes[count]);
 			if (++count == limit)
 			{
-				distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_object_changes, count,
-					(word)(sizeof(message.header) + count * sizeof(struct distributed_object_change)));
+				if (!distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_object_changes, count,
+					(word)(sizeof(message.header) + count * sizeof(struct distributed_object_change))))
+					goto failed;
 				count = 0;
 			}
 		}
 	}
 	if (count)
 	{
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_object_changes, count,
-			(word)(sizeof(message.header) + count * sizeof(struct distributed_object_change)));
+		if (!distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_object_changes, count,
+			(word)(sizeof(message.header) + count * sizeof(struct distributed_object_change))))
+			goto failed;
 	}
-	distributed_host_send_inventories_to_machine(machine_index, NULL, 0);
-	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
+	if (!distributed_host_send_inventories_to_machine(machine_index, NULL, 0))
+		goto failed;
+	/* If only the marker fails, the next READY can safely retry just it. */
+	return distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
 		(word)sizeof(message.header));
-	return TRUE;
+
+failed:
+	/* Ordinary READY retries do not set "again". Never let a partial
+	 * baseline take the synchronized-only path, even within the cooldown. */
+	objects_host_machines[machine_index].time = NONE;
+	return FALSE;
 }
 
 /* A checkpoint can restore a deleted object, or revive one under the same

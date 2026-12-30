@@ -3,6 +3,13 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Standard co-op join recovery
+
+Win64 network_objects.c and network_distributed.c compiled. Win32 empty
+and batched inventory snapshots passed with simulated checkpoint, object,
+second inventory batch and marker refusals. An omitted inventory was caught
+by the negative control. Live READY retry and profile recovery remain open.
+
 ## Regional object recovery
 
 Win64 network_objects.c and network_distributed.c compiled. Six Win32 BSP

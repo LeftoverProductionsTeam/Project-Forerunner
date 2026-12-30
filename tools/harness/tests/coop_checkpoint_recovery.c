@@ -191,7 +191,7 @@ static void error(int level,char const *format,...) {(void)level;(void)format;}
 static struct {unsigned long checksum,weapons_checksum;} objects_host_inventories[MAXIMUM_TRACKED_OBJECTS];
 static union {long alignment;byte bytes[MAXIMUM_MESSAGE_SIZE];} snapshot_packets[32];
 static word snapshot_sizes[32];
-static int snapshot_count;
+static int snapshot_count, reject_type=-1, reject_after;
 static struct distributed_object_change description(long index);
 
 #include "data.inc"
@@ -410,14 +410,15 @@ static void distributed_change_from_object(long index,struct distributed_object_
 }
 static boolean distributed_send_to_machine_reliably(long machine,void *message,short type,short count,word size) {
     struct distributed_message_header *header=message;
+    if(type==reject_type && reject_after--==0)return FALSE;
     CHECK(machine==1&&snapshot_count<32&&size<=MAXIMUM_MESSAGE_SIZE,"bounded reliable capture");
     header->type=(byte)type;header->count=(byte)count;header->checkpoint_epoch=distributed_checkpoint_epoch;
     memcpy(snapshot_packets[snapshot_count].bytes,message,size);snapshot_sizes[snapshot_count++]=size;
     return TRUE;
 }
-static void distributed_checkpoint_to_machine(long machine) {
+static boolean distributed_checkpoint_to_machine(long machine) {
     struct distributed_message_header header={0};
-    distributed_send_to_machine_reliably(machine,&header,_distributed_message_checkpoint,0,sizeof(header));
+    return distributed_send_to_machine_reliably(machine,&header,_distributed_message_checkpoint,0,sizeof(header));
 }
 static long local_player_get_player_index(short local) {return local==0?DATUM_INDEX_NEW(0,7):NONE;}
 static int client_ready_sends,prediction_ticks;
@@ -573,7 +574,25 @@ static int snapshot_inventory_case(long unit,boolean many) {
         objects_host_told_count=world_capacity;
     }
     client=0;distributed_checkpoint_epoch++;objects_host_machines[1].time=NONE;
-    network_objects_client_asked(1,TRUE);
+    if(many){
+        int failures[]={_distributed_message_checkpoint,_distributed_message_object_changes,
+            _distributed_message_inventories,_distributed_message_objects_synchronized};
+        for(i=0;i<4;i++){
+            int j;
+            reject_type=failures[i];reject_after=i==2?1:0;
+            snapshot_count=0;
+            CHECK(!network_objects_client_asked(1,FALSE),"refused snapshot reported complete");
+            for(j=0;j<snapshot_count;j++)
+                CHECK(((struct distributed_message_header *)snapshot_packets[j].bytes)->type!=_distributed_message_objects_synchronized,
+                      "completion overtook refused snapshot");
+            if(i<3)CHECK(objects_host_machines[1].time==NONE,"incomplete snapshot retained cooldown");
+            else CHECK(objects_host_machines[1].time!=NONE,"marker refusal lost complete baseline");
+        }
+        reject_type=-1;snapshot_count=0;
+        CHECK(network_objects_client_asked(1,FALSE)&&snapshot_count==2,"missing marker retried entire baseline");
+        objects_host_machines[1].time=NONE;snapshot_count=0;
+    }
+    CHECK(network_objects_client_asked(1,TRUE),"full snapshot failed");
     CHECK(snapshot_count>2,"full snapshot captured");
     /* The retained client has future-world equipment; no sender timing or
        checksum state may prevent the checkpoint's explicit empty inventory. */

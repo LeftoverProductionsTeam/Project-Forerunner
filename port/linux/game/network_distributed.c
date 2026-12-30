@@ -678,7 +678,7 @@ typedef char distributed_unit_bits_assert[_distributed_unit_alive_bit == 0 && _d
 	_distributed_unit_part_up_bit == 1 && _distributed_unit_part_damage_bit == 2 &&
 	_distributed_unit_part_powerups_bit == 3 && _distributed_unit_part_camouflage_bit == 4 &&
 	_distributed_unit_part_killer_bit == 5 && NUMBER_OF_PLAYER_POWERUPS == 2 ? 1 : -1];
-static void distributed_send_boundary(long machine_index);
+static boolean distributed_send_boundary(long machine_index);
 static boolean distributed_held_back(byte type);
 static void distributed_checkpoint_reset(boolean keep_receive_times);
 /* the checkpoint epoch: a host's own (counted up at each map and co-op
@@ -1727,14 +1727,14 @@ static boolean distributed_hijack_valid(
 		decision->vehicle != decision->jacker && decision->vehicle != decision->rider;
 }
 
-void distributed_checkpoint_to_machine(long machine_index)
+boolean distributed_checkpoint_to_machine(long machine_index)
 {
 	struct distributed_message_header message;
 
 	if (game_connection() != _game_connection_network_server ||
 		machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
-		return;
-	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_checkpoint, 0, sizeof(message));
+		return FALSE;
+	return distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_checkpoint, 0, sizeof(message));
 }
 
 boolean distributed_checkpoint_ready(void)
@@ -9447,13 +9447,16 @@ static void distributed_handle_message(
 	}
 	case _distributed_message_client_ready:
 	{
-		boolean loaded = distributed_machine_loaded(machine_index);
-
-		/* (a layout with a checkpoint epoch: the boundary first, before the
-		host's objects; a revert's goes to it from now on) */
-		if (machine_index >= 0 && machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+		boolean loaded;
+		if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+			break;
+		loaded = distributed_machine_loaded(machine_index) || !distributed_machine_ready[machine_index];
+		if (!distributed_send_boundary(machine_index))
+			break;
+		/* Regional snapshots need READY to drive the geometry handoff.
+		 * Inline joins retain first-load status until the marker queues. */
+		if (network_regional_independent_bsp_ready())
 			distributed_machine_ready[machine_index] = TRUE;
-		distributed_send_boundary(machine_index);
 		/* A late peer starts with BSP 0. Send the current region before
 		 * the object snapshot, even if the host last switched long ago. */
 		if (network_regional_bsp_active())
@@ -9461,7 +9464,10 @@ static void distributed_handle_message(
 		/* (its count 1: the client asks again, having failed to make one of
 		the host's objects) */
 		if (network_objects_client_asked(machine_index, header.count != 0))
+		{
+			distributed_machine_ready[machine_index] = TRUE;
 			distributed_finish_client_ready(machine_index, loaded);
+		}
 		break;
 	}
 	case _distributed_message_damage_events:
@@ -9623,17 +9629,19 @@ static boolean distributed_held_back(
 /* (a host whose layout has a checkpoint epoch) its boundary to a client
 machine, over its stream: the header alone, of the layout's kind, before
 anything of the epoch it says */
-static void distributed_send_boundary(
+static boolean distributed_send_boundary(
 	long machine_index)
 {
 	struct network_rules_layout const *layout = distributed_wire_layout();
 	struct distributed_message_header message;
 
 	if (!layout->epoch_kind || game_connection() != _game_connection_network_server)
-		return;
-	distributed_send_to_machine_reliably(machine_index, &message, (byte)layout->epoch_kind, 0, (word)sizeof(message));
+		return TRUE;
+	if (!distributed_send_to_machine_reliably(machine_index, &message, (byte)layout->epoch_kind, 0, (word)sizeof(message)))
+		return FALSE;
 	error(_error_log, "network: checkpoint boundary (message %d, epoch %lu) to machine %ld", layout->epoch_kind,
 		(unsigned long)distributed_epoch, machine_index);
+	return TRUE;
 }
 
 void network_distributed_checkpoint_boundary(
