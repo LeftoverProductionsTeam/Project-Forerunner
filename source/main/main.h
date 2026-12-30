@@ -142,6 +142,8 @@ boolean main_campaign_in_progress(
 
 /* The current host's decoded game-over field, received before map teardown. */
 long main_mcc_coop_completion_code(void);
+long main_coop_switch_marker(long credit, long round);
+long main_coop_recover_credit(long marker);
 void main_coop_campaign_complete(long campaign_completion);
 
 short main_get_solo_level_from_name(char const *name);

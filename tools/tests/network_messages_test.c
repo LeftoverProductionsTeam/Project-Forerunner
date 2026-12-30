@@ -138,6 +138,33 @@ int main(void)
 
 	initialize_network_game_packets();
 
+	/* Exercise the unchanged primary and recovery words on their own
+	 * packet classes, including both stock and MCC recovery markers. */
+	for (int sample = 0; sample < 3; ++sample)
+	for (int difficulty = 0; difficulty < 4; ++difficulty)
+	{
+		enum { SERVER_GAME_OVER = 23, SERVER_SWITCH = 30 };
+		short kind = sample ? SERVER_SWITCH : SERVER_GAME_OVER;
+		int credit = (sample == 2 ? 0x43000200 : 0x4d123454) | difficulty, decoded = 0;
+		short size, packet = kind, version = 1;
+		byte expected[] = { 1, (byte)(credit >> 24), (byte)(credit >> 16),
+			(byte)(credit >> 8), (byte)credit, (byte)kind };
+		captured_size = 0;
+		if (!create_network_game_message(packet, &credit, sizeof(credit)) ||
+			captured_size != sizeof(expected) || memcmp(captured, expected, sizeof(expected)))
+		{
+			fprintf(stderr, "packet %d: unexpected campaign encoding %08x\n", kind, credit);
+			return 1;
+		}
+		size = (short)captured_size;
+		if (!decode_network_game_message(&decoded, captured, &size, &packet, &version, sample ? 6 : 4) ||
+			packet != kind || version != 1 || decoded != credit)
+		{
+			fprintf(stderr, "packet %d: lost campaign credit %08x\n", kind, credit);
+			return 1;
+		}
+	}
+
 	for (type = 0; type < MESSAGE_TYPE_COUNT; type++)
 	{
 		byte *message = new_message(type);
@@ -182,13 +209,10 @@ int main(void)
 		free(message);
 	}
 
-	/* the join request (port, this fork: OpenCE's of 40 on, 0x70 + 234 bytes,
-	the pass and proof after the hardware id): as it is; with 234 zero bytes
-	more (a legacy table's longer one), which the decoder ignores; and cut to
-	the first 0x70 for a host of an older version (a tail of -234), which
-	only an older host's decoder reads (this fork's host pads it first:
-	network_server_message_handler.c) */
+	/* Xbox prefix, OpenCE pass and proof, native agreement short, and
+	 * a longer peer with trailing fields the native decoder ignores. */
 	{
+		static const short tails[] = { -JOIN_REQUEST_EXTRA - 2, -2, 0, JOIN_REQUEST_EXTRA };
 		int size = message_sizes[CLIENT_JOIN_GAME_REQUEST];
 		byte *request = malloc(size);
 		byte *decoded = malloc(size);
@@ -197,8 +221,9 @@ int main(void)
 
 		for (i = 0; i < (unsigned int)size; i++)
 			request[i] = (byte)(0x40 + i);
-		for (tail = -JOIN_REQUEST_EXTRA; tail <= JOIN_REQUEST_EXTRA; tail += JOIN_REQUEST_EXTRA)
+		for (unsigned int j = 0; j < sizeof(tails) / sizeof(tails[0]); ++j)
 		{
+			tail = tails[j];
 			short encoded_size, packet_type = CLIENT_JOIN_GAME_REQUEST, packet_version = 1;
 
 			captured_size = 0;

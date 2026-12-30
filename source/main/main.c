@@ -2922,7 +2922,7 @@ static long main_coop_campaign_completion_code(short level)
 
 	if (!VALID_INDEX(level, NUMBER_OF_SINGLE_PLAYER_LEVELS) || stubbs_mode_active() ||
 		!network_coop_active() || !game_in_progress() ||
-		extraction_owns_map() || coop_enemies_firefight_active())
+		extraction_owns_map() || coop_enemies_firefight_active() || coop_enemies_authored_round())
 		return 0;
 	difficulty = game_difficulty_level_get();
 	if (!VALID_INDEX(difficulty, NUMBER_OF_GAME_DIFFICULTY_LEVELS))
@@ -2960,6 +2960,31 @@ long main_mcc_coop_completion_code(void)
 #else
 	return 0;
 #endif
+}
+
+/* Stock game-over credits predate round binding. Only the recovery copy
+ * uses a round tag. MCC already includes the round in its session code. */
+long main_coop_switch_marker(long credit, long round)
+{
+	if ((credit & 0xffffff00UL) != 0x46524300UL)
+		return credit;
+	return 0x43000000L | (((unsigned long)round & 0xffffUL) << 8) | (credit & 0xff);
+}
+
+long main_coop_recover_credit(long marker)
+{
+	struct network_game const *game = network_game_get_game();
+	long credit;
+
+	if (!marker || !game || game_connection() != _game_connection_network_client)
+		return 0;
+#if !defined(HALO_MCC) || HALO_MCC
+	if (mcc_level_name(game->map.name))
+		credit = main_mcc_coop_completion_code();
+	else
+#endif
+		credit = main_coop_campaign_completion_code(main_get_solo_level_from_name(game->map.name));
+	return marker == main_coop_switch_marker(credit, game->number_of_games_played) ? credit : 0;
 }
 
 void main_coop_campaign_complete(long campaign_completion)

@@ -231,16 +231,17 @@ static const char *test_loaded="mcc_maps\\host\\one";
 #define extraction_owns_map() extraction
 #define coop_enemies_firefight_active() 0
 #define coop_enemies_authored_round() firefight
-#define main_get_solo_level_from_name(name) NONE
-#define main_coop_campaign_completion_code(level) 0
-#define main_credit_coop_campaign_players(level) assert(0)
+#define NUMBER_OF_SINGLE_PLAYER_LEVELS 10
+#define main_get_solo_level_from_name(name) (!strcmp(name,"a10") ? 0 : !strcmp(name,"a30") ? 1 : NONE)
+static int stock_wins;
+#define main_credit_coop_campaign_players(level) (assert((level)==0),++stock_wins)
 ''' + crc[crc.index('struct crc_globals\n'):crc.index('#pragma pack(pop)')] + r'''
 static struct crc_globals crc_globals;
 '''
     for name in ('crc_new','build_crc_table','crc_checksum_buffer'):
         code += function(crc, name) + '\n'
     code += function(read('port/linux/game/mcc_package.c'), 'mcc_package_name') + '\n'
-    for name in ('main_mcc_coop_completion_code','main_coop_campaign_complete'):
+    for name in ('main_coop_campaign_completion_code','main_mcc_coop_completion_code','main_coop_switch_marker','main_coop_recover_credit','main_coop_campaign_complete'):
         code += function(main, name) + '\n'
     return code
 
@@ -329,6 +330,16 @@ int main(void) {
     c.state=_network_game_client_state_postgame;test_difficulty=3;
     wire=main_mcc_coop_completion_code();
     assert(deliver() && transitions==2 && mcc_progress_flags(0,test_loaded)==4);
+    strcpy(session.map.name,"a30");c.state=1;
+    wire=0x43000203L; /* a10, third round, Legendary from pregame_load */
+    assert(!deliver()); /* different stock mission */
+    strcpy(session.map.name,"a10");
+    ++session.number_of_games_played;assert(!deliver());--session.number_of_games_played;
+    firefight=1;assert(!deliver());firefight=0;
+    test_difficulty=2;assert(!deliver());test_difficulty=3;
+    assert(!stock_wins && transitions==2 && c.state==1);
+    assert(deliver() && stock_wins==1 && transitions==3);
+    deliver();assert(stock_wins==1 && transitions==3);
     return 0;
 }
 ''',journal=True)

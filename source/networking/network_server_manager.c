@@ -7103,7 +7103,7 @@ static boolean network_game_server_reset_after_round(
 	long campaign_completion)
 {
 	boolean success = FALSE;
-	struct message_server_switch_to_pregame message_packet = { campaign_completion };
+	struct message_server_switch_to_pregame message_packet = { 0 };
 	struct network_message *message;
 	int i;
 
@@ -7121,6 +7121,7 @@ static boolean network_game_server_reset_after_round(
 	server->waiting_player_count = 0;
 	csmemset(network_game_server_ingame_additions, 0, sizeof(network_game_server_ingame_additions));
 	network_game_server_pregame_load_held_since = 0;
+	message_packet.campaign_completion = main_coop_switch_marker(campaign_completion, server->game.number_of_games_played);
 	/* Preserve January's 32-bit wrap without overflowing signed arithmetic.
 	 * VC7 converts the unsigned result back to the same signed bit pattern.
 	 */

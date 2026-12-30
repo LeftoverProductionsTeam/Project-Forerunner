@@ -191,6 +191,10 @@ def run(build, show):
 		print("\n".join(lines))
 		return True
 
+	return check_messages(lines, names)
+
+
+def check_messages(lines, names):
 	encoded = {}
 	ok = True
 	for line in lines:
@@ -205,19 +209,23 @@ def run(build, show):
 	for line in REFERENCE.splitlines():
 		type_text, expected = line.split()
 		message_type = int(type_text)
+		# Preserve the original Xbox reference and check the entire
+		# native extension, including the two-byte agreement field.
+		if message_type == 12:
+			expected = expected[:-2] + "00" * 236 + expected[-2:]
 		actual = encoded.get(message_type)
 		if actual != expected:
 			print(f"FAIL: {names[message_type]} encodes to {actual}, upstream's to {expected}")
 			ok = False
-	# (the join request, port, this fork: OpenCE's of 40 on, 0x70 + 234 bytes,
-	# as it is and decoded; with 234 zero bytes more, decoded the same; and
-	# cut to the 0x70 bytes for an older host, the short request as before)
-	# (the machine name's 32 shorts go out in the wire's order, each pair of
-	# bytes swapped; the token, the hardware id and the pass as they are)
-	size = 0x70 + 234
+	# Machine name and agreement are shorts. Token, hardware ID, pass
+	# and proof are opaque bytes. Older peers omit the suffix they lack.
+	prefix = 0x70
+	agreement = prefix + 234
+	size = agreement + 2
 	pattern = "".join(f"{(0x40 + i) & 0xFF:02x}" for i in range(size))
-	wire = "".join(f"{(0x40 + (i ^ 1 if i < 0x40 else i)) & 0xFF:02x}" for i in range(size))
-	expected = {"join -234": "01" + wire[:0x70 * 2] + "0c",
+	wire = "".join(f"{(0x40 + (i ^ 1 if i < 0x40 or i >= agreement else i)) & 0xFF:02x}" for i in range(size))
+	expected = {"join -236": "01" + wire[:prefix * 2] + "0c",
+		"join -2": "01" + wire[:agreement * 2] + "0c",
 		"join 0": "01" + wire + "0c", "join 0 decoded": pattern,
 		"join 234": "01" + wire + "00" * 234 + "0c", "join 234 decoded": pattern}
 	joins = {" ".join(line.split()[:-1]): line.split()[-1] for line in lines if line.startswith("join ")}
@@ -226,7 +234,7 @@ def run(build, show):
 			print(f"FAIL: {key}: {joins.get(key)}, expected {value}")
 			ok = False
 	if ok:
-		print(f"ok: {len(encoded)} messages encode as upstream's, no out-of-bounds access ({build})")
+		print(f"ok: {len(encoded)} messages matched wire expectations")
 	return ok
 
 

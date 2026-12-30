@@ -340,6 +340,7 @@ static void play_a_game_with_a_late_joiner(boolean campaign, boolean restart)
 	/* the game ends; its carnage report; the next game's lobby */
 	now_milliseconds += 8 * 60 * 1000;
 	strcpy(server.game.map.name, "a10");
+	server.game.number_of_games_played = 2;
 	server.game.minimum_players = 1;
 	server.game.maximum_players = 6;
 	server.game.difficulty = 3;
@@ -349,8 +350,8 @@ static void play_a_game_with_a_late_joiner(boolean campaign, boolean restart)
 	now_milliseconds += 20 * 1000;
 	if (campaign)
 	{
-		network_game_server_port_cooperative_won(restart ? NULL : "a30", restart ? 0 : 123);
-		CHECK(game_over_broadcasts == 1 && completion == (restart ? 0 : 123), "wrong completion broadcast");
+		network_game_server_port_cooperative_won(restart ? NULL : "a30", restart ? 0 : 0x46524303L);
+		CHECK(game_over_broadcasts == 1 && completion == (restart ? 0 : 0x46524303L), "wrong completion broadcast");
 		for (int index = 1; index <= 3; index++)
 			CHECK(connections[index].switches_sent == 1, "missing co-op lobby switch for machine %d", index);
 	}
@@ -359,7 +360,7 @@ static void play_a_game_with_a_late_joiner(boolean campaign, boolean restart)
 		server.state = _network_game_server_state_postgame;
 		CHECK(network_game_server_reset_to_pregame(&server), "the server did not go back to the pregame");
 	}
-	CHECK(switch_completion == (campaign && !restart ? 123 : 0), "incorrect lobby recovery code");
+	CHECK(switch_completion == (campaign && !restart ? 0x43000203L : 0), "incorrect lobby recovery code");
 	CHECK(server.state == _network_game_server_state_pregame, "the server is not in the pregame");
 	CHECK(!server.queued_player_valid && !server.waiting_player_count,
 		"the previous game's player requests survived the pregame reset");

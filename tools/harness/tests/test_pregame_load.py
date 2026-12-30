@@ -49,7 +49,8 @@ CONTROLS = {
 
 def generated(control=None):
     source = read(MANAGER)
-    code = '\n'.join(function(source, name) for name in FUNCTIONS)
+    code = function(read('source/main/main.c'), 'main_coop_switch_marker') + '\n'
+    code += '\n'.join(function(source, name) for name in FUNCTIONS)
     if control:
         before, after, _ = CONTROLS[control]
         code = mutated(code, before, after)

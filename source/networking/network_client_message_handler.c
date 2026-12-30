@@ -1969,12 +1969,12 @@ static boolean network_game_client_handle_message_server_switch_to_pregame(
 			}
 
 			/* If game-over was lost, only the current host and exact loaded
-			 * MCC mission, round and difficulty can complete this transition.
+			 * campaign mission, round and difficulty can complete this transition.
 			 * An ordinary postgame switch never awards credit again. */
 			if (state == _network_game_client_state_ingame)
 			{
-				long code = switch_to_pregame.campaign_completion;
-				if (!code || code != main_mcc_coop_completion_code())
+				long code = main_coop_recover_credit(switch_to_pregame.campaign_completion);
+				if (!code)
 					return FALSE;
 				main_coop_campaign_complete(code);
 				network_game_client_switch_to_postgame(client);
