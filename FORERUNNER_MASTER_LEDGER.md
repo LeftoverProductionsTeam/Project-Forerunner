@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Independent vehicle handoff identity
+
+The host passes the current iterator handle to the regional switch instead of scanning the roster for each body. Stale duplicate references cannot initiate a preview or suppress the owner. Win64 players compiled and native duplicate-rider-crossing, independent-host-crossing, overlapping-coop-routes and regional-preview-admission passed. Live scalability and frame times remain unmeasured.
+
 ## Checkpoint and regional acknowledgement reset
 
 New games, guest checkpoint resets and recovery now clear pending regional input flags together with BSP acknowledgements through the existing reset function. Win64 network_coop compiled. Native checkpoint recovery and camera tests seeded pending flags and verified cleanup. Both guest guidance restore cases passed. No installed session or live peer recovery claim.

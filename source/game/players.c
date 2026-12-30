@@ -7032,16 +7032,21 @@ static void player_report_regional_crossing(long player_index, long root_index,
 /* Only the host chooses a destination from an authored continuous seam. */
 static void player_transfer_regional_root(
 	struct scenario const *scenario,
+	long player_index,
 	struct player_datum const *player,
 	long root_index)
 {
-	short source = object_get_regional_bsp(root_index);
-	struct structure_bsp const *source_structure = scenario_structure_bsp_try_and_get(source);
-	long player_index = player_index_from_unit_index(player->unit_index);
-	short index;
+	short source, index;
+	struct structure_bsp const *source_structure;
 
-	if (player_index == NONE || !source_structure || !players_coop_live_body(player_index, player) ||
+	/* The iterator supplies the full player handle. A departing record can
+	 * still reference the same unit, so a reverse lookup is ambiguous. */
+	if (!players_coop_live_body(player_index, player) ||
 		!network_coop_player_has_structure_bsp(player_index))
+		return;
+	source = object_get_regional_bsp(root_index);
+	source_structure = scenario_structure_bsp_try_and_get(source);
+	if (!source_structure)
 		return;
 	for (index = 0; index < scenario->bsp_switch_trigger_volumes.count; index++)
 	{
@@ -7084,6 +7089,7 @@ static void player_transfer_regional_root(
 }
 
 static void player_queue_structure_bsp_switch(
+	long player_index,
 	struct player_datum const *player,
 	long root_object_index)
 {
@@ -7096,7 +7102,7 @@ static void player_queue_structure_bsp_switch(
 	scenario = global_scenario_get();
 	if (game_connection() == _game_connection_network_server && network_regional_independent_bsp_ready())
 	{
-		player_transfer_regional_root(scenario, player, root_object_index);
+		player_transfer_regional_root(scenario, player_index, player, root_object_index);
 		return;
 	}
 	local_regional = game_connection() == _game_connection_local && scenario_uses_regional_gameplay(scenario);
@@ -7324,7 +7330,7 @@ void players_update_after_game(
 				!(network_synchronizes_structure_bsp() && (network_game_distributed_client() ||
 					(!network_regional_independent_bsp_ready() && !players_coop_bsp_switch_ready()))))
 			{
-				player_queue_structure_bsp_switch(player, root_object_index);
+				player_queue_structure_bsp_switch(iterator.datum_index, player, root_object_index);
 			}
 		}
 

@@ -1156,10 +1156,6 @@ static boolean player_hold_regional_destination(short bsp)
     return scenario_structure_bsp_preview(bsp,TRUE)!=NULL;
 }
 static int transferred_roots;
-static long player_index_from_unit_index(long unit)
-{
-    return unit == units[0] ? players[0] : (unit == units[1] ? players[1] : NONE);
-}
 static boolean object_transfer_root_to_bsp(long root, short bsp)
 {
     CHECK(root == regional_test_root, "independent handoff selected a different root");
@@ -1863,7 +1859,7 @@ int main(int argc,char **argv)
         CHECK(network_regional_bsp_room_ready(),"a negotiated remote room lost regional play");
         return 0;
     }
-    if (!strcmp(name, "independent-host-crossing"))
+    if (!strcmp(name, "independent-host-crossing") || !strcmp(name, "duplicate-rider-crossing"))
     {
         regional_match = regional_room_ready = connected = independent_bsp_room = TRUE;
         connection = _game_connection_network_server;
@@ -1875,11 +1871,18 @@ int main(int argc,char **argv)
         host_player_structure_bsps[0] = host_player_structure_bsps[1] = old;
         main_globals.switch_to_structure_bsp_index = NONE;
         memset(players_bsp_report_ticks, NONE, sizeof(players_bsp_report_ticks));
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        if (!strcmp(name, "duplicate-rider-crossing"))
+        {
+            people[1].unit_index=people[0].unit_index;
+            player_queue_structure_bsp_switch(players[1], &people[1], units[2]);
+            CHECK(!preview_requests && !regional_report_count && !transferred_roots,
+                  "stale duplicate initiated another rider's route");
+        }
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(regional_report_count == 1 && strstr(regional_report, "result=destination_unavailable") &&
               strstr(regional_report, "switch=0 volume=0 from=") && strstr(regional_report, "root="),
               "missing authored switch context: %s", regional_report);
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(regional_report_count == 1, "same tick flooded the transfer log");
         ticks += 5 * TICKS_PER_SECOND;
         CHECK(!transferred_roots && global_structure_bsp_index == old,
@@ -1887,13 +1890,13 @@ int main(int argc,char **argv)
         preview_available = TRUE;
         structures[destination].clusters.count = 4;
         bsp_vehicle_contacts[destination] = 1;
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(!transferred_roots && regional_test_root_bsp == old,
               "blocked vehicle envelope changed the source region");
         CHECK(regional_report_count == 2 && strstr(regional_report, "result=contact_changed"),
               "collision diagnostic did not identify new contact: %s", regional_report);
         bsp_vehicle_contacts[destination] = 0;
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(transferred_roots == 1 && regional_test_root_bsp == destination &&
               regional_test_other_root_bsp == old && global_structure_bsp_index == old &&
               main_globals.switch_to_structure_bsp_index == NONE,
@@ -1994,11 +1997,11 @@ int main(int argc,char **argv)
         prepare_mcc_destination(destination);
         main_globals.switch_to_structure_bsp_index=NONE;
         preview_available=TRUE;
-        player_queue_structure_bsp_switch(&people[0], units[0]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[0]);
         CHECK(main_globals.switch_to_structure_bsp_index==NONE&&preview_requests==4,
               "offline play entered the retained BSP without a valid destination leaf");
         preview_available=FALSE;
-        player_queue_structure_bsp_switch(&people[0], units[0]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[0]);
         CHECK(main_globals.switch_to_structure_bsp_index==destination&&preview_requests==5,
               "an offline cold crossing incorrectly required a network capability");
         return 0;
@@ -3338,7 +3341,7 @@ int main(int argc,char **argv)
         switches[1] = (struct scenario_bsp_switch_trigger_volume){1,old,2,0};
         ticks = 90;
 
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(main_globals.switch_to_structure_bsp_index == destination &&
             players_globals->pending_teleport_starting_location_index == 0 &&
             players_coop_state.bsp_switch_time == ticks,
@@ -3346,7 +3349,7 @@ int main(int argc,char **argv)
 
         main_globals.switch_to_structure_bsp_index = NONE;
         reject_reference[destination] = TRUE;
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(main_globals.switch_to_structure_bsp_index == 2 &&
             players_globals->pending_teleport_starting_location_index == 1,
             "a refused first route stopped a valid alternative");
@@ -3354,7 +3357,7 @@ int main(int argc,char **argv)
         main_globals.switch_to_structure_bsp_index = NONE;
         reject_reference[destination] = FALSE;
         coop = FALSE;
-        player_queue_structure_bsp_switch(&people[0], units[2]);
+        player_queue_structure_bsp_switch(players[0], &people[0], units[2]);
         CHECK(main_globals.switch_to_structure_bsp_index == 2 &&
             players_globals->pending_teleport_starting_location_index == 1,
             "local multiplayer changed legacy route priority");
