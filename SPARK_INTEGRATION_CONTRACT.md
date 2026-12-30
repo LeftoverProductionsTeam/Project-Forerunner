@@ -2455,6 +2455,60 @@ They configure native host variants, not Spark sidecar settings.
   `"strongest_first"` (default), `"weakest_first"` or `"random"` and
   `gun_game_melee_demotes` (default true).
 
+The pending PC host editor also exposes these eight rules on General
+after selecting the matching base. Player-created profile files carry
+a Forerunner playlist header. Leave that header off external OpenCE
+files so the host keeps them separate from editable profiles. The same
+native rule names and ranges apply in both cases.
+
+### Host preset discovery
+
+For editable profiles, combine `host_presets.profile_fields` with the existing
+`rules` list. Use each dotted key in its TOML table, leaving bare keys at root.
+Filter by engine or "all". Null means omit to inherit. Respect fixed_teams.
+When score_from_weapon_ladder is true, omit both profile score_limit and
+dedicated score_to_win because the map's usable weapons determine victory.
+Both formats use minutes for King and timed Oddball. Juggernaut (native Terminator, ball type 2) uses points.
+Use a positive winning score. Dedicated zero can end play immediately.
+Keep the two formats separate.
+
+When present, `custom_mode.host_presets.dedicated` contains the server's
+`builtin` bases and `schema.fields` from the same serializer as /api/gametypes.
+Write each canonical key under its table. Filter by engine and apply the
+mode and team restrictions in host_presets.rules for overlapping fields.
+Omit null defaults to inherit the base. Respect max_rules per ruleset.
+Older runtimes may omit this object.
+
+For PC Halo CE multiplayer maps accepted by the selected runtime, query
+`--spark-authoring 1` and check for `custom_mode.host_presets` on that
+exact build. Older versions may omit it. The enclosing commit identifies
+the runtime. Each bases entry supplies the TOML name, native engine,
+default teams, fixed_teams constraint, external_opence parser flag and
+requires_delta_bomb peer requirement. The rules array describes the eight
+mode fields and optional team starts with typed defaults, limits and
+choices. Restrict each rule to its named base or team requirement.
+CTF already uses team starts. Use the named table for each dotted key.
+No map rebuild or live edit. The host reloads at match setup. Check the
+loaded file, map and engine in the host log and confirm gameplay on peers.
+
+When a base advertises `dedicated_file: true`, the PC file selector
+also accepts dedicated TOML for that base. Keep the file within
+`desktop_file_max_bytes` (4095 bytes). For example, this Team King file
+requires three minutes of hill control to win.
+
+```toml
+base = "team_king"
+[universal]
+score_to_win = 3
+[options]
+time_limit = 13
+force_team_spawns = true
+```
+
+Keep dedicated and profile syntax separate. The profile parser runs
+first. Dedicated-only files stay separate from editable player profiles.
+The three Bomb-family entries require the profile schema.
+
 ## Island Warfare Conquest
 
 Win64 2fececc3 exposes optional input mode.conquest_locks.v1 through

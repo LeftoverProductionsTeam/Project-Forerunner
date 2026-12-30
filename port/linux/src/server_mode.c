@@ -28,6 +28,10 @@ without a display to wait for, and its exits.
 #include "server_netlist.h"
 #include "server_rotation.h"
 #include "server_json.h"
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
+#include "../../../server/src/server_config.h"
+#include "../../../server/src/server_gametype_variant.h"
+#endif
 #include "build_identity.h"
 #include "delta.h"
 #include "halo_port_features.h"
@@ -736,6 +740,111 @@ static void spark_requirement(struct server_json *json, const char *name, const 
 	server_json_object_end(json);
 }
 
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
+void server_status_gametypes(struct server_json *json);
+
+static void spark_host_presets(struct server_json *json)
+{
+	int base;
+	short field;
+	server_json_object_begin(json, "host_presets");
+	server_json_string(json, "game", "Halo CE multiplayer");
+	server_json_string(json, "authority", "Host at match setup. Restart the match after changing rules.");
+	server_json_string(json, "format", "TOML under gametypes. Use base at the root and rule keys in their named tables.");
+	server_json_string(json, "readback", "Check the host game types: loaded log and the active game engine.");
+	server_json_boolean(json, "live_edit", FALSE);
+	server_json_integer(json, "desktop_file_max_bytes", GAMETYPE_FOLDER_TEXT_SIZE - 1);
+	server_json_string(json, "dedicated_file_rules", "Use [universal], [options] and a matching engine table. Do not mix with profile-only keys. Profile syntax is tried first.");
+	server_json_object_begin(json, "dedicated");
+	server_json_integer(json, "max_rules", SERVER_RULES_MAXIMUM);
+	server_json_string(json, "defaults", "Omit unset fields to inherit the selected base.");
+	server_status_gametypes(json);
+	server_json_object_end(json);
+	server_json_array_begin(json, "bases");
+	for (base = 0; base < server_builtin_count; base++)
+	{
+		int fixed = server_builtin_teams(base);
+		server_json_object_begin(json, NULL);
+		server_json_string(json, "name", server_builtins[base].name);
+		server_json_string(json, "engine", server_engine_name(server_builtins[base].engine));
+		server_json_boolean(json, "teams", server_builtins[base].default_teams);
+		server_json_boolean(json, "fixed_teams", fixed >= 0);
+		server_json_boolean(json, "score_from_weapon_ladder", !strcmp(server_builtins[base].name, "gun_game"));
+		server_json_boolean(json, "external_opence", server_builtins[base].opence);
+		server_json_boolean(json, "dedicated_file", server_builtins[base].engine != SERVER_ENGINE_BOMB);
+		server_json_boolean(json, "requires_delta_bomb", server_builtins[base].engine == SERVER_ENGINE_BOMB);
+		server_json_object_end(json);
+	}
+	server_json_array_end(json);
+	server_json_array_begin(json, "profile_fields");
+	for (field = SERVER_GAMETYPE_SCORE_LIMIT; field < SERVER_GAMETYPE_FIELDS; field++)
+	{
+		const struct server_gametype_field *spec = &server_gametype_fields[field];
+		int team_rule = field == SERVER_GAMETYPE_FORCE_TEAM_SPAWNS;
+		int specialized = field >= SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES;
+		long value = 0;
+		if (field == SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES)
+		{
+			/* Preserve the original mode-specific rules array for existing consumers. */
+			server_json_array_end(json);
+			server_json_array_begin(json, "rules");
+		}
+		if (specialized)
+		{
+			for (base = 0; base < server_builtin_count; base++)
+				if (server_mode_field_allowed(base, field) && (!team_rule || server_builtins[base].default_teams))
+					break;
+			if (base == server_builtin_count)
+				continue;
+			value = server_gametype_rule_default(base, field);
+		}
+		server_json_object_begin(json, NULL);
+		server_json_string(json, "key", spec->key);
+		server_json_string(json, "label", spec->label);
+		if (!specialized)
+		{
+			server_json_string(json, "engine", spec->engine ? server_engine_name(spec->engine) : "all");
+			server_json_null(json, "default");
+		}
+		else if (team_rule)
+			server_json_boolean(json, "requires_teams", TRUE);
+		else
+			server_json_string(json, "base", server_builtins[base].name);
+		if (spec->unit)
+			server_json_string(json, "unit", spec->unit);
+		if (spec->kind == SERVER_FIELD_CHOICE)
+		{
+			int choice;
+			server_json_string(json, "type", "choice");
+			server_json_array_begin(json, "choices");
+			for (choice = 0; choice < spec->choice_count; choice++)
+				server_json_string(json, NULL, spec->choices[choice].name);
+			server_json_array_end(json);
+			for (choice = 0; specialized && choice < spec->choice_count; choice++)
+				if (spec->choices[choice].value == value)
+					server_json_string(json, "default", spec->choices[choice].name);
+		}
+		else if (spec->kind == SERVER_FIELD_BOOLEAN)
+		{
+			server_json_string(json, "type", "boolean");
+			if (specialized)
+				server_json_boolean(json, "default", value != 0);
+		}
+		else
+		{
+			server_json_string(json, "type", "integer");
+			server_json_integer(json, "minimum", spec->minimum);
+			server_json_integer(json, "maximum", spec->maximum);
+			if (specialized)
+				server_json_integer(json, "default", value);
+		}
+		server_json_object_end(json);
+	}
+	server_json_array_end(json);
+	server_json_object_end(json);
+}
+#endif
+
 static void print_spark_authoring(void)
 {
 	struct server_json json;
@@ -1011,6 +1120,7 @@ static void print_spark_authoring(void)
 	server_json_object_end(&json);
 	server_json_string(&json, "server_rules", "Dedicated /api/gametypes lists valid values. Use [options] force_team_spawns and [slayer] infection_* or gun_game_* with the corresponding base.");
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
+	spark_host_presets(&json);
 	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Write lowercase stems matching [a-z0-9][a-z0-9_-]{0,30}. Direct file: lookup ignores ASCII case and rejects ambiguous filenames. Use server_rules format. Restart match to apply. Invalid rules exit 2.");
 	server_json_object_begin(&json, "gametype_rotation");
 	server_json_string(&json, "game", "Halo CE multiplayer");

@@ -20,6 +20,12 @@ Infection and Gun Game also passed, covering all nine added controls.
 The focused executable used extracted native builders and CRT string and
 memory functions. No UI, disk persistence or multiplayer match was exercised.
 
+Spark host preset discovery. The isolated Win64 JSON writer passed the
+catalog checks for 36 bases, 64 profile fields, 64 dedicated fields and
+nine specialized rules, including native defaults and Infection ranges.
+Compiled the discovery and rotation units with cached SDL 3.4.16 headers.
+The installed command and Spark UI still require a matching release.
+
 ## Late-join region ordering
 
 Win64 network_distributed.c compiled. Four Win32 BSP cases passed, including

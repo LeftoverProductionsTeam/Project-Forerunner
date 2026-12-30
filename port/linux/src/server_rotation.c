@@ -55,7 +55,7 @@ static const char *const team_vehicles_words[] = { "gametype", "pc", "custom", N
 const struct server_rule_definition server_rule_definitions[] =
 {
 	RULE_INTEGER("score_to_win", "score", "universal", ALL, 0, 999,
-		"The score that wins (kills, captures, laps, seconds of the ball or the hill...); 0 for no limit"),
+		"Winning score in kills, captures, laps or points. King and timed Oddball use minutes. Use a positive value; zero can end a match immediately."),
 	RULE_INTEGER("lives", NULL, "universal", ALL, 0, 99, "Lives each player has; 0 for no limit"),
 	RULE_INTEGER("respawn_time", "respawn", "universal", ALL, 0, 300, "Seconds before a dead player respawns"),
 	RULE_INTEGER("respawn_time_growth", NULL, "universal", ALL, 0, 300, "Seconds added to the respawn at each death"),

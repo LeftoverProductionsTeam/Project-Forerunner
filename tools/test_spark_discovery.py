@@ -582,6 +582,61 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "+enemy_vehicle_entry=true" in entry["rotation"]
     assert "enemy_vehicle_entry_override_gametype" in entry["override"]
     assert "/api/gametypes" in catalog["custom_mode"]["server_rules"]
+    if "host_presets" in catalog["custom_mode"]:
+        presets = catalog["custom_mode"]["host_presets"]
+        bases = {item["name"]: item for item in presets["bases"]}
+        assert len(bases) == len(presets["bases"]) >= 36 and not presets["live_edit"]
+        assert bases["gun_game"]["fixed_teams"] and not bases["gun_game"]["teams"]
+        assert bases["infection"]["fixed_teams"] and bases["infection"]["teams"]
+        assert bases["grifball"]["requires_delta_bomb"]
+        if "desktop_file_max_bytes" in presets:
+            assert presets["desktop_file_max_bytes"] == 4095
+            assert bases["team_king"]["dedicated_file"] and bases["infection"]["dedicated_file"]
+            assert not bases["bomb"]["dedicated_file"]
+        if "profile_fields" in presets:
+            profile = {f["key"]: f for f in presets["profile_fields"]}
+            assert len(profile) == len(presets["profile_fields"]) >= 64
+            assert profile["score_limit"]["minimum"] == 1
+            assert "minutes" in profile["score_limit"]["unit"]
+            assert [k for k, v in bases.items() if v["score_from_weapon_ladder"]] == ["gun_game"]
+            for field in profile.values():
+                assert field["default"] is None and field["label"]
+                assert field["engine"] == "all" or any(
+                    base["engine"] == field["engine"] for base in bases.values())
+                if field["type"] == "choice":
+                    assert field["choices"]
+        if "dedicated" in presets:
+            dedicated = presets["dedicated"]
+            assert dedicated["max_rules"] == 48
+            assert set(dedicated["builtin"]) == {k for k, v in bases.items() if v["dedicated_file"]}
+            fields = dedicated["schema"]["fields"]
+            assert len({f["key"] for f in fields}) == len(fields) >= 64
+            score = next(f for f in fields if f["key"] == "score_to_win")
+            assert "minutes" in score["description"] and "no limit" not in score["description"]
+            for field in fields:
+                assert field["description"] and field["default"] is None
+                assert field["engine"] in ("all", field["table"])
+                assert field["type"] in ("integer", "choice", "boolean")
+                if field["type"] == "integer":
+                    assert field["min"] <= field["max"]
+                if field["type"] == "choice":
+                    assert field["choices"]
+        rules = {item["key"]: item for item in presets["rules"]}
+        assert rules["slayer.gun_game_order"]["choices"] == ["strongest_first", "weakest_first", "random"]
+        assert rules["slayer.infection_countdown"]["default"] == 10
+        assert rules["options.force_team_spawns"]["requires_teams"]
+        for key, low, high, default in (
+            ("initial_zombies", 1, 16, 1), ("zombie_speed", 100, 200, 150),
+            ("skull_damage", 100, 250, 200), ("respawn_time", 1, 30, 5),
+            ("countdown", 0, 30, 10),
+        ):
+            rule = rules["slayer.infection_" + key]
+            assert rule["base"] == "infection" and rule["type"] == "integer"
+            assert (rule["minimum"], rule["maximum"], rule["default"]) == (low, high, default)
+        assert rules["slayer.infection_zombie_shields"]["default"] is True
+        assert rules["slayer.gun_game_order"]["default"] == "strongest_first"
+        assert rules["slayer.gun_game_melee_demotes"]["default"] is True
+        assert rules["options.force_team_spawns"]["default"] is False
     if "gametype_file" in catalog["custom_mode"]:
         rules = catalog["custom_mode"]["gametype_file"]
         assert "ignores ASCII case" in rules and "rejects ambiguous filenames" in rules
