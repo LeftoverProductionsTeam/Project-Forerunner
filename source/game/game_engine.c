@@ -12583,7 +12583,11 @@ long game_engine_write_network_state(
 	case game_engine_ctf: written = game_engine_ctf_write_network_state(buffer, size); break;
 	/* port: (Infection's own state: infection.c) */
 	case game_engine_slayer: written = infection_enabled() ? infection_write_network_state(buffer, size) :
-		game_engine_slayer_write_network_state(buffer, size); break;
+		game_engine_slayer_write_network_state(buffer, size);
+		/* Both Slayer and Infection require the scores alongside postgame. */
+		if (!written)
+			return 0;
+		break;
 	case game_engine_oddball: written = game_engine_oddball_write_network_state(buffer, size); break;
 	case game_engine_king:
 		written = game_engine_king_write_network_state(buffer, size);

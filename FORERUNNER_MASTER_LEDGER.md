@@ -8,7 +8,10 @@ results are excluded from the master completion counters.
 Win64 infection.c compiled. All 22 Win32 game_modes cases passed, including
 infection_finish with simulated players and the native kill, finish and score
 callbacks. Duplicate registration retained the kill, timeout awarded humans
-the win and a post-round join left the result unchanged. Live two-peer
+the win and a post-round join left the result unchanged. The follow-up
+Win64 game_engine.c compile and 23 Win32 cases passed. infection_wire
+covered native serialization, late first receipt, truncation, replay and
+stale delivery with simulated players and no transport. Live two-peer
 timeout and scoreboard delivery remain open.
 
 ## Native verification through fd5abc9b27

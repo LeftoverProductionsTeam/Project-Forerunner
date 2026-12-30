@@ -42,7 +42,9 @@ def generated(fault=None):
         *(function(infection, name) for name in (
             'infection_player_identity', 'infection_player', 'infection_player_added',
             'infection_player_killed_player', 'infection_finish', 'infection_get_player_score',
-            'infection_did_player_win')), order,
+            'infection_did_player_win', 'infection_write_network_state', 'infection_read_network_state')),
+        *(function(read('source/game/game_engine.c'), 'game_engine_' + op + '_network_state')
+          for op in ('write', 'read')), order,
         '#define GUN_GAME_MAXIMUM_LEVELS NUMBEROF(gun_game_strongest_first)',
         function(gun_game, 'gun_game_levels_build'),
         function(slayer, 'slayer_engine_adjust_score'), function(slayer, 'game_engine_slayer_adjust_score'),
@@ -59,7 +61,7 @@ def generated(fault=None):
 
 
 CASES = ['options_default', 'hardcore_restore', 'hardcore_no_restore', 'sanitize_defaults', 'sanitize_range',
-         'sanitize_keeps', 'variant_mode', 'round_result', 'infection_finish', 'state_valid', 'gun_game_order', 'gun_game_missing',
+         'sanitize_keeps', 'variant_mode', 'round_result', 'infection_finish', 'infection_wire', 'state_valid', 'gun_game_order', 'gun_game_missing',
          'gun_game_random', 'gun_game_victory', 'gun_game_short_victory', 'gun_game_kills', 'gun_game_demotion', 'gun_game_inventory', 'gun_game_retry', 'gun_game_ammunition',
          'kind', 'kind_untrusted']
 

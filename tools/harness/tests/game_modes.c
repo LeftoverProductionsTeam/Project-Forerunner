@@ -49,7 +49,28 @@ struct player_datum { long unit_index,team_index,multiplayer_special; boolean qu
 enum get_score_type { _get_score_individual, _get_score_team };
 static int endings;
 #define extraction_owns_map() FALSE
-#define game_engine_end_game() (++endings)
+static struct { long postgame_state; } game_engine_globals;
+#define game_engine_end_game() (game_engine_globals.postgame_state=1,++endings)
+#define game_engine TRUE
+#define game_engine_get_type() game_engine_slayer
+#define infection_enabled() TRUE
+#define network_game_get_number_of_games_played() 3
+#define csmemcpy memcpy
+static boolean game_engine_network_state_read;
+struct data_iterator { long datum_index; };
+#define data_iterator_new(it,data) ((it)->datum_index=NONE)
+#define data_iterator_next(it) (++(it)->datum_index<2)
+#define game_engine_ctf_read_network_state(...) 0
+#define game_engine_ctf_write_network_state(...) 0
+#define game_engine_slayer_read_network_state(...) 0
+#define game_engine_slayer_write_network_state(...) 0
+#define game_engine_king_read_network_state(...) 0
+#define game_engine_king_write_network_state(...) 0
+#define game_engine_oddball_read_network_state(...) 0
+#define game_engine_oddball_write_network_state(...) 0
+#define game_engine_race_read_network_state(...) 0
+#define game_engine_race_write_network_state(...) 0
+
 #define match_vassert(...) ((void)0)
 #define game_engine_clear_goal_position(...) ((void)0)
 #define game_engine_set_goal_position(...) ((void)0)
@@ -279,6 +300,36 @@ int main(int argc,char **argv)
    infection_did_player_win(1)==0&&infection_get_player_score(0,_get_score_team)==1,"timeout result");
   players[0].network_player_data.name[0]='B';
   CHECK(infection_did_player_win(0)==NONE&&infection_get_player_score(0,_get_score_individual)==0,"slot reuse");
+ } else CASE("infection_wire") {
+  byte live[sizeof(long)+sizeof(infection.state)],final[sizeof(live)];
+  infection_fixture=TRUE;
+  infection.state=valid_state();
+  for(int i=0;i<2;i++){
+   players[i].network_player_data.controller_index=i;
+   infection.state.players[i].identity=infection_player_identity(i);
+  }
+  CHECK(game_engine_write_network_state(live,sizeof(live))==sizeof(live),"active snapshot");
+  infection_finish(infection_round_result(1,1,300,300));
+  CHECK(!game_engine_write_network_state(final,sizeof(final)-1),"partial result reported as sent");
+  CHECK(game_engine_write_network_state(final,sizeof(final))==sizeof(final),"final snapshot");
+  client=TRUE;
+  for(int late=0;late<=1;late++){
+   memset(&infection.state,0,sizeof(infection.state));
+   infection.state.winner=NONE;
+   game_engine_network_state_read=FALSE;
+   game_engine_globals.postgame_state=endings=0;
+   game_engine_read_network_state(final,sizeof(final)-1);
+   CHECK(!game_engine_network_state_read&&!endings,"truncated result ended match");
+   if(!late){
+    game_engine_read_network_state(live,sizeof(live));
+    CHECK(game_engine_network_state_read&&!endings&&infection_did_player_win(0)==NONE,"live result");
+   }
+   game_engine_read_network_state(final,sizeof(final));
+   game_engine_read_network_state(live,sizeof(live));
+   CHECK(endings==1&&infection_did_player_win(0)==1&&infection_did_player_win(1)==0,"stale result");
+   game_engine_read_network_state(final,sizeof(final));
+   CHECK(endings==1&&infection_get_player_score(0,_get_score_individual)==2,"repeated finish");
+  }
  } else CASE("state_valid") {
   struct distributed_infection_state state=valid_state();
   CHECK(infection_state_valid(&state,3,5),"a state of the game, as new");
