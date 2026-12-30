@@ -10,7 +10,7 @@ map_quick_check.c), run by tools/test_map_host_download.py:
   map_host_download_test limit <megabytes>           the cap in bytes
   map_host_download_test check <map> <name> <limit>  ok | refused: <why>
   map_host_download_test install <root> <name> <version> <offered> <limit> [block]
-      the quarantine folder's <name>.map (<root>/maps_quarantine) checked and
+      the quarantine folder's <name>.map.received (<root>/maps_quarantine) checked and
       moved into <root>/maps_ce: ok <file it went in> | refused: <why> |
       blocked: <why>. <version> and <offered> (the map hash, or "file" for
       the file's own) in hex; with block, the blacklist holds the file's map

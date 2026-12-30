@@ -10,11 +10,25 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, port_limits, read, run, structure  # noqa: E402
 
-CASES = ["source-addresses", "hashes-sources", "hashes-frames", "progress-advances", "progress-asked-again",
+CASES = ["progress-terminal", "catalog-revision", "host-revision", "source-addresses", "hashes-sources", "hashes-frames", "progress-advances", "progress-asked-again",
          "progress-other-level-between", "offer-of-the-version", "requests-apart", "requests-apart-after-another-level"]
 
 # a fault in map_share.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "refused-progress": (("machine->offered = result == _offer_ok;", "machine->offered = TRUE;"),
+                         "host_offer", "progress-terminal"),
+    "late-progress": ((" || machine->end_said", ""), "host_progress", "progress-terminal"),
+    "unknown-progress": ((" || progress->state > _progress_failed", ""), "host_progress", "progress-terminal"),
+    "stale-catalog": (("globals->current_version != version || ", ""), "current_files_update", "catalog-revision"),
+    "wrong-hash": (("map_share_hash_version(file->hash) == globals->current_version", "1"),
+                   "current_file_with_hash", "catalog-revision"),
+    "disabled-stale": (("catalog_file == NONE || ", ""), "connection_match_files", "catalog-revision"),
+    "local-name": (("machine->advanced_level, game_level_name(game)", "machine->advanced_level, game->map.name"),
+                   "host_request", "progress-asked-again"),
+    "stale-request": (("request->version && request->version != machine->map_version", "0"),
+                      "host_request", "host-revision"),
+    "stale-offer": (("machine->map_version != (unsigned long)game->map.version", "0"),
+                    "host_update", "host-revision"),
     "any-version-offered": (("(!game || map_share_hash_version(file->hash) != (unsigned long)game->map.version)", "0"),
                             "host_update", "offer-of-the-version"),
     "lan-host-sends-anywhere": (("return !address_private(host_address) || address_private(address);", "return TRUE;"),
@@ -36,10 +50,10 @@ NEGATIVE_CONTROLS = {
                             "unsigned long advanced_at = 0;"), "host_request", "progress-asked-again"),
     "slot-kept-for-the-last": (("machine->advanced_at && machine->address", "machine->advanced_at"),
                                "host_request", "progress-asked-again"),
-    "the-level-asked-for-counts": (("game && !csstrncmp(machine->advanced_level, game->map.name, LEVEL_NAME_BYTES - 1)",
+    "the-level-asked-for-counts": (("!csstrcmp(machine->advanced_level, game_level_name(game))",
                                     "!csstrncmp(machine->request.level_name, request->level_name, LEVEL_NAME_BYTES)"),
                                    "host_request", "progress-other-level-between"),
-    "another-map-counts-on": (("game && !csstrncmp(machine->advanced_level, game->map.name, LEVEL_NAME_BYTES - 1)",
+    "another-map-counts-on": (("!csstrcmp(machine->advanced_level, game_level_name(game))",
                                "game"), "host_request", "progress-other-level-between"),
     "every-request-taken": (("machine->requested_at && machine->address", "FALSE && machine->address"),
                             "host_asked", "requests-apart"),
@@ -51,7 +65,8 @@ NEGATIVE_CONTROLS = {
 
 FUNCTIONS = ("get_long", "elapsed", "address_internet", "address_private", "source_address_allowed", "hashes_source",
              "frame_hashes", "host_machine_valid", "host_machine_downloading", "map_share_machine_downloading",
-             "map_share_machine_needs_map", "level_name_copy", "host_offer", "host_request", "host_asked",
+             "map_share_machine_needs_map", "level_name_copy", "current_files_update", "current_file_with_hash",
+             "download_file_with_hash", "connection_match_files", "host_offer", "host_request", "host_asked",
              "host_update", "host_progress")
 
 
@@ -65,7 +80,7 @@ def generated(fault=None, faulty_function=None):
         port_limits(), "HALO_PORT_MAXIMUM_NETWORK_MACHINES")
     config += enum_with(header, "MAP_SHARE_HASH_BYTES") + "\n"
     config += structure(header, "map_share_file") + "\n"
-    for member in ("OFFER_TIMEOUT", "_offer_ok", "_offer_in_progress_bit", "_progress_downloading",
+    for member in ("_download_none", "OFFER_TIMEOUT", "_offer_ok", "_offer_in_progress_bit", "_progress_downloading",
                    "_file_awaiting_hashes"):
         config += enum_with(source, member) + "\n"
     for name in ("distributed_map_share_request", "distributed_map_share_offer", "distributed_map_share_offer_file",

@@ -346,6 +346,7 @@ static struct
 	/* the game being joined: whether its host's advertised map was checked
 	(wait_for_host) */
 	boolean connecting_map_checked;
+	boolean connecting_after_download;
 	/* it was let through only to ask its host which map it plays
 	(ce_map_ask_host): a Custom Edition map that can't be had is given up
 	when the host names it (wait_for_host) */
@@ -379,6 +380,7 @@ static struct
 	int offer_workshop_check;
 	long long offer_workshop_size;
 	boolean offer_dont_ask;
+	boolean offer_cancel_pending;
 	struct map_download_progress offer_progress;
 	/* when it was offered (the A that joined, still held, answers nothing) */
 	unsigned long offer_time;
@@ -1057,6 +1059,7 @@ static void start_offered_download(
 	}
 	if (map_download_start(browser_screen.offer_file, (unsigned int)browser_screen.offer_version))
 	{
+		browser_screen.offer_cancel_pending = FALSE;
 		browser_screen.offer = _offer_downloading;
 		map_download_get(&browser_screen.offer_progress);
 	}
@@ -1100,6 +1103,7 @@ static void start_host_download(
 		browser_join(browser_screen.rejoin_invite, FALSE);
 	if (map_share_player_start(host, browser_screen.offer_file, browser_screen.offer_version))
 	{
+		browser_screen.offer_cancel_pending = FALSE;
 		browser_screen.offer = _offer_downloading;
 		map_download_get(&browser_screen.offer_progress);
 	}
@@ -1180,6 +1184,9 @@ network.map_downloads says) */
 /* port (this fork): the approved map list, the maps' torrent index
 (port/linux/src/map_torrents.h; plain types, as the game's units take them) */
 int map_torrents_approved(char const *file_name, unsigned int version);
+#ifndef HALO_BROWSER
+int map_torrents_named_revision(char const *name, unsigned int version, unsigned int prefix);
+#endif
 void map_torrents_unapproved_text(char *text, int size, char const *file_name, unsigned char const *hash,
 	unsigned int version);
 
@@ -1190,6 +1197,18 @@ static boolean map_unapproved_told(
 	unsigned long version)
 {
 	char text[256], status[sizeof(browser_screen.status)];
+#ifndef HALO_BROWSER
+	/* Keep the advertised spelling for rejoin, but match the suffix and
+	 * host version against the same catalog row as map_download_start. */
+	char base[32];
+	unsigned int prefix;
+	if (map_archive_hashed_name(file, base, sizeof(base), &prefix))
+	{
+		if (map_torrents_named_revision(base, (unsigned int)version, prefix))
+			return FALSE;
+	}
+	else
+#endif
 	if (map_torrents_approved(file, (unsigned int)version))
 		return FALSE;
 
@@ -1210,7 +1229,8 @@ static void offer_map(
 {
 	if (map_unapproved_told(file, version))
 		return;
-	csstrncpy(browser_screen.offer_file, file, sizeof(browser_screen.offer_file) - 1);
+	if (file != browser_screen.offer_file)
+		csstrncpy(browser_screen.offer_file, file, sizeof(browser_screen.offer_file) - 1);
 	browser_screen.offer_file[sizeof(browser_screen.offer_file) - 1] = 0;
 	map_archive_display_name(browser_screen.offer_file, browser_screen.offer_display,
 		(int)sizeof(browser_screen.offer_display));
@@ -1444,9 +1464,28 @@ static void follow_download(
 #else
 	map_download_get(&browser_screen.offer_progress);
 #endif
+	/* Back wins even if the worker already published success or failure.
+	   Drain the transfer first so a completed file is still remembered. */
+	if (browser_screen.offer_cancel_pending)
+	{
+		if (browser_screen.offer_progress.state == MAP_DOWNLOAD_RUNNING)
+			return;
+		browser_screen.offer_cancel_pending = FALSE;
+		if (browser_screen.rejoin_pending)
+			browser_screen.active = FALSE;
+		browser_screen.rejoin_pending = FALSE;
+		if (browser_screen.offer_progress.state == MAP_DOWNLOAD_DONE)
+			browser_screen.ce_map_time = system_milliseconds() - CE_MAP_CHECK_INTERVAL - 1;
+		offer_given_up("Join cancelled.");
+		return;
+	}
 	switch (browser_screen.offer_progress.state)
 	{
 	case MAP_DOWNLOAD_DONE:
+		/* A server may rotate while we fetch. Recheck its advertisement
+		 * without offering the completed revision again during a rescan. */
+		browser_screen.connecting_after_download = TRUE;
+		browser_screen.connecting_map_checked = FALSE;
 		browser_screen.offer = _offer_none;
 		map_download_reset();
 		/* (the map's folder asked again: it is there now) */
@@ -1568,7 +1607,10 @@ static void offer_button(
 			offer_given_up("Cancelled.");
 		}
 		else if (button == _gamepad_analog_button_b)
+		{
+			browser_screen.offer_cancel_pending = TRUE;
 			map_download_cancel();
+		}
 		break;
 	case _offer_failed:
 		if (button == _gamepad_analog_button_a || button == _gamepad_analog_button_b)
@@ -1914,6 +1956,7 @@ static void join_invite(
 	}
 	browser_screen.connecting = TRUE;
 	browser_screen.connecting_map_checked = FALSE;
+	browser_screen.connecting_after_download = FALSE;
 	browser_screen.connecting_asked_host = FALSE;
 	browser_screen.rejoin_pending = FALSE;
 	csstrncpy(browser_screen.connecting_invite, invite, sizeof(browser_screen.connecting_invite) - 1);
@@ -2129,6 +2172,7 @@ static void wait_for_host(
 		{
 			char file[BROWSER_MAP_LENGTH];
 			short family = map_family_parse(advertisement.map_name, file, sizeof(file));
+			boolean present;
 
 			/* (a map past the Xbox's without Custom Edition's resource
 			maps here: given up now, before it is downloaded or loaded) */
@@ -2138,13 +2182,36 @@ static void wait_for_host(
 				set_status(JOIN_REASON_CE_RESOURCES);
 				return;
 			}
-			if (family == _map_family_custom_edition && !ui_map_list_family_present(family, file) &&
+			present = ui_map_list_family_present(family, file);
+			if (family == _map_family_custom_edition)
+			{
+				/* Only the completed file can bypass a stale menu scan.
+				 * An initial join or rotation may name an installed but different revision,
+				 * or one present only under its hash-suffixed filename. */
+				boolean same_file = browser_screen.connecting_after_download &&
+					!csstrcasecmp(file, browser_screen.offer_file);
+				if (same_file) present = TRUE;
+				if (advertisement.map_version && (!same_file || advertisement.map_version != browser_screen.offer_version))
+				{
+					char path[256];
+					present = map_family_probe_version(family, file, advertisement.map_version, path, sizeof(path));
+					if (browser_screen.connecting_after_download && !present &&
+						!map_download_possible(file) && !map_archive_stock_name(file))
+					{
+						browser_screen.connecting = FALSE;
+						set_status("Server changed map versions. Install the matching map and join again.");
+						return;
+					}
+				}
+			}
+			browser_screen.connecting_after_download = FALSE;
+			if (family == _map_family_custom_edition && !present &&
 				map_archive_stock_name(file) && !map_download_possible(file))
 			{
 				offer_stock(file, advertisement.map_version);
 				return;
 			}
-			if (family == _map_family_custom_edition && !ui_map_list_family_present(family, file) &&
+			if (family == _map_family_custom_edition && !present &&
 				map_download_possible(file))
 			{
 				offer_map(file, advertisement.map_version);
@@ -2154,7 +2221,7 @@ static void wait_for_host(
 			whose map is a Custom Edition map that can't be had: given up
 			before it is loaded; any other join goes on as it did) */
 			if (map_family_asked_host_gives_up(browser_screen.connecting_asked_host, family,
-				ui_map_list_family_present(family, file), map_archive_stock_name(file), map_download_possible(file)))
+				present, map_archive_stock_name(file), map_download_possible(file)))
 			{
 				char path[BROWSER_MAP_LENGTH + 16], text[BROWSER_MAP_LENGTH + 64];
 

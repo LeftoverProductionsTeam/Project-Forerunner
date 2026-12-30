@@ -89,7 +89,7 @@ int map_host_step(int setting, int state, int source, int blocked)
 void map_host_quarantine_paths(const char *name, char *part, char *whole)
 {
 	snprintf(part, MAP_HOST_PATH_SIZE, "%s\\%s.map.part", MAP_HOST_QUARANTINE_FOLDER, name);
-	snprintf(whole, MAP_HOST_PATH_SIZE, "%s\\%s.map", MAP_HOST_QUARANTINE_FOLDER, name);
+	snprintf(whole, MAP_HOST_PATH_SIZE, "%s\\%s.map.received", MAP_HOST_QUARANTINE_FOLDER, name);
 }
 
 int map_host_install(const struct map_host_files *files, const char *name, unsigned int version,

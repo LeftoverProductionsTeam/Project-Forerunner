@@ -211,7 +211,7 @@ void map_download_host_failed(const char *message, int cancelled, int blocked);
 /* whether a map may come from a host at all: Chupathingy maps' blacklist
 must be held (map_repo_index_held), else 0 with why in why */
 int map_download_host_allowed(char *why, int why_size);
-/* the quarantine folder emptied of what an earlier run left (once, at
+/* clean recognized transfer files from an earlier run (once, at
 start) */
 void map_download_host_sweep(void);
 

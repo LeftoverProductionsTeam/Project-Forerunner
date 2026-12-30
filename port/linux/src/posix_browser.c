@@ -590,6 +590,9 @@ static int connect_ipv4(mbedtls_net_context *net, const char *host, const char *
 	int resolved;
 #ifdef _WIN32
 	SOCKET descriptor = INVALID_SOCKET;
+	/* Plain HTTP may be the first socket user before a multiplayer
+	   session or HTTPS request has initialized Winsock. */
+	set_up();
 #define NO_SOCKET INVALID_SOCKET
 #else
 	int descriptor = -1;

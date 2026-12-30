@@ -32,6 +32,9 @@ downloading them, if the index has them all and maps.torrents is on:
 returns 1, and the join is to be tried again once map_torrents_take_ready
 says they are there. 0 when nothing was started */
 int map_torrents_fetch(const char *level_name, unsigned long version, const char *files);
+#ifndef HALO_BROWSER
+int map_torrents_fetch_revision(const char *name, unsigned long version);
+#endif
 /* what the download is doing, for the menus' status line: 1 and the text
 while one is under way (or just failed), else 0 */
 int map_torrents_fetching(char *status, int size);
@@ -42,6 +45,10 @@ int map_torrents_download_progress(float *fraction, char *name, int size);
 /* once, when a download's files are all in place: 1 and the level name
 whose join is to be tried again */
 int map_torrents_take_ready(char *level_name, int size);
+/* Claim after a successful fetch. A new transfer, claim or cancellation
+ * retires the old UI request without changing the network protocol. */
+unsigned int map_torrents_claim(void);
+int map_torrents_current(unsigned int request);
 /* stops a download (what came stays, to go on from) */
 void map_torrents_cancel(void);
 
@@ -68,6 +75,14 @@ header checksum, or from a host of OpenCE's network version 29 on its map
 sharing hash's first 32 bits, or its whole-file BLAKE2b's; 0: any version)
 is approved: 1 or 0 */
 int map_torrents_approved(const char *file_name, unsigned int version);
+#ifndef HALO_BROWSER
+/* Resolve a hash-suffixed request against one catalog row. A zero return
+ * leaves selection to the verified HTTP path. */
+int map_torrents_named_revision(const char *name, unsigned int version, unsigned int prefix);
+/* Copy the selected share digest on the game thread before starting HTTP.
+ * Returns zero for older catalog rows without a share digest. */
+int map_torrents_share_for(const char *file_name, unsigned int version, unsigned char *out);
+#endif
 /* what a player is told when a map is not approved: its file name, its hash
 (64 hex digits, or NULL) or else the host's version, and whom to ask */
 void map_torrents_unapproved_text(char *text, int size, const char *file_name, const unsigned char *hash,

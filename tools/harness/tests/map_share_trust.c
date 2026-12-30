@@ -51,6 +51,8 @@ static struct network_game fake_game;
 static unsigned long fake_machine_addresses[MAP_SHARE_MACHINES];
 static struct map_share_file fake_file;
 static int fake_offers;
+static int fake_sending = 1;
+#define map_share_sending() fake_sending
 static byte fake_offer_result;
 static int fake_opened;
 
@@ -129,8 +131,8 @@ it here, test_map_approval.py tests the list itself) */
 #define csprintf sprintf
 #define map_share_name_base_length(name) ((short)strlen(name))
 /* (port, this fork: the protocol's level name of the game's map, which this
-fork's game names <name>@ce: the same here) */
-#define game_level_name(game) ((game)->map.name)
+fork's game names <name>@ce: exercise both spellings) */
+#define game_level_name(game) (!strcmp((game)->map.name, "hugeass@ce") ? "custom_maps\\hugeass" : (game)->map.name)
 #define custom_edition_map_file_path(level_name, path) (strcpy(path, "d:\\custom_maps\\hugeass.map"), 1)
 #define custom_edition_resource_map_file_path(kind, path) 0
 #define custom_edition_map_resource_maps_needed(level_name) 0UL
@@ -215,7 +217,7 @@ static void host_ask(void)
 	struct distributed_map_share_request request;
 
 	memset(&request, 0, sizeof(request));
-	strcpy(request.level_name, fake_game.map.name);
+	strcpy(request.level_name, game_level_name(&fake_game));
 	request.wanted = FLAG(_map_share_file_map);
 	host_request(3, &request);
 	host_offer(3, _offer_ok);
@@ -374,6 +376,7 @@ int main(int argc, char **argv)
 	CASE("progress-asked-again")
 	{
 		host_setup();
+		strcpy(fake_game.map.name, "hugeass@ce");
 		host_ask();
 		host_wait(DOWNLOADING_STALL_TIMEOUT + 2000, 0);
 		CHECK(!map_share_machine_downloading(3), "a machine that has had nothing for long is still downloading");
@@ -432,6 +435,89 @@ int main(int argc, char **argv)
 		host_update();
 		CHECK(fake_offers == 2 && fake_offer_result == _offer_unavailable,
 			"a map of another version than the game's was offered");
+		return 0;
+	}
+	CASE("catalog-revision")
+	{
+		struct connection *connection = &map_share_globals.connections[0];
+
+		host_setup();
+		connection->file_count = 1;
+		connection->catalog_file[0] = NONE;
+		memcpy(connection->file_hashes[0], fake_file.hash, MAP_SHARE_HASH_BYTES);
+		current_files_update(TRUE);
+		connection_match_files(connection);
+		CHECK(connection->catalog_file[0] == 0, "correct revision not available");
+		fake_game.map.version++;
+		fake_sending = 0;
+		current_files_update(FALSE);
+		CHECK(map_share_globals.current_files[_map_share_file_map] == NONE, "old map index kept");
+		connection_match_files(connection);
+		CHECK(connection->catalog_file[0] == NONE, "disabled connection kept its old map");
+		fake_sending = 1;
+		current_files_update(TRUE);
+		connection_match_files(connection);
+		CHECK(connection->catalog_file[0] == NONE, "old hash offered after revision changed");
+		fake_file.hash[3]++;
+		connection->file_hashes[0][3]++;
+		connection_match_files(connection);
+		CHECK(connection->catalog_file[0] == 0, "new revision not available");
+		return 0;
+	}
+	CASE("progress-terminal")
+	{
+		struct distributed_map_share_progress progress = {0};
+		struct host_machine *machine = &map_share_globals.machines[3];
+
+		host_setup();
+		host_asked_for("wrong_level");
+		host_told(MAP_SHARE_PIECE_BYTES);
+		CHECK(!machine->downloading && !machine->done, "refused request resumed");
+		host_ask();
+		progress.state = 255;
+		host_progress(3, &progress);
+		CHECK(!machine->end_said, "unknown state ended transfer");
+		progress.state = _progress_failed;
+		host_progress(3, &progress);
+		host_told(MAP_SHARE_PIECE_BYTES);
+		CHECK(!machine->downloading, "late progress revived failure");
+		host_ask();
+		host_told(MAP_SHARE_PIECE_BYTES);
+		CHECK(map_share_machine_needs_map(3), "valid retry ignored");
+		progress.state = _progress_done;
+		progress.total = progress.done = fake_file.size;
+		host_progress(3, &progress);
+		host_told(0);
+		CHECK(machine->downloaded && machine->done == fake_file.size &&
+			!map_share_machine_needs_map(3), "late progress reopened completed transfer");
+		return 0;
+	}
+	CASE("host-revision")
+	{
+		struct distributed_map_share_request request = {0};
+		struct host_machine *machine = &map_share_globals.machines[3];
+
+		host_setup();
+		strcpy(request.level_name, game_level_name(&fake_game));
+		request.wanted = FLAG(_map_share_file_map);
+		request.version = fake_game.map.version + 1;
+		host_request(3, &request);
+		CHECK(fake_offers == 1 && fake_offer_result == _offer_unavailable && !machine->asked,
+			"host accepted another revision");
+		request.version = fake_game.map.version;
+		host_request(3, &request);
+		CHECK(machine->asked, "matching request was refused");
+		fake_game.map.version++;
+		fake_file.hash[3]++;
+		host_update();
+		CHECK(fake_offers == 1 && !machine->asked && !machine->downloading, "stale offer survived hashing");
+		host_asked_for(fake_game.map.name);
+		fake_now += MAP_REQUEST_INTERVAL + 1;
+		host_update();
+		CHECK(fake_offers == 2 && fake_offer_result == _offer_ok, "legacy request did not recover");
+		strcpy(fake_game.map.name, "custom_maps\\new_arena");
+		host_update();
+		CHECK(!machine->offered && !machine->downloading, "old sources still offered");
 		return 0;
 	}
 	CASE("requests-apart")

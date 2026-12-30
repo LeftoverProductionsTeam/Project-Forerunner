@@ -527,13 +527,36 @@ void map_share_map_hash_remember(
 	csmemcpy(known->hash, hash, MAP_SHARE_HASH_BYTES);
 }
 
+/* A completed transfer may have the same name, size and timestamp as
+ * an older download. Verify the bytes before discarding either copy. */
+boolean map_share_map_hash_fresh(
+	char const *path,
+	byte *hash)
+{
+	static byte const failed_hash[MAP_SHARE_HASH_BYTES] = {0};
+	struct hash_job job;
+	unsigned long size, modified;
+
+	if (!file_stamp(path, &size, &modified) || !size || size > MAXIMUM_FILE_BYTES ||
+		csstrlen(path) >= sizeof(job.path))
+		return FALSE;
+	csmemset(&job, 0, sizeof(job));
+	csstrncpy(job.path, path, sizeof(job.path) - 1);
+	hash_job_run(&job);
+	free(job.piece_hashes);
+	if (job.failed || job.size != size ||
+		!csmemcmp(job.hash, failed_hash, sizeof(failed_hash)))
+		return FALSE;
+	csmemcpy(hash, job.hash, MAP_SHARE_HASH_BYTES);
+	return TRUE;
+}
+
 boolean map_share_map_hash(
 	char const *path,
 	byte *hash)
 {
 	struct map_share_files_globals *globals = &map_share_files_globals;
 	struct known_hash const *known;
-	struct hash_job job;
 	unsigned long size;
 	unsigned long modified;
 	short index;
@@ -559,14 +582,8 @@ boolean map_share_map_hash(
 			return TRUE;
 		}
 	}
-	/* (read here: a map takes a fraction of a second) */
-	csmemset(&job, 0, sizeof(job));
-	csstrncpy(job.path, path, sizeof(job.path) - 1);
-	hash_job_run(&job);
-	free(job.piece_hashes);
-	if (job.failed || job.size != size)
+	if (!map_share_map_hash_fresh(path, hash))
 		return FALSE;
-	csmemcpy(hash, job.hash, MAP_SHARE_HASH_BYTES);
 	map_share_map_hash_remember(path, hash);
 	return TRUE;
 }

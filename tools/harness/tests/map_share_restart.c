@@ -98,6 +98,7 @@ static unsigned long fake_now = 1000;
 static char fake_paths[FAKE_FILES][MAP_SHARE_PATH_SIZE];
 static boolean fake_playable;
 static int fake_failed;
+static int fake_cached;
 static int fake_looked_again;
 
 static struct map_share_globals map_share_globals;
@@ -160,6 +161,7 @@ static void map_share_map_hash_remember(char const *path, byte const *hash)
 {
 	(void)path;
 	(void)hash;
+	fake_cached++;
 }
 
 /* (map_share.c's: a downloaded map named in custom_maps' list of them) */
@@ -234,7 +236,15 @@ static void connection_close(struct connection *connection, char const *reason)
 	connection->used = FALSE;
 }
 
+struct network_game { struct { long version; } map; };
+static struct network_game session;
+static struct network_game *current_game;
+static struct network_game *map_share_network_game(void) { return current_game; }
+static char const *game_level_name(struct network_game const *game) { return game ? "arena" : ""; }
+
+#define fclose(stream) ((stream) == stderr ? EOF : fclose(stream))
 #include "under_test.inc"
+#undef fclose
 
 /* the download's file 0 of `piece_count` pieces, being fetched */
 static void download_setup(long piece_count)
@@ -340,6 +350,44 @@ int main(int argc, char **argv)
 	char const *case_name = argc > 1 ? argv[1] : "";
 
 	srand(1);
+	CASE("pending-reply")
+	{
+		struct download *download = &map_share_globals.download;
+
+		current_game = &session;
+		session.map.version = 123;
+		download->state = _download_asking;
+		strcpy(download->level_name, "arena");
+		download->version = 123;
+		CHECK(download_active_current(), "current offer ignored");
+		session.map.version++;
+		CHECK(!download_active_current() && download->state == _download_none, "stale offer survived");
+		download_setup(1);
+		strcpy(download->level_name, "arena");
+		download->version = 124;
+		CHECK(download_active_current(), "current sources ignored");
+		current_game = NULL;
+		CHECK(!download_active_current() && !download->file_count, "sources survived disconnect");
+		download->state = _download_done;
+		CHECK(!download_active_current() && download->state == _download_done, "terminal state lost");
+		return 0;
+	}
+	CASE("revision-change")
+	{
+		struct download *download = &map_share_globals.download;
+		struct connection *connection;
+
+		download_setup(1);
+		connection = connection_setup();
+		piece_frame(frame_have, connection, 0);
+		strcpy(download->level_name, "arena");
+		download->version = 0xFEED1234UL;
+		CHECK(download_keep_current("arena", 0xFEED1234UL) && connection->remote_pieces[0],
+			"unchanged revision discarded the active download");
+		CHECK(!download_keep_current("arena", 0xFEED1235UL) && download->state == _download_none &&
+			!download->file_count && !connection->remote_pieces[0], "old revision was kept");
+		return 0;
+	}
 	/* a download of a file of one piece ends, the connection kept; the next
 	is of a file of the same hash, 3072 pieces long: what the other end says
 	it has of it is a bitmap of 3072 pieces, not of the one */
@@ -434,6 +482,7 @@ int main(int argc, char **argv)
 		finish_setup();
 		fake_playable = TRUE;
 		download_finish();
+		CHECK(fake_cached == 2, "expected both verified file hashes");
 		CHECK(!fake_failed, "a download that can be played failed");
 		CHECK(fake_exists("d:\\custom_maps\\hugeass_0e2b3ee4.map") && fake_exists("d:\\custom_maps\\bitmaps.map"),
 			"a download that can be played was not left in custom_maps");
@@ -442,6 +491,19 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	/* one that cannot is deleted again, and nothing it did not bring */
+	CASE("finish-close-error")
+	{
+		finish_setup();
+		fake_playable = TRUE;
+		map_share_globals.download.files[1].stream = stderr;
+		download_finish();
+		CHECK(fake_failed == 1 && !fake_cached, "failed close published a download");
+		CHECK(!map_share_globals.download.files[1].stream, "stream left open for another close");
+		CHECK(!fake_exists("d:\\custom_maps\\hugeass_0e2b3ee4.map"), "previous file not rolled back");
+		CHECK(!fake_exists("d:\\custom_maps\\bitmaps.map"), "failed file installed");
+		CHECK(fake_exists("d:\\custom_maps\\sounds.map"), "existing file removed");
+		return 0;
+	}
 	CASE("finish-unplayable")
 	{
 		finish_setup();

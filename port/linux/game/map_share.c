@@ -73,6 +73,9 @@ what it says it has grows.
 (port/linux/src/map_torrents.h; plain types, as the game's units take them) */
 int map_torrents_approved_hash(char const *file_name, unsigned char const *hash);
 int map_torrents_approved(char const *file_name, unsigned int version);
+#ifndef HALO_BROWSER
+int map_torrents_share_for(char const *file_name, unsigned int version, unsigned char *out);
+#endif
 void map_torrents_unapproved_text(char *text, int size, char const *file_name, unsigned char const *hash,
 	unsigned int version);
 
@@ -512,6 +515,7 @@ struct host_machine
 	/* the game's map that progress is counted for (another request does
 	not start it again, whatever level it names) */
 	char advanced_level[LEVEL_NAME_BYTES];
+	unsigned long map_version; /* host snapshot, including requests from older clients */
 	/* when its last request was taken, and one that came sooner after it
 	than MAP_REQUEST_INTERVAL, taken then (host_asked) */
 	unsigned long requested_at;
@@ -543,6 +547,7 @@ struct map_share_globals
 	/* the catalog files of the game's map and its resource maps, which
 	this machine sends (NONE: none), and the level they are of */
 	char current_level[LEVEL_NAME_BYTES];
+	unsigned long current_version;
 	short current_files[MAXIMUM_FILES];
 	/* the part file of a map a download stopped in, kept to be taken up
 	again (one alone: the one before is deleted) */
@@ -777,8 +782,11 @@ static void current_files_update(
 	char const *level_name = game_level_name(game);
 	short kind;
 
-	if (csstrncmp(globals->current_level, level_name, LEVEL_NAME_BYTES - 1))
+	unsigned long version = game ? (unsigned long)game->map.version : 0;
+
+	if (globals->current_version != version || csstrncmp(globals->current_level, level_name, LEVEL_NAME_BYTES - 1))
 	{
+		globals->current_version = version;
 		level_name_copy(globals->current_level, level_name);
 		for (kind = 0; kind < MAXIMUM_FILES; kind++)
 			globals->current_files[kind] = NONE;
@@ -824,7 +832,11 @@ static short current_file_with_hash(
 	{
 		struct map_share_file *file = map_share_file_get(globals->current_files[kind]);
 
-		if (file && file->ready && !csmemcmp(file->hash, hash, MAP_SHARE_HASH_BYTES))
+		/* The catalog hashes asynchronously. A same-name file can still
+		   resolve to the previous revision when a new peer connects. */
+		if (file && file->ready && !csmemcmp(file->hash, hash, MAP_SHARE_HASH_BYTES) &&
+			(kind != _map_share_file_map || !globals->current_version ||
+			 map_share_hash_version(file->hash) == globals->current_version))
 			return globals->current_files[kind];
 	}
 	return NONE;
@@ -970,7 +982,7 @@ static void connection_match_files(
 		short catalog_file = current_file_with_hash(connection->file_hashes[index]);
 
 		connection->download_file[index] = download_file_with_hash(connection->file_hashes[index]);
-		if (catalog_file != connection->catalog_file[index] && map_share_sending())
+		if (catalog_file != connection->catalog_file[index] && (catalog_file == NONE || map_share_sending()))
 		{
 			connection->catalog_file[index] = catalog_file;
 			/* (had now: said again) */
@@ -1503,6 +1515,22 @@ static byte files_wanted(
 	return wanted;
 }
 
+/* A cached replacement can bypass download_begin entirely. Check the
+   advertised revision again before processing any more pieces or installing. */
+static boolean download_keep_current(
+	char const *level_name,
+	unsigned long version)
+{
+	struct download *download = &map_share_globals.download;
+
+	if (level_name && download->version == version && !csstrcmp(download->level_name, level_name))
+		return TRUE;
+	error(_error_silent, "map sharing: stopped %s (%08lx): game or map revision changed",
+		download->level_name, download->version);
+	download_end(FALSE);
+	return FALSE;
+}
+
 boolean map_share_download_begin(
 	char const *level_name,
 	unsigned long version,
@@ -1527,9 +1555,8 @@ boolean map_share_download_begin(
 	}
 	if (download->state == _download_asking || download->state == _download_transferring)
 	{
-		if (!csstrcmp(download->level_name, level_name) && download->version == version)
+		if (download_keep_current(level_name, version))
 			return TRUE;
-		download_end(FALSE);
 	}
 	name = tag_name_strip_path(level_name);
 	wanted = files_wanted(level_name, version);
@@ -1690,6 +1717,39 @@ static boolean download_file_open(
 	return download_file_create(file);
 }
 
+/* Reliable messages can arrive after new lobby settings but before the
+   next frame. Retire obsolete transfers before opening files, offering a
+   fallback download or accepting peer addresses for the previous map. */
+static boolean download_active_current(
+	void)
+{
+	struct download const *download = &map_share_globals.download;
+	struct network_game *game;
+
+	if (download->state != _download_asking && download->state != _download_transferring)
+		return FALSE;
+	game = map_share_network_game();
+	return download_keep_current(game ? game_level_name(game) : NULL, game ? (unsigned long)game->map.version : 0);
+}
+
+/* A foreign host can identify its revision by header checksum or by
+ * whole-file BLAKE2b. Accept that translation only for an exact share
+ * digest from the matching catalog row. The normal approval check below
+ * still runs for every offered map. Legacy hashed names keep their rule. */
+static boolean download_revision_matches(char const *name, unsigned long version,
+	byte const *hash, char const *digits)
+{
+	if (map_share_name_hashed(name))
+		return map_share_hash_version(hash) == version ||
+			!csstrcmp(name + map_share_name_base_length(name) + 1, digits);
+#ifndef HALO_BROWSER
+	byte expected[MAP_SHARE_HASH_BYTES];
+	if (version && map_torrents_share_for(name, (unsigned int)version, expected))
+		return !csmemcmp(expected, hash, MAP_SHARE_HASH_BYTES);
+#endif
+	return map_share_hash_version(hash) == version;
+}
+
 /* the host's offer: the files to fetch */
 static void download_offered(
 	struct distributed_map_share_offer const *offer,
@@ -1700,12 +1760,17 @@ static void download_offered(
 	byte offered = 0;
 	short index;
 
-	if (download->state != _download_asking || csstrcmp(offer->level_name, download->level_name))
+	if (download->state != _download_asking || csstrcmp(offer->level_name, download->level_name) ||
+		!download_active_current())
 		return;
 	if (offer->result != _offer_ok || !offer->file_count || offer->file_count > MAXIMUM_FILES)
 	{
+#ifdef HALO_BROWSER
 		int map_torrents_fetch(const char *level_name, unsigned long version, const char *files);
 		char base_level_name[LEVEL_NAME_BYTES];
+#else
+		int map_torrents_fetch_revision(const char *name, unsigned long version);
+#endif
 
 #ifdef HALO_GAME_BROWSER
 		{
@@ -1729,10 +1794,14 @@ static void download_offered(
 		torrent index has the host's version (port/linux/src/map_torrents.c,
 		by the name without its hash: the download goes beside any other
 		version as <name>_<hash>.map), with explicit automatic consent */
+#ifdef HALO_BROWSER
 		csprintf(base_level_name, "%s%.*s", CUSTOM_EDITION_LEVEL_NAME_PREFIX, (int)map_share_name_base_length(name),
 			name);
 		if (map_download_automatic() &&
 			map_torrents_fetch(base_level_name, download->version, NULL))
+#else
+		if (map_download_automatic() && map_torrents_fetch_revision(name, download->version))
+#endif
 		{
 			download_fail("The host does not send this map, so it is being downloaded (Join Game shows how it goes). "
 				"Join again when it is there.");
@@ -1778,8 +1847,7 @@ static void download_offered(
 			TEST_FLAG(offered, file->kind) || !file->size ||
 			file->size > (unsigned long)(file->kind == _map_share_file_map ? MAXIMUM_MAP_BYTES :
 			MAXIMUM_RESOURCE_MAP_BYTES) ||
-			(file->kind == _map_share_file_map && map_share_hash_version(file->hash) != download->version &&
-			!(map_share_name_hashed(name) && !csstrcmp(name + map_share_name_base_length(name) + 1, digits))))
+			(file->kind == _map_share_file_map && !download_revision_matches(name, download->version, file->hash, digits)))
 		{
 			download->file_count = index;
 			download_fail("The host's offer was not of this map.");
@@ -1856,7 +1924,7 @@ static void download_sources(
 	struct download *download = &map_share_globals.download;
 	short index;
 
-	if (download->state != _download_asking && download->state != _download_transferring)
+	if (!download_active_current())
 		return;
 	download->in_progress = TEST_FLAG(sources->flags, _offer_in_progress_bit);
 	/* the host, first (its address, the connection's) */
@@ -2118,6 +2186,9 @@ static void downloaded_maps_mark(
 	char list_path[MAP_SHARE_PATH_SIZE];
 	FILE *stream;
 
+	/* The list may already be loaded when a peer installs a sibling.
+	   Mark the physical name in memory before checking the on-disk list. */
+	map_downloaded_mark(downloaded_maps_file_name(map_path));
 	if (downloaded_maps_listed(map_path) ||
 		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
 	{
@@ -2158,8 +2229,15 @@ static void download_finish(
 
 		if (file->stream)
 		{
-			fclose(file->stream);
+			/* Buffered writes may fail only when the final piece is flushed. */
+			int close_result = fclose(file->stream);
 			file->stream = NULL;
+			if (close_result != 0)
+			{
+				download_unfinish(index);
+				download_fail("The map could not be saved. Check free space and retry.");
+				return;
+			}
 		}
 		if (!MoveFileA(file->part_path, file->final_path))
 		{
@@ -2169,8 +2247,6 @@ static void download_finish(
 		}
 		if (!csstrcasecmp(map_share_globals.kept_part, file->part_path))
 			map_share_globals.kept_part[0] = 0;
-		/* (its hash known: its version is not read again) */
-		map_share_map_hash_remember(file->final_path, file->hash);
 	}
 	custom_edition_maps_look_again();
 	/* (port: held to a downloaded map's rules, hs.c, in this run and the next
@@ -2202,6 +2278,7 @@ static void download_finish(
 	{
 		struct download_file *file = &download->files[index];
 
+		map_share_map_hash_remember(file->final_path, file->hash);
 		map_share_file_hashed(file->final_path, file->kind, file->size, file->piece_hashes, file->piece_count,
 			file->hash);
 	}
@@ -3179,20 +3256,11 @@ static void download_update(
 	void)
 {
 	struct download *download = &map_share_globals.download;
-	struct network_game *game = map_share_network_game();
 	unsigned long now = system_milliseconds();
 	short index;
 
-	if (download->state != _download_asking && download->state != _download_transferring)
+	if (!download_active_current())
 		return;
-	/* (the game left, or its map changed) */
-	if (!game || csstrcmp(game_level_name(game), download->level_name))
-	{
-		error(_error_silent, "map sharing: the download of %s stopped: the game is on another map now",
-			download->level_name);
-		download_end(FALSE);
-		return;
-	}
 	if (download->state == _download_asking)
 	{
 		if (elapsed(download->asked_at, now, OFFER_TIMEOUT))
@@ -3380,7 +3448,7 @@ static void host_offer(
 		machine->advanced_at = system_milliseconds() | 1;
 		level_name_copy(machine->advanced_level, machine->request.level_name);
 	}
-	machine->offered = TRUE;
+	machine->offered = result == _offer_ok;
 	machine->asked = FALSE;
 	error(_error_silent, "map sharing: offered machine #%ld %s (%d files)%s", machine_index,
 		machine->request.level_name, (int)count, result == _offer_ok ? "" :
@@ -3449,7 +3517,8 @@ static void host_request(
 	downloading. One that leaves is forgotten, host_update; a game on
 	another map starts it again) */
 	boolean again = machine->advanced_at && machine->address == network_game_server_machine_address(machine_index) &&
-		game && !csstrncmp(machine->advanced_level, game->map.name, LEVEL_NAME_BYTES - 1);
+		game && machine->map_version == (unsigned long)game->map.version &&
+		!csstrcmp(machine->advanced_level, game_level_name(game));
 	unsigned long advanced_at = again ? machine->advanced_at : 0;
 	unsigned long advanced_done = again ? machine->advanced_done : 0;
 	char advanced_level[LEVEL_NAME_BYTES];
@@ -3457,6 +3526,7 @@ static void host_request(
 	csmemcpy(advanced_level, machine->advanced_level, LEVEL_NAME_BYTES);
 	csmemset(machine, 0, sizeof(*machine));
 	machine->request = *request;
+	machine->map_version = game ? (unsigned long)game->map.version : 0;
 	machine->asked_at = system_milliseconds();
 	machine->heard_at = machine->asked_at;
 	machine->requested_at = machine->asked_at | 1;
@@ -3474,6 +3544,7 @@ static void host_request(
 	if it is asked for; port: game_level_name, the protocol's name of this
 	fork's game's map) */
 	if (!game || csstrcmp(game_level_name(game), request->level_name) || !custom_edition_level_name(request->level_name) ||
+		(request->version && request->version != machine->map_version) ||
 		!custom_edition_map_file_path(request->level_name, path) ||
 		(TEST_FLAG(request->wanted, _map_share_file_map) && !game->map.version))
 	{
@@ -3558,6 +3629,16 @@ static void host_update(
 
 			host_request(index, &request);
 		}
+		/* Hashing may outlive the map. Stop advertising the old files,
+		   retaining the rate limit and any queued request for the next map. */
+		if ((machine->asked || machine->downloading) &&
+			(!game || machine->map_version != (unsigned long)game->map.version ||
+			 csstrcmp(machine->request.level_name, game_level_name(game))))
+		{
+			machine->asked = machine->downloading = machine->offered = FALSE;
+			machine->advanced_at = 0;
+			continue;
+		}
 		if (machine->asked)
 		{
 			boolean ready = TRUE;
@@ -3628,7 +3709,9 @@ static void host_progress(
 {
 	struct host_machine *machine = &map_share_globals.machines[machine_index];
 
-	if (!machine->offered)
+	/* Only a successful offer opens a progress stream. Terminal reports
+	   close it until host_request initializes a new transfer. */
+	if (!machine->offered || machine->end_said || progress->state > _progress_failed)
 		return;
 	machine->heard_at = system_milliseconds();
 	machine->done = MIN(progress->done, machine->offered_total);
@@ -3655,7 +3738,7 @@ static void host_progress(
 	}
 	machine->downloading = progress->state != _progress_failed;
 	machine->downloaded = progress->state == _progress_done;
-	if (progress->state != _progress_downloading && !machine->end_said)
+	if (progress->state != _progress_downloading)
 	{
 		machine->end_said = TRUE;
 		error(_error_silent, "map sharing: machine #%ld %s %s", machine_index,

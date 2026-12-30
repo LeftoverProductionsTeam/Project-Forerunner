@@ -1267,7 +1267,7 @@ void ce_map_refused_verify(
 	older host's header checksum: map_archive_version_matches) */
 	else if ((version = map_family_game_version(map_name)) != 0)
 	{
-		map_file_hash_version(path, &hash_version);
+		map_file_hash_version_for(path, (unsigned int)version, &hash_version);
 		if (map_archive_version_matches((unsigned int)version, (unsigned int)header_checksum, hash_version))
 		{
 			snprintf(verdict, (size_t)size, "its file is intact (its hash begins %08x; it is the host's version %08x): "

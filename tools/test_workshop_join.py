@@ -34,7 +34,7 @@ enum { FALSE, TRUE, NONE = -1, _offer_none = 0, _offer_asking, _offer_downloadin
        WORKSHOP_JOIN_NEVER, WORKSHOP_JOIN_ALWAYS, MAP_DOWNLOAD_RECEIVING };
 struct map_download_progress { int phase; unsigned received, total; };
 static struct {
-    int offer, active, offer_workshop, offer_workshop_check, rejoin_pending, offer_time, connecting_time;
+    int offer, active, offer_workshop, offer_workshop_check, rejoin_pending, offer_time, connecting_time, offer_cancel_pending;
     long long offer_workshop_size;
     char offer_workshop_id[24], offer_workshop_why[96], offer_join_invite[32],
         offer_workshop_level[128], offer_display[80], offer_file[80];
@@ -133,3 +133,169 @@ int main(void)
     subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-Iport/linux/game",
                     str(path), "-o", str(binary)], cwd=ROOT, check=True, timeout=30)
     subprocess.run([str(binary)], check=True, timeout=10)
+
+
+def test_ce_cancel_during_rejoin(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    browser = read("port/linux/game/browser_screen.c")
+    press = function(browser, "offer_button").split("case _offer_downloading:")[1].split("case _offer_failed:")[0]
+    follow = function(browser, "follow_download").split("#ifdef HALO_HOST_MAP_DOWNLOADS", 1)[1]
+    path = tmp_path / "cancel.c"
+    path.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+enum { FALSE, TRUE, _offer_none, _offer_downloading, _offer_failed, _gamepad_analog_button_b,
+       MAP_DOWNLOAD_RUNNING, MAP_DOWNLOAD_DONE, MAP_DOWNLOAD_FAILED, MAP_DOWNLOAD_CANCELLED,
+       CE_MAP_CHECK_INTERVAL=100 };
+static struct {
+ int offer, offer_workshop, active, rejoin_pending, offer_cancel_pending, offer_time;
+ int connecting_after_download, connecting_map_checked, ce_map_time, connecting_time;
+ char offer_display[32];
+ struct { int state; } offer_progress;
+} browser_screen;
+static int cancels, closed;
+#define workshop_join_cancel() assert(0)
+#define map_download_cancel() (++cancels)
+#define map_download_get(p) ((void)0)
+#define map_download_reset() assert(0)
+#define offer_given_up(msg) (assert(!browser_screen.rejoin_pending), ++closed)
+#define system_milliseconds() 1000
+#define platform_log(...) ((void)0)
+#define set_status(...) assert(0)
+#define rejoin() assert(0)
+static void press(int button) {switch(_offer_downloading) {case _offer_downloading:
+""" + press + """
+}}
+static void poll(void) {
+ char text[96];
+#ifdef HALO_HOST_MAP_DOWNLOADS
+""" + follow + r"""
+int main(void) {
+ for(int state=MAP_DOWNLOAD_DONE;state<=MAP_DOWNLOAD_CANCELLED;state++) {
+    for(int pending=0;pending<=1;pending++) {
+        browser_screen.rejoin_pending=pending;
+        browser_screen.active=1;
+        cancels=closed=browser_screen.ce_map_time=0;
+        press(_gamepad_analog_button_b);
+        browser_screen.offer_progress.state=MAP_DOWNLOAD_RUNNING;
+        poll();
+        assert(cancels==1 && !closed && browser_screen.offer_cancel_pending);
+        browser_screen.offer_progress.state=state;
+        poll();
+        assert(closed==1 && !browser_screen.offer_cancel_pending && browser_screen.active==!pending);
+        assert(browser_screen.ce_map_time==(state==MAP_DOWNLOAD_DONE ? 899 : 0));
+    }
+ }
+ return 0;
+}
+""")
+    exe = tmp_path / "cancel.exe"
+    subprocess.run([cc, "-std=c99", str(path), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=5)
+
+
+def test_ce_rotation_after_download(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    browser = read("port/linux/game/browser_screen.c")
+    done = function(browser, "follow_download").split("case MAP_DOWNLOAD_DONE:")[1].split("case MAP_DOWNLOAD_FAILED:")[0]
+    path = tmp_path / "rotation.c"
+    path.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define HALO_CUSTOM_EDITION
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
+#define csstrcasecmp strcasecmp
+#endif
+typedef int boolean;
+enum { FALSE, TRUE, NONE=-1, _offer_none=0, _map_family_custom_edition=1,
+       CE_MAP_CHECK_INTERVAL=5, CONNECT_TIMEOUT=100, BROWSER_MAP_LENGTH=32 };
+struct network_invite_advertisement {const char *map_name; unsigned long map_version;};
+static struct network_invite_advertisement ad={"sneak",42};
+static int available, joins, offers, errors, probes, installed, listed, can_fetch=1;
+static unsigned long requested;
+static struct {
+ int connecting_map_checked,connecting_after_download,connecting,active,offer,rejoin_pending;
+ unsigned long offer_version,ce_map_time,connecting_time;
+ const char *offer_file,*offer_display;
+} browser_screen;
+#define network_game_client_invite_host_advertisement(i,a) (*(a)=ad,available)
+#define network_game_client_join_invite_host(i) (++joins)
+#define map_family_parse(m,f,n) (strcpy(f,m),1)
+#define map_family_is_xbox_format(f) 0
+#define map_family_resources_ready(a,b) 1
+#define ui_map_list_family_present(f,n) listed
+#define map_archive_stock_name(n) 0
+#define map_download_possible(n) can_fetch
+#define map_family_probe_version(f,n,v,p,s) (++probes, installed)
+#define map_family_asked_host_gives_up(...) 0
+#define map_family_folder(f) "maps_ce"
+#define JOIN_REASON_MAP_MISSING "%s"
+#define offer_stock(...) assert(0)
+#define offer_map(n,v) (requested=(v), ++offers)
+#define map_download_reset() ((void)0)
+#define rejoin() assert(0)
+static unsigned long now=10;
+#define system_milliseconds() now
+#define set_status(s) (errors+=!strncmp(s,"Server changed",14))
+#define no_answer_reason() "timeout"
+#define JOIN_REASON_CE_RESOURCES "resources"
+#define JOIN_REASON_NEEDS_UPDATE "update"
+#define network_game_client_refusal() ""
+#define ui_widgets_close_all() ((void)0)
+#define ui_widget_load_by_name_or_tag(...) ((void)0)
+static void finished(void){
+ char text[96];
+ browser_screen.connecting=browser_screen.connecting_map_checked=1;
+ browser_screen.offer_file=browser_screen.offer_display="Sneak";
+ browser_screen.offer_version=42;
+ do {
+""" + done + "\n } while(0);\n}\n" + function(browser, "wait_for_host") + r"""
+int main(void){
+ finished(); wait_for_host();
+ assert(!joins && !offers && browser_screen.connecting);
+ available=1; wait_for_host();
+ assert(joins==1 && !offers && !probes);
+ finished(); ad.map_version=43; installed=1; wait_for_host();
+ assert(joins==2 && probes==1 && !offers);
+ finished(); installed=0; wait_for_host();
+ assert(joins==2 && probes==2 && offers==1 && requested==43);
+ finished(); can_fetch=0; wait_for_host();
+ assert(joins==2 && errors==1 && !browser_screen.connecting);
+ finished(); can_fetch=1; ad.map_name="other"; wait_for_host();
+ assert(joins==2 && offers==2 && probes==4);
+ finished(); ad.map_name="Sneak"; browser_screen.offer_version=0; wait_for_host();
+ assert(joins==2 && offers==3 && requested==43 && probes==5);
+ /* Same version number on a different map cannot reuse the previous success. */
+ finished(); ad.map_name="other"; ad.map_version=42; listed=1; wait_for_host();
+ assert(joins==2 && offers==4 && requested==42 && probes==6);
+ /* A matching side-by-side revision may not yet be indexed in the menu. */
+ finished(); listed=0; installed=1; wait_for_host();
+ assert(joins==3 && offers==4 && probes==7);
+ /* An unversioned host still uses ordinary catalog presence. */
+ finished(); listed=1; ad.map_version=0; wait_for_host();
+ assert(joins==4 && offers==4 && probes==7);
+ /* First join must check the actual revision even before a download. */
+ browser_screen.connecting_map_checked=0; ad.map_version=43; installed=0; wait_for_host();
+ assert(joins==4 && offers==5 && requested==43 && probes==8);
+ browser_screen.connecting_map_checked=0; listed=0; installed=1; wait_for_host();
+ assert(joins==5 && offers==5 && probes==9);
+ /* Missing peer-only content still gets a chance to ask the host. */
+ browser_screen.connecting_map_checked=0; installed=0; can_fetch=0; wait_for_host();
+ assert(joins==6 && offers==5 && probes==10 && errors==1);
+ /* A host that disappears during the transfer cannot be joined on stale data. */
+ finished(); available=0; now=browser_screen.connecting_time+CONNECT_TIMEOUT+1; wait_for_host();
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==10);
+ return 0;
+}
+""")
+    exe = tmp_path / "rotation.exe"
+    subprocess.run([cc, "-std=c99", str(path), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=5)

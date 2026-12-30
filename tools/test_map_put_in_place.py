@@ -66,6 +66,7 @@ static int MoveFileA(const char *from_path, const char *to_path)
 }
 static int DeleteFileA(const char *path) { char local[1024]; translate(path, local, sizeof(local)); return unlink(local) == 0; }
 /* (a stand-in hash: the file's first four bytes, big-endian) */
+static void map_file_hash_forget(const char *path) { (void)path; }
 static int map_file_hash_prefix(const char *path, unsigned int *prefix)
 {
 	char local[1024]; unsigned char head[4]; FILE *file;
@@ -75,6 +76,17 @@ static int map_file_hash_prefix(const char *path, unsigned int *prefix)
 	fclose(file);
 	*prefix = ((unsigned int)head[0] << 24) | ((unsigned int)head[1] << 16) | ((unsigned int)head[2] << 8) | head[3];
 	return 1;
+}
+#define MAP_ARCHIVE_HASH_SIZE 32
+static int map_file_hash_whole(const char *path, unsigned char *out)
+{
+	char local[1024];
+	translate(path, local, sizeof(local));
+	FILE *file = fopen(local, "rb");
+	if (!file) return 0;
+	size_t n = fread(out, 1, MAP_ARCHIVE_HASH_SIZE, file);
+	fclose(file);
+	return n == MAP_ARCHIVE_HASH_SIZE;
 }
 static int map_archive_hashed_name(const char *name, char *base, int base_size, unsigned int *prefix)
 {
@@ -168,7 +180,7 @@ def build(tmp_path, name, harness, source, functions):
 @pytest.fixture
 def placer(tmp_path_factory):
     return build(tmp_path_factory.mktemp("place"), "place", PLACE_HARNESS, DOWNLOAD,
-                 ("final_path", "prefix_of", "placed", "put_in_place"))
+                 ("final_path", "prefix_of", "placed", "same_download", "put_in_place"))
 
 
 @pytest.fixture
@@ -223,12 +235,12 @@ def test_the_hashed_file_there_already_is_kept(placer, tmp_path):
     mine = tmp_path / "maps_ce"
     mine.mkdir()
     (mine / "floodgulch5.5.map").write_bytes(map_bytes(0x11111111, b"m"))
-    (mine / "floodgulch5.5_9fc1b040.map").write_bytes(map_bytes(0x9FC1B040, b"o"))
+    (mine / "floodgulch5.5_9fc1b040.map").write_bytes(map_bytes(0x9FC1B040))
     partial = downloaded(tmp_path, "floodgulch5.5", 0x9FC1B040)
     installed, error = place(placer, tmp_path, "floodgulch5.5", "floodgulch5.5", 0x9FC1B040)
     assert (installed, error) == ("floodgulch5.5_9fc1b040", "")
     assert not partial.exists()
-    assert (mine / "floodgulch5.5_9fc1b040.map").read_bytes() == map_bytes(0x9FC1B040, b"o")
+    assert (mine / "floodgulch5.5_9fc1b040.map").read_bytes() == map_bytes(0x9FC1B040)
 
 
 def test_another_file_of_the_hashed_name_is_in_the_way(placer, tmp_path):
@@ -256,32 +268,58 @@ def test_a_hashed_name_from_the_host(placer, tmp_path):
     """a host that names the map Sneak_af352483: that file, or beside sneak.map"""
     mine = tmp_path / "maps_ce"
     mine.mkdir()
-    downloaded(tmp_path, "sneak_af352483", 0xAF352483)
-    installed, error = place(placer, tmp_path, "sneak", "sneak_af352483", 0)
-    assert (installed, error) == ("sneak_af352483", "")
-    assert (mine / "sneak_af352483.map").exists()
+    downloaded(tmp_path, "sneak", 0xAF352483)
+    installed, error = place(placer, tmp_path, "sneak_af352483", "sneak", 0)
+    assert (installed, error) == ("sneak", "")
+    assert (mine / "sneak.map").exists()
 
 
 def test_a_hashed_name_there_already_is_kept(placer, tmp_path):
     """the host's Sneak_af352483.map from an earlier download: kept, this copy let go"""
     mine = tmp_path / "maps_ce"
     mine.mkdir()
-    (mine / "sneak_af352483.map").write_bytes(map_bytes(0xAF352483, b"o"))
-    partial = downloaded(tmp_path, "sneak_af352483", 0xAF352483)
-    installed, error = place(placer, tmp_path, "sneak", "sneak_af352483", 0)
+    (mine / "sneak_af352483.map").write_bytes(map_bytes(0xAF352483))
+    (mine / "sneak.map").write_bytes(map_bytes(1))
+    partial = downloaded(tmp_path, "sneak", 0xAF352483)
+    installed, error = place(placer, tmp_path, "sneak_af352483", "sneak", 0)
     assert (installed, error) == ("sneak_af352483", "")
-    assert not partial.exists() and not (mine / "sneak.map").exists()
-    assert (mine / "sneak_af352483.map").read_bytes() == map_bytes(0xAF352483, b"o")
+    assert not partial.exists() and (mine / "sneak.map").read_bytes() == map_bytes(1)
+    assert (mine / "sneak_af352483.map").read_bytes() == map_bytes(0xAF352483)
 
 
 def test_the_landed_file_is_checked(placer, tmp_path):
     """a file that isn't what was downloaded once it landed: removed, refused"""
     mine = tmp_path / "maps_ce"
     mine.mkdir()
-    downloaded(tmp_path, "sneak_af352483", 0x00000001)
-    installed, error = place(placer, tmp_path, "sneak", "sneak_af352483", 0)
+    downloaded(tmp_path, "sneak", 0x00000001)
+    installed, error = place(placer, tmp_path, "sneak_af352483", "sneak", 0)
     assert installed == "" and "not the same after" in error
-    assert not (mine / "sneak_af352483.map").exists()
+    assert not (mine / "sneak.map").exists()
+
+
+def test_duplicate_plain_name_reuses_existing_file(placer, tmp_path):
+    mine = tmp_path / "maps_ce"
+    mine.mkdir()
+    original = mine / "trial.map"
+    original.write_bytes(map_bytes(0x11112222))
+    for version in (0, 0x11112222):
+        partial = downloaded(tmp_path, "trial", 0x11112222)
+        assert place(placer, tmp_path, "trial", "trial", version) == ("trial", "")
+        assert not partial.exists() and list(mine.iterdir()) == [original]
+        assert original.read_bytes() == map_bytes(0x11112222)
+
+
+def test_matching_prefix_is_not_a_duplicate(placer, tmp_path):
+    mine = tmp_path / "maps_ce"
+    mine.mkdir()
+    for name in ("sneak", "sneak_af352483"):
+        (mine / (name + ".map")).write_bytes(map_bytes(0xAF352483, b"o"))
+    partial = downloaded(tmp_path, "sneak", 0xAF352483)
+    installed, error = place(placer, tmp_path, "sneak_af352483", "sneak", 0)
+    assert not installed and "in the way" in error
+    assert partial.exists()
+    for name in ("sneak", "sneak_af352483"):
+        assert (mine / (name + ".map")).read_bytes() == map_bytes(0xAF352483, b"o")
 
 
 def move(mover, across, source, target):
@@ -322,3 +360,95 @@ def test_move_never_replaces_a_file(mover, tmp_path):
     for across in (0, 1):
         assert move(mover, across, source, tmp_path / "a.map") == (0, 183)
         assert source.read_bytes() == b"new" and (tmp_path / "a.map").read_bytes() == b"old"
+
+
+def test_quarantine_cleanup(tmp_path):
+    archive = read("port/linux/src/map_archive.c")
+    quick = read("port/linux/src/map_quick_check.c")
+    source = "\n".join((function(archive, "device_name"), function(archive, "map_archive_name_valid"),
+                        function(quick, "map_quick_check_name"), function(DOWNLOAD, "quarantine_download_name"),
+                        function(read("port/linux/src/map_host_download.c"), "map_host_quarantine_paths"),
+                        function(DOWNLOAD, "map_download_host_sweep")))
+    code = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define MAP_ARCHIVE_MAXIMUM_NAME_LENGTH 31
+#define HALO_HOST_MAP_DOWNLOADS 1
+#define MAP_HOST_PATH_SIZE 256
+#define MAP_HOST_QUARANTINE_FOLDER "quarantine"
+#define FILE_ATTRIBUTE_DIRECTORY 16
+#define INVALID_HANDLE_VALUE -1
+#define platform_log(...) ((void)0)
+#define map_archive_stock_name(n) (!strcmp(n,"bloodgulch"))
+typedef int HANDLE;
+typedef struct { int dwFileAttributes; const char *cFileName; } WIN32_FIND_DATAA;
+static WIN32_FIND_DATAA entries[] = {
+    {0,"bigass.v3.map.part"}, {0,"[H2]_Ivory_Tower.map.received"}, {0,"bloodgulch.zip.download"},
+    {0,"custom.map.download"}, {16,"directory.map"}, {0,"notes.txt"}, {0,"save.map.bak"},
+    {0,"bloodgulch.map"}, {0,"[H2]_Ivory_Tower.map"}, {0,"bloodgulch.map.received"}, {0,"bad..name.map"}, {0,"NUL.map"}, {0,".map.part"},
+    {0,"profile.sav"}, {0,"other.zip"}, {0,"long_long_long_long_long_long_long.map.part"}
+};
+static int current, removed, closed;
+static HANDLE FindFirstFileA(const char *path, WIN32_FIND_DATAA *out) { *out=entries[0]; return 1; }
+static int FindNextFileA(HANDLE h, WIN32_FIND_DATAA *out) {
+    if (++current == sizeof(entries)/sizeof(entries[0])) return 0;
+    *out=entries[current]; return 1;
+}
+static void CloseHandle(HANDLE h) { closed++; }
+static int DeleteFileA(const char *path) {
+    assert(current<4 && !strncmp(path,"quarantine\\",11));
+    assert(!strcmp(path+11,entries[current].cFileName));
+    removed++; return 1;
+}
+""" + source + r"""
+int main(void) {
+    char part[256], whole[256];
+    map_host_quarantine_paths("bigass.v3",part,whole);
+    assert(!strcmp(part,"quarantine\\bigass.v3.map.part"));
+    assert(!strcmp(whole,"quarantine\\bigass.v3.map.received"));
+    map_download_host_sweep();
+    assert(removed==4 && closed==1);
+    return 0;
+}
+"""
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    src, exe = tmp_path / "sweep.c", tmp_path / "sweep.exe"
+    src.write_text(code)
+    subprocess.run([cc, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_repository_process_paths(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    src, exe = tmp_path / "repository.c", tmp_path / "repository.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#ifndef _WIN32
+#define _WIN32 1
+#endif
+#define MAP_DOWNLOAD_PATH_SIZE 256
+#define MAP_HOST_QUARANTINE_FOLDER "quarantine"
+static unsigned long pid;
+static unsigned long posix_process_id(void) { return pid; }
+""" + function(DOWNLOAD, "paths") + r"""
+int main(void) {
+    char a[256], b[256], c[256], d[256];
+    pid=100; paths("bigass.v3",a,b);
+    pid=101; paths("bigass.v3",c,d);
+    assert(strcmp(a,c) && strcmp(b,d) && strcmp(a,b) && strcmp(c,d));
+    assert(!strcmp(a,"quarantine\\repository-100.zip.download"));
+    assert(!strcmp(b,"quarantine\\repository-100.map.download"));
+    pid=100; paths("another",c,d);
+    assert(!strcmp(a,c) && !strcmp(b,d));
+    return 0;
+}
+""")
+    subprocess.run([cc, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

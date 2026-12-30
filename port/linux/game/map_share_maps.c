@@ -145,7 +145,7 @@ boolean custom_edition_map_version_file_path(
 	char file[FILE_NAME_SIZE];
 
 	return level_file(level_name, file) &&
-		map_family_find_version(_map_family_custom_edition, file, version, path, PATH_SIZE);
+		map_family_probe_version(_map_family_custom_edition, file, version, path, PATH_SIZE);
 }
 
 unsigned long custom_edition_map_checksum(

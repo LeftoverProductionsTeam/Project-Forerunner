@@ -525,6 +525,163 @@ def test_community_maps_are_not_stock(harness, name):
     assert run(harness, "stock", name) == "0"
 
 
+def test_torrent_completion_has_one_owner(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    torrents = (SOURCE / "map_torrents.c").read_text()
+    download = (SOURCE / "map_download.c").read_text()
+    menus = (SOURCE.parent / "game/menu_functions.c").read_text()
+    run_c(tmp_path, r"""
+#include <stdio.h>
+#include <string.h>
+#include <assert.h>
+#define platform_log(...)
+#define FALSE 0
+#define BROWSER_ROWS 8
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define BUTTON_A 1
+#define _multiplayer_mode_server_browser 1
+#define csmemcmp memcmp
+#define HALO_GAME_BROWSER 1
+struct widget_instance { int row; };
+static struct { unsigned char identifier[6]; } host;
+static struct { int first, count, last_row, chosen; struct { unsigned char identifier[6]; } games[12]; } lobby_browser;
+static struct { int mode, game_count, game_chosen; struct game { char xnaddr[8]; } *games[12]; } multiplayer;
+static struct { unsigned int request; int pending, controller; unsigned char identifier[6]; } map_fetch;
+static struct { int torrents, cancel, lock; unsigned int torrent_request; } map_download;
+static struct { int ready, active; char level_name[64]; } fetch;
+static unsigned int fetch_request;
+static int posted;
+#define pthread_mutex_lock(x)
+#define pthread_mutex_unlock(x)
+static void fetch_stop(void) { fetch.active = 0; }
+static int lobby_browser_focus_row(struct widget_instance *list, short row) { if(row>=8)return 0;list->row=row;return 1; }
+static void ui_widget_port_post_button(int c, int b) { ++posted; }
+""" + ''.join(function(torrents, name) for name in
+              ('map_torrents_claim', 'map_torrents_current', 'map_torrents_cancel', 'map_torrents_take_ready'))
+        + function(download, 'map_download_cancel') + function(menus, 'map_fetch_update') + r"""
+int main(void) {
+    struct widget_instance list = {-1};
+    multiplayer.mode = _multiplayer_mode_server_browser;
+    lobby_browser.count = 1;
+    map_fetch.pending = 1;
+    map_fetch.request = map_torrents_claim();
+    map_download.torrents = 1;
+    map_download.torrent_request = map_torrents_claim();
+    fetch.ready = 1;
+    map_fetch_update(&list);
+    assert(!posted && !map_fetch.pending && fetch.ready);
+    map_fetch.request = map_torrents_claim();
+    map_fetch.pending = 1;
+    map_download_cancel();
+    assert(fetch.ready && map_torrents_current(map_fetch.request));
+    map_fetch_update(&list);
+    map_fetch_update(&list);
+    assert(posted == 1 && !fetch.ready && list.row == 0);
+    map_fetch.pending = 1;
+    map_fetch.request = map_torrents_claim();
+    map_torrents_cancel();
+    fetch.ready = 1;
+    map_fetch_update(&list);
+    assert(posted == 1 && fetch.ready && !map_fetch.pending);
+    map_download.torrent_request = map_torrents_claim();
+    map_download_cancel();
+    assert(!fetch.ready);
+    /* The selected host moved to the final row on a partial last page. */
+    lobby_browser.count=11;
+    map_fetch.identifier[0]=7;
+    lobby_browser.games[10].identifier[0]=7;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(posted==2 && list.row==7 && lobby_browser.last_row==7);
+    assert(lobby_browser.first==3 && lobby_browser.chosen==10);
+    /* A missing LAN widget must never activate the previously focused row. */
+    struct game elsewhere={{0}}, target={{0,0,7}};
+    multiplayer.mode=0;
+    multiplayer.game_count=9;
+    for(int i=0;i<8;i++)multiplayer.games[i]=&elsewhere;
+    multiplayer.games[8]=&target;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(posted==2 && !map_fetch.pending && !multiplayer.game_chosen);
+    multiplayer.games[3]=&target;
+    multiplayer.game_count=4;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(posted==3 && list.row==3 && multiplayer.game_chosen==3);
+    return 0;
+}
+""")
+    online = function(menus, 'lobby_browser_update')
+    assert online.index('lobby_browser_sort();') < online.index('lobby_browser_rows_place(list)') < online.index('map_fetch_update(list);') < online.index('chosen = lobby_browser.chosen;')
+    lan = function(menus, 'browser_update')
+    assert lan.index('multiplayer.game_chosen = focused;') < lan.index('map_fetch_update(list);')
+
+
+def test_ce_revision_base_fallback(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (SOURCE.parent / 'game/map_families.c').read_text(encoding='utf-8')
+    archive = (SOURCE / 'map_archive.c').read_text(encoding='utf-8')
+    run_c(tmp_path, '#include "' + (SOURCE / 'map_archive.h').as_posix() + r'''"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef int HANDLE;
+typedef struct { char cFileName[128]; } WIN32_FIND_DATAA;
+#define INVALID_HANDLE_VALUE (-1)
+#define FindFirstFileA(pattern,data) INVALID_HANDLE_VALUE
+#define FindNextFileA(find,data) 0
+#define CloseHandle(find) ((void)0)
+#define _stricmp strcmp
+enum { FALSE=0, TRUE=1 };
+typedef int boolean;
+enum { MAP_FAMILY_FILE_LENGTH=64, HASHED_NAME_DIGITS=8, CUSTOM_EDITION_CACHE_VERSION=609,
+       _map_family_custom_edition=1 };
+struct map_family_place { const char *suffix; };
+static struct map_family_place fixture_places[] = {{"_one"},{"_two"}};
+static unsigned int second = 0xabcdef12u;
+static int aliases;
+#define family_places(f,c) (*(c)=2,fixture_places)
+#define place_folder(p,f,s) (f[0]=0,1)
+#define map_families_enabled() 1
+#define file_name_valid(f) 1
+#define map_family_find(f,n,p,s) 0
+#define find_version(f,n,v,p,s) 0
+#define map_family_alias(n,p,l) (++aliases)
+#define place_cache_file(p,s,v) (!strcmp(p,"trial_one.map") || !strcmp(p,"trial_two.map"))
+#define map_family_version_matches(p,v) ((v)==123)
+static int map_file_hash_prefix(const char *path, unsigned int *out) {
+    *out = !strcmp(path,"trial_one.map") ? 0x11111111u : second;
+    return 1;
+}
+''' + function(archive, 'lower') + function(archive, 'map_archive_hashed_name')
+        + ''.join(function(source, name) for name in ('hashed_name_base_length',
+            'revision_candidate_matches', 'version_find', 'resolve_map_revision')) + r'''
+int main(void) {
+    char path[256];
+    assert(resolve_map_revision(0,1,"trial_AbCdEf12",123,path,sizeof(path)));
+    assert(!strcmp(path,"trial_two.map") && !aliases);
+    assert(resolve_map_revision(1,1,"trial_abcdef12",123,path,sizeof(path)));
+    assert(!strcmp(path,"trial_two.map") && aliases==1);
+    second = 0;
+    assert(!resolve_map_revision(1,1,"trial_abcdef12",123,path,sizeof(path)));
+    assert(!path[0] && aliases==1);
+    assert(resolve_map_revision(0,1,"trial_00000000",123,path,sizeof(path)));
+    assert(!strcmp(path,"trial_two.map"));
+    assert(resolve_map_revision(0,1,"trial",123,path,sizeof(path)));
+    assert(!strcmp(path,"trial_one.map"));
+    return 0;
+}
+''')
+
+
 def test_join_download_consent(tmp_path):
     from harness import function
     from test_hud_button_style import run_c
@@ -532,6 +689,8 @@ def test_join_download_consent(tmp_path):
     archive = (SOURCE / "map_archive.c").read_text(encoding="utf-8")
     download = (SOURCE / "map_download.c").read_text(encoding="utf-8")
     menus = (SOURCE.parent / "game/menu_functions.c").read_text(encoding="utf-8")
+    share_maps = (SOURCE.parent / "game/map_share_maps.c").read_text(encoding="utf-8")
+    sharing = (SOURCE.parent / "game/map_share.c").read_text(encoding="utf-8")
     run_c(tmp_path, '#include "' + (SOURCE / "map_archive.h").as_posix() + r'''"
 #include <string.h>
 #include <assert.h>
@@ -544,20 +703,41 @@ static const char *config_string(const char *name) {
 typedef int boolean;
 enum { FALSE, TRUE, _map_family_custom_edition };
 struct advertised_game { char *map_name; unsigned long map_version; char xnaddr[8]; };
-static struct { char identifier[6]; int pending; } map_fetch;
+static struct { char identifier[6]; int pending; unsigned int request; } map_fetch;
+static unsigned int map_torrents_claim(void) { return 7; }
 static struct { int joining, ready; } lobby_browser;
 #define map_family_from_wire_name(n,m,l) _map_family_custom_edition
-#define map_family_parse(m,f,l) strcpy(f, "trial")
-#define map_family_find_version(f,n,v,p,l) installed
+static const char *advertised = "trial";
+#define map_family_parse(m,f,l) strcpy(f, advertised)
+static int map_torrents_named_revision(const char *base,unsigned int version,unsigned int prefix) {
+    assert(!strcmp(base,"trial") && version == 123);
+    return prefix == 0xabcdef12u;
+}
+#define FILE_NAME_SIZE 64
+#define PATH_SIZE 256
+#define MAP_SHARE_PATH_SIZE PATH_SIZE
+typedef unsigned char byte;
+enum { _map_share_file_map, _map_share_file_bitmaps, MAXIMUM_FILES = 4 };
+#define FLAG(kind) (1u << (kind))
+#define custom_edition_resource_map_file_path(kind, path) 1
+#define level_file(name,file) (strcpy(file,"trial"),1)
+static int map_family_probe_version(short family,const char *name,unsigned long version,char *path,long size) {
+    assert(family == _map_family_custom_edition && !strcmp(name,advertised) && version == 123);
+    return installed;
+}
 #define csmemcpy memcpy
 #define platform_log(...)
 static int map_torrents_fetch(const char *file, unsigned long version, const char *files) {
-    assert(!strcmp(file,"trial") && version == 123 && !files);
+    assert(!strcmp(file,"trial") && version == (strlen(advertised)>5 ? 0xabcdef12u : 123) && !files);
     ++requested;
     return 1;
 }
 ''' + ''.join(function(archive, name) for name in ('lower', 'same_name', 'map_archive_setting'))
         + function(download, 'map_download_setting') + function(download, 'map_download_automatic')
+        + function(share_maps, 'custom_edition_map_version_file_path') + function(sharing, 'files_wanted')
+        + function(archive, 'map_archive_hashed_name')
+        + '\n#define NAME_SIZE 128\n'
+        + function((SOURCE / 'map_torrents.c').read_text(encoding='utf-8'), 'map_torrents_fetch_revision')
         + function(menus, 'ui_widget_port_join_map_fetch') + r'''
 int main(void) {
     struct advertised_game host = {"trial@ce",123,"ab12345"};
@@ -570,12 +750,28 @@ int main(void) {
         assert(!requested && !map_fetch.pending && lobby_browser.joining && lobby_browser.ready);
     }
     policy = "AlWaYs";
+    assert(files_wanted(host.map_name,host.map_version) == FLAG(_map_share_file_map));
     installed = 1;
+    assert(!files_wanted(host.map_name,host.map_version));
     assert(!ui_widget_port_join_map_fetch(&host) && !requested);
     installed = 0;
     assert(ui_widget_port_join_map_fetch(&host));
-    assert(requested == 1 && map_fetch.pending && !lobby_browser.joining && !lobby_browser.ready);
+    assert(requested == 1 && map_fetch.pending && map_fetch.request == 7 && !lobby_browser.joining && !lobby_browser.ready);
     assert(!memcmp(map_fetch.identifier,"12345",6));
+    installed = 1;
+    assert(!ui_widget_port_join_map_fetch(&host));
+    assert(!map_fetch.pending && requested == 1);
+    installed = 0;
+    assert(ui_widget_port_join_map_fetch(&host));
+    policy = "ask";
+    assert(!ui_widget_port_join_map_fetch(&host));
+    assert(!map_fetch.pending && requested == 2);
+    advertised = "trial_AbCdEf12";
+    assert(!ui_widget_port_join_map_fetch(&host) && requested == 2);
+    policy = "always";
+    assert(ui_widget_port_join_map_fetch(&host) && requested == 3);
+    advertised = "trial_abcdef13";
+    assert(!ui_widget_port_join_map_fetch(&host) && !map_fetch.pending && requested == 3);
     return 0;
 }
 ''')
@@ -584,8 +780,63 @@ int main(void) {
     assert "!map_download_automatic()" in function(peers, "map_share_download_begin")
     for source, name in ((peers, "download_offered"), (cache, "cache_files_map_present")):
         body = ' '.join(function(source, name).split())
-        assert "map_download_automatic() && map_torrents_fetch(" in body
-        assert body.index("browser_screen_map_missing(") < body.index("map_torrents_fetch(", body.index("if (map_download_automatic()"))
+        assert "map_download_automatic() && map_torrents_fetch_revision(" in body
+        assert body.index("browser_screen_map_missing(") < body.index("map_torrents_fetch_revision(", body.index("if (map_download_automatic()"))
+
+
+def test_torrent_sibling_requires_whole_hash(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (SOURCE / "map_torrents.c").read_text()
+    run_c(tmp_path, r"""
+#include <string.h>
+#include <stdio.h>
+#include <assert.h>
+#define MAP_ARCHIVE_HASH_SIZE 32
+#define NAME_SIZE 128
+#define MAP_FILE_EXTENSION ".map"
+#define CUSTOM_MAPS_XBOX_PATH "d:\\maps_ce\\"
+#define DOWNLOADS_FOLDER "downloads"
+#define platform_log(...)
+#define same_name(x,y) (!strcmp(x,y))
+static struct { struct { char *name, *path; int archive, handle, done; } files[1]; } fetch;
+static int removed, marked, mismatch, moved;
+static int custom_maps_folder(char *folder, int n) { strcpy(folder,"local/"); return 1; }
+static int file_present(const char *p) { return mismatch != 3 || !strstr(p,"_12345678"); }
+unsigned char map_share_map_hash_fresh(const char *p, unsigned char *out) {
+    memset(out, 0, 32);
+    if (!strstr(p,"downloads")) {
+        assert(strstr(p,"_12345678.map"));
+        if (mismatch == 2) return 0;
+        out[31] = mismatch;
+    }
+    return 1;
+}
+void map_share_hash_digits(const unsigned char *h, char *out) { strcpy(out,"12345678"); }
+static void map_downloaded_remember(const char *s) {
+    assert(!strcmp(s,marked ? "trial_12345678@ce" : "trial@ce")); ++marked;
+}
+#define unlink(p) (++removed)
+#define torrent_remove(h) (++removed)
+#define move_to_new_name(a,b) (++moved)
+#define torrent_move(a,b) (++moved)
+""" + function(source, "remember_installed_map") + function(source, "fetch_file_done") + r"""
+int main(void) {
+    int archive;
+    for (archive=0; archive<=1; ++archive) for (mismatch=0; mismatch<=3; ++mismatch) {
+        int ok = mismatch == 0 || mismatch == 3;
+        fetch.files[0].name = "trial.map";
+        fetch.files[0].archive = archive;
+        removed = marked = moved = fetch.files[0].done = 0;
+        assert(fetch_file_done(0) == ok);
+        assert(fetch.files[0].done == ok && marked == 2*ok);
+        assert(moved == (mismatch == 3));
+        assert(removed == (mismatch == 0 || (!archive && mismatch == 3)));
+    }
+    return 0;
+}
+""")
 
 
 def test_approved_ce_revision_is_the_one_fetched(tmp_path):
@@ -594,6 +845,9 @@ def test_approved_ce_revision_is_the_one_fetched(tmp_path):
 
     source = (SOURCE / "map_torrents.c").read_text(encoding="utf-8")
     definitions = source[source.index("struct index_entry\n{"):source.index("static int same_name(")]
+    peers = (SOURCE.parent / "game/map_share.c").read_text()
+    names = (SOURCE.parent / "game/map_share_files.c").read_text()
+    families = (SOURCE.parent / "game/map_families.c").read_text()
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <stdio.h>
@@ -601,8 +855,52 @@ def test_approved_ce_revision_is_the_one_fetched(tmp_path):
 #define NAME_SIZE 128
 #define MAP_FILE_EXTENSION ".map"
 static void index_load(void) {}
-''' + definitions + ''.join(function(source, name) for name in
-        ('same_name', 'index_find', 'approval_file_name', 'map_torrents_approved')) + r'''
+''' + definitions + function((SOURCE / 'map_archive.c').read_text(), 'map_archive_hash_prefix') + ''.join(function(source, name) for name in
+        ('same_name', 'index_find', 'approval_file_name', 'map_torrents_named_revision', 'map_torrents_share_for', 'map_torrents_approved')) + r'''
+#define byte unsigned char
+#define boolean int
+#define TRUE 1
+#define FALSE 0
+#define csstrlen strlen
+#define csstrcmp strcmp
+#define csmemcmp memcmp
+#define MAP_SHARE_HASH_BYTES 32
+#define MAP_SHARE_NAME_DIGITS 8
+#ifndef _WIN32
+#include <strings.h>
+#define _strnicmp strncasecmp
+#define _stricmp strcasecmp
+#endif
+''' + ''.join(function(names, name) for name in
+        ('hex_digit', 'map_share_name_hashed', 'map_share_name_base_length', 'map_share_hash_version')) + function(peers, 'download_revision_matches') + function(families, 'map_downloaded_name_is') + r'''
+#include <ctype.h>
+#define HALO_GAME_BROWSER 1
+#define MAP_ARCHIVE_HASHED_NAME_DIGITS 8
+#define lower tolower
+#define map_archive_stock_name(n) 0
+#define map_archive_name_valid(n) 1
+#define pthread_mutex_lock(p) ((void)0)
+#define pthread_mutex_unlock(p) ((void)0)
+#define platform_log(...) ((void)0)
+#define map_torrents_unapproved_text(...) ((void)0)
+#define map_torrents_claim() 1
+enum { MAP_DOWNLOAD_RUNNING=1, MAP_DOWNLOAD_FAILED };
+static unsigned int selected, fallback;
+static struct {
+    struct { int state; char name[128], message[128]; } progress;
+    char torrent_name[128], installed[128];
+    unsigned char expected_share[32];
+    unsigned int version, torrent_request;
+    int running, cancel, remembered, torrents, has_expected_share;
+} map_download;
+static int start_thread(void) { ++fallback; return 1; }
+static int map_torrents_fetch(const char *file, unsigned long version, const char *files) {
+    assert(!strcmp(file,"trial") && !files);
+    selected = version;
+    return 1;
+}
+''' + function((SOURCE / 'map_archive.c').read_text(), 'map_archive_hashed_name') + function(
+        (SOURCE / 'map_download.c').read_text(), 'map_download_start') + r'''
 int main(void) {
     struct index_entry rows[3] = {0};
     torrent_maps_index.entries = rows;
@@ -615,11 +913,48 @@ int main(void) {
     rows[1].blake2b_prefix = 0x8fedcbabU;
     rows[2].name = 10;
     assert(index_find("trial.map", 0) == rows);
+    assert(map_download_start("trial_ab0000cd", 0));
+    assert(map_download.torrents && selected == 0xab0000cdU && map_download.version == 0);
+    assert(map_download.has_expected_share && !memcmp(map_download.expected_share, rows[1].share, 32));
+    map_download.running = 0;
+    assert(map_download_start("trial_ab0000cd", 18));
+    assert(!map_download.torrents && fallback == 1 && map_download.version == 18);
+    map_download.running = 0;
+    assert(map_download_start("trial", 18));
+    assert(map_download.torrents && selected == 18 && !map_download.has_expected_share);
+    map_download.running = 0;
+    assert(map_download_start("trial_ab0000cd", 99));
+    assert(map_download.progress.state == MAP_DOWNLOAD_FAILED && fallback == 1 && selected == 18);
+    assert(map_torrents_named_revision("trial", 0, 0xab0000cdU));
+    assert(map_torrents_named_revision("trial", 34, 0xab0000cdU));
+    assert(map_torrents_named_revision("trial", 0x8fedcbabU, 0xab0000cdU));
+    assert(!map_torrents_named_revision("trial", 18, 0xab0000cdU));
+    assert(!map_torrents_named_revision("trial", 0, 34));
+    assert(!map_torrents_named_revision("trial", 0, 0));
     assert(index_find("trial.map", 34) == rows+1);
     assert(map_torrents_approved("custom_maps\\TrIaL", 0xab0000cdU));
     assert(index_find("trial.map", 0xab0000cdU) == rows+1);
     assert(map_torrents_approved("trial", 0x8fedcbabU));
     assert(index_find("TRIAL.map", 0x8fedcbabU) == rows+1);
+    unsigned char pinned[32];
+    const char *legacy = "Trial_ab0000cd.MAP";
+    assert(map_downloaded_name_is(legacy, strlen(legacy), "custom_maps\\trial_ab0000cd@ce"));
+    assert(!map_downloaded_name_is(legacy, strlen(legacy), "Trial@ce"));
+    assert(!map_downloaded_name_is(legacy, strlen(legacy), "Trial_ab0000cd@pc"));
+    rows[1].share[31] = 23;
+    assert(!map_torrents_share_for("trial",18,pinned));
+    assert(map_torrents_share_for("trial",34,pinned));
+    assert(download_revision_matches("trial",34,pinned,"ab0000cd"));
+    assert(download_revision_matches("trial",0x8fedcbabU,pinned,"ab0000cd"));
+    assert(download_revision_matches("trial",0xab0000cdU,pinned,"ab0000cd"));
+    assert(download_revision_matches("trial_ab0000cd",0,pinned,"ab0000cd"));
+    assert(!download_revision_matches("other",34,pinned,"ab0000cd"));
+    assert(!download_revision_matches("trial",0,pinned,"ab0000cd"));
+    rows[1].share[31] = 99;
+    assert(!download_revision_matches("trial",34,pinned,"ab0000cd"));
+    assert(!download_revision_matches("trial",0x8fedcbabU,pinned,"ab0000cd"));
+    assert(!download_revision_matches("trial",0xab0000cdU,pinned,"ab0000cd"));
+    assert(pinned[31] == 23 && pinned[0] == 0xab);
     assert(!index_find("trial.map", 99) && !map_torrents_approved("trial", 99));
     assert(!index_find("other.map", 34));
     assert(index_find("bitmaps.map", 0) == rows+2);
@@ -732,6 +1067,98 @@ def test_failure_labels():
     # (refusals come back as codes, not read out of the reasons' words)
     assert "strstr(why" not in download and "strstr(error" not in download
     assert "MAP_REPO_REFUSED_MISMATCH" in download and "&mismatched" in download
+
+
+def test_community_mirror_selection(tmp_path):
+    """Exercise native mirror selection without a network or a game cache."""
+    from harness import function
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        pytest.skip("C compiler needed")
+    source = (SOURCE / "map_download.c").read_text()
+    code = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#define MAP_DOWNLOAD_TEST_REPOSITORIES 4
+#define MAP_DOWNLOAD_URL_SIZE 64
+#define MAP_DOWNLOAD_LISTED_FILES 2
+#define MAP_ARCHIVE_LISTING_NAME_SIZE 64
+#define MAP_INDEX_HASH_SIZE 32
+#define MAP_INDEX_REASON_SIZE 64
+#define MAP_REPO_TITLE "test"
+#define platform_log(...) ((void)0)
+#define note_refusal(...) ((void)0)
+#define set_phase(...) ((void)0)
+#define map_repo_enabled() 1
+static struct { int cancel,has_expected_share; unsigned char expected_share[32]; } map_download;
+static int requests,archive,partial;
+static const char *sequence;
+static char result;
+static int repositories(char urls[][64],int maximum) {
+    strcpy(urls[0],"one");strcpy(urls[1],"two");return 2;
+}
+static int receive(const char *url,const char *path,int *status,char *error,int size) {
+    assert(!archive && !partial && sequence[requests]);
+    if(requests>=2) assert(!strncmp(url,"two/maps/",9));
+    result=sequence[requests++];
+    if(result=='x'||result=='m') {
+        *status=result=='x'?503:404;
+        snprintf(error,size,"%d",*status);
+        return 0;
+    }
+    archive=1;return 1;
+}
+static void DeleteFileA(const char *path) {
+    if(!strcmp(path,"archive"))archive=0;else partial=0;
+}
+static int unpack_and_check(const char *name,int hashed,unsigned prefix,const char *zip,
+                            const char *out,char *error,int size) {
+    assert(archive);partial=1;
+    if(result=='c')map_download.cancel=1;
+    return 1;
+}
+static int file_hashes(const char *path,unsigned char *sha,unsigned char *hash) {
+    memset(hash,0,32);hash[31]=result=='w';return result!='i';
+}
+static int map_repo_blocked(const unsigned char *sha,const unsigned char *hash,long long now,
+                            char *reason,int size) {
+    strcpy(reason,"denied");return result=='b';
+}
+static int listed_files(char urls[][64],int count,const char *asked,char files[][64],int max) {
+    assert(count==1 && !strcmp(urls[0],"two"));
+    strcpy(files[0],"SNEAK");return 1;
+}
+""" + "\n".join(function(source, name) for name in (
+        "matches_approved_share", "community_candidate", "from_community")) + r"""
+static void check(const char *steps,int success,int blocked_expected,const char *why) {
+    int missing,blocked=0;
+    char error[160]="";
+    sequence=steps;requests=archive=partial=map_download.cancel=0;
+    map_download.has_expected_share=1;
+    assert(from_community("Sneak","sneak",0,0,"archive","partial",&missing,&blocked,error,160)==success);
+    assert(requests==strlen(steps) && !archive && partial==success && !missing);
+    assert(blocked==blocked_expected && (!why || strstr(error,why)));
+}
+int main(void) {
+    check("xmg",1,0,NULL);
+    check("xmmg",1,0,NULL);
+    check("xmmm",0,0,"503");
+    check("wg",1,0,NULL);
+    check("wmwg",1,0,NULL);
+    check("wmmm",0,0,"approved revision");
+    check("b",0,1,"denied");
+    check("i",0,0,"Could not verify");
+    check("c",0,0,NULL);
+    return 0;
+}
+"""
+    path = tmp_path / "mirrors.c"
+    exe = tmp_path / ("mirrors.exe" if os.name == "nt" else "mirrors")
+    path.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(path), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True, timeout=10)
 
 
 def test_consoles_download_as_before():

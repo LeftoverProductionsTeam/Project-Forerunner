@@ -42,10 +42,9 @@ struct map_repo_transport
 	/* a GET of url, its body into buffer (NUL terminated, cut to size - 1
 	bytes): the HTTP status, or 0 with why in why when there was no answer */
 	int (*get)(void *context, const char *url, char *buffer, int size, char *why, int why_size);
-	/* a GET of url streamed into the file kept as name (made anew, beside
-	MAP_REPO_*_FILE in the save root), refused once past maximum bytes, then
-	read back into buffer (maximum + 1 bytes, NUL terminated) and the file
-	deleted: 1 with the body's size in *size, else 0 with the HTTP status in
+	/* A GET into buffer (maximum + 1 bytes, NUL terminated). name identifies
+	the document for transports that use staging files. Refuse bodies over
+	maximum bytes. Return 1 with the body's size in *size, else 0 with the HTTP status in
 	*status (0 for none) and why in why. The index and the mirror list come
 	this way, as large as they may be (MAP_*_DOCUMENT_SIZE); get has its
 	own limit */

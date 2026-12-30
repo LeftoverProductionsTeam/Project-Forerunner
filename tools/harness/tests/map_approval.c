@@ -120,7 +120,13 @@ int main(int argc, char **argv)
 		add("Bigass.v3.map", 0x54C6BCA9, "halonet:Bigass.v3.zip");
 		browser_screen.offer = browser_screen.connecting = browser_screen.rejoin_pending = 1;
 		CHECK(!map_unapproved_told("bigass.v3", 0x54C6BCA9), "approved version refused");
+		CHECK(!map_unapproved_told("Sneak_af352483", 0), "approved suffix without host checksum refused");
+		CHECK(!map_unapproved_told("Sneak_AF352483", 0x12345678), "approved suffix with matching checksum refused");
 		CHECK(browser_screen.connecting && !browser_screen.status[0], "approved join interrupted");
+		CHECK(map_unapproved_told("Sneak_12345678", 0), "header checksum treated as a share suffix");
+		CHECK(map_unapproved_told("Sneak_af352482", 0x12345678), "wrong suffix accepted");
+		CHECK(map_unapproved_told("Sneak_af352483", 0x12345679), "wrong host checksum accepted");
+		browser_screen.offer = browser_screen.connecting = browser_screen.rejoin_pending = 1;
 		CHECK(map_unapproved_told("bigass.v3", 0x54C6BCA8), "different version offered");
 		CHECK(!browser_screen.connecting && !browser_screen.offer && !browser_screen.rejoin_pending,
 			"failed offer left an active join");

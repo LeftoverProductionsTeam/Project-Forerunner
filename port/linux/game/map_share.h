@@ -88,6 +88,8 @@ if it cannot be read. */
 boolean map_share_map_hash(
 	char const *path,
 	byte *hash);
+/* Re-read the file for transfer finalization, bypassing both caches. */
+boolean map_share_map_hash_fresh(char const *path, byte *hash);
 /* ... a hash known otherwise (a download's) kept */
 void map_share_map_hash_remember(
 	char const *path,

@@ -93,6 +93,9 @@ player's), the sizes, which checks passed or failed, and the result.
 #ifdef HALO_GAME_BROWSER
 #include "browser_http.h"
 #include "build_identity.h"
+#if defined(_WIN32) && !defined(HALO_SERVER)
+#include "posix.h"
+#endif
 #endif
 
 #include <pthread.h>
@@ -155,6 +158,9 @@ static struct
 	game's thread) before the repositories are asked; the name they were
 	asked for (a hashed name's base) */
 	int torrents;
+	unsigned int torrent_request;
+	int has_expected_share;
+	unsigned char expected_share[MAP_ARCHIVE_HASH_SIZE];
 	char torrent_name[32];
 	/* the map hash the host offered (a download from the host) */
 	unsigned char offered[MAP_ARCHIVE_HASH_SIZE];
@@ -195,6 +201,8 @@ static void finish_blocked(int state, const char *message, int blocked)
 	map_download.progress.blocked = blocked;
 	if (blocked)
 		map_download.progress.refusal = MAP_DOWNLOAD_REFUSAL_BLOCKED;
+	else if (state == MAP_DOWNLOAD_DONE)
+		map_download.progress.refusal = 0;
 	else if (state == MAP_DOWNLOAD_FAILED && !map_download.progress.refusal)
 		map_download.progress.refusal = MAP_DOWNLOAD_REFUSAL_FAILED;
 	snprintf(map_download.progress.message, sizeof(map_download.progress.message), "%s", message ? message : "");
@@ -212,6 +220,13 @@ static void paths(const char *name, char *archive, char *partial)
 #ifdef MAP_DOWNLOAD_CONSOLE
 	snprintf(archive, MAP_DOWNLOAD_PATH_SIZE, "d:\\maps_ce\\%s.zip.download", name);
 	snprintf(partial, MAP_DOWNLOAD_PATH_SIZE, "d:\\maps_ce\\%s.map.download", name);
+#elif defined(_WIN32) && !defined(HALO_HOST_MAP_DOWNLOADS)
+	/* Two local players may join the same server. Each process has one
+	 * repository worker. Never truncate or cancel the other player's files. */
+	unsigned long pid = (unsigned long)posix_process_id();
+	(void)name;
+	snprintf(archive, MAP_DOWNLOAD_PATH_SIZE, "%s\\repository-%lu.zip.download", MAP_HOST_QUARANTINE_FOLDER, pid);
+	snprintf(partial, MAP_DOWNLOAD_PATH_SIZE, "%s\\repository-%lu.map.download", MAP_HOST_QUARANTINE_FOLDER, pid);
 #else
 	snprintf(archive, MAP_DOWNLOAD_PATH_SIZE, "%s\\%s.zip.download", MAP_HOST_QUARANTINE_FOLDER, name);
 	snprintf(partial, MAP_DOWNLOAD_PATH_SIZE, "%s\\%s.map.download", MAP_HOST_QUARANTINE_FOLDER, name);
@@ -449,6 +464,9 @@ static int check_map(const char *file, int hashed, unsigned int prefix, const ch
 		snprintf(error, (size_t)error_size, "the map could not be read back");
 		return 0;
 	}
+	/* Each mirror reuses the worker's file. A different payload may have
+	 * the same length and timestamp, especially on removable media. */
+	map_file_hash_forget(partial_path);
 	if (!map_archive_check_header(header, map_size, file, 0, error, error_size))
 	{
 		note_refusal(MAP_DOWNLOAD_REFUSAL_DAMAGED);
@@ -474,7 +492,7 @@ static int check_map(const char *file, int hashed, unsigned int prefix, const ch
 		unsigned int hash_version = 0;
 
 		if (!map_archive_version_matches(map_download.version, checksum, 0) &&
-			!map_file_hash_version(partial_path, &hash_version))
+			!map_file_hash_version_for(partial_path, map_download.version, &hash_version))
 		{
 			snprintf(error, (size_t)error_size, "the map could not be read back");
 			return 0;
@@ -709,30 +727,94 @@ static int listed_files(char urls[][MAP_DOWNLOAD_URL_SIZE], int count, const cha
 }
 #endif
 
+static int matches_approved_share(const unsigned char *hash, char *error, int size)
+{
+	if (!map_download.has_expected_share ||
+		!memcmp(hash, map_download.expected_share, sizeof(map_download.expected_share)))
+		return 1;
+	snprintf(error, (size_t)size, "Downloaded map differs from the approved revision.");
+	note_refusal(MAP_DOWNLOAD_REFUSAL_MISMATCH);
+	return 0;
+}
+
+/* Verify each mirror before selecting it. A different revision can be
+   retried, but a blacklist hit stops the entire search. */
+static int community_candidate(const char *name, const char *asked, int hashed, unsigned int prefix,
+	const char *archive_path, const char *partial_path, int *blocked, char *error, int error_size)
+{
+	unsigned char sha256[MAP_INDEX_HASH_SIZE], map_hash[MAP_INDEX_HASH_SIZE];
+	char reason[MAP_INDEX_REASON_SIZE];
+	int check_repo = map_repo_enabled();
+	int unpacked = unpack_and_check(hashed ? asked : name, hashed, prefix, archive_path, partial_path,
+		error, error_size);
+	DeleteFileA(archive_path);
+	if (unpacked && !map_download.cancel)
+	{
+		set_phase(MAP_DOWNLOAD_CHECKING, 0, 0);
+		if ((map_download.has_expected_share || check_repo) && !file_hashes(partial_path, sha256, map_hash))
+		{
+			snprintf(error, (size_t)error_size, "Could not verify %s.map. Check disk space and retry.", asked);
+			DeleteFileA(partial_path);
+			return -1;
+		}
+		if (check_repo && map_repo_blocked(sha256, map_hash, (long long)time(NULL), reason, (int)sizeof(reason)))
+		{
+			snprintf(error, (size_t)error_size, "%s.map is blocked by %s: %s", asked, MAP_REPO_TITLE, reason);
+			*blocked = 1;
+			DeleteFileA(partial_path);
+			return -1;
+		}
+		if (!map_download.has_expected_share || matches_approved_share(map_hash, error, error_size))
+			return 1;
+	}
+	DeleteFileA(partial_path);
+	return 0;
+}
+
 /* the map from the community map repositories into partial_path, unpacked
 and checked: 1, or 0 with why in error and *missing 1 when every one said
 it has no such map */
 static int from_community(const char *name, const char *asked, int hashed, unsigned int prefix,
-	const char *archive_path, const char *partial_path, int *missing, char *error, int error_size)
+	const char *archive_path, const char *partial_path, int *missing, int *blocked, char *error, int error_size)
 {
 	char urls[MAP_DOWNLOAD_TEST_REPOSITORIES][MAP_DOWNLOAD_URL_SIZE];
 	int count = repositories(urls, MAP_DOWNLOAD_TEST_REPOSITORIES);
-	int received = 0, status = 0, index;
+	int status = 0, index, refused = 0, candidate, direct_count = 0;
+	char refusal[160] = "";
 
 	*missing = 1;
-	for (index = 0; index < count && !received && !map_download.cancel; index++)
+	for (index = 0; index < count && !map_download.cancel; index++)
 	{
 		char url[384];
 
 		snprintf(url, sizeof(url), "%s/halonet/locator.php?format=zip&map=%s&type=halom", urls[index], asked);
 		platform_log("map download: GET %s", url);
-		received = receive(url, archive_path, &status, error, error_size);
-		if (!received)
+		if (!receive(url, archive_path, &status, error, error_size))
 		{
 			platform_log("map download: %s", error);
 			DeleteFileA(archive_path);
-			*missing = *missing && status == 404;
+			/* Only a responding locator that lacks this spelling should be
+			   tried by direct URL. An offline peer must not veto its siblings. */
+			if (status == 404)
+			{
+				if (direct_count != index)
+					strcpy(urls[direct_count], urls[index]);
+				direct_count++;
+			}
+			else
+			{
+				*missing = 0;
+				if (!refusal[0]) snprintf(refusal, sizeof(refusal), "%s", error);
+			}
+			continue;
 		}
+		/* A successful HTTP response can still be a broken mirror. Only
+		   accept a candidate after the same archive and map checks. */
+		*missing = 0;
+		candidate = community_candidate(name, asked, hashed, prefix, archive_path, partial_path, blocked, error, error_size);
+		if (candidate) return candidate > 0;
+		platform_log("map download: %s.map from %s refused: %s", name, urls[index], error);
+		snprintf(refusal, sizeof(refusal), "%s", error);
 	}
 	/* (a map the locator doesn't know may still be among the repositories'
 	files, as <repository>/maps/<file>.zip, a name they match by its case:
@@ -740,21 +822,10 @@ static int from_community(const char *name, const char *asked, int hashed, unsig
 	name, then by each spelling of it the repository's listing has. The
 	locator knows no file whose name has capitals: HaloNet's BattleCraft.zip
 	is one, and a host plays it as battlecraft) */
-	if (received)
-	{
-		*missing = 0;
-		if (!unpack_and_check(hashed ? asked : name, hashed, prefix, archive_path, partial_path, error, error_size))
-		{
-			platform_log("map download: %s.map from the community map repositories refused: %s", name, error);
-			received = 0;
-		}
-		DeleteFileA(archive_path);
-		return received;
-	}
-	if (*missing && !map_download.cancel)
+	if (direct_count && !map_download.cancel)
 	{
 		char files[1 + MAP_DOWNLOAD_LISTED_FILES][MAP_ARCHIVE_LISTING_NAME_SIZE];
-		int file, listed = 0, refused = 0;
+		int file, listed = 0, try_listing = 0;
 
 		/* (each spelling in turn until one's map passes: a spelling whose
 		map is refused leaves the next one to be asked) */
@@ -763,48 +834,49 @@ static int from_community(const char *name, const char *asked, int hashed, unsig
 		{
 			if (file && !strcmp(files[file], files[0]))
 				continue;
-			for (index = 0; index < count && !received && !map_download.cancel; index++)
+			for (index = 0; index < direct_count && !map_download.cancel; index++)
 			{
 				char url[384];
 
 				snprintf(url, sizeof(url), "%s/maps/%s.zip", urls[index], files[file]);
 				platform_log("map download: GET %s", url);
-				received = receive(url, archive_path, &status, error, error_size);
-				if (!received)
+				if (!receive(url, archive_path, &status, error, error_size))
 				{
 					platform_log("map download: %s", error);
 					DeleteFileA(archive_path);
-					*missing = *missing && status == 404;
+					if (status == 404) try_listing = 1;
+					else
+					{
+						*missing = 0;
+						if (!refusal[0]) snprintf(refusal, sizeof(refusal), "%s", error);
+					}
+					continue;
 				}
-			}
-			if (received)
-			{
-				if (unpack_and_check(hashed ? asked : name, hashed, prefix, archive_path, partial_path, error,
-					error_size))
+				candidate = community_candidate(name, asked, hashed, prefix, archive_path, partial_path,
+					blocked, error, error_size);
+				if (candidate)
 				{
-					DeleteFileA(archive_path);
 					*missing = 0;
-					return 1;
+					return candidate > 0;
 				}
 				platform_log("map download: %s.map from the community map repositories (%s.zip) refused: %s", name,
 					files[file], error);
-				DeleteFileA(archive_path);
-				DeleteFileA(partial_path);
-				received = 0;
+				snprintf(refusal, sizeof(refusal), "%s", error);
 				refused = 1;
 			}
 #ifndef MAP_DOWNLOAD_CONSOLE
 			/* (after the host's spelling: the listing's, in files[1...]) */
-			if (!file && (*missing || refused) && !map_download.cancel)
-				listed = listed_files(urls, count, asked, files + 1, MAP_DOWNLOAD_LISTED_FILES);
+			if (!file && (try_listing || refused) && !map_download.cancel)
+				listed = listed_files(urls, direct_count, asked, files + 1, MAP_DOWNLOAD_LISTED_FILES);
 #endif
 		}
-		/* (a refused file is the answer kept, not "they don't have it") */
-		if (refused)
-		{
-			*missing = 0;
-			return 0;
-		}
+	}
+	/* A later 404 must not hide the actual reason a file was rejected. */
+	if (refused || refusal[0])
+	{
+		*missing = 0;
+		snprintf(error, (size_t)error_size, "%s", refusal);
+		return 0;
 	}
 	if (*missing && !map_download.cancel)
 		snprintf(error, (size_t)error_size, "the community map repositories don't have %s.map", asked);
@@ -847,7 +919,8 @@ static int from_chupathingy(const char *name, const char *asked, int hashed, uns
 		return 0;
 	}
 	platform_log("map download: %s.map from %s, %u bytes, its SHA-256 the index's", asked, MAP_REPO_TITLE, entry.size);
-	if (!check_map(hashed ? asked : name, hashed, prefix, partial_path, error, error_size))
+	if (!matches_approved_share(entry.map_hash, error, error_size) ||
+		!check_map(hashed ? asked : name, hashed, prefix, partial_path, error, error_size))
 	{
 		platform_log("map download: %s.map from %s refused: %s", name, MAP_REPO_TITLE, error);
 		DeleteFileA(partial_path);
@@ -874,6 +947,7 @@ static const char *placed(const char *installed, const char *path, unsigned int 
 {
 	unsigned int found = 0;
 
+	map_file_hash_forget(path);
 	if (expected && (!map_file_hash_prefix(path, &found) || found != expected))
 	{
 		DeleteFileA(path);
@@ -882,6 +956,16 @@ static const char *placed(const char *installed, const char *path, unsigned int 
 		return NULL;
 	}
 	return installed;
+}
+
+/* Forerunner: a matching short name does not prove identical contents.
+ * Reuse the whole hashes already cached by the map version checks. */
+static int same_download(const char *path, const char *partial_path)
+{
+	unsigned char installed[MAP_ARCHIVE_HASH_SIZE], incoming[MAP_ARCHIVE_HASH_SIZE];
+
+	return map_file_hash_whole(path, installed) && map_file_hash_whole(partial_path, incoming) &&
+		!memcmp(installed, incoming, sizeof(installed));
 }
 
 /* (in place, never over a file that is there: MoveFileA refuses one. A
@@ -902,7 +986,7 @@ static const char *put_in_place(const char *name, const char *asked, int hashed,
 	unsigned int found = 0;
 	/* (the hash the file put in place must begin with, once known: a
 	hashed name's, or the one read for the name beside) */
-	unsigned int expected = hashed ? prefix_of(asked) : 0;
+	unsigned int expected = hashed ? prefix_of(name) : 0;
 	DWORD last_error;
 
 	final_path(installed, path);
@@ -916,9 +1000,11 @@ static const char *put_in_place(const char *name, const char *asked, int hashed,
 		platform_log("map download: %s", error);
 		return NULL;
 	}
-	/* (a hashed name's file there already, with this hash: this map, from
-	an earlier download) */
-	if (expected && map_file_hash_prefix(path, &found) && found == expected)
+	/* A parallel join may have installed this exact file under its plain
+	 * name. Avoid a duplicate sibling even when the host sent no version. */
+	map_file_hash_forget(path);
+	if ((!expected || (map_file_hash_prefix(path, &found) && found == expected)) &&
+		same_download(path, partial_path))
 	{
 		platform_log("map download: %s.map is there already with this hash: kept; this copy let go", installed);
 		DeleteFileA(partial_path);
@@ -949,7 +1035,8 @@ static const char *put_in_place(const char *name, const char *asked, int hashed,
 
 			/* (the file of this hash from an earlier download: the same
 			bytes, if its hash says so) */
-			if (expected && map_file_hash_prefix(path, &there) && there == expected)
+			map_file_hash_forget(path);
+			if (expected && map_file_hash_prefix(path, &there) && there == expected && same_download(path, partial_path))
 			{
 				platform_log("map download: %s.map is there already with this hash: kept; this copy let go", beside);
 				DeleteFileA(partial_path);
@@ -1013,25 +1100,8 @@ static void *download_thread(void *argument)
 
 	/* the community map repositories first */
 	set_source(MAP_DOWNLOAD_SOURCE_COMMUNITY);
-	received = from_community(name, asked, hashed, prefix, archive_path, partial_path, &missing, error,
-		(int)sizeof(error));
-	if (received)
-	{
-		unsigned char sha256[MAP_INDEX_HASH_SIZE], map_hash[MAP_INDEX_HASH_SIZE];
-		char reason[MAP_INDEX_REASON_SIZE];
-
-		set_phase(MAP_DOWNLOAD_CHECKING, 0, 0);
-		if (map_repo_enabled() && file_hashes(partial_path, sha256, map_hash) &&
-			map_repo_blocked(sha256, map_hash, (long long)time(NULL), reason, (int)sizeof(reason)))
-		{
-			platform_log("map download: %s.map from the community map repositories is on %s' blacklist: %s", name,
-				MAP_REPO_TITLE, reason);
-			snprintf(error, sizeof(error), "%s.map is blocked by %s: %s", asked, MAP_REPO_TITLE, reason);
-			DeleteFileA(partial_path);
-			received = 0;
-			blocked = 1;
-		}
-	}
+	received = from_community(name, asked, hashed, prefix, archive_path, partial_path, &missing, &blocked,
+		error, (int)sizeof(error));
 	/* then Chupathingy maps, for a map they don't have (or not of the host's
 	version, or that failed) */
 	if (!received && !blocked && !map_download.cancel && map_repo_enabled())
@@ -1052,6 +1122,9 @@ static void *download_thread(void *argument)
 	if (!received && !blocked && missing && missing_ours)
 		note_refusal(MAP_DOWNLOAD_REFUSAL_MISSING);
 	DeleteFileA(archive_path);
+	/* Cancellation may arrive during unpacking or the final hash pass. */
+	if (map_download.cancel)
+		received = 0;
 	if (received)
 	{
 		installed = put_in_place(name, asked, hashed, partial_path, beside, error, (int)sizeof(error));
@@ -1106,6 +1179,12 @@ static void follow_torrents(void)
 	const char *numbers;
 	float fraction = 0.0f;
 
+	if (!map_torrents_current(map_download.torrent_request))
+	{
+		map_download.torrents = 0;
+		finish(MAP_DOWNLOAD_CANCELLED, "download superseded or cancelled");
+		return;
+	}
 	if (map_torrents_take_ready(level_name, sizeof(level_name)))
 	{
 		map_download.torrents = 0;
@@ -1321,14 +1400,24 @@ int map_download_start(const char *name, unsigned int version)
 {
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	char base[sizeof(map_download.torrent_name)];
-	unsigned int prefix = 0;
+	unsigned int prefix = 0, selection = version;
+	int use_torrent = 1;
 
 	if (!map_archive_name_valid(name))
 		return 0;
 	/* port (this fork): a map not on the approved map list (the maps'
 	torrent index, map_torrents.h) comes from nowhere: the download fails at
 	once, saying what it is and whom to ask (a hashed name by its base) */
-	if (!map_archive_hashed_name(name, base, (int)sizeof(base), &prefix))
+	int hashed = map_archive_hashed_name(name, base, (int)sizeof(base), &prefix);
+#ifndef HALO_BROWSER
+	if (hashed)
+	{
+		use_torrent = map_torrents_named_revision(base, version, prefix);
+		if (use_torrent)
+			selection = prefix;
+	}
+#endif
+	if (!hashed)
 		snprintf(base, sizeof(base), "%s", name);
 	if (!map_torrents_approved(base, version))
 	{
@@ -1365,14 +1454,16 @@ int map_download_start(const char *name, unsigned int version)
 	map_download.remembered = 0;
 	map_download.installed[0] = 0;
 	map_download.torrents = 0;
+#ifndef HALO_BROWSER
+	map_download.has_expected_share = map_torrents_share_for(base, selection, map_download.expected_share);
+#endif
 	pthread_mutex_unlock(&map_download.lock);
 	/* port (this fork): over BitTorrent first, when the maps' torrent index
 	has it (a hashed name by its base, the host's version by its checksum) */
-	if (!map_archive_hashed_name(name, base, (int)sizeof(base), &prefix))
-		snprintf(base, sizeof(base), "%s", name);
-	if (map_torrents_fetch(base, version, NULL))
+	if (use_torrent && map_torrents_fetch(base, selection, NULL))
 	{
 		snprintf(map_download.torrent_name, sizeof(map_download.torrent_name), "%s", base);
+		map_download.torrent_request = map_torrents_claim();
 		map_download.torrents = 1;
 		platform_log("map download: %s.map through the map torrents first (host's version %08x)", name, version);
 		return 1;
@@ -1391,7 +1482,7 @@ void map_download_cancel(void)
 	pthread_mutex_lock(&map_download.lock);
 	map_download.cancel = 1;
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
-	if (map_download.torrents)
+	if (map_download.torrents && map_torrents_current(map_download.torrent_request))
 		map_torrents_cancel();
 #endif
 	pthread_mutex_unlock(&map_download.lock);
@@ -1562,6 +1653,27 @@ int map_download_host_allowed(char *why, int why_size)
 #endif
 }
 
+#ifdef HALO_HOST_MAP_DOWNLOADS
+/* Only the four paths produced by paths() and map_host_quarantine_paths().
+ * Dots are legal in a CE name, so match the entire suffix from the end. */
+static int quarantine_download_name(const char *file)
+{
+	static const char *const suffixes[] = { ".map.part", ".map.received", ".zip.download", ".map.download" };
+	char name[MAP_ARCHIVE_MAXIMUM_NAME_LENGTH + 1];
+	size_t length = strlen(file);
+	for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i)
+	{
+		size_t suffix = strlen(suffixes[i]);
+		if (length <= suffix || length - suffix >= sizeof(name) || strcmp(file + length - suffix, suffixes[i]))
+			continue;
+		memcpy(name, file, length - suffix);
+		name[length - suffix] = 0;
+		return i < 2 ? map_quick_check_name(name) : map_archive_name_valid(name);
+	}
+	return 0;
+}
+#endif
+
 void map_download_host_sweep(void)
 {
 #ifdef HALO_HOST_MAP_DOWNLOADS
@@ -1569,8 +1681,6 @@ void map_download_host_sweep(void)
 	HANDLE find;
 	int count = 0;
 
-	/* (what a run that stopped mid-download left in the quarantine folder:
-	nothing in it is ever kept between runs) */
 	find = FindFirstFileA(MAP_HOST_QUARANTINE_FOLDER "\\*", &data);
 	if (find == INVALID_HANDLE_VALUE)
 		return;
@@ -1578,7 +1688,7 @@ void map_download_host_sweep(void)
 	{
 		char path[MAP_HOST_PATH_SIZE + 64];
 
-		if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !quarantine_download_name(data.cFileName))
 			continue;
 		snprintf(path, sizeof(path), "%s\\%s", MAP_HOST_QUARANTINE_FOLDER, data.cFileName);
 		if (DeleteFileA(path))

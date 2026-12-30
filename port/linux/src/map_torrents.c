@@ -39,6 +39,7 @@ web seeds and DHT of the [maps] settings, and stopped with the game.
 #include "port_config.h"
 #include "map_torrents.h"
 #include "map_archives.h"
+#include "map_archive.h"
 #include "map_list_index.h"
 #include "torrent.h"
 #ifdef HALO_GAME_BROWSER
@@ -810,8 +811,7 @@ static const struct index_entry *index_find(const char *file_name, unsigned long
 			return entry;
 		if (!entry->has_share)
 			continue;
-		share_prefix = (unsigned int)entry->share[0] << 24 | (unsigned int)entry->share[1] << 16 |
-			(unsigned int)entry->share[2] << 8 | (unsigned int)entry->share[3];
+		share_prefix = map_archive_hash_prefix(entry->share);
 		if (share_prefix == version)
 			return entry;
 	}
@@ -858,6 +858,31 @@ int map_torrents_approved_hash(const char *file_name, const unsigned char *hash)
 			return 1;
 	}
 	return 0;
+}
+
+/* A suffix names a share digest, not a header checksum. Only use the
+ * prefix as a torrent selector if the exact row it selects also satisfies
+ * the host version. In particular, zero means "any" to index_find. */
+int map_torrents_named_revision(const char *name, unsigned int version, unsigned int prefix)
+{
+	char file[NAME_SIZE];
+	approval_file_name(name, file, sizeof(file));
+	const struct index_entry *entry = index_find(file, prefix);
+	if (!entry || !entry->has_share || map_archive_hash_prefix(entry->share) != prefix)
+		return 0;
+	return !version || version == prefix || entry->checksum == version ||
+		(entry->has_blake2b && entry->blake2b_prefix == version);
+}
+
+int map_torrents_share_for(const char *file_name, unsigned int version, unsigned char *out)
+{
+	char file[NAME_SIZE];
+	approval_file_name(file_name, file, sizeof(file));
+	const struct index_entry *entry = index_find(file, version);
+	if (!entry || !entry->has_share)
+		return 0;
+	memcpy(out, entry->share, sizeof(entry->share));
+	return 1;
 }
 
 int map_torrents_approved(const char *file_name, unsigned int version)
@@ -1080,6 +1105,21 @@ static struct
 	unsigned long status_time;
 } fetch;
 
+/* One shared transfer, but only the latest UI request may consume its
+ * completion. Game thread only. A failed transfer keeps its owner so the
+ * download panel can still fall back to HTTP. */
+static unsigned int fetch_request;
+
+unsigned int map_torrents_claim(void)
+{
+	return ++fetch_request;
+}
+
+int map_torrents_current(unsigned int request)
+{
+	return request == fetch_request;
+}
+
 static void fetch_stop(void)
 {
 	int which;
@@ -1108,6 +1148,22 @@ static void fetch_fail(const char *name, const char *reason)
 	fetch.failed_time = GetTickCount() ? GetTickCount() : 1;
 	platform_log("map torrents: %s", fetch.failure);
 	fetch_stop();
+}
+
+/* Join requests supply a bare CE filename. A name suffix and the host's
+ * protocol version must identify the same catalog entry before transfer. */
+int map_torrents_fetch_revision(const char *name, unsigned long version)
+{
+	char base[NAME_SIZE];
+	unsigned int prefix;
+
+	if (!name || !*name || strlen(name) >= sizeof(base))
+		return 0;
+	if (!map_archive_hashed_name(name, base, sizeof(base), &prefix))
+		return map_torrents_fetch(name, version, NULL);
+	if (!map_torrents_named_revision(base, (unsigned int)version, prefix))
+		return 0;
+	return map_torrents_fetch(base, prefix, NULL);
 }
 
 int map_torrents_fetch(const char *level_name, unsigned long version, const char *files)
@@ -1151,12 +1207,12 @@ int map_torrents_fetch(const char *level_name, unsigned long version, const char
 	}
 	if (!files[0])
 		return 0;
-	if (fetch.active)
+	if (fetch.active || fetch.ready)
 	{
 		if (same_name(fetch.level_name, level_name) && fetch.version == version)
 			return 1;
 		platform_log("map torrents: the download of %s's files gives way to %s's", fetch.level_name, level_name);
-		fetch_stop();
+		map_torrents_cancel();
 	}
 	level_file_name(level_name, map_file, sizeof(map_file));
 	while (*text)
@@ -1186,6 +1242,7 @@ int map_torrents_fetch(const char *level_name, unsigned long version, const char
 	}
 	if (!count || !engine_start() || !downloads_folder(folder, sizeof(folder)))
 		return 0;
+	++fetch_request;
 	memset(&fetch, 0, sizeof(fetch));
 	for (which = 0; which < count; which++)
 	{
@@ -1283,16 +1340,43 @@ static int archive_poll(int which)
 	return 1;
 }
 
+static void remember_installed_map(const char *name, const char *beside)
+{
+	/* (a map, not a resource map: a downloaded one, whose scripts are held to
+	the tighter rules: map_downloaded_remember, ChupathingyCE's hs.c, kept in
+	maps_ce/downloaded_maps.txt for the next runs too) */
+	if (!same_name(name, "bitmaps.map") && !same_name(name, "sounds.map") &&
+		!same_name(name, "loc.map"))
+	{
+		char marked[NAME_SIZE + 16];
+		size_t length = strlen(name);
+
+		if (length > strlen(MAP_FILE_EXTENSION))
+		{
+			snprintf(marked, sizeof(marked), "%.*s@ce", (int)(length - strlen(MAP_FILE_EXTENSION)),
+				name);
+			map_downloaded_remember(marked);
+			if (*beside)
+			{
+				snprintf(marked, sizeof(marked), "%.*s@ce", (int)(strlen(beside) - strlen(MAP_FILE_EXTENSION)), beside);
+				map_downloaded_remember(marked);
+			}
+		}
+	}
+}
+
 /* a file that arrived: into maps_ce; beside one of its name there (another
 version), as <name>_<hash>.map, the one there never touched */
 static int fetch_file_done(int which)
 {
 	/* (map_share_files.c's) */
-	unsigned char map_share_file_digits(const char *path, char *digits);
+	unsigned char map_share_map_hash_fresh(const char *path, unsigned char *hash);
+	void map_share_hash_digits(const unsigned char *hash, char *digits);
 	char folder[1024];
 	char destination[1200];
 	const char *name = fetch.files[which].name;
 	size_t length = strlen(name);
+	char beside[NAME_SIZE + 16] = "";
 
 	if (!custom_maps_folder(folder, sizeof(folder)))
 		return 0;
@@ -1300,21 +1384,36 @@ static int fetch_file_done(int which)
 	if (file_present(destination))
 	{
 		char download[1200];
+		unsigned char incoming[MAP_ARCHIVE_HASH_SIZE];
 		char digits[16];
 
 		/* (the download's own hash, from where it is: maps_ce\downloads) */
 		snprintf(download, sizeof(download), "%s%s\\%s", CUSTOM_MAPS_XBOX_PATH, DOWNLOADS_FOLDER, name);
-		if (length <= strlen(MAP_FILE_EXTENSION) || !map_share_file_digits(download, digits))
+		if (length <= strlen(MAP_FILE_EXTENSION) || !map_share_map_hash_fresh(download, incoming))
 		{
 			platform_log("map torrents: %s is there already, and the download could not be hashed to go beside it",
 				destination);
 			return 0;
 		}
-		snprintf(destination, sizeof(destination), "%s%.*s_%s%s", folder, (int)(length - strlen(MAP_FILE_EXTENSION)),
+		map_share_hash_digits(incoming, digits);
+		snprintf(beside, sizeof(beside), "%.*s_%s%s", (int)(length - strlen(MAP_FILE_EXTENSION)),
 			name, digits, MAP_FILE_EXTENSION);
-		/* (that version there already: the download is it) */
+		snprintf(destination, sizeof(destination), "%s%s", folder, beside);
 		if (file_present(destination))
 		{
+			/* Forerunner: a filename suffix is only a locator. Never discard
+			 * a verified transfer on the strength of that prefix alone. */
+			char existing[1200];
+			unsigned char local[MAP_ARCHIVE_HASH_SIZE];
+
+			snprintf(existing, sizeof(existing), "%s%s", CUSTOM_MAPS_XBOX_PATH, beside);
+			if (!map_share_map_hash_fresh(existing, local) ||
+				memcmp(local, incoming, sizeof(local)))
+			{
+				platform_log("map torrents: cannot verify existing %s against download", destination);
+				return 0;
+			}
+			remember_installed_map(name, beside);
 			if (fetch.files[which].archive)
 				unlink(fetch.files[which].path);
 			else
@@ -1334,22 +1433,7 @@ static int fetch_file_done(int which)
 		torrent_remove(fetch.files[which].handle);
 	fetch.files[which].done = 1;
 	platform_log("map torrents: %s is in %s", fetch.files[which].name, folder);
-	/* (a map, not a resource map: a downloaded one, whose scripts are held to
-	the tighter rules: map_downloaded_remember, ChupathingyCE's hs.c, kept in
-	maps_ce/downloaded_maps.txt for the next runs too) */
-	if (!same_name(fetch.files[which].name, "bitmaps.map") && !same_name(fetch.files[which].name, "sounds.map") &&
-		!same_name(fetch.files[which].name, "loc.map"))
-	{
-		char marked[NAME_SIZE + 4];
-		size_t length = strlen(fetch.files[which].name);
-
-		if (length > strlen(MAP_FILE_EXTENSION))
-		{
-			snprintf(marked, sizeof(marked), "%.*s@ce", (int)(length - strlen(MAP_FILE_EXTENSION)),
-				fetch.files[which].name);
-			map_downloaded_remember(marked);
-		}
-	}
+	remember_installed_map(name, beside);
 	return 1;
 }
 
@@ -1573,6 +1657,7 @@ int map_torrents_take_ready(char *level_name, int size)
 
 void map_torrents_cancel(void)
 {
+	++fetch_request;
 	if (fetch.active)
 	{
 		platform_log("map torrents: the download of %s's files is cancelled (what came stays, for next time)",

@@ -18,9 +18,11 @@ CASES = ["offer-hash", "version", "text", "browser"]
 NEGATIVE_CONTROLS = {
     "any-hash": (("map_torrents_approved_hash", "!memcmp(entry->share, hash, sizeof(entry->share))", "1"),
                  "offer-hash"),
-    "any-name": (("map_torrents_approved", "if (!same_name(torrent_maps_index.names + entry->name, file))",
+    "any-name": (("index_find", "if (!same_name(torrent_maps_index.names + entry->name, file_name))",
                   "if (0)"), "version"),
-    "any-version": (("map_torrents_approved", "entry->checksum == version ||", "1 ||"), "version"),
+    "wrong-host": (("map_torrents_named_revision", "return !version ||", "return 1 ||"), "browser"),
+    "wrong-suffix": (("map_torrents_named_revision", "map_archive_hash_prefix(entry->share) != prefix", "0"), "browser"),
+    "any-version": (("index_find", "entry->checksum == version ||", "1 ||"), "version"),
     "no-hash-text": (("map_torrents_unapproved_text", "snprintf(digits + index * 2, 3, \"%02x\", hash[index]);",
                       "digits[0] = 0;"), "text"),
 }
@@ -36,7 +38,10 @@ def generated(fault=None):
                         re.findall(r"^#define MAP_APPROVAL_CONTACT .*$", header, re.M))
     # (the fetched list is asked for when a map is refused: nothing to ask here)
     parts = [defines, entry, index, "static void index_load(void);", "static void index_fetch_ask(void) {}"]
-    for name in ("same_name", "column_hash", "approval_file_name", "map_torrents_approved_hash",
+    archive = read("port/linux/src/map_archive.c")
+    parts.extend(["#define MAP_ARCHIVE_HASHED_NAME_DIGITS 8", function(archive, "lower"),
+                  function(archive, "map_archive_hashed_name"), function(archive, "map_archive_hash_prefix")])
+    for name in ("same_name", "column_hash", "approval_file_name", "index_find", "map_torrents_named_revision", "map_torrents_approved_hash",
                  "map_torrents_approved", "map_torrents_unapproved_text"):
         code = function(source, name)
         if fault and fault[0] == name:

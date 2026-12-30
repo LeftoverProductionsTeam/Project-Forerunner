@@ -47,13 +47,7 @@ addresses (never a player's) and why a document or a file was refused.
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef _WIN32
-#include <process.h>
-#define process_id() ((long)_getpid())
-#else
-#include <unistd.h>
-#define process_id() ((long)getpid())
-#endif
+#include <limits.h>
 
 #if defined(HALO_GAME_BROWSER)
 
@@ -177,9 +171,13 @@ static int write_handle(void *file, const char *data, int count)
 	return WriteFile((HANDLE)file, data, (DWORD)count, &written, NULL) && written == (DWORD)count;
 }
 
-static int write_stdio(void *file, const char *data, int count)
+/* stream_get bounds each chunk before handing it to the sink. */
+static int write_document(void *context, const char *data, int count)
 {
-	return fwrite(data, 1, (size_t)count, (FILE *)file) == (size_t)count;
+	char **cursor = context;
+	memcpy(*cursor, data, (size_t)count);
+	*cursor += count;
+	return 1;
 }
 
 static int game_get_file(void *context, const char *url, const char *path, unsigned int maximum, unsigned char *sha256,
@@ -242,57 +240,33 @@ static long game_load(void *context, const char *name, char *buffer, long size)
 	return count ? (long)count : -1;
 }
 
-/* the index or the mirror list streamed into the save root's file name
-(never more than maximum bytes on disk or in memory), then read back */
+/* Forerunner: the caller already owns maximum + 1 bytes. No scratch file
+ * is needed before the repository validates the document and signature. */
 static int game_get_document(void *context, const char *url, const char *name, char *buffer, long maximum, long *size,
 	int *status, char *why, int why_size)
 {
-	char path[1024];
+	char *cursor = buffer;
 	unsigned int received = 0;
-	FILE *file;
-	size_t count;
-	int ok;
 
 	(void)context;
+	(void)name;
 	*size = -1;
 	*status = 0;
 	buffer[0] = 0;
-	/* (this process's own file: a second copy sharing the save root doesn't
-	write into it too) */
+	if (maximum < 0 || (unsigned long)maximum > UINT_MAX)
 	{
-		char own[160];
-		const char *dot = strrchr(name, '.');
-
-		snprintf(own, sizeof(own), "%.*s.%ld%s", dot ? (int)(dot - name) : (int)strlen(name), name, process_id(),
-			dot ? dot : "");
-		kept_path(own, path, sizeof(path));
-	}
-	file = fopen(path, "wb");
-	if (!file)
-	{
-		snprintf(why, (size_t)why_size, "could not write %s", name);
+		snprintf(why, (size_t)why_size, "invalid document limit");
 		return 0;
 	}
-	ok = stream_get(url, write_stdio, file, (unsigned int)maximum, NULL, &received, status, NULL, DOCUMENT_DEADLINE_MILLISECONDS, why,
-		why_size);
-	ok = fclose(file) == 0 && ok;
-	if (ok && !(file = fopen(path, "rb")))
-		ok = 0;
-	if (ok)
+	if (!stream_get(url, write_document, &cursor, (unsigned int)maximum, NULL, &received, status, NULL,
+		DOCUMENT_DEADLINE_MILLISECONDS, why, why_size))
 	{
-		count = fread(buffer, 1, (size_t)maximum + 1, file);
-		fclose(file);
-		ok = count == (size_t)received;
-		if (ok)
-		{
-			buffer[count] = 0;
-			*size = (long)count;
-		}
+		buffer[0] = 0;
+		return 0;
 	}
-	if (!ok && !why[0])
-		snprintf(why, (size_t)why_size, "could not read %s back", name);
-	remove(path);
-	return ok;
+	buffer[received] = 0;
+	*size = (long)received;
+	return 1;
 }
 
 /* a new file beside it, then moved over it (as Delta's cache is written) */
