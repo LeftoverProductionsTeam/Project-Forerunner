@@ -346,6 +346,8 @@ static struct
 	/* the game being joined: whether its host's advertised map was checked
 	(wait_for_host) */
 	boolean connecting_map_checked;
+	char checked_map[0x80];
+	unsigned long checked_version;
 	boolean connecting_after_download;
 	/* it was let through only to ask its host which map it plays
 	(ce_map_ask_host): a Custom Edition map that can't be had is given up
@@ -2157,7 +2159,6 @@ static void wait_for_host(
 
 	/* (the map its host advertises, first: a Custom Edition map this
 	machine lacks offered for download before the game is joined) */
-	if (!browser_screen.connecting_map_checked)
 	{
 		struct network_invite_advertisement advertisement;
 		long found = network_game_client_invite_host_advertisement(browser_screen.connecting_invite, &advertisement);
@@ -2171,9 +2172,12 @@ static void wait_for_host(
 			}
 			return;
 		}
-		browser_screen.connecting_map_checked = TRUE;
 #ifdef HALO_CUSTOM_EDITION
-		if (found > 0)
+		/* Transport may still be waiting for an address. Re-read the
+		 * advertisement on retries, but probe disk only on a new revision. */
+		if (found > 0 && (!browser_screen.connecting_map_checked ||
+			advertisement.map_version != browser_screen.checked_version ||
+			strcmp(advertisement.map_name, browser_screen.checked_map)))
 		{
 			char file[BROWSER_MAP_LENGTH];
 			short family = map_family_parse(advertisement.map_name, file, sizeof(file));
@@ -2247,6 +2251,9 @@ static void wait_for_host(
 				set_status(text);
 				return;
 			}
+			snprintf(browser_screen.checked_map, sizeof(browser_screen.checked_map), "%s", advertisement.map_name);
+			browser_screen.checked_version = advertisement.map_version;
+			browser_screen.connecting_map_checked = TRUE;
 		}
 #endif
 	}

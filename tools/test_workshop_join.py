@@ -339,15 +339,16 @@ enum { FALSE, TRUE, NONE=-1, _offer_none=0, _map_family_custom_edition=1,
        CE_MAP_CHECK_INTERVAL=5, CONNECT_TIMEOUT=100, BROWSER_MAP_LENGTH=32 };
 struct network_invite_advertisement {const char *map_name; unsigned long map_version;};
 static struct network_invite_advertisement ad={"sneak",42};
-static int available, joins, offers, errors, probes, installed, listed, can_fetch=1;
+static int available, joins, offers, errors, probes, installed, listed, can_fetch=1, join_result=1;
 static unsigned long requested, probed;
 static struct {
  int connecting_map_checked,connecting_after_download,connecting,active,offer,rejoin_pending;
- unsigned long offer_version,ce_map_time,connecting_time;
+ unsigned long offer_version,ce_map_time,connecting_time,checked_version;
+ char checked_map[128];
  const char *offer_file,*offer_display;
 } browser_screen;
 #define network_game_client_invite_host_advertisement(i,a) (*(a)=ad,available)
-#define network_game_client_join_invite_host(i) (++joins)
+#define network_game_client_join_invite_host(i) (++joins,join_result)
 #define map_family_parse(m,f,n) (strcpy(f,m),1)
 #define map_family_is_xbox_format(f) 0
 #define map_family_resources_ready(a,b) 1
@@ -428,6 +429,18 @@ int main(void){
  assert(joins==7 && offers==5 && probes==15 && probed==42);
  finished(); browser_screen.offer_version=0; wait_for_host();
  assert(joins==8 && offers==5 && probes==16 && probed==0);
+ /* Address resolution can wait across a host rotation. */
+ finished(); ad.map_version=42; join_result=0; wait_for_host(); wait_for_host();
+ assert(joins==10 && offers==5 && probes==17 && browser_screen.connecting);
+ available=0; wait_for_host();
+ assert(joins==10 && probes==17);
+ available=1; installed=0; ad.map_version=43; wait_for_host();
+ assert(joins==10 && offers==6 && requested==43 && probes==18);
+ /* Even the same advertised checksum cannot authorize another filename. */
+ finished(); installed=1; wait_for_host();
+ assert(joins==11 && probes==19);
+ ad.map_name="other"; installed=0; wait_for_host();
+ assert(joins==11 && offers==7 && probes==20);
  return 0;
 }
 """)

@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Host rotation during connection retries
+
+While transport waits for an address, recheck the current advertisement before retrying. Reuse the disk check only for unchanged map name and revision. Win64 browser module and native CE rotation fixture passed, including a missing listing, a changed version, another filename with the same checksum and two unchanged attempts with one disk probe. Live network acceptance remains pending.
+
 ## Map download automatic rejoin
 
 Bound pending pre-join downloads to their originating browser mode. Require one matching host identifier before moving focus or posting Join. The Win64 menu object compiled. Native ownership and consent fixtures passed including browser change, duplicate LAN and online hosts, reordered pages, missing widgets and cancellation. Public transfers and live automatic rejoin remain pending.
