@@ -5833,6 +5833,11 @@ int map_download_automatic(void);
 int map_torrents_fetch(char const *level_name, unsigned long version, char const *files);
 int map_torrents_fetching(char *status, int size);
 int map_torrents_take_ready(char *level_name, int size);
+#ifndef HALO_BROWSER
+int map_torrents_fetch_revision(const char *name, unsigned long version);
+unsigned int map_torrents_claim(void);
+int map_torrents_current(unsigned int request);
+#endif
 void map_torrents_cancel(void);
 
 /* a Custom Edition map being downloaded before its game is joined
@@ -5840,6 +5845,7 @@ void map_torrents_cancel(void);
 static struct
 {
 	boolean pending;
+	unsigned int request;
 	/* the game's host (its XNADDR's abEnet) */
 	unsigned char identifier[6];
 	/* whose press is posted again once the map is there */
@@ -8400,7 +8406,7 @@ static struct advertised_game *lobby_browser_joined_game(void)
 }
 
 /* the focus on a game's row (0 to BROWSER_ROWS - 1) */
-static void lobby_browser_focus_row(struct widget_instance *list, short row)
+static boolean lobby_browser_focus_row(struct widget_instance *list, short row)
 {
 	struct widget_instance *child;
 	short child_index = 0;
@@ -8413,9 +8419,10 @@ static void lobby_browser_focus_row(struct widget_instance *list, short row)
 		{
 			list->focused_child = child;
 			list->parameters.list.selected_index = child_index;
-			return;
+			return TRUE;
 		}
 	}
+	return FALSE;
 }
 
 
@@ -9172,8 +9179,6 @@ static void lobby_browser_update(struct widget_instance *list)
 	lobby_browser_choices(&choices, lobby_browser_source(list));
 	lobby_browser.count = (short)p2p_lobby_filter(lobby_browser.games, lobby_browser.found, &choices,
 		lobby_browser_map_state);
-	/* (a map's download for a join under way: map_torrents.c) */
-	map_fetch_update(list);
 	lobby_browser_sort();
 	/* (the hosts probed in the order shown: p2p_lobby_shown) */
 	p2p_lobby_shown(lobby_browser.games, lobby_browser.count);
@@ -9196,6 +9201,8 @@ static void lobby_browser_update(struct widget_instance *list)
 	}
 	if (focused != NONE && !ui_widget_port_hover_focused())
 		lobby_browser.chosen = (short)(lobby_browser.first + focused);
+	/* Resolve the original host only after sorting and normal focus updates. */
+	map_fetch_update(list);
 	lobby_browser.chosen = (short)PIN(lobby_browser.chosen, 0, MAX(0, lobby_browser.count - 1));
 	chosen = lobby_browser.chosen;
 	if (chosen < lobby_browser.count)
@@ -9591,6 +9598,9 @@ static boolean lobby_browser_join(struct p2p_listing const *game, short controll
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	return TRUE;
 #endif
+	/* The new listing owns the next join even before its advertisement
+	 * arrives. Never let an earlier download post A during that interval. */
+	map_fetch.pending = FALSE;
 	csmemcpy(lobby_browser.identifier, game->identifier, sizeof(lobby_browser.identifier));
 	csmemcpy(lobby_browser.name, game->name, sizeof(lobby_browser.name));
 	lobby_browser.joining = TRUE;
@@ -9839,11 +9849,14 @@ boolean ui_widget_port_join_map_fetch(void *advertised_game)
 	Edition map, custom_maps\<file> in the protocol) */
 	short family = map_family_from_wire_name(game->map_name, map, sizeof(map));
 
+	/* A validated join supersedes any earlier retry, even when this
+	   server needs no download. Leave background transfers alone. */
+	map_fetch.pending = FALSE;
 	if (family != _map_family_custom_edition)
 		return FALSE;
 	map_family_parse(map, file, sizeof(file));
 	/* (here already, and the host's version: the join goes ahead) */
-	if (map_family_find_version(family, file, (unsigned long)game->map_version, path, sizeof(path)))
+	if (map_family_probe_version(family, file, (unsigned long)game->map_version, path, sizeof(path)))
 	{
 		return FALSE;
 	}
@@ -9851,16 +9864,18 @@ boolean ui_widget_port_join_map_fetch(void *advertised_game)
 	/* (the browser has the site's maps, fetched before the Server Browser
 	joins: lobby_browser_join; one the site lacks is said to be missing) */
 	return FALSE;
-#endif
+#else
 	/* Only Always can fetch before transport. Ask needs the joined host
 	   identifier for the normal missing-map offer and rejoin. */
 	if (!map_download_automatic())
 		return FALSE;
-	/* (the map torrents find what is missing: the map, and Custom Edition's
-	resource maps) */
-	if (!map_torrents_fetch(file, (unsigned long)game->map_version, NULL))
+	if (!map_torrents_fetch_revision(file, (unsigned long)game->map_version))
 		return FALSE;
+#endif
 	csmemcpy(map_fetch.identifier, game->xnaddr + 2, sizeof(map_fetch.identifier));
+#ifndef HALO_BROWSER
+	map_fetch.request = map_torrents_claim();
+#endif
 	map_fetch.pending = TRUE;
 	/* (the server browser's join, which reached the host: not pressed
 	again until the map is there) */
@@ -9888,6 +9903,13 @@ static void map_fetch_update(struct widget_instance *list)
 	char level_name[0x80];
 	short index;
 
+#ifndef HALO_BROWSER
+	if (map_fetch.pending && !map_torrents_current(map_fetch.request))
+	{
+		map_fetch.pending = FALSE;
+		return;
+	}
+#endif
 	if (!map_fetch.pending || !map_torrents_take_ready(level_name, sizeof(level_name)))
 		return;
 	map_fetch.pending = FALSE;
@@ -9897,9 +9919,14 @@ static void map_fetch_update(struct widget_instance *list)
 		{
 			if (!csmemcmp(lobby_browser.games[index].identifier, map_fetch.identifier, sizeof(map_fetch.identifier)))
 			{
-				if (index < lobby_browser.first || index >= lobby_browser.first + BROWSER_ROWS)
-					lobby_browser.first = index;
-				lobby_browser_focus_row(list, (short)(index - lobby_browser.first));
+				short first = lobby_browser.first;
+				if (index < first || index >= first + BROWSER_ROWS)
+					first = (short)MIN(index, MAX(0, lobby_browser.count - BROWSER_ROWS));
+				if (!lobby_browser_focus_row(list, (short)(index - first)))
+					return;
+				lobby_browser.first = first;
+				lobby_browser.last_row = (short)(index - first);
+				lobby_browser.chosen = index;
 				ui_widget_port_post_button(map_fetch.controller, BUTTON_A);
 				return;
 			}
@@ -9911,8 +9938,9 @@ static void map_fetch_update(struct widget_instance *list)
 		{
 			if (!csmemcmp(multiplayer.games[index]->xnaddr + 2, map_fetch.identifier, sizeof(map_fetch.identifier)))
 			{
+				if (!lobby_browser_focus_row(list, index))
+					return;
 				multiplayer.game_chosen = index;
-				lobby_browser_focus_row(list, index);
 				ui_widget_port_post_button(map_fetch.controller, BUTTON_A);
 				return;
 			}
@@ -9966,9 +9994,9 @@ static void browser_update(struct widget_instance *list)
 		return;
 	}
 	browser_games_refresh();
-	map_fetch_update(list);
 	if (focused != NONE && focused < multiplayer.game_count && !ui_widget_port_hover_focused())
 		multiplayer.game_chosen = focused;
+	map_fetch_update(list);
 	for (row = list->child; row; row = row->next)
 	{
 		short index = browser_row_index(row);
@@ -10118,6 +10146,7 @@ static boolean direct_link_from_clipboard(void)
 			((address.kind == _direct_address_ipv4 && address.ipv4 && (address.ipv4 >> 24) < 224) ||
 			 (address.kind == _direct_address_name && address.port)))
 		{
+			map_fetch.pending = FALSE;
 			direct_link_begin(&address);
 			return TRUE;
 		}
@@ -10128,12 +10157,14 @@ static boolean direct_link_from_clipboard(void)
 		platform_log("menus: the clipboard has no invite link");
 		return campaign_fail();
 	}
+	map_fetch.pending = FALSE;
 	return TRUE;
 }
 
 /* joining the game chosen: player 1 in, then the lobby */
 static boolean browser_join_slot(struct widget_instance *widget, short controller, boolean *widget_deleted)
 {
+	map_fetch.pending = FALSE;
 	/* (the controller whose press is posted again once a map downloaded) */
 	map_fetch.controller = controller;
 	lobby_dedicated_set(multiplayer.games[multiplayer.game_chosen], FALSE);
@@ -11633,6 +11664,8 @@ static boolean preview_join(struct widget_instance *widget, short controller, bo
 		return campaign_fail();
 	if (!lobby_local_player_count() && !multiplayer_player(controller))
 		return FALSE;
+	map_fetch.pending = FALSE;
+	map_fetch.controller = controller;
 	lobby_dedicated_set(game, lobby_joined_dedicated && p2p_joined_listed_host());
 	return ui_widget_port_join(widget, game, LOBBY_NAME, widget_deleted);
 }

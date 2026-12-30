@@ -547,7 +547,17 @@ def test_torrent_completion_has_one_owner(tmp_path):
 #define HALO_GAME_BROWSER 1
 struct widget_instance { int row; };
 static struct { unsigned char identifier[6]; } host;
-static struct { int first, count, last_row, chosen; struct { unsigned char identifier[6]; } games[12]; } lobby_browser;
+typedef int boolean;
+#define TRUE 1
+#define csmemcpy memcpy
+#define ui_play_audio_feedback_sound(...) ((void)0)
+#define system_milliseconds() 12
+struct p2p_listing { unsigned char identifier[6]; char name[32]; int dedicated; };
+static int accept_listing;
+static int p2p_join_listing(const struct p2p_listing *game){return accept_listing;}
+static struct { unsigned char identifier[6]; char name[32];
+    int joining, ready, refusal_watched, failed_time, joining_dedicated, join_time, controller;
+    int first, count, last_row, chosen; struct { unsigned char identifier[6]; } games[12]; } lobby_browser;
 static struct { int mode, game_count, game_chosen; struct game { char xnaddr[8]; } *games[12]; } multiplayer;
 static struct { unsigned int request; int pending, controller; unsigned char identifier[6]; } map_fetch;
 static struct { int torrents, cancel, lock; unsigned int torrent_request; } map_download;
@@ -561,7 +571,7 @@ static int lobby_browser_focus_row(struct widget_instance *list, short row) { if
 static void ui_widget_port_post_button(int c, int b) { ++posted; }
 """ + ''.join(function(torrents, name) for name in
               ('map_torrents_claim', 'map_torrents_current', 'map_torrents_cancel', 'map_torrents_take_ready'))
-        + function(download, 'map_download_cancel') + function(menus, 'map_fetch_update') + r"""
+        + function(download, 'map_download_cancel') + function(menus, 'lobby_browser_join') + function(menus, 'map_fetch_update') + r"""
 int main(void) {
     struct widget_instance list = {-1};
     multiplayer.mode = _multiplayer_mode_server_browser;
@@ -614,6 +624,17 @@ int main(void) {
     map_fetch.pending=fetch.ready=1;
     map_fetch_update(&list);
     assert(posted==3 && list.row==3 && multiplayer.game_chosen==3);
+    /* A fresh listing can connect while the old transfer finishes. */
+    struct p2p_listing next={{9},"second",0};
+    multiplayer.mode=_multiplayer_mode_server_browser;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    assert(!lobby_browser_join(&next,2) && map_fetch.pending);
+    accept_listing=1;
+    assert(lobby_browser_join(&next,2) && lobby_browser.joining);
+    map_fetch_update(&list);
+    assert(!map_fetch.pending && fetch.ready && posted==3);
+    assert(map_fetch.controller==2 && lobby_browser.identifier[0]==9);
     return 0;
 }
 """)

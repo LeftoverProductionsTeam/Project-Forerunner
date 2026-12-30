@@ -26,6 +26,14 @@ nine specialized rules, including native defaults and Infection ranges.
 Compiled the discovery and rotation units with cached SDL 3.4.16 headers.
 The installed command and Spark UI still require a matching release.
 
+## Download and rejoin ownership
+
+Win64 menu compilation and the native Win32 single-owner fixture passed.
+Accepting a second listing disarms the previous retry before the new host
+advertises. A rejected listing leaves that retry intact. The fixture covered
+competing transfers, partial last-page focus and unavailable LAN rows with
+simulated buttons and transport. Live public download and rejoin remain open.
+
 ## Late-join region ordering
 
 Win64 network_distributed.c compiled. Four Win32 BSP cases passed, including
