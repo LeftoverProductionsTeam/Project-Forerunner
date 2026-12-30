@@ -1305,24 +1305,35 @@ static short resource_map_state(
 		header[3] * 12 <= file_size - header[2])
 	{
 		unsigned long paths_size = header[2] - header[1];
+		unsigned long directory_size = paths_size + header[3] * 12;
 		char *paths;
 
-		state = _resource_map_ready;
-		/* (no more than 4 MB of paths: Custom Edition's are under 100 KB) */
-		if (ending && paths_size && paths_size <= 0x400000 && (paths = malloc(paths_size)) != NULL)
+		/* Validate the small directory, without touching the resource bodies.
+		 * A table may start at an unaligned offset after the final name. */
+		if (paths_size && paths_size <= 0x400000 && (paths = malloc(directory_size)) != NULL)
 		{
 			bytes_read = 0;
-			if (SetFilePointer(file, (long)header[1], NULL, FILE_BEGIN) == INVALID_SET_FILE_POINTER ||
-				!ReadFile(file, paths, paths_size, &bytes_read, NULL) || bytes_read != paths_size)
+			if (SetFilePointer(file, (long)header[1], NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+				ReadFile(file, paths, directory_size, &bytes_read, NULL) && bytes_read == directory_size)
 			{
-				state = _resource_map_unreadable;
+				unsigned long index, end = paths_size;
+				/* Every referenced name must have a terminator in the path block. */
+				while (end && paths[end - 1])
+					--end;
+				for (index = 0; index < header[3]; ++index)
+				{
+					unsigned long entry[3];
+					memcpy(entry, paths + paths_size + 12 * index, sizeof(entry));
+					if (entry[0] >= end || !paths[entry[0]] ||
+						entry[2] > file_size || entry[1] > file_size - entry[2])
+						break;
+				}
+				if (index == header[3])
+					state = ending && !resource_paths_end_with(paths, paths_size, ending) ?
+						_resource_map_halo_pc : _resource_map_ready;
 			}
-			else if (!resource_paths_end_with(paths, paths_size, ending))
-				state = _resource_map_halo_pc;
 			free(paths);
 		}
-		else if (ending)
-			state = _resource_map_unreadable;
 	}
 	CloseHandle(file);
 	return state;
@@ -1429,6 +1440,10 @@ boolean map_family_resources_ready(
 	static boolean answered, ready;
 	static char last_paths[NUMBEROF(names)][256];
 	static unsigned long last_sizes[NUMBEROF(names)];
+#if defined(_WIN32) && defined(HALO_64BIT)
+	static FILETIME last_times[NUMBEROF(names)];
+	FILETIME times[NUMBEROF(names)] = {0};
+#endif
 	char paths[NUMBEROF(names)][256];
 	unsigned long sizes[NUMBEROF(names)];
 	short index;
@@ -1445,6 +1460,12 @@ boolean map_family_resources_ready(
 			if (file != INVALID_HANDLE_VALUE)
 			{
 				sizes[index] = GetFileSize(file, NULL);
+#if defined(_WIN32) && defined(HALO_64BIT)
+				/* Spark may replace a bank without changing its length. */
+				if (!GetFileTime(file, NULL, NULL, &times[index]) ||
+					CompareFileTime(&times[index], &last_times[index]))
+					changed = TRUE;
+#endif
 				CloseHandle(file);
 			}
 		}
@@ -1464,6 +1485,9 @@ boolean map_family_resources_ready(
 			ready &= states_found[index] == _resource_map_ready;
 			memcpy(last_paths[index], paths[index], sizeof(paths[index]));
 			last_sizes[index] = sizes[index];
+#if defined(_WIN32) && defined(HALO_64BIT)
+			last_times[index] = times[index];
+#endif
 		}
 		answered = TRUE;
 		/* (the file found, or every place looked at, as the host names them) */

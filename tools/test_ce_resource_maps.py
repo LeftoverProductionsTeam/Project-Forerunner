@@ -126,6 +126,11 @@ void map_archive_display_name(const char *name, char *display, int size) { snpri
 int map_archive_version_matches(unsigned int version, unsigned int checksum, unsigned int hash_version) { return 1; }
 int map_file_hash_prefix(const char *path, unsigned int *prefix) { return 0; }
 int map_file_hash_version(const char *path, unsigned int *version) { return 0; }
+int map_file_hash_version_for(const char *path, unsigned int requested, unsigned int *version)
+{
+    (void)requested;
+    return map_file_hash_version(path, version);
+}
 /* (port (this fork): port/linux/src/xbox_memory.c's, the Halo PC maps' tag
 cache mapped (map_families_playable); the settings game.custom_edition and
 paths.custom_edition (OpenCE's: a Halo Custom Edition install's maps folder,
@@ -280,4 +285,20 @@ def test_not_a_resource_map(ready, tmp_path):
 def test_cut_short(ready, tmp_path):
     files = dict(CUSTOM_EDITION, bitmaps=CUSTOM_EDITION["bitmaps"][:40])
     answers, _ = ready(data_root(tmp_path, "maps_ce", files))
+    assert answers == [f"0 {MESSAGE}", "0"]
+
+
+@pytest.mark.parametrize("kind", ["bitmaps", "sounds", "loc"])
+@pytest.mark.parametrize("fault", ["name", "unterminated", "offset", "size"])
+def test_invalid_resource_entry(ready, tmp_path, kind, fault):
+    bank = bytearray(CUSTOM_EDITION[kind])
+    _, paths, table, count = struct.unpack_from("<4I", bank)
+    entry = table + (count - 1) * 12
+    if fault == "unterminated":
+        bank[table - 1] = ord("x")
+    elif fault == "name":
+        struct.pack_into("<I", bank, entry, table - paths)
+    else:
+        struct.pack_into("<I", bank, entry + (8 if fault == "offset" else 4), 0xffffffff)
+    answers, _ = ready(data_root(tmp_path, "maps_ce", dict(CUSTOM_EDITION, **{kind: bank})))
     assert answers == [f"0 {MESSAGE}", "0"]

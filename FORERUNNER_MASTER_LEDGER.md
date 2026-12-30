@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## CE resource directory admission
+
+Win64 map families compiled. Native directory checks with real Windows file I/O accepted Latest/maps_ce bitmaps, sounds and loc (1,706 / 752 / 176 entries). Rejected 12 malformed name and payload bounds cases. Same-process replacement of an invalid loc bank with an equal-length, newer valid fixture restored admission. Test path routing was isolated. Runtime launch and payload decoding are separate.
+
 ## Read-only discovery settings
 
 Win64 config, startup and logging units compiled. Windows native config fixture with static pthread passed all five discovery flags, including reset, write and both defaults answers. Pending choices and exact file bytes survived. Minimal 73 FPS settings read without filling missing keys. Full executable directory snapshot and installed discovery remain open.
