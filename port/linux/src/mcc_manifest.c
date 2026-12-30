@@ -173,13 +173,23 @@ int mcc_manifest_load(const char *folder, struct mcc_manifest *manifest, char re
 		/* (no kind is the default; one that is there must be a string that says so) */
 		valid = !mcc_json_find(text, length, kind_path, &value) ||
 			(mcc_json_string(text, length, kind_path, kind, sizeof(kind)) && mcc_manifest_default_kind(kind));
-		valid = valid && mcc_json_string(text, length, scenario_path, scenario, sizeof(scenario)) &&
-			relative_path(scenario);
+		if (!valid)
+			snprintf(reason, 128, "Chapter %d: Unsupported campaign mission kind in %.62s. Use Default.", index + 1, paths[index]);
+		else if (!mcc_json_string(text, length, scenario_path, scenario, sizeof(scenario)) || !relative_path(scenario))
+		{
+			snprintf(reason, 128, "Chapter %d: invalid ScenarioFile in %.68s. Use a relative path.", index + 1, paths[index]);
+			valid = 0;
+		}
 		free(text);
-		if (!valid) { snprintf(reason, 128, "Chapter %d: Unsupported campaign mission kind or scenario path.", index + 1); break; }
+		if (!valid) break;
 		for (other = 0; other < index; other++)
 			if (equal(manifest->missions[other].name, manifest->missions[index].name)) break;
-		if (other != index) { snprintf(reason, 128, "Chapter %d: Duplicate campaign mission filenames are ambiguous.", index + 1); break; }
+		if (other != index)
+		{
+			snprintf(reason, 128, "Chapter %d repeats chapter %d map %.64s.map. Use unique map names.",
+				index + 1, other + 1, manifest->missions[index].name);
+			break;
+		}
 	}
 	if (index != count) { memset(manifest, 0, sizeof(*manifest)); return -1; }
 	manifest->count = count; reason[0] = 0;

@@ -34,6 +34,15 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Native campaign reader follow-up
+
+Win64 Workshop driver with the Spark ordered fixture in the existing QA
+folder preserved second → first. Six failures named chapter two and
+returned zero chapters for missing, repeated or parent-relative metadata,
+a parent-relative ScenarioFile, unsupported kind and duplicate map.
+The latter reported the original chapter and normalized map name.
+Peak compile commit 54.9 MiB. Installed CLI and gameplay remain pending.
+
 ## Installed Spark campaign admission
 
 Latest forerunner.exe SHA-256 400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c

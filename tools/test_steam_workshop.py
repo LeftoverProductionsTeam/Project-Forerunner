@@ -816,7 +816,7 @@ def test_local_campaign_override_never_borrows_steam_metadata(tool, tmp_path, mo
     assert fields["result"] == "1" and rows["mission"][0] == "c10|Mission c10"
 
 
-@pytest.mark.parametrize("fault", ["missing", "traversal", "duplicate_path", "duplicate_name", "kind", "engine", "disabled", "oversize", "too_many"])
+@pytest.mark.parametrize("fault", ["missing", "traversal", "duplicate_path", "duplicate_name", "scenario_path", "kind", "engine", "disabled", "oversize", "too_many"])
 def test_campaign_manifest_refuses_partial_or_ambiguous_metadata(tool, tmp_path, fault):
     make_campaign(tmp_path)
     campaign = tmp_path / "CampaignInfo.json"
@@ -824,6 +824,7 @@ def test_campaign_manifest_refuses_partial_or_ambiguous_metadata(tool, tmp_path,
     if fault == "missing": mission.unlink()
     elif fault == "traversal": campaign.write_text(json.dumps({"CampaignMaps": ["../a10.json"]}))
     elif fault == "duplicate_path": campaign.write_text(json.dumps({"CampaignMaps": ["campaign/a10.json", "CAMPAIGN/A10.JSON"]}))
+    elif fault == "scenario_path": mission.write_text(json.dumps({"ScenarioFile": "../a10"}))
     elif fault == "duplicate_name": mission.write_text(json.dumps({"ScenarioFile": "z10"}))
     elif fault == "kind": mission.write_text(json.dumps({"ScenarioFile": "a10", "CampaignMapKind": "Hub"}))
     elif fault in ("engine", "disabled"):
@@ -833,6 +834,16 @@ def test_campaign_manifest_refuses_partial_or_ambiguous_metadata(tool, tmp_path,
     elif fault == "too_many": campaign.write_text(json.dumps({"CampaignMaps": [f"campaign/{i}.json" for i in range(65)]}))
     fields, _ = run(tool, "manifest", tmp_path)
     assert fields["result"] == "-1" and fields["count"] == "0" and fields["reason"]
+    diagnostic = {
+        "missing": "Chapter 2: missing or unreadable",
+        "traversal": "Chapter 1: invalid mission metadata path",
+        "duplicate_path": "Chapter 2 repeats chapter 1 mission metadata",
+        "duplicate_name": "Chapter 2 repeats chapter 1 map z10.map",
+        "scenario_path": "Chapter 2: invalid ScenarioFile in campaign/a10.json",
+        "kind": "Chapter 2: Unsupported campaign mission kind in campaign/a10.json",
+    }
+    if fault in diagnostic:
+        assert diagnostic[fault] in fields["reason"]
 
 @pytest.mark.parametrize("group,subfolder,resource", [
     ("singleplayer", "", "bitmaps.map"),
