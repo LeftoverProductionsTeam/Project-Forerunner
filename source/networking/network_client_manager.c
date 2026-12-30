@@ -4619,6 +4619,27 @@ static boolean network_game_client_invite_identifier(
 	return TRUE;
 }
 
+#ifdef HALO_GAME_BROWSER
+/* Discovery stores sessions by nonce, while invites identify the host.
+ * A restarted host can have two live listings until the old one expires.
+ * Never offer a download from one session and connect to the other. */
+static long network_game_client_open_invite_index(struct network_game_client *client, byte const identifier[6])
+{
+	long index, match = NONE;
+	for (index = 0; index < MAXIMUM_NETWORK_ADVERTISED_GAMES; index++)
+	{
+		struct network_advertised_game *game = &client->available_games[index];
+		if (!network_game_client_advertised_game_is_valid(game) || !game->open ||
+			csmemcmp(game->xnaddr.data + 2, identifier, 6))
+			continue;
+		if (match != NONE)
+			return NONE;
+		match = index;
+	}
+	return match;
+}
+#endif
+
 long network_game_client_join_invite_host(
 	char const *invite)
 {
@@ -4688,12 +4709,19 @@ long network_game_client_join_invite_host(
 		}
 	}
 #endif
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_ONLINE_GAMES)
+	game_index = network_game_client_open_invite_index(client, identifier);
+	if (game_index == NONE)
+		return 0;
+#else
 	for (game_index = 0; game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; game_index++)
+#endif
 	{
 		struct network_advertised_game *game = &client->available_games[game_index];
 		struct transport_address address = { { { 0 } } };
 		struct network_join_parameters join_parameters;
 
+#if !defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_ONLINE_GAMES)
 		/* (the XNADDR: its size and flags, then abEnet) */
 		if (!network_game_client_advertised_game_is_valid(game) ||
 			csmemcmp(game->xnaddr.data + 2, identifier, sizeof(identifier)))
@@ -4720,6 +4748,7 @@ long network_game_client_join_invite_host(
 #endif
 			continue;
 		}
+#endif
 		if (!network_game_client_advertised_game_compatible(client, game, TRUE))
 			return -1;
 		csmemset(&join_parameters, 0, sizeof(join_parameters));
@@ -4766,15 +4795,12 @@ long network_game_client_invite_host_advertisement(
 		return -1;
 	if (!client || client->state != _network_game_client_state_searching)
 		return 0;
-	for (game_index = 0; game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; game_index++)
+	game_index = network_game_client_open_invite_index(client, identifier);
+	if (game_index == NONE)
+		return 0;
 	{
 		struct network_advertised_game *game = &client->available_games[game_index];
 
-		if (!network_game_client_advertised_game_is_valid(game) ||
-			csmemcmp(game->xnaddr.data + 2, identifier, sizeof(identifier)))
-		{
-			continue;
-		}
 		csmemset(advertisement, 0, sizeof(*advertisement));
 		csmemcpy(advertisement->game_name, game->game_name, sizeof(advertisement->game_name));
 		csstrncpy(advertisement->map_name, game->map.name, sizeof(advertisement->map_name) - 1);
@@ -4792,7 +4818,6 @@ long network_game_client_invite_host_advertisement(
 		advertisement->map_version = (unsigned long)game->map.version;
 		return 1;
 	}
-	return 0;
 }
 #endif
 

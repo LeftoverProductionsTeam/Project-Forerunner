@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Invite discovery and transport session selection
+
+PC invite discovery and connection now select the same unique open advertisement. Wait through overlapping sessions on host restart instead of using a closed or ambiguous map listing. Win64 client manager compiled. Native selector fixture passed closed, unrelated, unique, overlapping and expired entries. Live restart and download acceptance remain pending.
+
 ## Host rotation during connection retries
 
 While transport waits for an address, recheck the current advertisement before retrying. Reuse the disk check only for unchanged map name and revision. Win64 browser module and native CE rotation fixture passed, including a missing listing, a changed version, another filename with the same checksum and two unchanged attempts with one disk probe. Live network acceptance remains pending.

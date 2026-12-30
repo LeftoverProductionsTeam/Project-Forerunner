@@ -447,3 +447,47 @@ int main(void){
     exe = tmp_path / "rotation.exe"
     subprocess.run([cc, "-std=c99", str(path), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([str(exe)], check=True, timeout=5)
+
+
+def test_invite_session_rotation(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    manager = read("source/networking/network_client_manager.c")
+    path = tmp_path / "invite.c"
+    path.write_text(r'''
+#include <assert.h>
+#include <string.h>
+typedef unsigned char byte;
+typedef int boolean;
+enum { FALSE, TRUE, NONE=-1, MAXIMUM_NETWORK_ADVERTISED_GAMES=4 };
+#define csmemcmp memcmp
+struct network_advertised_game { int valid, open; struct {byte data[8];} xnaddr; };
+struct network_game_client {struct network_advertised_game available_games[4];};
+#define network_game_client_advertised_game_is_valid(g) ((g)->valid)
+''' + function(manager, "network_game_client_invite_identifier") +
+        function(manager, "network_game_client_open_invite_index") + r'''
+int main(void) {
+ struct network_game_client c={0};
+ byte id[6];
+ assert(network_game_client_invite_identifier("001122334455",id));
+ assert(id[0]==2);
+ for(int i=0;i<4;i++){
+   c.available_games[i].valid=1;
+   memcpy(c.available_games[i].xnaddr.data+2,id,6);
+ }
+ c.available_games[1].xnaddr.data[7]++;
+ c.available_games[1].open=1;
+ assert(network_game_client_open_invite_index(&c,id)==NONE);
+ c.available_games[2].open=1;
+ assert(network_game_client_open_invite_index(&c,id)==2);
+ c.available_games[3].open=1;
+ assert(network_game_client_open_invite_index(&c,id)==NONE);
+ c.available_games[2].valid=0;
+ assert(network_game_client_open_invite_index(&c,id)==3);
+ return 0;
+}
+''')
+    exe = tmp_path / "invite.exe"
+    subprocess.run([cc, "-std=c99", str(path), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=5)

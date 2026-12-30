@@ -120,7 +120,7 @@ void network_game_client_joined_host_identifier(
 	char *text,
 	long size);
 /* 1: the game the invite's host advertises through the tunnel, written to
-advertisement; 0: not advertised yet; -1: not an invite */
+advertisement; 0: no unique open session yet; -1: not an invite */
 long network_game_client_invite_host_advertisement(
 	char const *invite,
 	struct network_invite_advertisement *advertisement);
