@@ -1584,12 +1584,12 @@ static boolean player_hold_regional_destination(short bsp)
 }
 
 boolean players_extraction_deployment_move(long player_index, short bsp,
-	struct player_starting_location const *start, real_vector3d const *forward)
+	real_point3d const *position, real_vector3d const *forward, real_vector3d const *up)
 {
 	struct player_datum const *player = player_get(player_index);
 
 	return player_hold_regional_destination(bsp) &&
-		object_set_physics_pose(player->unit_index, bsp, &start->position, forward, global_up3d);
+		object_set_physics_pose(player->unit_index, bsp, position, forward, up);
 }
 
 void players_extraction_deployment_commit(long player_index, real_vector3d const *forward)

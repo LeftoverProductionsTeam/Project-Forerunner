@@ -371,7 +371,7 @@ struct player_starting_location;
 boolean players_extraction_deployment_clear(long player_index,
 	struct player_starting_location const *start, short bsp);
 boolean players_extraction_deployment_move(long player_index, short bsp,
-	struct player_starting_location const *start, real_vector3d const *forward);
+	real_point3d const *position, real_vector3d const *forward, real_vector3d const *up);
 void players_extraction_deployment_commit(long player_index, real_vector3d const *forward);
 
 boolean player_teleport(

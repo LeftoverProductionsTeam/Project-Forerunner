@@ -3876,11 +3876,12 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	{
 		struct object_datum const *body = object_get(player->unit_index);
 		origin_bsp = object_get_regional_bsp(player->unit_index);
+		if (origin_bsp == NONE) origin_bsp = global_structure_bsp_index_get();
 		origin = body->object.position;
 		origin_forward = body->object.forward;
 		origin_up = body->object.up;
 		vector3d_from_angle(&forward, start->facing);
-		if (!players_extraction_deployment_move(run->player, deployment_bsp, start, &forward))
+		if (!players_extraction_deployment_move(run->player, deployment_bsp, &start->position, &forward, global_up3d))
 		{
 			game_modes_inventory_revoke(player->unit_index, &loadout, created);
 			if (!gear_cancel_reservation(&run->gear)) run->phase = _extraction_cancelling;
@@ -3891,7 +3892,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	}
 	if (!gear_confirm_deployment(&run->gear))
 	{
-		if (start && !object_set_physics_pose(player->unit_index, origin_bsp, &origin, &origin_forward, &origin_up))
+		if (start && !players_extraction_deployment_move(run->player, origin_bsp, &origin, &origin_forward, &origin_up))
 		{
 			run->restore_pose = TRUE;
 			run->restore_unit = player->unit_index;
@@ -5801,9 +5802,11 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 					!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !extraction_unit_pending_death(unit))
 				{
 					if (unit->object.parent_object_index != NONE ||
-						!object_set_physics_pose(run->restore_unit, run->restore_bsp, &run->restore_position,
+						!players_extraction_deployment_move(run->player, run->restore_bsp, &run->restore_position,
 							&run->restore_forward, &run->restore_up))
 						return;
+					/* The failed insertion may have received input while waiting. */
+					players_extraction_deployment_commit(run->player, &run->restore_forward);
 				}
 				run->restore_pose = FALSE;
 			}

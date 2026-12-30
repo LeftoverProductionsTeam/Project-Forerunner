@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Extraction rollback into an unloaded hub
+
+Rollback uses the same region activation and pose path as insertion, preserving the original orientation. A delayed return refreshes facing and input readiness after the pose succeeds. Win64 players and extraction compiled. Native pool-unloaded, pool-rollback, pool-replacement and regional-deployment-hold passed. The fixture refused hub activation, then allowed it and observed one restore and one gear refund. Installed multiplayer acceptance remains open.
+
 ## Extraction deployment rollback
 
 If gear confirmation and immediate pose restoration both fail, cancellation keeps the original unit handle, region and pose. Refund and position retries can recover independently. A replacement body is never moved and occupied seats wait for disembarkation. Win64 extraction compiled. Native pool-rollback, pool-replacement, confirmation-outage and regional-pool-run passed with fixture storage and placement. Authenticated live recovery remains open.
