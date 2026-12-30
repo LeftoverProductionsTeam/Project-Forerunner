@@ -23,6 +23,8 @@ FUNCTIONS = ('network_game_server_client_machine_is_joined_to_game', 'network_ga
 
 # a fault in network_server_manager.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    'start-kept': (('network_game_server_late_joiner_waiting[i] = FALSE;', ';'),
+                   'network_game_server_remove_client_machine_from_game', 'index-taken-again'),
     'held-kept': (('\t\t\t\tnetwork_game_server_discard_held_players(client->machine_index);\n', ''),
                   'network_game_server_remove_client_machine_from_game', 'index-taken-again'),
     'pending-kept': (('network_game_server_map_pending[client->machine_index] = FALSE;', ';'),

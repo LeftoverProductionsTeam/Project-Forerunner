@@ -233,6 +233,8 @@ static boolean network_game_server_client_machine_is_local(
 
 /* No MCC transfer is active in these legacy disconnection cases. */
 void mcc_share_game_peer_left(struct network_game_server_client_machine *client) { (void)client; }
+static boolean network_game_server_late_joiner_waiting[MAXIMUM_NETWORK_MACHINE_COUNT];
+static unsigned long network_game_server_late_joiner_first_added[MAXIMUM_NETWORK_MACHINE_COUNT];
 #include "under_test.inc"
 
 enum { GONE = 5, OTHER = 6 };
@@ -297,8 +299,16 @@ static void start_while_downloading(void)
 /* machine 5's connection goes (network_game_server_drop_client_machine) */
 static void machine_gone(void)
 {
+	network_game_server_late_joiner_waiting[GONE] = TRUE;
+	network_game_server_late_joiner_first_added[GONE] = 100;
+	network_game_server_late_joiner_waiting[OTHER] = TRUE;
+	network_game_server_late_joiner_first_added[OTHER] = 200;
 	CHECK(network_game_server_remove_client_machine_from_game(&server, &server.client_machines[GONE]),
 		"the machine was not removed");
+	CHECK(!network_game_server_late_joiner_waiting[GONE] && !network_game_server_late_joiner_first_added[GONE],
+		"reused slot kept the departed machine's pending start");
+	CHECK(network_game_server_late_joiner_waiting[OTHER] && network_game_server_late_joiner_first_added[OTHER] == 200,
+		"other machine's wait was discarded");
 	downloading[GONE] = FALSE;
 }
 

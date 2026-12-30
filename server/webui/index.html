@@ -282,7 +282,8 @@
         <dl class="facts" id="gametype-facts"></dl>
         <form id="gametype-set-form" class="row">
           <label>Setting <select id="gametype-key"></select></label>
-          <label>Value <input id="gametype-value" required></label>
+          <label>Value <input id="gametype-value" aria-describedby="gametype-help" required></label>
+          <small id="gametype-help" aria-live="polite"></small>
           <button type="submit">Set</button>
         </form>
       </div>

@@ -1293,6 +1293,8 @@
 
   let editing = '';
   let editingType = '';
+  let gametypeRequest = 0;
+  let gametypeFields = new Map();
 
   async function query(line) {
     return api('/v1/query', { body: { command: line } });
@@ -1312,6 +1314,7 @@
         element('td', list.entries, 'num'), element('td', list.path), actions);
       body.append(row);
     });
+    gametypeFields = new Map((types.fields || []).map((field) => [field.key, field]));
     const typeNames = (types.builtins || []).map((type) => type.name).concat((types.gametypes || []).map((type) => type.name));
     $('editor-map').replaceChildren(...maps.maps.map((name) => option(name, mapLabel(name))));
     $('editor-type').replaceChildren(...typeNames.map((name) => option(name)));
@@ -1355,8 +1358,38 @@
     }
   }
 
+  function gametypeControl(key, current, values) {
+    const field = gametypeFields.get(key) || {};
+    const choices = field.kind === 'boolean' ? ['false', 'true'] : field.choices || [];
+    const control = element(choices.length ? 'select' : 'input');
+    let help = field.unit || '';
+    if (choices.length) {
+      control.replaceChildren(...choices.map((value) => option(value, value.replace(/_/g, ' '))));
+    } else if (field.kind === 'integer') {
+      control.type = 'number';
+      control.min = String(field.minimum);
+      control.max = String(field.maximum);
+      control.step = '1';
+      help = [control.min + ' to ' + control.max, help].filter(Boolean).join(' ');
+    }
+    if (choices.length && key === 'teams' && values['options.force_team_spawns']) {
+      control.querySelector('option[value="false"]').disabled = true;
+      help = 'Turn off Use team starts before disabling teams.';
+    }
+    control.id = 'gametype-value';
+    control.required = true;
+    control.value = String(current);
+    control.setAttribute('aria-describedby', 'gametype-help');
+    $('gametype-value').replaceWith(control);
+    $('gametype-help').textContent = help;
+  }
+
   async function openGametype(name) {
+    const request = ++gametypeRequest;
     const type = await query('sv_gametype ' + name);
+    if (request !== gametypeRequest) return;
+    const picker = $('gametype-key');
+    const previous = editingType === name ? picker.value : '';
     editingType = name;
     $('gametype-editor').hidden = false;
     $('gametype-name').textContent = name;
@@ -1368,8 +1401,16 @@
     keys.forEach((key) => {
       facts.append(element('dt', key), element('dd', String(type.values[key]) + (type.builtin || set.has(key) ? '' : ' (the base\'s)')));
     });
-    $('gametype-key').replaceChildren(...keys.map((key) => option(key)));
-    $('gametype-set-form').hidden = !can(0x080) || !!type.builtin;
+    const editable = keys.filter((key) => {
+      if (key === 'teams') return type.engine !== 'ctf' && !['infection', 'gun_game'].includes(type.base);
+      if (key === 'options.force_team_spawns') return type.engine !== 'ctf' && type.values.teams;
+      return key !== 'score_limit' || type.base !== 'gun_game';
+    });
+    picker.replaceChildren(...editable.map((key) => option(key, gametypeFields.get(key)?.label || key)));
+    if (editable.includes(previous)) picker.value = previous;
+    picker.onchange = () => gametypeControl(picker.value, type.values[picker.value], type.values);
+    if (editable.length) picker.onchange();
+    $('gametype-set-form').hidden = !can(0x080) || !!type.builtin || !editable.length;
   }
 
   // ---------- people
@@ -1710,8 +1751,10 @@
     $('gametype-set-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       try {
-        await command('sv_gametype_set ' + editingType + ' ' + $('gametype-key').value + ' ' + quote($('gametype-value').value));
-        await openGametype(editingType);
+        const request = gametypeRequest;
+        const target = editingType;
+        await command('sv_gametype_set ' + target + ' ' + $('gametype-key').value + ' ' + quote($('gametype-value').value));
+        if (request === gametypeRequest && target === editingType) await openGametype(target);
       } catch (error) {
         failed(error);
       }
