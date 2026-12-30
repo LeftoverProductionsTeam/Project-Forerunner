@@ -161,6 +161,7 @@ def test_editor_tracks_profile_directory(tmp_path):
     from harness import function
     from test_hud_button_style import run_c
     ui = (ROOT / "source/interface/player_ui.c").read_text()
+    storage = (ROOT / "source/saved games/saved_game_files.c").read_text()
     run_c(tmp_path, r"""
 #include <assert.h>
 #include <string.h>
@@ -198,16 +199,34 @@ static long last;
 #define player_profile_save_checked(i,p) (last=(i),++writes,TRUE)
 #define playlist_profile_save_with_options(i,p,o) (last=(i),++writes,TRUE)
 #define clear_profile_edit_data() (++clears)
-static int saved_game_file_get_path_to_enclosing_directory(long index,char *out){
+#include <stdio.h>
+#define match_assert(...)
+#define SAVED_GAME_FILE_INDEX_MEMORY_UNIT(i) 0
+#define SAVED_GAME_FILE_INDEX_FILE_INDEX(i) (i)
+#define NUMBER_OF_MEMORY_UNITS 1
+#define MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT 16
+#define csstrcasecmp _stricmp
+struct enumerated_saved_game_file {char path[256];int type,read_only;};
+static int get_nth_entry_in_mapfile(int unit,int index,struct enumerated_saved_game_file *file){
  if(!directory)return FALSE;
- strcpy(out,directory);return TRUE;
+ file->type=kind;file->read_only=0;
+ snprintf(file->path,sizeof(file->path),"D:\\blam.sav backups\\blam.lst\\%s\\%s",directory,kind?"BLAM.LST":"blam.sav");
+ if(index==5)strcat(file->path,".old");
+ if(index==6)memset(file->path,'x',sizeof(file->path));
+ return TRUE;
 }
-""" + function(ui,"player_ui_begin_editing_profile") + function(ui,"player_ui_save_profile") + r"""
+""" + function(storage,"saved_game_file_get_path_to_enclosing_directory") + function(ui,"player_ui_begin_editing_profile") + function(ui,"player_ui_save_profile") + r"""
 int main(void){
  for(kind=0;kind<2;kind++){
   writes=clears=0;
   directory="A";player_ui_begin_editing_profile(3);
   assert(player_ui_globals.edit_profile_index==3);
+  char path[256];
+  assert(saved_game_file_get_path_to_enclosing_directory(3,path));
+  assert(!strcmp(path,"D:\\blam.sav backups\\blam.lst\\A\\"));
+  assert(!saved_game_file_get_path_to_enclosing_directory(5,path)&&!path[0]);
+  assert(!saved_game_file_get_path_to_enclosing_directory(6,path)&&!path[0]);
+  assert(!saved_game_file_get_path_to_enclosing_directory(11,path)&&!path[0]);
   player_ui_globals.edit_profile.current.player.color=7;
   player_ui_edit_options.current=83;
   directory="B";assert(!player_ui_save_profile());

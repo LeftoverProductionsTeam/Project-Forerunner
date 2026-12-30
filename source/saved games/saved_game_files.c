@@ -1333,10 +1333,12 @@ boolean saved_game_file_get_path_to_enclosing_directory(
 		if ((memory_unit >= 0) && (memory_unit < NUMBER_OF_MEMORY_UNITS) &&
 			(n >= 0) && (n < MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT))
 		{
-			if (get_nth_entry_in_mapfile(memory_unit, n, &file))
+			if (get_nth_entry_in_mapfile(memory_unit, n, &file) &&
+				file.type == saved_game_file_get_type(profile_index) &&
+				!!file.read_only == !!TEST_FLAG(profile_index, _saved_game_file_index_read_only_bit))
 			{
 				char const *filename = NULL;
-				char *directory_end;
+				size_t length = 0;
 
 				if (file.type == _saved_game_file_type_player_profile)
 				{
@@ -1353,14 +1355,15 @@ boolean saved_game_file_get_path_to_enclosing_directory(
 
 				if (filename)
 				{
-					csstrncpy(full_path, file.path, MAXIMUM_FILENAME_LENGTH);
-					full_path[MAXIMUM_FILENAME_LENGTH] = 0;
-
-					directory_end = strstr(full_path, filename);
-
-					if (directory_end)
+					/* Directory names may themselves contain the save filename. */
+					while (length < sizeof(file.path) && file.path[length]) ++length;
+					size_t leaf = strlen(filename);
+					if (length < sizeof(file.path) && length > leaf &&
+						(file.path[length-leaf-1] == '\\' || file.path[length-leaf-1] == '/') &&
+						!csstrcasecmp(file.path + length - leaf, filename))
 					{
-						*directory_end = 0;
+						csmemcpy(full_path, file.path, length - leaf);
+						full_path[length - leaf] = 0;
 						success = TRUE;
 					}
 					else

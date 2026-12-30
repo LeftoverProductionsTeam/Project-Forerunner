@@ -18,6 +18,11 @@ retained edits, accepted the original directory at a shifted index and kept
 default Save As available. Storage callbacks were simulated. Installed
 menu and concurrent directory changes during writes remain open.
 
+The Win64 storage unit compiled and the native Win32 editor fixture passed with
+the real directory lookup. Both draft types distinguish sibling folders below
+blam.sav and blam.lst names, accept mixed-case filenames and reject extra
+suffixes, unterminated paths and stale writable flags. Installed UI remains open.
+
 ## Desktop profile slot protection
 
 Win64 saved-game code compiled. Native Win32 open and delete checks passed
