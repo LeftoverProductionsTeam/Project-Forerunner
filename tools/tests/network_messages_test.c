@@ -36,6 +36,7 @@ void initialize_network_game_packets(void);
 void *create_network_game_message(int message_type, const void *message_struct, short message_struct_size);
 void *create_network_game_message_with_tail(int message_type, const void *message_struct, short message_struct_size,
 	short tail_size);
+void *create_network_game_message_with_tail_bytes(int, const void *, short, const void *, short);
 byte decode_network_game_message(void *message_struct, const void *encoded_message, short *encoded_message_size,
 	short *packet_type, short *packet_version, int expected_packet_class);
 
@@ -163,6 +164,20 @@ int main(void)
 			fprintf(stderr, "packet %d: lost campaign credit %08x\n", kind, credit);
 			return 1;
 		}
+	}
+
+	/* A legacy reader must still decode the stock credit and final type. */
+	{
+		const byte tag[] = { 'F', 'R', 0x80, 0x12, 0x34, 0x56 };
+		int credit = 0x46524303, decoded = 0;
+		short size, packet = 23, version = 1;
+		if (!create_network_game_message_with_tail_bytes(packet, &credit, sizeof(credit), tag, sizeof(tag)) ||
+			captured_size != 12 || memcmp(captured + 5, tag, sizeof(tag)) || captured[11] != 23)
+			return 1;
+		size = (short)captured_size;
+		if (!decode_network_game_message(&decoded, captured, &size, &packet, &version, 4) ||
+			size != 11 || decoded != credit || packet != 23 || version != 1)
+			return 1;
 	}
 
 	for (type = 0; type < MESSAGE_TYPE_COUNT; type++)

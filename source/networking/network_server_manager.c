@@ -2844,10 +2844,19 @@ static void network_game_server_end_round(
 
 		server->state = _network_game_server_state_postgame;
 
-		message = create_network_game_message(
-			_message_server_game_over,
-			&game_over,
-			sizeof(game_over));
+		/* Keep the original stock credit at the front. The packet decoder
+		 * reads its defined fields and skips tails before the final type. */
+		if ((campaign_completion & 0xffffff00UL) == 0x46524300UL)
+		{
+			unsigned long round = (unsigned long)server->game.number_of_games_played;
+			unsigned char tag[6] = { 'F', 'R', (unsigned char)(round >> 24),
+				(unsigned char)(round >> 16), (unsigned char)(round >> 8), (unsigned char)round };
+			message = create_network_game_message_with_tail_bytes(
+				_message_server_game_over, &game_over, sizeof(game_over), tag, sizeof(tag));
+		}
+		else
+			message = create_network_game_message(
+				_message_server_game_over, &game_over, sizeof(game_over));
 		if (message)
 		{
 			if (network_game_server_send_message_to_all_machines(server, message))

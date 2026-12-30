@@ -1921,6 +1921,23 @@ static boolean network_game_client_handle_message_server_game_over(
 				network_event("failed to decode a message_server_game_over message");
 				return FALSE;
 			}
+			/* The decoder consumes the type byte from message_size. Old hosts
+			 * send just the version and credit. Only interpret our own tail. */
+			if ((game_over.campaign_completion & 0xffffff00UL) == 0x46524300UL &&
+				message_size >= 7)
+			{
+				unsigned char const *tag = (unsigned char const *)(message + 1) + 5;
+				if (tag[0] == 'F' && tag[1] == 'R')
+				{
+					struct network_game const *game = network_game_get_game();
+					unsigned long round;
+					if (!game || message_size != 11) return FALSE;
+					round = ((unsigned long)tag[2] << 24) | ((unsigned long)tag[3] << 16) |
+						((unsigned long)tag[4] << 8) | tag[5];
+					if (round != (unsigned long)game->number_of_games_played)
+						return FALSE;
+				}
+			}
 			if (!main_coop_campaign_complete(game_over.campaign_completion))
 				return FALSE;
 			network_game_client_switch_to_postgame(client);

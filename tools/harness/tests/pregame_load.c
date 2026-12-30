@@ -134,6 +134,7 @@ static void network_event(const char *format, ...)
 		snprintf(drop_line, sizeof(drop_line), "%s", text);
 }
 static void error(int level, const char *format, ...) { (void)level; (void)format; }
+static int tagged_wins;
 static void *create_network_game_message(short type, void *data, long size)
 {
 	if (type == _message_server_game_over)
@@ -145,6 +146,12 @@ static void *create_network_game_message(short type, void *data, long size)
 		switch_completion = ((struct message_server_switch_to_pregame *)data)->campaign_completion;
 	last_message.type = type;
 	return &last_message;
+}
+static void *create_network_game_message_with_tail_bytes(short type, void *data, long size, const void *tail, short length)
+{
+	CHECK(type == _message_server_game_over && length == 6 && !memcmp(tail, "FR\0\0\0\2", 6), "wrong campaign round");
+	tagged_wins++;
+	return create_network_game_message(type, data, size);
 }
 static boolean network_connection_active(struct network_connection *connection)
 {
@@ -405,7 +412,7 @@ static void play_a_game_with_a_late_joiner(boolean campaign, boolean restart)
 	if (campaign)
 	{
 		network_game_server_port_cooperative_won(restart ? NULL : "a30", restart ? 0 : 0x46524303L);
-		CHECK(game_over_broadcasts == 1 && completion == (restart ? 0 : 0x46524303L), "wrong completion broadcast");
+		CHECK(tagged_wins == !restart && game_over_broadcasts == 1 && completion == (restart ? 0 : 0x46524303L), "wrong completion broadcast");
 		for (int index = 1; index <= 3; index++)
 			CHECK(connections[index].switches_sent == 1, "missing co-op lobby switch for machine %d", index);
 	}
