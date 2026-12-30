@@ -552,9 +552,9 @@ static int wire_calls;
 static long game_time_get(void){return 100;}
 static void build_message_header(message_header *h,word size,int type,int version){*h=size;(void)type;(void)version;}
 static short distributed_client_machines(long *ids,short n){assert(n==4);ids[0]=1;return 1;}
-static void distributed_batch_add(short sender,void const *message,word size,word entry){
+static boolean distributed_batch_add(short sender,void const *message,word size,word entry){
  const struct distributed_message_header *h=message;
- (void)sender;(void)entry;assert(size>=12 && h->checkpoint_epoch==distributed_checkpoint_epoch);wire_calls++;
+ (void)sender;(void)entry;assert(size>=12 && h->checkpoint_epoch==distributed_checkpoint_epoch);wire_calls++;return TRUE;
 }
 #define network_distributed_server_send_to_all_reliably(m,s) distributed_batch_add(0,m,s,0)
 #define network_distributed_client_send_reliably(m,s) distributed_batch_add(HOST_SENDER,m,s,0)
@@ -630,6 +630,7 @@ static struct {long unit_index;} distributed_host_speeds[2];
 static int distributed_input_facings[2],distributed_seen[2],distributed_viewers[2];
 static int distributed_sends[2],distributed_host_states[2],distributed_host_actions[2];
 static int distributed_sent_statistics[2],distributed_statistics_cursor,distributed_statistics_due;
+static boolean distributed_game_state_retry[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static long distributed_game_state_checksum,distributed_game_state_time,distributed_host_update_number;
 static long distributed_sent_structure_bsp_index,distributed_pickup_count;
 static short distributed_host_structure_bsp_index;
@@ -703,7 +704,9 @@ int main(void){
  provisional();send(NONE,_distributed_message_objects_synchronized,2,101,0,12);
  assert(provisional_inputs==3 && distributed_own_positions[0][0].time==111);
  assert(distributed_batches[HOST_SENDER].size==17); /* Duplicate marker preserves current work. */
+ distributed_game_state_retry[1]=TRUE;
  distributed_reset_checkpoint_state(TRUE);
+ assert(!distributed_game_state_retry[1]);
  assert(distributed_host_structure_bsp_index==NONE);
  assert(distributed_host_structure_bsp_start==NONE && distributed_host_structure_bsp_offer==NONE);
  for(i=0;i<MAXIMUM_SENDERS;i++){
@@ -734,6 +737,77 @@ int main(void) {
     distributed_epoch=0;
     assert(network_distributed_epoch()==0);
     return 0;
+}
+"""
+    run_c(tmp_path, code)
+
+
+def test_score_retry_is_per_guest(tmp_path):
+    source = (ROOT / "port/linux/game/network_distributed.c").read_text()
+    code = generated().replace("int epoch_kind;", "int epoch_kind,header_extra;")
+    code += enum_with(source, "_distributed_wire_to_all_reliably") + r"""
+#define MAXIMUM_GAME_STATE_SIZE 64
+#define GAME_STATE_MINIMUM_TICKS 12
+#define WIRE_MESSAGE(m,s) (m)
+static long now,score,postgame,fail,attempts[4],last[4],distributed_game_state_time=NONE;
+static long distributed_game_state_postgame;
+static unsigned long distributed_game_state_checksum;
+static boolean distributed_game_state_retry[4];
+static long game_time_get(void){return now;}
+static boolean distributed_held_back(byte type){return FALSE;}
+static short distributed_client_machines(long *ids,short n){ids[0]=1;ids[1]=2;return 2;}
+static long game_engine_write_network_state(byte *p,long n){
+ memcpy(p,&postgame,4);memcpy(p+4,&score,4);return 8;
+}
+static boolean distributed_fill_header(void *m,byte t,short c,word size){
+ assert(t==_distributed_message_game_state && size==sizeof(struct distributed_message_header)+8);
+ memset(m,0,sizeof(struct distributed_message_header));((byte*)m)[2]=t;
+ return TRUE;
+}
+#define MAXIMUM_MESSAGE_SIZE 4095
+#define NETWORK_RULES_EPOCH_SIZE 4
+#define NETWORK_RULES_BATCH_KIND 16
+#define NETWORK_RULES_HEADER_EXTRA_LIMIT 8
+#define distributed_epoch 42
+#define network_rules_reliable_split(...) 0
+#define distributed_kind_entry_size(...) 0
+#define build_message_header(...) ((void)0)
+#define error(...) assert(0)
+#define network_distributed_client_send(...) FALSE
+#define network_distributed_client_send_reliably(...) FALSE
+#define network_distributed_server_send_to_all_reliably(...) FALSE
+#define network_distributed_server_send_to_machine(...) FALSE
+static boolean network_distributed_server_send_to_machine_reliably(long guest,void *m,word size){
+ assert(guest==1||guest==2);
+ assert(size==sizeof(struct distributed_message_header)+8+distributed_wire_layout()->header_extra);
+ if(distributed_wire_layout()->epoch_kind)assert(((byte*)m)[NETWORK_RULES_HEADER_SIZE]==42);
+ attempts[guest]++;
+ if(guest==fail)return FALSE;
+ memcpy(&last[guest],(byte*)m+size-4,4);return TRUE;
+}
+"""
+    rules = (ROOT / "port/linux/game/network_rules.c").read_text()
+    for name in ("rules_word", "rules_put_word", "rules_put_long", "rules_header_size", "network_rules_header_expand"):
+        code += function(rules, name)
+    code += function(source, "distributed_wire_write") + function(source, "distributed_wire_send")
+    code += function(source, "distributed_checksum") + function(source, "distributed_send_game_state")
+    code += r"""
+int main(void){
+ score=5;fail=2;distributed_send_game_state(NONE);
+ assert(last[1]==5&&last[2]==0);
+ now=6;fail=0;distributed_send_game_state(NONE);
+ assert(attempts[1]==1&&attempts[2]==2&&last[2]==5);
+ struct network_rules_layout *layout=(struct network_rules_layout*)distributed_wire_layout();
+ layout->header_extra=4;layout->epoch_kind=1;
+ now=12;fail=1;distributed_send_game_state(1);
+ now=18;fail=0;distributed_send_game_state(NONE);
+ assert(attempts[1]==3&&attempts[2]==2);
+ now=24;fail=2;score=6;distributed_send_game_state(NONE);
+ now=30;fail=0;score=7;postgame=1;distributed_send_game_state(NONE);
+ assert(last[1]==7&&last[2]==7);
+ now=36;distributed_send_game_state(NONE);
+ assert(attempts[1]==5&&attempts[2]==4);
+ return 0;
 }
 """
     run_c(tmp_path, code)

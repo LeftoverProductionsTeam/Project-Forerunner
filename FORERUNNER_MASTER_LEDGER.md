@@ -7,7 +7,12 @@ results are excluded from the master completion counters.
 
 Win64 dispatch compiled. All 24 Win32 game_modes cases passed. mode_envelope
 injected failed, oversized and exact-fit writer results for CTF, Slayer,
-Oddball, King, Race and Bomb. Stateless fallback preserved. Live transport open.
+Oddball, King, Race and Bomb. Stateless fallback preserved.
+
+Win64 network_distributed.c compiled. Native checkpoint fixtures passed
+failed guest-only score retry, targeted join retry, newer final result,
+classic and expanded headers, snapshot boundaries and reset. Transport
+writes were simulated. Live loss and reconnect remain open.
 
 ## Infection round results
 

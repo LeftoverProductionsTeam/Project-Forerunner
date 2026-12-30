@@ -876,6 +876,7 @@ leading postgame state), and when */
 static unsigned long distributed_game_state_checksum;
 static long distributed_game_state_postgame;
 static long distributed_game_state_time;
+static boolean distributed_game_state_retry[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 
 /* the latest tick of each kind of unreliable message had from each sender
 (a machine, or the host), NONE for none */
@@ -1350,7 +1351,7 @@ enum
 	_distributed_wire_to_all_reliably,
 };
 
-static void distributed_wire_write(
+static boolean distributed_wire_write(
 	short route,
 	long machine_index,
 	void *message,
@@ -1358,21 +1359,21 @@ static void distributed_wire_write(
 {
 	switch (route)
 	{
-	case _distributed_wire_to_host: network_distributed_client_send(message, size); break;
-	case _distributed_wire_to_host_reliably: network_distributed_client_send_reliably(message, size); break;
-	case _distributed_wire_to_machine: network_distributed_server_send_to_machine(machine_index, message, size); break;
+	case _distributed_wire_to_host: return network_distributed_client_send(message, size);
+	case _distributed_wire_to_host_reliably: return network_distributed_client_send_reliably(message, size);
+	case _distributed_wire_to_machine: return network_distributed_server_send_to_machine(machine_index, message, size);
 	case _distributed_wire_to_machine_reliably:
-		network_distributed_server_send_to_machine_reliably(machine_index, message, size);
-		break;
-	case _distributed_wire_to_all_reliably: network_distributed_server_send_to_all_reliably(message, size); break;
+		return network_distributed_server_send_to_machine_reliably(machine_index, message, size);
+	case _distributed_wire_to_all_reliably: return network_distributed_server_send_to_all_reliably(message, size);
 	}
+	return FALSE;
 }
 
 /* a message (or a batch, in wire order but its message header) to the
 transport as the game's wire has it: with the header's further bytes (the
 epoch first) when the layout has them, else as it is. A reliable message
 of alike entries that the further bytes make too long goes as two */
-static void distributed_wire_send(
+static boolean distributed_wire_send(
 	short route,
 	long machine_index,
 	void *message,
@@ -1385,8 +1386,7 @@ static void distributed_wire_send(
 
 	if (!layout->header_extra)
 	{
-		distributed_wire_write(route, machine_index, message, size);
-		return;
+		return distributed_wire_write(route, machine_index, message, size);
 	}
 	if (size + layout->header_extra > MAXIMUM_MESSAGE_SIZE && bytes[2] != _distributed_message_batch)
 	{
@@ -1401,12 +1401,13 @@ static void distributed_wire_send(
 		byte rest;
 		word first_size;
 		word rest_size;
+		boolean sent;
 
 		if (split <= 0)
 		{
 			error(_error_silent, "distributed message of type #%d (#%d bytes) has no room for the header's further "
 				"bytes and no entries to split on; dropped", bytes[2], size);
-			return;
+			return FALSE;
 		}
 		first = (byte)split;
 		rest = (byte)(bytes[3] - first);
@@ -1416,13 +1417,12 @@ static void distributed_wire_send(
 		csmemcpy(half, bytes, first_size);
 		half[3] = first;
 		build_message_header((word *)half, first_size, 2, 0);
-		distributed_wire_send(route, machine_index, half, first_size);
+		sent = distributed_wire_send(route, machine_index, half, first_size);
 		csmemcpy(half, bytes, sizeof(struct distributed_message_header));
 		csmemcpy(half + sizeof(struct distributed_message_header), bytes + first_size, rest * entry_size);
 		half[3] = rest;
 		build_message_header((word *)half, rest_size, 2, 0);
-		distributed_wire_send(route, machine_index, half, rest_size);
-		return;
+		return distributed_wire_send(route, machine_index, half, rest_size) && sent;
 	}
 	wide_size = network_rules_header_expand(bytes, size, wide, (int)sizeof(wide), layout->header_extra,
 		layout->epoch_kind != 0, distributed_epoch);
@@ -1430,9 +1430,9 @@ static void distributed_wire_send(
 	{
 		error(_error_silent, "distributed message of type #%d (#%d bytes) has no room for the header's further bytes; "
 			"dropped", bytes[2], size);
-		return;
+		return FALSE;
 	}
-	distributed_wire_write(route, machine_index, wide, (word)wide_size);
+	return distributed_wire_write(route, machine_index, wide, (word)wide_size);
 }
 
 /* the further header bytes each message of a batch has on the wire */
@@ -6536,30 +6536,58 @@ static void distributed_send_game_state(
 	} message;
 	long size = game_engine_write_network_state(message.data, sizeof(message.data));
 	unsigned long checksum;
+	long machines[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+	short count, index;
+	word bytes;
+	boolean changed;
+	void *wire = NULL;
 
 	if (size <= 0)
 		return;
+	bytes = (word)(sizeof(message.header) + size);
 	if (machine_index != NONE)
 	{
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_game_state, 0,
-			(word)(sizeof(message.header) + size));
-		return;
+		if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+			return;
+		machines[0] = machine_index;
+		count = 1;
+		changed = TRUE;
 	}
-	checksum = distributed_checksum(message.data, size);
-	if (distributed_game_state_time != NONE &&
-		(checksum == distributed_game_state_checksum ||
-			(game_time_get() - distributed_game_state_time < GAME_STATE_MINIMUM_TICKS &&
-				(size < (long)sizeof(long) ||
-					csmemcmp(message.data, &distributed_game_state_postgame, sizeof(long)) == 0))))
+	else
 	{
-		return;
+		if (distributed_held_back(_distributed_message_game_state))
+			return;
+		checksum = distributed_checksum(message.data, size);
+		changed = distributed_game_state_time == NONE || checksum != distributed_game_state_checksum;
+		if (changed && distributed_game_state_time != NONE &&
+			game_time_get() - distributed_game_state_time < GAME_STATE_MINIMUM_TICKS &&
+			csmemcmp(message.data, &distributed_game_state_postgame, sizeof(long)) == 0)
+			return;
+		count = distributed_client_machines(machines, HALO_PORT_MAXIMUM_NETWORK_MACHINES);
+		if (changed)
+		{
+			csmemcpy(&distributed_game_state_postgame, message.data, sizeof(long));
+			distributed_game_state_checksum = checksum;
+			distributed_game_state_time = game_time_get();
+		}
 	}
-	if (size >= (long)sizeof(long))
-		csmemcpy(&distributed_game_state_postgame, message.data, sizeof(long));
-	distributed_game_state_checksum = checksum;
-	distributed_game_state_time = game_time_get();
-	distributed_send(&message, _distributed_message_game_state, 0, (word)(sizeof(message.header) + size),
-		_distributed_to_clients_reliably);
+	/* Retry only rejected writes, always with the latest absolute state.
+	 * A targeted READY baseline never advances the broadcast clock. */
+	for (index = 0; index < count; index++)
+	{
+		long guest = machines[index];
+		if (!changed && !distributed_game_state_retry[guest])
+			continue;
+		distributed_game_state_retry[guest] = TRUE;
+		if (!wire)
+		{
+			if (!distributed_fill_header(&message, _distributed_message_game_state, 0, bytes))
+				continue;
+			wire = WIRE_MESSAGE(&message, bytes);
+		}
+		distributed_game_state_retry[guest] = !distributed_wire_send(
+			_distributed_wire_to_machine_reliably, guest, wire, bytes);
+	}
 }
 
 /* Object-dependent state is ignored by clients until the stream's
@@ -6621,6 +6649,7 @@ static void distributed_reset_checkpoint_state(boolean reset_received_times)
 	distributed_statistics_due = TRUE;
 	distributed_game_state_checksum = 0;
 	distributed_game_state_time = NONE;
+	csmemset(distributed_game_state_retry, 0, sizeof(distributed_game_state_retry));
 	distributed_host_update_number = NONE;
 	distributed_sent_structure_bsp_index = NONE;
 	csmemset(distributed_machine_sent_bsp, 0xFF, sizeof(distributed_machine_sent_bsp));

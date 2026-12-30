@@ -411,7 +411,7 @@ def test_epoch_glue_uses_the_rules():
     assert "network_rules_host_takes(epoch, distributed_epoch, type, narrow_size" in entry
     assert "distributed_handling_stream_message, FALSE)" in entry
     assert "has_epoch, distributed_epoch, 0, &epoch)" in entry
-    wire = _function(source, "static void distributed_wire_send")
+    wire = _function(source, "static boolean distributed_wire_send")
     assert "distributed_kind_entry_size(bytes[2], &uniform)" in wire
     assert "network_rules_reliable_split(size, bytes[3], uniform ? entry_size : 0" in wire
     boundary = _function(source, "void network_distributed_checkpoint_boundary")
