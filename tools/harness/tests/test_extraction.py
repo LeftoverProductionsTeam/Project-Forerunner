@@ -311,6 +311,7 @@ def test_native_squad_negative_control(before, after, case):
 
 @pytest.mark.parametrize('case', [
     'transport-loop', 'transport-covenant', 'transport-binding', 'transport-duplicate',
+    'transport-hover-home-fare-pending-pelican', 'transport-hover-home-fare-pending-spirit',
     'transport-hover-home-fare-pelican', 'transport-hover-home-fare-spirit',
     'transport-hover-pelican', 'transport-hover-spirit', 'transport-hover-home-pelican', 'transport-hover-home-spirit', 'transport-landed-loop', 'transport-landed-egress', 'transport-landed-alias', 'transport-spirit-return',
     'transport-pelican-return', 'transport-pelican-return-retry', 'transport-spirit-return-retry', 'transport-authored-high-slot', 'regional-hub-briefing', 'regional-hub-default-squad',

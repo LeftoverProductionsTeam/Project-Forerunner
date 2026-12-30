@@ -54,6 +54,7 @@ static int posix_gear_read(char const *path, void *buffer, posix_ulong capacity,
  if (files[index].size > capacity) return -1;
  memcpy(buffer, files[index].data, files[index].size); *size = files[index].size; return 1;
 }
+static int writes_before_publish_failure;
 static int posix_gear_replace(char const *path, void const *buffer, posix_ulong size)
 {
  int index = file_index(path);
@@ -61,6 +62,7 @@ static int posix_gear_replace(char const *path, void const *buffer, posix_ulong 
  if (fail_write) return 0;
  CHECK(size <= sizeof(files[index].data), "record overflow");
  memcpy(files[index].data, buffer, size); files[index].size = size; files[index].present = TRUE;
+ if(publish_failure && writes_before_publish_failure>0) { writes_before_publish_failure--; return 1; }
  return !publish_failure;
 }
 #endif

@@ -3111,6 +3111,7 @@ int main(int argc,char **argv)
   }
   if(!strncmp(case_name,"transport-hover-",16)) {
    boolean paid=strstr(case_name,"-fare-")!=NULL;
+   boolean delayed=strstr(case_name,"-pending-")!=NULL;
    boolean hover_home=!strncmp(case_name,"transport-hover-home-",21);
    short faction=strstr(case_name,"spirit")!=NULL;
    long craft=dropship_handles[faction];
@@ -3253,7 +3254,17 @@ int main(int argc,char **argv)
     CHECK(run(faction)->gear.record.credits==50,"charged dead passenger");
     units[faction].object.damage_flags&=~FLAG(_object_dead_bit);
    }
+   publish_failure=delayed;
    advance(1);
+   if(delayed) {
+    struct extraction_run *r=run(faction);
+    unsigned long generation=r->gear.record.generation;
+    CHECK(r->gear.pending&&r->gear.record.credits==13&&!r->booked_fare,"unconfirmed fare not retained");
+    advance(TICKS_PER_SECOND+1);
+    CHECK(r->gear.pending&&r->gear.record.generation==generation&&r->gear.record.credits==13,"fare replayed during retry");
+    publish_failure=FALSE;advance(TICKS_PER_SECOND);
+    CHECK(!r->gear.pending&&r->gear.record.generation==generation&&r->gear.record.credits==13,"fare flush changed receipt");
+   }
    if(paid) {
     CHECK(run(faction)->gear.record.credits==13&&!run(faction)->booked_fare,"arrival fare not settled");
     extraction_ride_arrived(run(faction),faction,craft);
@@ -3443,12 +3454,23 @@ int main(int argc,char **argv)
      CHECK(r->phase==_extraction_ready&&extraction_transport_can_board(unit_handles[faction],craft,0),"free evacuation refused");
      units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;advance(1);
      ship->object.position.x=7.f;
+     if(delayed) {
+      /* Allow escrow, then lose confirmation of the actual reward. */
+      writes_before_publish_failure=1;publish_failure=TRUE;advance(1);
+      generation=r->gear.record.generation;
+      CHECK(r->gear.pending&&r->gear.record.completed_operations==2&&r->gear.record.credits==76,"missing published reward");
+      advance(TICKS_PER_SECOND+1);
+      CHECK(r->gear.pending&&r->gear.record.generation==generation&&r->gear.record.credits==76,"reward replay during retry");
+      publish_failure=FALSE;
+     } else {
      fail_write=TRUE;advance(1);fail_write=FALSE;
      CHECK(r->phase==_extraction_ready&&r->blocked&&r->gear.record.credits==26&&
        weapon_try_and_get(weapon)&&extraction_transport_can_disembark(&units[faction])&&
        !extraction_transport_awaits_bank(unit_handles[faction],&units[faction]),
        "failed banking trapped the rider or consumed inventory");
+     }
      advance(TICKS_PER_SECOND);
+     if(delayed) CHECK(!r->gear.pending&&r->gear.record.generation==generation,"reward was rewritten on confirmation");
      CHECK(r->phase==_extraction_returned&&r->gear.record.completed_operations==2&&r->gear.record.extractions==2&&
       r->gear.record.count==1&&!memcmp(item_id,r->gear.record.items[0].id,sizeof(item_id))&&
       r->gear.record.credits==76&&r->report.paid==50,"second mission bank");
