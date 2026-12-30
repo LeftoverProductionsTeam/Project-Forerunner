@@ -136,7 +136,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
                                  'mission-complete', 'mission-pending', 'mission-signature', 'mission-return-type', 'mission-restore',
                                  'shared-cache', 'shared-cache-reject', 'shared-cache-failure', 'shared-cache-discard',
                                  'restore', 'pending', 'binding', 'disconnect',
-                                 'survival-win', 'survival-loss', 'survival-retry',
+                                 'survival-win', 'survival-loss', 'survival-loss-retry', 'survival-loss-disconnect', 'survival-retry',
                                  'survival-restore', 'survival-respawn',
                                  'evac-loop', 'evac-pending', 'evac-presence', 'evac-binding',
                                  'evac-proof', 'evac-account', 'evac-body', 'evac-paid', 'evac-paid-quit',

@@ -6585,13 +6585,18 @@ boolean extraction_survival_settlement_pending(void)
 {
 	short index;
 	if (!extraction.survival || !extraction.admitted || extraction.suspended ||
-		!coop_enemies_firefight_gear_active() || coop_enemies_firefight_outcome() != 1) return FALSE;
+		!coop_enemies_firefight_gear_active() || !coop_enemies_firefight_outcome()) return FALSE;
 	for (index = 0; index < NUMBEROF(extraction_runs); index++)
 	{
 		struct extraction_run const *run = &extraction_runs[index];
 		struct player_datum *player = player_try_and_get(run->player);
-		if (player && !player->quit_out_of_game && (run->phase == _extraction_deployed || run->phase == _extraction_activating ||
-			run->phase == _extraction_ready || run->phase == _extraction_settling)) return TRUE;
+		if (!player || player->quit_out_of_game) continue;
+		/* The director can reach its deadline before the next inventory tick.
+		 * Defeat must finish loss writes, and either outcome may owe a refund. */
+		if (run->phase == _extraction_deployed || run->phase == _extraction_activating ||
+			run->phase == _extraction_ready || run->phase == _extraction_settling ||
+			run->phase == _extraction_losing || run->phase == _extraction_cancelling)
+			return TRUE;
 	}
 	return FALSE;
 }

@@ -5523,6 +5523,26 @@ int main(int argc,char **argv)
    CHECK(run(0)->gear.record.reserved_count==1 && !run(0)->gear.record.count &&
     weapon_get(units[0].unit.weapon_object_indices[0])->weapon.magazines[0].rounds_loaded==7,
     "same-cache Extraction did not reuse Survival's owned stash");
+  } else if(!strcmp(case_name,"survival-loss-retry")||!strcmp(case_name,"survival-loss-disconnect")) {
+   CHECK(!extraction_survival_settlement_pending(),"active waves blocked the lobby");
+   firefight.phase=4;
+   CHECK(extraction_survival_settlement_pending(),"director passed defeat before the inventory tick");
+   fail_write=TRUE;
+   advance(1);
+   CHECK(run(0)->phase==_extraction_losing&&extraction_survival_settlement_pending(),
+         "failed loss write released the lobby");
+   if(!strcmp(case_name,"survival-loss-disconnect")){
+    players[0].quit_out_of_game=players[1].quit_out_of_game=TRUE;
+    CHECK(!extraction_survival_settlement_pending(),"departed players pinned the lobby");
+   }
+   fail_write=FALSE;
+   advance(TICKS_PER_SECOND);
+   CHECK(!extraction_survival_settlement_pending(),"loss retry never released the lobby");
+   if(!players[0].quit_out_of_game){
+    CHECK(run(0)->phase==_extraction_lost&&run(1)->phase==_extraction_lost&&
+          !run(0)->gear.record.count&&!run(1)->gear.record.count&&weapon_try_and_get(a),
+          "defeat retry banked loot or consumed the field weapon");
+   }
   } else if(!strcmp(case_name,"survival-loss")) {
    firefight.phase=4; CHECK(coop_enemies_firefight_outcome()==-1,"abort phase treated as victory"); advance(1);
    CHECK(!extraction_survival_settlement_pending() && run(0)->phase==_extraction_lost &&

@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Survival lobby settlement
+
+Both final outcomes wait for connected players' loss and cancellation retries. A storage outage can delay automatic lobby return until recovery or disconnect. Win64 extraction compiled. Six native Survival cases passed, including failure before loss persistence, recovery without a reward, departure, normal defeat, victory retry and restore. Real online storage and lobby transitions remain open.
+
 ## Extraction rollback into an unloaded hub
 
 Rollback uses the same region activation and pose path as insertion, preserving the original orientation. A delayed return refreshes facing and input readiness after the pose succeeds. Win64 players and extraction compiled. Native pool-unloaded, pool-rollback, pool-replacement and regional-deployment-hold passed. The fixture refused hub activation, then allowed it and observed one restore and one gear refund. Installed multiplayer acceptance remains open.
