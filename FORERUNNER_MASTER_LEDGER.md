@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Steam discovery without CE setup
+
+Windows Workshop unit compiled. Native search fixture using the configured D:/Games/SteamLibrary and Windows file attributes found the installed CE maps folder and nonempty Reach marker without requesting CE setup. Missing folders and directory markers failed. Repeated library paths differing by ASCII case and slash direction preserved the later distinct entry with only two slots. Marker detection does not imply playable Reach support.
+
 ## Service Record and saved gametype cards
 
 Adapted Milenko's ChupathingyCE #4460 (CONTRIBUTORS.md). Both Windows units compiled. Native layout with simulated widths retained all words in 52 medal cases. Saved-rule fixtures covered Gun Game, Infection, King time, no score target and a short buffer. Actual glyph rendering and menu navigation remain open.

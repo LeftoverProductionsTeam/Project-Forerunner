@@ -85,6 +85,8 @@ int steam_workshop_read_libraries(const char *text, int length, char (*paths)[ST
 #ifdef _WIN32
 #ifdef _WIN64
 int steam_workshop_mcc_folder(const char *relative, char *path, unsigned long size);
+#define STEAM_REACH_MARKER "haloreach/maps/shared.map"
+int steam_workshop_reach_detected(void);
 #endif
 /* Windows-only registry reader; keeps Windows SDK headers out of Xbox-facing units. */
 int steam_workshop_windows_roots(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum);

@@ -279,6 +279,26 @@ int steam_workshop_read_map(const char *text, int length, struct steam_workshop_
 	return 1;
 }
 
+/* Repeated library entries must not consume the bounded search list.
+ * Keep the first spelling for file access. */
+static int same_library(const char *a, const char *b)
+{
+#ifdef _WIN32
+	while (*a && *b)
+	{
+		unsigned char x = *a++, y = *b++;
+		if (x == '\\') x = '/';
+		if (y == '\\') y = '/';
+		if (x >= 'A' && x <= 'Z') x += 'a' - 'A';
+		if (y >= 'A' && y <= 'Z') y += 'a' - 'A';
+		if (x != y) return 0;
+	}
+	return !*a && !*b;
+#else
+	return !strcmp(a, b);
+#endif
+}
+
 int steam_workshop_read_libraries(const char *text, int length, char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
 {
 	int count = 0, at = 0;
@@ -308,7 +328,13 @@ int steam_workshop_read_libraries(const char *text, int length, char (*paths)[ST
 		}
 		paths[count][used] = 0;
 		if (at < length && text[at] == '"' && at > start && used)
-			count++;
+		{
+			int i;
+			for (i = 0; i < count && !same_library(paths[i], paths[count]); ++i)
+				;
+			if (i == count)
+				count++;
+		}
 	}
 	return count;
 }
@@ -704,18 +730,22 @@ static void prepare_own_library(void)
 	}
 }
 
-static int libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
+static int collect_libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum, int prepare_ce)
 {
 	char roots[MAXIMUM_STEAM_ROOTS][STEAM_WORKSHOP_PATH_SIZE];
 	int root_count = 0, count = 0, root, index;
 	const char *setting = config_string("paths.steam");
 
-	if (setting && setting[0])
+	if (setting && setting[0] && strlen(setting) < STEAM_WORKSHOP_PATH_SIZE)
 		snprintf(roots[root_count++], STEAM_WORKSHOP_PATH_SIZE, "%s", setting);
 	/* (the game's own library: its downloads, read before the Workshop tab has opened this run) */
-	prepare_own_library();
-	if (own_library[0])
-		snprintf(roots[root_count++], STEAM_WORKSHOP_PATH_SIZE, "%s", own_library);
+	/* Ark title discovery can run before CE setup. Resolving the CE data
+	 * root here would open the download dialog on a clean installation. */
+	if (prepare_ce)
+		prepare_own_library();
+	const char *downloads = own_library[0] ? own_library : config_string("paths.steam_downloads");
+	if (downloads && downloads[0] && strlen(downloads) < STEAM_WORKSHOP_PATH_SIZE)
+		snprintf(roots[root_count++], STEAM_WORKSHOP_PATH_SIZE, "%s", downloads);
 #ifdef _WIN32
 	{
 		const char *program_files[] = { getenv("ProgramFiles(x86)"), getenv("ProgramFiles") };
@@ -748,7 +778,7 @@ static int libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
 		int length, named_count, other;
 
 		/* the root itself is a library (a setting may name a library folder as well) */
-		for (other = 0; other < count && strcmp(paths[other], roots[root]); other++)
+		for (other = 0; other < count && !same_library(paths[other], roots[root]); other++)
 			;
 		if (other == count && is_directory(roots[root]))
 			snprintf(paths[count++], STEAM_WORKSHOP_PATH_SIZE, "%s", roots[root]);
@@ -761,7 +791,7 @@ static int libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
 			named_count = steam_workshop_read_libraries(text, length, named, STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
 			for (index = 0; index < named_count && count < maximum; index++)
 			{
-				for (other = 0; other < count && strcmp(paths[other], named[index]); other++)
+				for (other = 0; other < count && !same_library(paths[other], named[index]); other++)
 					;
 				if (other == count && is_directory(named[index]))
 					snprintf(paths[count++], STEAM_WORKSHOP_PATH_SIZE, "%s", named[index]);
@@ -771,6 +801,11 @@ static int libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
 		free(text);
 	}
 	return count;
+}
+
+static int libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
+{
+	return collect_libraries(paths, maximum, 1);
 }
 
 int steam_workshop_libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
@@ -1095,7 +1130,7 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 /* ChupathingyCE 0b53ca82180a, GPL-3.0-or-later. Project Ark reads
  * installed MCC folders without importing them into the CE map list. */
 #ifdef _WIN64
-int steam_workshop_mcc_folder(const char *relative, char *path, unsigned long size)
+static int mcc_find_entry(const char *relative, char *path, unsigned long size, int (*matches)(const char *))
 {
 	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];
 	int count, library, result = 0;
@@ -1105,16 +1140,34 @@ int steam_workshop_mcc_folder(const char *relative, char *path, unsigned long si
 	paths = malloc(sizeof(*paths) * 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
 	if (!paths)
 		return 0;
-	count = libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+	count = collect_libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES, 0);
 	for (library = 0; library < count && !result; library++)
 	{
 		char install[STEAM_WORKSHOP_PATH_SIZE];
 
 		result = mcc_install_folder(paths[library], install, sizeof(install)) &&
-			resolve(install, relative, path, (unsigned)size) && is_directory(path);
+			resolve(install, relative, path, (unsigned)size) && matches(path);
 	}
 	free(paths);
 	return result;
+}
+
+int steam_workshop_mcc_folder(const char *relative, char *path, unsigned long size)
+{
+	return mcc_find_entry(relative, path, size, is_directory);
+}
+
+static int mcc_marker_present(const char *path)
+{
+	struct posix_file_information info;
+	return posix_stat(path, &info) == 0 && !(info.flags & _posix_file_is_directory) &&
+		(info.size_low || info.size_high);
+}
+
+int steam_workshop_reach_detected(void)
+{
+	char path[STEAM_WORKSHOP_PATH_SIZE];
+	return mcc_find_entry(STEAM_REACH_MARKER, path, sizeof(path), mcc_marker_present);
 }
 #endif
 

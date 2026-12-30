@@ -487,6 +487,13 @@ def test_library_list(tool, tmp_path):
     assert lists["path"] == ["/opt/user/.local/share/Steam", "D:\\SteamLibrary", '/with "quote"']
 
 
+def test_repeated_libraries_preserve_later_installs(tool, tmp_path):
+    path = tmp_path / "libraryfolders.vdf"
+    path.write_text('"path" "/first"\n' * 9 + '"path" "/second"\n')
+    _, lists = run(tool, "vdf", path)
+    assert lists["path"] == ["/first", "/second"]
+
+
 def make_map(folder, name):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / (name + ".map")).write_bytes(b"head" + bytes(100))
