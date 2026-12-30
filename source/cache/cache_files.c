@@ -1602,7 +1602,11 @@ boolean cache_files_map_present(
 	}
 	else if (family != _map_family_xbox)
 	{
+#ifdef HALO_BROWSER
 		int map_torrents_fetch(const char *level_name, unsigned long version, const char *files);
+#else
+		int map_torrents_fetch_revision(const char *name, unsigned long version);
+#endif
 		char path[256];
 
 		/* (ChupathingyCE: the host's version, which map_family_find then
@@ -1622,6 +1626,7 @@ boolean cache_files_map_present(
 		else if (!map_families_playable(why, sizeof(why)))
 		{
 			snprintf(message, sizeof(message), "The map %.63s is a %s map. %s", file, map_family_badge(family), why);
+			goto report;
 		}
 		/* port: the host's version of it, when the host says which: this
 		machine's own file, or another version's beside it, or for a name with
@@ -1654,16 +1659,24 @@ boolean cache_files_map_present(
 				int map_repo_file_refused(char const *path, char const *map_name, char *message, int size);
 				struct network_game_server *global_network_game_server_get(void);
 
-				if (global_network_game_server_get() || !map_family_find_version(family, file, version, path,
-					sizeof(path)) || !map_repo_file_refused(path, file, message, (int)sizeof(message)))
-#endif
+				if (!global_network_game_server_get())
 				{
-					return TRUE;
+					if (!map_family_find_version(family, file, version, path, sizeof(path)))
+					{
+						snprintf(message, sizeof(message), "Map %.63s became unavailable. Join again.", file);
+						goto report;
+					}
+					if (map_repo_file_refused(path, file, message, (int)sizeof(message)))
+					{
+						platform_log("map %s: refused by the map repository", map_name);
+						goto report;
+					}
 				}
-#ifdef HALO_GAME_BROWSER
-				platform_log("map %s: on Chupathingy maps' blacklist, the join given up", map_name);
 #endif
+				return TRUE;
 			}
+			/* A refused local map is not a missing map. Keep the diagnostic. */
+			goto report;
 		}
 		else if (family != _map_family_custom_edition && map_family_find(family, file, path, sizeof(path)))
 		{
@@ -1737,7 +1750,11 @@ boolean cache_files_map_present(
 			else
 #endif
 			/* A build without an offer must not interpret Ask as consent. */
+#ifdef HALO_BROWSER
 			if (map_download_automatic() && map_torrents_fetch(file, version, NULL))
+#else
+			if (map_download_automatic() && map_torrents_fetch_revision(file, version))
+#endif
 			{
 				snprintf(message, sizeof(message),
 					"The host's map %.63s is being downloaded (Join Game shows how it goes). Join again when it is there.",
@@ -1801,7 +1818,7 @@ boolean cache_files_map_present(
 			}
 		}
 	}
-#ifdef HALO_XBOX_CONSOLE
+#if defined(HALO_XBOX_CONSOLE) || defined(HALO_CUSTOM_EDITION)
 report:
 #endif
 	platform_log("map missing: %s", message);

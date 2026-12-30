@@ -682,6 +682,63 @@ int main(void) {
 ''')
 
 
+def test_ce_join_refusal_is_terminal(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    cache = function((ROOT / "source/cache/cache_files.c").read_text(encoding="utf-8"), "cache_files_map_present")
+    start = cache.index("map_family_set_game_version(map_name, version);")
+    end = cache.index("\n\t}\n\telse\n#endif", start)
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define HALO_GAME_BROWSER 1
+#define TRUE 1
+#define _map_family_custom_edition 1
+#define map_family_set_game_version(m,v) ((void)0)
+#define map_families_enabled() 1
+#define map_families_playable(w,n) (mode!=1)
+#define map_family_badge(f) "CE"
+#define map_family_kind(f) "CE"
+#define map_family_folder(f) "maps_ce"
+#define custom_edition_map_present(m,v,s,n) (mode!=5)
+#define map_family_find_version(f,b,v,p,n) (mode!=4)
+#define map_family_find(f,b,p,n) 0
+#define cache_files_ce_map_refused(m,w,n) (mode==2)
+#define platform_log(...) ((void)0)
+#define map_share_download_begin(m,v,s) (++attempts,0)
+#define map_archive_stock_name(f) 0
+#define map_download_possible(f) 1
+#define map_download_automatic() 1
+#define map_family_stock_need(...) ((void)0)
+static int mode, attempts, offers;
+struct network_game_server *global_network_game_server_get(void) { return NULL; }
+int map_repo_file_refused(const char *p,const char *m,char *s,int n) {
+    if (mode!=3) return 0;
+    snprintf(s,n,"blocked"); return 1;
+}
+void browser_screen_map_missing(const char *f,unsigned long v) { ++offers; }
+int map_torrents_fetch_revision(const char *f,unsigned long v) { assert(0); return 0; }
+static int join(void) {
+    char path[256],message[512]="",why[384]="invalid",file[]="trial",map_name[]="trial@ce";
+    int family=1;
+    unsigned long version=42;
+""" + cache[start:end] + r"""
+report:
+    if (mode==3) assert(!strcmp(message,"blocked"));
+    if (mode==4) assert(strstr(message,"unavailable"));
+    return 0;
+}
+int main(void) {
+    assert(join());
+    for(mode=1;mode<=4;mode++) assert(!join() && !attempts && !offers);
+    assert(!join() && attempts==1 && offers==1);
+    return 0;
+}
+""")
+
+
 def test_join_download_consent(tmp_path):
     from harness import function
     from test_hud_button_style import run_c
