@@ -8,7 +8,7 @@ build's pointers, which this build's Xbox addresses are not) */
 #pragma clang diagnostic ignored "-Wpointer-integer-compare"
 #pragma clang diagnostic ignored "-Wincompatible-pointer-types"
 #endif
-/* Append-only, bounded completion records in the player's existing directory.
+/* Bounded MCC1 completion records. Desktop commits replace the journal atomically.
  * A failed/partial append cannot destroy earlier records. Invalid tails are
  * reported and preserved, rather than overwriting a potentially useful save. */
 #ifndef HALO_MCC
@@ -144,6 +144,8 @@ unsigned mcc_progress_flags(long profile, char const *level)
     return flags;
 }
 
+static unsigned mcc_progress_revision;
+
 /* The stock selector updates every frame. Cache one selected mission for a
  * second, keyed by the full profile and level identity, including failed reads.
  * No widget or catalog pointer survives a selection or map change. */
@@ -152,19 +154,57 @@ unsigned mcc_progress_menu_flags(long profile, char const *level, unsigned long 
     static char selected[64];
     static long selected_profile = NONE;
     static unsigned long read_time;
-    static unsigned flags;
+    static unsigned flags, revision;
     if (profile == NONE || !mcc_progress_level(level)) return 0;
-    if (profile != selected_profile || strcmp(level, selected) || now - read_time >= 1000)
+    if (revision != mcc_progress_revision || profile != selected_profile || strcmp(level, selected) || now - read_time >= 1000)
     {
         flags = mcc_progress_flags(profile, level);
         strcpy(selected, level);
         selected_profile = profile;
+        revision = mcc_progress_revision;
         read_time = now;
     }
     return flags;
 }
 
 #ifdef MCC_ATOMIC_PROGRESS
+static void mcc_progress_merge(unsigned char *mission, unsigned char flags)
+{
+    uint32_t checksum;
+    unsigned i;
+    mission[68] |= flags;
+    checksum = mcc_progress_checksum(mission);
+    for (i = 0; i < 4; i++) mission[72 + i] = (unsigned char)(checksum >> (8 * i));
+}
+
+static int mcc_progress_order(void const *a, void const *b)
+{
+    return csstrcasecmp((char const *)*(unsigned char *const *)a + 4,
+                        (char const *)*(unsigned char *const *)b + 4);
+}
+
+/* Old journals used a separate slot for each difficulty. Only at capacity,
+ * and only after full validation, reclaim one redundant slot. Sort pointers
+ * so unrelated records remain byte-for-byte in their original positions. */
+static int mcc_progress_reclaim(unsigned char *data, unsigned char const *record)
+{
+    unsigned char **index = malloc(MCC_PROGRESS_MAX_RECORDS * sizeof(*index));
+    unsigned i;
+    if (!index) return FALSE;
+    for (i = 0; i < MCC_PROGRESS_MAX_RECORDS; ++i)
+        index[i] = data + i * MCC_PROGRESS_RECORD_BYTES;
+    qsort(index, MCC_PROGRESS_MAX_RECORDS, sizeof(*index), mcc_progress_order);
+    for (i = 1; i < MCC_PROGRESS_MAX_RECORDS; ++i)
+        if (!mcc_progress_order(index + i - 1, index + i))
+        {
+            mcc_progress_merge(index[i - 1], index[i][68]);
+            memcpy(index[i], record, MCC_PROGRESS_RECORD_BYTES);
+            break;
+        }
+    free(index);
+    return i < MCC_PROGRESS_MAX_RECORDS;
+}
+
 /* Keep the MCC1 format. Hold the profile companion lock through validation
  * and replacement so concurrent completions cannot erase one another. */
 static boolean mcc_progress_commit(char const *path, unsigned char const *record)
@@ -172,7 +212,7 @@ static boolean mcc_progress_commit(char const *path, unsigned char const *record
     char host[1024], lock_path[1032];
     posix_ulong capacity = MCC_PROGRESS_MAX_RECORDS * MCC_PROGRESS_RECORD_BYTES;
     posix_ulong size = 0, offset = 0;
-    unsigned char *data;
+    unsigned char *data, *mission = NULL;
     int lock, success = FALSE;
 
     platform_translate_path(path, host, sizeof(host));
@@ -184,18 +224,38 @@ static boolean mcc_progress_commit(char const *path, unsigned char const *record
     if (!data || posix_gear_read(host, data, capacity, &size) < 0) goto done;
     while (size - offset >= MCC_PROGRESS_RECORD_BYTES)
     {
-        unsigned char const *entry = data + offset;
+        unsigned char *entry = data + offset;
         if (!mcc_progress_valid(entry)) goto done;
-        if ((entry[68] & record[68]) && !csstrcasecmp((char const *)entry + 4, (char const *)record + 4))
+        if (!csstrcasecmp((char const *)entry + 4, (char const *)record + 4))
+        {
+            if (!mission || (entry[68] & record[68])) mission = entry;
+        }
+        offset += MCC_PROGRESS_RECORD_BYTES;
+    }
+    /* MCC1 already stores a difficulty mask. Only merge after validating
+     * the entire journal. Leave legacy duplicate entries and torn tails
+     * to the existing read and recovery rules. */
+    if (mission && offset == size)
+    {
+        /* Only skip a replay after checking for an interrupted append. */
+        if (mission[68] & record[68])
         {
             success = TRUE;
             goto done;
         }
-        offset += MCC_PROGRESS_RECORD_BYTES;
+        mcc_progress_merge(mission, record[68]);
+        success = posix_gear_replace(host, data, size);
+        goto done;
     }
-    /* A legacy torn append can only be completed by an earned record
+    if (offset == capacity)
+    {
+        if (mcc_progress_reclaim(data, record))
+            success = posix_gear_replace(host, data, size);
+        goto done;
+    }
+    /* A torn append can only be completed by an earned record
      * matching every surviving byte. Never discard a different tail. */
-    if (offset == capacity || memcmp(data + offset, record, size - offset)) goto done;
+    if (memcmp(data + offset, record, size - offset)) goto done;
     memcpy(data + offset, record, MCC_PROGRESS_RECORD_BYTES);
     success = posix_gear_replace(host, data, offset + MCC_PROGRESS_RECORD_BYTES);
 done:
@@ -242,6 +302,7 @@ void mcc_progress_complete(char const *level, short difficulty)
 {
     short player;
     long profile;
+    ++mcc_progress_revision; /* Refresh badges even on an immediate return to the selector. */
     for (player = 0; player < player_spawn_count && player < 4; player++)
     {
         profile = player_ui_get_active_player_profile_index(player);

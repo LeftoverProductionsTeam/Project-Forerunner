@@ -27,10 +27,11 @@ def run_c(tmp_path, code, journal=False):
     subprocess.run([str(binary)], check=True, timeout=10)
 
 
-def journal_source(tmp_path):
-    for i in range(3): (tmp_path/str(i)).mkdir()
+def journal_source(tmp_path, single=False):
+    if not single:
+        for i in range(3): (tmp_path/str(i)).mkdir()
     code = re.sub(r'^#include[^\n]*\n', '', (ROOT/'port/linux/game/mcc_progress.c').read_text(), flags=re.M)
-    return r'''
+    harness = r'''
 #include <assert.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -69,7 +70,10 @@ static int csstrcasecmp(const char *a,const char *b) {
  return tolower((unsigned char)*a)-tolower((unsigned char)*b);
 }
 static void error(int severity,const char *format,...) {(void)severity;(void)format;warnings++;}
-'''.replace('TEST_ROOT', json.dumps(tmp_path.as_posix())) + code
+'''
+    if single:
+        harness = harness.replace('"%s/%ld/",TEST_ROOT,profile', '"%s/",TEST_ROOT')
+    return harness.replace('TEST_ROOT', json.dumps(tmp_path.resolve().as_posix())) + code
 
 
 def test_completion_journal(tmp_path):
@@ -88,6 +92,7 @@ int main(void) {
  assert(mcc_progress_path(0,path)&&size(path)==76);
  mcc_progress_complete(a,1);assert(size(path)==76); /* replay is idempotent */
  profiles[1]=-1;mcc_progress_complete(a,3);
+ assert(size(path)==76); /* new difficulty uses the original mission mask */
  assert(mcc_progress_flags(0,a)==10&&mcc_progress_flags(1,a)==2);
  mcc_progress_complete(b,2);assert(mcc_progress_flags(0,b)==4&&mcc_progress_flags(0,a)==10);
  assert(!mcc_progress_flags(0,"levels\\a10\\a10"));
@@ -96,14 +101,14 @@ int main(void) {
  assert(!mcc_progress_save(-1,a,1));
  f=fopen(path,"ab");assert(f);fwrite("MCC1bad",1,7,f);fclose(f);
  assert(mcc_progress_flags(0,a)==10); /* prior good records survive a torn append */
- assert(!mcc_progress_save(0,a,2)&&size(path)==235);
- mcc_progress_complete(a,2);assert(warnings==1&&size(path)==235);
+ assert(!mcc_progress_save(0,a,2)&&size(path)==159);
+ mcc_progress_complete(a,2);assert(warnings==1&&size(path)==159);
  strcpy(original,path);strcpy(strrchr(original,'/')+1,"blam.sav");
  snprintf(renamed,sizeof(renamed),"%s/2/",TEST_ROOT);
  assert(mcc_progress_copy(original,renamed)); /* rename preserves even a damaged tail */
- strcat(renamed,"mcc_completed.dat");assert(size(renamed)==235&&size(path)==235);
+ strcat(renamed,"mcc_completed.dat");assert(size(renamed)==159&&size(path)==159);
  assert(!mcc_progress_copy(original,destination)); /* exclusive copy refuses an existing companion */
- assert(size(path)==235); /* failure cannot delete the original */
+ assert(size(path)==159); /* failure cannot delete the original */
  /* A checksum mismatch and unsupported version cannot manufacture badges. */
  assert(mcc_progress_path(1,path));f=fopen(path,"r+b");assert(f);fputc('X',f);fclose(f);
  assert(!mcc_progress_flags(1,a)&&!mcc_progress_save(1,a,1));
@@ -111,8 +116,43 @@ int main(void) {
  memcpy(record,"MCC1",4);strcpy((char*)record+4,a);record[68]=1;
  checksum=mcc_progress_checksum(record);for(i=0;i<4;i++)record[72+i]=(unsigned char)(checksum>>(8*i));
  for(i=0;i<4096;i++)assert(fwrite(record,1,76,f)==76);fclose(f);
- assert(mcc_progress_flags(1,a)==1&&!mcc_progress_save(1,a,2));
+ assert(mcc_progress_flags(1,a)==1);
+ assert(mcc_progress_save(1,a,2)&&mcc_progress_flags(1,a)==5);
+ assert(mcc_progress_save(1,a,1)&&mcc_progress_save(1,a,3));
+ assert(mcc_progress_flags(1,a)==15&&!mcc_progress_flags(1,b));
  assert(size(path)==4096*76);
+ assert(mcc_progress_save(1,b,2)&&mcc_progress_flags(1,b)==4);
+ assert(mcc_progress_flags(1,a)==15&&size(path)==4096*76);
+ /* Only the first and last records refer to the same mission. */
+ f=fopen(path,"wb");assert(f);
+ for(i=0;i<4096;i++){
+  memset(record+4,0,64);
+  if(i==0||i==4095)strcpy((char*)record+4,i?a:"mcc_maps\\ONE\\A10");
+  else snprintf((char*)record+4,64,"mcc_maps\\other\\%d",i);
+  record[68]=i==0?8:2;
+  checksum=mcc_progress_checksum(record);
+  {int j;for(j=0;j<4;j++)record[72+j]=(unsigned char)(checksum>>(8*j));}
+  assert(fwrite(record,1,76,f)==76);
+ }
+ fclose(f);
+ /* Never replace a damaged full journal or lose a win on failed commit. */
+ f=fopen(path,"r+b");assert(f&&!fseek(f,-1,SEEK_END));fputc(record[75]^1,f);fclose(f);
+ assert(!mcc_progress_save(1,b,2)&&!mcc_progress_flags(1,b));
+ f=fopen(path,"r+b");assert(f&&!fseek(f,-1,SEEK_END));assert(fgetc(f)==(record[75]^1));
+ assert(!fseek(f,-1,SEEK_END));fputc(record[75],f);fclose(f);
+#ifdef _WIN32
+ {
+  char temp[310];int lock;
+  snprintf(temp,sizeof(temp),"%s.new",path);
+  lock=posix_gear_lock(temp);assert(lock>=0);
+  assert(!mcc_progress_save(1,b,2)&&!mcc_progress_flags(1,b)&&mcc_progress_flags(1,a)==10);
+  posix_gear_unlock(lock);
+ }
+#endif
+ assert(mcc_progress_save(1,b,2)&&size(path)==4096*76);
+ assert(mcc_progress_flags(1,a)==10&&mcc_progress_flags(1,b)==4);
+ assert(!mcc_progress_save(1,"mcc_maps\\next\\a10",0));
+ assert(mcc_progress_flags(1,"mcc_maps\\other\\4094")==2&&size(path)==4096*76);
  /* Exercise native locking and failed replacement before replaying a torn win. */
  {
   int lock; char temp[310]; unsigned char saved[76],check[76];
@@ -142,6 +182,25 @@ int main(void) {
 '''.replace('TEST_ROOT', json.dumps(tmp_path.as_posix())), journal=True)
 
 
+def test_replayed_torn_completion(tmp_path):
+    run_c(tmp_path, journal_source(tmp_path, single=True) + r'''
+int main(void) {
+ const char *a="mcc_maps\\one\\a10",*b="mcc_maps\\two\\a10";
+ char path[300]; unsigned char record[76],pair[152]; FILE *f;
+ assert(mcc_progress_path(0,path) && mcc_progress_save(0,a,1));
+ f=fopen(path,"rb");assert(f&&fread(record,1,76,f)==76);fclose(f);
+ f=fopen(path,"ab");assert(f&&fwrite(record,1,71,f)==71);fclose(f);
+ /* An already earned difficulty must not hide an unfinished replay. */
+ assert(!mcc_progress_save(0,b,1));
+ assert(mcc_progress_save(0,a,1));
+ f=fopen(path,"rb");assert(f&&fread(pair,1,152,f)==152&&fgetc(f)==EOF);fclose(f);
+ assert(!memcmp(record,pair,76)&&!memcmp(record,pair+76,76));
+ assert(mcc_progress_save(0,b,1)&&mcc_progress_flags(0,b)==2);
+ return 0;
+}
+''', journal=True)
+
+
 def test_coop_guest_completion(tmp_path):
     from harness import function, read
     main = read('source/main/main.c')
@@ -157,19 +216,19 @@ static struct network_game {
     unsigned char mcc_content_sha256[32];
     long number_of_games_played;
 } session = {{"mcc_maps\\host\\one"}, {7}, 2};
-static int guest, test_difficulty=2, firefight;
+static int guest, test_difficulty=2, firefight, in_game=1, cooperative=1, extraction;
 static const char *test_loaded="mcc_maps\\host\\one";
 #define network_game_get_game() (&session)
 #define game_connection() guest
-#define network_coop_active() 1
-#define game_in_progress() 1
+#define network_coop_active() cooperative
+#define game_in_progress() in_game
 #define game_difficulty_level_get() test_difficulty
 #define mcc_cache_loaded_level() test_loaded
 #define mcc_cache_scenario_type() 0
 #define mcc_level_name(n) (!strncmp(n,"mcc_maps\\",9))
 #define mcc_identity_local_name(n) (guest ? "mcc_maps\\local\\one" : (n))
 #define stubbs_mode_active() 0
-#define extraction_owns_map() 0
+#define extraction_owns_map() extraction
 #define coop_enemies_firefight_active() 0
 #define coop_enemies_authored_round() firefight
 #define main_get_solo_level_from_name(name) NONE
@@ -193,6 +252,10 @@ int main(void) {
     main_coop_campaign_complete(won); /* still test_loaded under the wrong identity */
     assert(!mcc_progress_flags(0,test_loaded));
     test_loaded="mcc_maps\\local\\one";
+    /* A late packet during teardown or a mode change cannot grant credit. */
+    in_game=0;main_coop_campaign_complete(won);in_game=1;
+    cooperative=0;main_coop_campaign_complete(won);cooperative=1;
+    extraction=1;main_coop_campaign_complete(won);extraction=0;
     session.number_of_games_played++;
     main_coop_campaign_complete(won);
     session.number_of_games_played--;
@@ -207,8 +270,88 @@ int main(void) {
     main_coop_campaign_complete(won);
     assert(mcc_progress_flags(0,test_loaded)==4 && mcc_progress_flags(1,test_loaded)==4);
     assert(!mcc_progress_flags(0,session.map.name));
+    assert(mcc_progress_menu_flags(0,test_loaded,100)==4);
+    test_difficulty=3;
+    main_coop_campaign_complete(won); /* old difficulty cannot grant a new badge */
+    assert(mcc_progress_menu_flags(0,test_loaded,101)==4);
+    main_coop_campaign_complete(main_mcc_coop_completion_code());
+    assert(mcc_progress_menu_flags(0,test_loaded,102)==12);
+    assert(mcc_progress_flags(1,test_loaded)==12);
     return 0;
 }
-''')
+''', journal=True)
     for profile in ('0','1'):
         assert (tmp_path/profile/'mcc_completed.dat').stat().st_size == 76
+
+
+def test_completion_uses_loaded_package(tmp_path):
+    source = (ROOT / 'port/linux/game/mcc_main.c').read_text()
+    won = source[source.index('boolean mcc_main_campaign_won('):source.index('boolean mcc_main_map_completed(')]
+    run_c(tmp_path, journal_source(tmp_path, single=True) + r'''
+#include <assert.h>
+#include <string.h>
+#include <stddef.h>
+enum { _game_connection_network_server = 2, _game_connection_network_client };
+static int role, difficulty = 2, advances, lobby, ordered = 1;
+static int dedicated, resets;
+#define halo_server_mode() dedicated
+#define main_mcc_coop_completion_code() 0x4d123456L
+static void network_game_server_port_cooperative_won(const char *next, long credit) {
+    assert(dedicated && !next && credit == 0x4d123456L);
+    resets++;
+}
+static const char *loaded = "mcc_maps\\local_pack\\first";
+#define game_connection() role
+#define mcc_cache_tags_loaded() 1
+#define mcc_cache_scenario_type() 0
+#define mcc_cache_loaded_level() loaded
+#define mcc_maps_campaign_order(name) (ordered && !strcmp(name, loaded))
+#define game_difficulty_level_get() difficulty
+#define error(...) ((void)0)
+#define mcc_error_text(...) assert(0)
+#define display_error_text_deferred(...) assert(0)
+#define main_goto_main_menu() assert(0)
+#define main_disallow_persistent_storage() ((void)0)
+static int mcc_maps_next_mission(const char *name, char *next) {
+    assert(!strcmp(name, loaded)); strcpy(next, "second"); return 1;
+}
+static void main_set_map_name(const char *next) {assert(!strcmp(next,"second")); advances++;}
+static void mcc_ui_network_campaign_won(const char *next) {assert(!strcmp(next,"script")); lobby++;}
+''' + won + r'''
+int main(void) {
+    player_spawn_count = 1;
+    assert(!mcc_progress_menu_flags(0, loaded, 100));
+    assert(mcc_main_campaign_won(NULL));
+    assert(mcc_progress_menu_flags(0, loaded, 100) == 4);
+    difficulty = 3;
+    role = _game_connection_network_server;
+    assert(mcc_main_campaign_won("script"));
+    assert(mcc_progress_menu_flags(0, loaded, 101) == 12);
+    assert(!mcc_progress_menu_flags(0, "mcc_maps\\other_pack\\first", 101));
+    difficulty = 1;
+    role = _game_connection_network_client;
+    assert(mcc_main_campaign_won(NULL));
+    assert(mcc_progress_menu_flags(0, loaded, 102) == 12 && !warnings);
+    /* A guest's manifest preference must never trigger the local menu
+       while the host is advancing. No guest credit before the host packet. */
+    ordered = 0;
+    assert(mcc_main_campaign_won(NULL));
+    assert(mcc_main_campaign_won("script"));
+    role = 0;
+    assert(!mcc_main_campaign_won(NULL));
+    role = _game_connection_network_server;
+    assert(!mcc_main_campaign_won(NULL));
+    assert(mcc_progress_flags(0, loaded) == 12 && !warnings);
+    /* Dedicated rotation owns the next pick. Never advertise an interim
+       manifest or scripted map, pause for a host UI, or write a local badge. */
+    ordered = dedicated = 1;
+    assert(mcc_main_campaign_won(NULL));
+    assert(mcc_main_campaign_won("script"));
+    assert(resets == 2 && lobby == 1 && advances == 1);
+    assert(mcc_progress_flags(0, loaded) == 12 && !warnings);
+    loaded = NULL;
+    assert(!mcc_main_campaign_won(NULL));
+    assert(advances == 1 && lobby == 1);
+    return 0;
+}
+''', journal=True)
