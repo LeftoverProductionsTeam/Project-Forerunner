@@ -224,18 +224,19 @@ struct player_profile_runtime_globals player_profile_globals = { 0 };
 
 /* ---------- public code */
 
+static void player_profile_flush(void)
+{
+	if (!player_profile_globals.thread)
+		return;
+	thread_wait_for_exit(player_profile_globals.thread);
+	dispose_thread(player_profile_globals.thread);
+	player_profile_globals.thread = NULL;
+}
+
 void player_profiles_dispose(
 	void)
 {
-	if (player_profile_globals.thread)
-	{
-		error(
-			_error_silent,
-			"waiting for asynchronous player profile writes to finish...");
-		thread_wait_for_exit(player_profile_globals.thread);
-		dispose_thread(player_profile_globals.thread);
-		player_profile_globals.thread = NULL;
-	}
+	player_profile_flush();
 
 	csmemset(
 		&player_profile_globals,
@@ -566,6 +567,20 @@ void player_profile_save(
 	return;
 }
 
+/* Explicit UI actions must know the outcome before accepting edits.
+ * Drain any earlier campaign save before taking the saved-game mutex. */
+boolean player_profile_save_checked(long profile_index, struct player_profile const *profile)
+{
+	struct player_profile_write_request request;
+
+	if (profile_index == NONE || !profile)
+		return FALSE;
+	player_profile_flush();
+	request.player_profile_index = profile_index;
+	request.profile = *profile;
+	return player_profile_write_thread_proc(&request) == 0;
+}
+
 void player_profile_save_last_level_played(
 	short local_player_index)
 {
@@ -712,15 +727,7 @@ static boolean player_profile_read(
 
 	match_vassert("c:\\halo\\SOURCE\\saved games\\player_profile.c", 0x261, profile, "profile");
 
-	if (player_profile_globals.thread)
-	{
-		error(
-			_error_silent,
-			"waiting for asynchronous player profile io to finish...");
-		thread_wait_for_exit(player_profile_globals.thread);
-		dispose_thread(player_profile_globals.thread);
-		player_profile_globals.thread = NULL;
-	}
+	player_profile_flush();
 
 	if (TEST_FLAG(player_profile_index, _saved_game_file_index_valid_bit))
 	{
@@ -821,6 +828,7 @@ static unsigned long __stdcall player_profile_write_thread_proc(
 {
 	struct player_profile_write_request *request = input;
 	struct player_profile_file_block block = {0};
+	boolean written = FALSE;
 
 	match_vassert("c:\\halo\\SOURCE\\saved games\\player_profile.c", 0x2D7, input, "input");
 
@@ -834,7 +842,8 @@ static unsigned long __stdcall player_profile_write_thread_proc(
 		csmemcpy(&block.profile, profile, sizeof(struct player_profile));
 		saved_game_file_generate_checksum(&block.profile, sizeof(block.profile), &block.checksum);
 
-		if (!saved_game_file_write_player_profile(player_profile_index, &block))
+		written = saved_game_file_write_player_profile(player_profile_index, &block);
+		if (!written)
 		{
 			error(_error_silent, "failed to write player profile to file");
 		}
@@ -854,7 +863,7 @@ static unsigned long __stdcall player_profile_write_thread_proc(
 
 	error(_error_silent, "end player profile write");
 
-	return 0;
+	return written ? 0 : 1;
 }
 
 static void player_profile_create_default_profiles_on_disk(
@@ -912,15 +921,7 @@ static void player_profile_write(
 {
 	match_vassert("c:\\halo\\SOURCE\\saved games\\player_profile.c", 0x2C0, profile, "profile");
 
-	if (player_profile_globals.thread)
-	{
-		error(
-			_error_silent,
-			"waiting for asynchronous player profile io to finish...");
-		thread_wait_for_exit(player_profile_globals.thread);
-		dispose_thread(player_profile_globals.thread);
-		player_profile_globals.thread = NULL;
-	}
+	player_profile_flush();
 
 	player_profile_globals.write_request.player_profile_index = player_profile_index;
 	csmemcpy(

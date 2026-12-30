@@ -5621,10 +5621,15 @@ static boolean controls_page_accept(struct widget_instance *widget)
 
 	settings_each(screen_of(widget), setting_changed_save);
 	result = controls_save();
+	if (!result)
+		return campaign_fail();
 	if (controls_page.own_edit)
 	{
 		if (player_ui_edit_profile_is_dirty() && !profile_save_edited())
+		{
 			platform_log("menus: could not save the profile's changes");
+			return campaign_fail();
+		}
 		player_ui_end_editing_profile();
 		controls_page.own_edit = FALSE;
 	}

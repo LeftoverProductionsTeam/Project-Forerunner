@@ -515,6 +515,7 @@ def test_stock_campaign_profile_workers(tmp_path):
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "posix.h"
 typedef unsigned short word;
 #define FLAG(n) (1u<<(n))
@@ -525,7 +526,7 @@ typedef unsigned short word;
 #define csmemset memset
 #define error(...) ((void)0)
 ''' + threads[threads.index('enum\n{'):threads.index('boolean create_mutex(')] + function(threads,'get_thread_from_pool') + r'''
-struct player_profile { byte prefix[28]; unsigned char single_player_map_flags[10]; int player_name; };
+struct player_profile { byte prefix[28]; unsigned char single_player_map_flags[10]; int player_name, last_single_player_map_played; };
 struct player_profile_file_block { struct player_profile profile; byte checksum[512-sizeof(struct player_profile)]; };
 ''' + structure(profile,'player_profile_write_request') + structure(profile,'player_profile_runtime_globals') + r'''
 static struct player_profile_runtime_globals player_profile_globals;
@@ -569,8 +570,14 @@ static void verify(int slot, int first, int second, int third) {
     assert(posix_gear_read(paths[slot],block,sizeof(block),&n)==1 && n==512);
     assert(block[28]==first && block[29]==second && block[30]==third);
 }
-''' + '\n'.join(function(profile,n) for n in ('player_profile_write_thread_proc','player_profile_write',
+''' + '\n'.join(function(profile,n) for n in ('player_profile_flush','player_profile_write_thread_proc','player_profile_save_checked','player_profile_write',
         'player_profile_save_campaign_level_completed','player_profiles_dispose')) + r'''
+static struct { struct { long active_profile_index; struct player_profile profile; } local_players[1]; } player_ui_globals;
+#define player_ui_get_player1_last_used_profile_index() NONE
+#define player_profile_get(i,p) 0
+#define player_profiles_enumerate_available_to_local_player_index(...) abort()
+#define ustrncpy(...) abort()
+''' + function(read('source/interface/player_ui.c'),'player_ui_reset_campaign_progress') + r'''
 struct player_datum { int local_player_index, quit_out_of_game; };
 struct data_iterator { int next; };
 static struct player_datum roster[]={{0,0},{1,1},{-1,0},{2,0},{1,0}};
@@ -585,6 +592,12 @@ int main(int argc,char **argv) {
     assert(sizeof(struct player_profile_file_block)==512);
     if(argc==2) {
         verify(0,12,1,0);
+        verify(1,0,9,4);
+        player_ui_globals.local_players[0].active_profile_index=4;
+        player_ui_globals.local_players[0].profile.single_player_map_flags[0]=12;
+        assert(player_ui_reset_campaign_progress(1,NULL,0));
+        assert(!player_ui_globals.local_players[0].profile.single_player_map_flags[0]);
+        verify(0,0,0,0);
         verify(1,0,9,4);
         return 0;
     }
@@ -618,8 +631,12 @@ int main(int argc,char **argv) {
     lock=posix_gear_lock("slot0.sav.lock");
     assert(lock>=0);
     player_profile_save_campaign_level_completed(0,2);
+    player_ui_globals.local_players[0].active_profile_index=4;
+    player_ui_globals.local_players[0].profile=active[0];
+    assert(!player_ui_reset_campaign_progress(1,NULL,0));
+    assert(player_ui_globals.local_players[0].profile.single_player_map_flags[0]==12);
     posix_gear_unlock(lock);
-    assert(requests[0]==4);
+    assert(requests[0]==5);
     verify(0,12,1,0);
     return 0;
 }
@@ -633,3 +650,31 @@ int main(int argc,char **argv) {
                     str(ROOT/'port/windows/src/win32_files.c'), '-o', str(exe)], check=True, timeout=30)
     for args in ([], ['reopen']):
         subprocess.run([str(exe), *args], cwd=tmp_path, check=True, timeout=10)
+
+
+def test_controls_save_retry(tmp_path):
+    from harness import function, read
+    run_c(tmp_path, r'''
+#include <assert.h>
+typedef int boolean;
+#define FALSE 0
+struct widget_instance;
+static struct { int own_edit; } controls_page={1};
+static int config_ok,profile_ok,ended,errors;
+#define settings_each(...) ((void)0)
+#define controls_save() config_ok
+#define player_ui_edit_profile_is_dirty() 1
+#define profile_save_edited() profile_ok
+#define player_ui_end_editing_profile() (++ended)
+#define platform_log(...) ((void)0)
+#define campaign_fail() (++errors,0)
+''' + function(read('port/linux/game/menu_functions.c'),'controls_page_accept') + r'''
+int main(void) {
+    assert(!controls_page_accept(0) && controls_page.own_edit && !ended);
+    config_ok=1;
+    assert(!controls_page_accept(0) && controls_page.own_edit && !ended && errors==2);
+    profile_ok=1;
+    assert(controls_page_accept(0) && !controls_page.own_edit && ended==1);
+    return 0;
+}
+''')

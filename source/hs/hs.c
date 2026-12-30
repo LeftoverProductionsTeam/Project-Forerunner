@@ -16872,7 +16872,9 @@ static boolean hs_compile_and_evaluate_command(
 				(!text[3] || text[3] == ' ' || text[3] == '\t' || text[3] == '"' || text[3] == ')');
 			if (!player_ui_reset_campaign_progress(confirmed, wide_name, NUMBEROF(wide_name)))
 			{
-				console_warning("there is no profile to reset: make or choose one first");
+				console_warning(confirmed ?
+					"Campaign reset failed. Choose a writable profile and check save access." :
+					"there is no profile to reset: make or choose one first");
 				return FALSE;
 			}
 			for (length = 0; wide_name[length]; length++)

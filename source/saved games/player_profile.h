@@ -104,6 +104,7 @@ boolean player_profile_get_enclosing_directory_path(
 boolean player_profile_get(
 	long player_profile_index,
 	struct player_profile *profile);
+boolean player_profile_save_checked(long profile_index, struct player_profile const *profile);
 void player_profile_save(
 	long player_profile_index,
 	struct player_profile *profile);

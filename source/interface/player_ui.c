@@ -632,7 +632,8 @@ boolean player_ui_reset_campaign_progress(
 	{
 		csmemset(profile.single_player_map_flags, 0, sizeof(profile.single_player_map_flags));
 		profile.last_single_player_map_played = 0;
-		player_profile_save(profile_index, &profile);
+		if (!player_profile_save_checked(profile_index, &profile))
+			return FALSE;
 		if (active)
 			player_ui_globals.local_players[0].profile = profile;
 	}
@@ -1057,9 +1058,10 @@ boolean player_ui_save_profile(
 				error(_error_silent, "### WARNING: saving player profile even though it hasn't been changed");
 			}
 
-			player_profile_save(
+			if (!player_profile_save_checked(
 				player_ui_globals.edit_profile_index,
-				&player_ui_globals.edit_profile.current.player);
+				&player_ui_globals.edit_profile.current.player))
+				return FALSE;
 			/* port: a local player playing with the profile gets its
 			changes now (its button and stick layouts, sensitivity,
 			inversion), not when the profile is next chosen */
