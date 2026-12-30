@@ -181,7 +181,14 @@ static boolean recorded_animation_play(long ship,short path){return playing=depa
 static long recorded_animation_get_time_left(long ship){return 120;}
 static boolean recorded_animation_has_thread(long ship){return playing;}
 static int released;
-static void unit_exit_seat_end(long rider){if(rider==handles[1])released++;}
+static void unit_exit_seat_end(long rider){
+ if(rider==handles[1])released++;
+ if(rider==handles[0]){
+  CHECK(!ship_missing&&units[0].unit.player_index==NONE,"unsafe wreck ejection");
+  units[0].object.parent_object_index=NONE;units[0].unit.parent_seat_index=NONE;
+  riders--;released++;
+ }
+}
 static void unit_scripting_exit_vehicle(long rider){if(rider==handles[0])unloaded++;}
 static void object_delete(long ship){deleted++;}
 #include "children.inc"
@@ -461,6 +468,9 @@ int main(int argc,char **argv) {
   struct firefight_drop *d=&firefight.drop[1];
   boolean inbound=!strcmp(argv[1],"lost-inbound"),unloading=!strcmp(argv[1],"lost-unloading");
   boolean occupied=!strcmp(argv[1],"lost-occupied"),missing=!strcmp(argv[1],"lost-removed");
+  boolean crash=!strcmp(argv[1],"lost-crash"),player=!strcmp(argv[1],"lost-player");
+  boolean detached=!strcmp(argv[1],"lost-detached"),seat=!strcmp(argv[1],"lost-seat");
+  missing=missing||detached;
   CHECK(firefight_bind_groups(),"fixture group bindings");
   firefight.enabled=TRUE;firefight.phase=2;firefight.wave=firefight.wave_limit=1;
   firefight.unit_count=firefight.dispatched=1;firefight.units[0]=handles[0];
@@ -468,7 +478,7 @@ int main(int argc,char **argv) {
   self.object.up.k=1;units[0].object.parent_object_index=d->ship;
   units[0].unit.player_index=NONE;riders=1;
   CHECK(firefight_drop_update(0)&&d->phase==ff_inbound,"no arrival");
-  if(!inbound){
+  if(!inbound&&!crash&&!player&&!detached&&!seat){
    playing=0;hover=1;
    CHECK(firefight_drop_update(120)&&d->phase==ff_unloading&&unloaded==1,"no disembarkation");
    riders=0;units[0].object.parent_object_index=NONE;
@@ -477,15 +487,20 @@ int main(int argc,char **argv) {
     if(occupied)riders=1;
    }
   }
+  if(player)units[0].unit.player_index=owners[0];
+  if(seat)units[0].unit.parent_seat_index=NONE;
+  if(detached){units[0].object.parent_object_index=NONE;riders=0;}
   if(missing||inbound)ship_missing=TRUE;
   else self.object.damage_flags=FLAG(_object_dead_bit);
-  if(inbound||unloading||occupied){
+  if(inbound||player||seat||occupied){
    CHECK(!firefight_drop_update(inbound?1:122)&&firefight.phase==4&&!firefight.victory&&notices==1,
          "unconfirmed transfer did not report failure");
-   CHECK(!deleted,"removed an occupied or missing ship");
+   CHECK(!deleted&&!released,"removed an occupied or missing ship");
    return 0;
   }
   clock_tick=122;firefight_update();
+  CHECK(released==crash&&!riders&&units[0].object.parent_object_index==NONE,"wrong wreck release");
+  CHECK(!firefight.score,"transport destruction gave a free kill");
   CHECK(firefight.phase==2&&!d->phase&&deleted==!missing,"lost departure ended the wave or deleted a stale handle");
   CHECK(firefight.dispatched==1&&!firefight.queued&&firefight.unit_count==1&&firefight.units[0]==handles[0]
         &&!firefight.killed[0],"replaced or retired a deployed enemy");

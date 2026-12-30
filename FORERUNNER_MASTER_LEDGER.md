@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Firefight destroyed transport recovery
+
+Inbound and unloading wrecks release tracked AI via native seat exit. Already detached passengers keep their roster slots. The director deletes only empty wrecks and grants no synthetic kills. Occupied outbound wrecks, invalid seats, player riders and stale attached handles still fail safely. Win64 director compiled. Thirteen native fixture cases passed, including crash through final victory, detached survivors, paid returns and unsafe cleanup refusal. Seat placement, damage and remote replication require a linked gameplay test.
+
 ## Firefight director and airlift recovery
 
 Restored director extraction after the local campaign changes and included the actual final-wave respawn gate. Thirteen native fixture cases passed including paid spawn and quit after departure loss, final slot reuse, flight recovery, scripted scaling and Flood retry. Empty outbound loss preserves the squad. Unconfirmed inbound, unloading or occupied loss still aborts. Aircraft and player state are simulated here. Rendered multiplayer acceptance remains open.

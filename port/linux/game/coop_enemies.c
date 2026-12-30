@@ -1301,12 +1301,33 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 		/* port: post-deployment loss handling based on SutlabSol's OpenCE-Faber
 		firefight_spawner.c, AGPL-3.0-or-later
 		https://github.com/SutlabSol/OpenCE-Faber/commit/ea3c80fa521f4028e577f67472b980b92d5f45af
-		We seat real actors. Only an empty craft whose departure recording
-		started has finished delivery. Never replace its deployed squad. */
-		if (drop->phase != ff_outbound || ship == NONE || (vehicle && firefight_drop_has_riders(ship)))
+		Forerunner tracks real passengers. Keep their existing wave slots,
+		damage and kill attribution when the transport is destroyed. */
+		if (ship == NONE || drop->phase == ff_loading)
 			return FALSE;
+		if (drop->phase == ff_inbound || drop->phase == ff_unloading)
+		{
+			for (i = 0; i < firefight.unit_count; ++i)
+			{
+				long index = firefight.units[i];
+				struct unit_datum *rider = object_try_and_get_and_verify_type(index, _object_mask_biped);
+				if (!rider)
+				{
+					if (!firefight.killed[i]) return FALSE;
+					continue;
+				}
+				if (rider->object.parent_object_index != ship) continue;
+				/* Never dereference a vanished parent or force a player out. */
+				if (!vehicle || rider->unit.player_index != NONE || rider->unit.parent_seat_index == NONE)
+					return FALSE;
+				unit_exit_seat_end(index);
+			}
+		}
 		if (vehicle)
+		{
+			if (firefight_drop_has_riders(ship)) return FALSE;
 			object_delete(ship);
+		}
 		drop->phase = 0;
 		return TRUE;
 	}
