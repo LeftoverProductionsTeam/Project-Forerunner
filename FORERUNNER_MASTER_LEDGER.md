@@ -30,6 +30,14 @@ for player and gametype slots with both read-only states, rejecting changes
 of type or permission before storage callbacks. Storage was simulated.
 Rename compiled only. Same-type writable substitutions remain unverified.
 
+Working-tree playlist acceptance on base 94cf3207b8 (pending storage edits
+required). Win32 test_playlist_rename_rollback preserved the 4096-byte
+block and title on collision, refused index and refused export, then
+published successfully with simulated menu and export callbacks. Win64
+test_bound_playlist_rename passed both processes across restart, including
+conflicting changes, title and score readback, lock refusal and deletion.
+These isolated fixtures do not qualify installed menus or player renames.
+
 ## Host checkpoint notifications
 
 Win64 network code compiled. Three native fixtures passed repeated host
