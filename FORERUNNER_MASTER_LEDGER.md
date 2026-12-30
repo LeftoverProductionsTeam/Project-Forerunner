@@ -187,7 +187,7 @@ The 4 GiB build reservation exceeds the 10 GB cap. No installed acceptance added
 - Campaign [worker fallback](TEST_EVIDENCE.md#stock-profile-worker-recovery), [disk restart](TEST_EVIDENCE.md#stock-profile-disk-restart) and [checked writes](TEST_EVIDENCE.md#checked-profile-writes) passed with synthetic profiles. Installed Continue remains open.
 - [Forge import feedback](TEST_EVIDENCE.md#forge-import-feedback) and [credit retention](TEST_EVIDENCE.md#forge-credit-retention) passed native fixtures. In-game save remains open.
 - Native LAN consent and cache refusal fixtures passed. [CE legacy rejoin](TEST_EVIDENCE.md#ce-legacy-rejoin) passed in simulation. Verify installed wrong-revision replacement and automatic rejoin next.
-- C-001 awaits a mixed metal/ice cache. Win64 aimed material probe compiled.
+- C-001 native Play and revision passed. Spark CONTAMINATION.md (2026-12-30), private 1f1069bb and installed Forerunner SHA-256 400da259a371 verified against Latest. Zanzibar sign bac53c04 and changed artwork b20ece8c both loaded, spawned and stopped in local CE Slayer. Each compiled cache had 12 ice and 12 metal_thin triangles across 336 collision samples. Visual alignment and live surface impacts remain open. Win64 aimed material probe compiled.
 
 ## Installed CE provider 0014
 
