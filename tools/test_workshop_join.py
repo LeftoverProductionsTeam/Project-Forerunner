@@ -283,7 +283,7 @@ enum { FALSE, TRUE, NONE=-1, _offer_none=0, _map_family_custom_edition=1,
 struct network_invite_advertisement {const char *map_name; unsigned long map_version;};
 static struct network_invite_advertisement ad={"sneak",42};
 static int available, joins, offers, errors, probes, installed, listed, can_fetch=1;
-static unsigned long requested;
+static unsigned long requested, probed;
 static struct {
  int connecting_map_checked,connecting_after_download,connecting,active,offer,rejoin_pending;
  unsigned long offer_version,ce_map_time,connecting_time;
@@ -297,7 +297,7 @@ static struct {
 #define ui_map_list_family_present(f,n) listed
 #define map_archive_stock_name(n) 0
 #define map_download_possible(n) can_fetch
-#define map_family_probe_version(f,n,v,p,s) (++probes, installed)
+#define map_family_probe_version(f,n,v,p,s) (++probes, probed=(v), installed)
 #define map_family_asked_host_gives_up(...) 0
 #define map_family_folder(f) "maps_ce"
 #define JOIN_REASON_MAP_MISSING "%s"
@@ -342,9 +342,10 @@ int main(void){
  /* A matching side-by-side revision may not yet be indexed in the menu. */
  finished(); listed=0; installed=1; wait_for_host();
  assert(joins==3 && offers==4 && probes==8);
- /* An unversioned host still uses ordinary catalog presence. */
- finished(); listed=1; ad.map_version=0; wait_for_host();
+ /* With no version after a rotation to a different map, use the catalog. */
+ finished(); listed=1; ad.map_name="other"; ad.map_version=0; wait_for_host();
  assert(joins==4 && offers==4 && probes==8);
+ ad.map_name="Sneak";
  /* First join must check the actual revision even before a download. */
  browser_screen.connecting_map_checked=0; ad.map_version=43; installed=0; wait_for_host();
  assert(joins==4 && offers==5 && requested==43 && probes==9);
@@ -361,6 +362,15 @@ int main(void){
  wait_for_host();
  assert(!browser_screen.connecting && !browser_screen.connecting_after_download);
  assert(joins==6 && offers==5 && probes==12);
+ /* An unversioned reply must not bypass a removed or replaced file. */
+ finished(); ad.map_version=0; wait_for_host();
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==13 && probed==42);
+ finished(); browser_screen.offer_version=0; wait_for_host();
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==14 && probed==0);
+ finished(); listed=0; installed=1; wait_for_host();
+ assert(joins==7 && offers==5 && probes==15 && probed==42);
+ finished(); browser_screen.offer_version=0; wait_for_host();
+ assert(joins==8 && offers==5 && probes==16 && probed==0);
  return 0;
 }
 """)

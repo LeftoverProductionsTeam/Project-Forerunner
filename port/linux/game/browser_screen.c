@@ -2190,14 +2190,16 @@ static void wait_for_host(
 				 * or one present only under its hash-suffixed filename. */
 				boolean same_file = browser_screen.connecting_after_download &&
 					!csstrcasecmp(file, browser_screen.offer_file);
-				if (same_file && !advertisement.map_version) present = TRUE;
-				if (advertisement.map_version)
+				/* A host may stop advertising a version during transfer.
+				 * Recheck the requested revision, or the file itself for legacy hosts. */
+				if (advertisement.map_version || same_file)
 				{
 					char path[256];
-					present = map_family_probe_version(family, file, advertisement.map_version, path, sizeof(path));
+					unsigned long revision = advertisement.map_version ? advertisement.map_version : browser_screen.offer_version;
+					present = map_family_probe_version(family, file, revision, path, sizeof(path));
 					/* A finished transfer may no longer be discoverable. Avoid both
 					 * joining on a stale listing and repeating the same transfer. */
-					if (!present && same_file && advertisement.map_version == browser_screen.offer_version)
+					if (!present && same_file && revision == browser_screen.offer_version)
 					{
 						browser_screen.connecting_after_download = FALSE;
 						browser_screen.connecting = FALSE;
