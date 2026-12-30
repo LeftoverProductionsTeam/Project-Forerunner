@@ -330,6 +330,20 @@ int posix_seek(int descriptor, posix_long offset_low, posix_long offset_high, in
 
 int posix_truncate(int descriptor, posix_ulong size_low, posix_ulong size_high)
 {
+#ifdef _WIN64
+	/* A new map slot may be hundreds of MiB. Let the filesystem extend
+	 * EOF without a synchronous CRT loop writing zeros. This preserves
+	 * the file pointer and leaves valid-data length under OS control. */
+	if (size_low || size_high)
+	{
+		FILE_END_OF_FILE_INFO end;
+		HANDLE handle = (HANDLE)_get_osfhandle(descriptor);
+		end.EndOfFile.QuadPart = (LONGLONG)(((unsigned long long)size_high << 32) | size_low);
+		if (handle != INVALID_HANDLE_VALUE &&
+			SetFileInformationByHandle(handle, FileEndOfFileInfo, &end, sizeof(end)))
+			return 0;
+	}
+#endif
 	errno_t error = _chsize_s(descriptor, (long long)(((unsigned long long)size_high << 32) | size_low));
 
 	if (error)

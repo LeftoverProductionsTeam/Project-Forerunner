@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Win64 cache file sizing
+
+Linked the Windows file implementation and exercised a disposable file under the shared guard. Extension to 1 MiB returned zero bytes in the new region. Shrinking preserved the prefix and file position, then truncation to zero passed. No gameplay timing claim.
+
 ## Windows map queue recovery
 
 Win64 main and both cache units compiled. Eight native mocked copy cases passed, including releasing a failed Chill Out preload and starting the queued Blood Gulch copy, deferred allocation, completion ordering and failed final writes. The CE revision verdict fixture also passed. Installed map switching and disk timing remain unverified.
