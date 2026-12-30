@@ -34,6 +34,15 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Halo 2 campaign file selection
+
+Win64 h2_cache.c compiled. Ten native picker checks used renamed copies
+of the first 2048 bytes of five installed MCC maps and synthetic version 8
+equivalents. Mainmenu, shared and single_player_shared stopped before
+cache opening. 01b_spacestation and Lockout reached the open stub. All
+remained recognizable to the resource loader. Full campaign loading and
+the installed picker remain unverified.
+
 ## Steam discovery without CE setup
 
 Windows Workshop unit compiled. Native search fixture using the configured D:/Games/SteamLibrary and Windows file attributes found the installed CE maps folder and nonempty Reach marker without requesting CE setup. Missing folders and directory markers failed. Repeated library paths differing by ASCII case and slash direction preserved the later distinct entry with only two slots. Marker detection does not imply playable Reach support.

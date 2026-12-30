@@ -359,20 +359,20 @@ H2_ALIGN static void why_set(
 	}
 }
 
+static char const *const h2_resource_names[H2_RESOURCE_FILES] = { NULL, "mainmenu", "shared", "single_player_shared" };
+
 H2_ALIGN static FILE *resource_file(
 	struct h2_cache *cache,
 	unsigned long selector)
 {
-	static char const *const names[H2_RESOURCE_FILES] = { NULL, "mainmenu", "shared", "single_player_shared" };
-
 	if (selector >= H2_RESOURCE_FILES)
 		return NULL;
-	if (!cache->files[selector] && !cache->file_tried[selector] && names[selector])
+	if (!cache->files[selector] && !cache->file_tried[selector] && h2_resource_names[selector])
 	{
 		char path[H2_CACHE_NAME_SIZE + 64];
 
 		cache->file_tried[selector] = TRUE;
-		snprintf(path, sizeof(path), "%s%s.map", cache->directory, names[selector]);
+		snprintf(path, sizeof(path), "%s%s.map", cache->directory, h2_resource_names[selector]);
 		/* (a shared map is used only if it is one) */
 		if (h2_cache_file_is_halo2(path))
 		{
@@ -388,29 +388,48 @@ H2_ALIGN static FILE *resource_file(
 
 /* ---------- public code */
 
-H2_ALIGN boolean h2_cache_file_is_halo2(
-	char const *path)
+static boolean h2_support_scenario(char const *scenario)
+{
+	return !_strnicmp(scenario, "scenarios\\shared\\", sizeof("scenarios\\shared\\") - 1) ||
+		!_stricmp(scenario, "scenarios\\ui\\mainmenu\\mainmenu");
+}
+
+/* The picker can reject renamed support files before expanding MCC chunks.
+ * Resource loading still needs to recognize these as Halo 2 containers. */
+H2_ALIGN static boolean h2_probe_header(char const *path, boolean *support)
 {
 	unsigned char header[8];
 	FILE *file = fopen(path, "rb");
 	boolean result = FALSE;
-
+	if (support) *support = FALSE;
 	if (file)
 	{
-		unsigned char more[0x100];
-
-		result = fread(header, 1, sizeof(header), file) == sizeof(header) &&
-			read_le32(header) == H2_HEADER_SIGNATURE &&
-			(read_le32(header + 4) == H2_CACHE_VERSION ||
-				/* (MCC's Halo 2, version 13: its scenario's path at 0xD0, as
-				Halo 3's version 13 maps have theirs elsewhere) */
-				(read_le32(header + 4) == H2_MCC_CACHE_VERSION &&
-					fseek(file, 0xD0, SEEK_SET) == 0 && fread(more, 1, 10, file) == 10 &&
-					!memcmp(more, "scenarios\\", 10)));
+		if (fread(header, 1, sizeof(header), file) == sizeof(header) && read_le32(header) == H2_HEADER_SIGNATURE)
+		{
+			unsigned long version = read_le32(header + 4);
+			result = version == H2_CACHE_VERSION;
+			if (version == H2_MCC_CACHE_VERSION || (result && support))
+			{
+				char scenario[H2_CACHE_NAME_SIZE];
+				long offset = result ? 0x1bc : 0xd0;
+				size_t need = support ? sizeof(scenario) - 1 : 10;
+				size_t got = fseek(file, offset, SEEK_SET) ? 0 : fread(scenario, 1, need, file);
+				scenario[got] = 0;
+				if (!result)
+					result = got >= 10 && !memcmp(scenario, "scenarios\\", 10);
+				if (result && support)
+					*support = h2_support_scenario(scenario);
+			}
+		}
 		fclose(file);
 	}
-
 	return result;
+}
+
+H2_ALIGN boolean h2_cache_file_is_halo2(
+	char const *path)
+{
+	return h2_probe_header(path, NULL);
 }
 
 H2_ALIGN boolean h2_cache_file_is_mcc(
@@ -3491,10 +3510,21 @@ static int inspect_level(struct h2_cache *cache, char const *path, char *summary
 	struct h2_cache_tag scenario;
 	long i, count;
 	char why[H2_CACHE_WHY_SIZE] = "";
+	/* Recheck the opened cache in case the selection changed. */
+	if (h2_support_scenario(h2_cache_scenario_path(cache)))
+	{
+		if (summary)
+			snprintf(summary, capacity, "This is a support file.\nChoose a campaign or multiplayer level.");
+		fprintf(stderr, "Halo 2 support scenario in %s.\n", path);
+		h2_cache_close(cache);
+		return 0;
+	}
 	count = h2_cache_structure_count(cache);
 	if (!h2_cache_tag_get(cache, h2_cache_scenario_tag(cache), &scenario) ||
 		scenario.group_tag != 'scnr' || count <= 0 || count > 32)
 	{
+		if (summary)
+			snprintf(summary, capacity, "No playable scenario or BSP list.\nChoose a campaign or multiplayer level.");
 		fprintf(stderr, "No playable Halo 2 scenario and BSP list in %s.\n", path);
 		h2_cache_close(cache);
 		return 0;
@@ -3502,7 +3532,7 @@ static int inspect_level(struct h2_cache *cache, char const *path, char *summary
 	/* Picker reads metadata only. Full BSP verification is an offline command. */
 	if (summary)
 	{
-		snprintf(summary, capacity, "%s (%s)\n%ld structure BSP%s, %ld tags.\nInspection only. Halo 2 gameplay is unavailable.",
+		snprintf(summary, capacity, "%s (%s)\n%ld structure BSP%s, %ld tags.\nInspection only. For play, select Halo 2 with a matching Ark map set.",
 			h2_cache_name(cache), h2_cache_is_mcc(cache) ? "MCC" : "Xbox", count, count == 1 ? "" : "s", h2_cache_tag_count(cache));
 		h2_cache_close(cache);
 		return 1;
@@ -3561,6 +3591,7 @@ int halo2_check_map(char const *path, char *summary, size_t capacity)
 	char directory[H2_CACHE_NAME_SIZE], name[H2_CACHE_NAME_SIZE], why[H2_CACHE_WHY_SIZE] = "";
 	struct h2_cache *cache;
 	size_t cut = strlen(path), length = cut;
+	boolean support;
 
 	if (length >= 4 && (!_stricmp(path + length - 4, ".iso") ||
 		(length >= 5 && !_stricmp(path + length - 5, ".xiso"))))
@@ -3568,11 +3599,13 @@ int halo2_check_map(char const *path, char *summary, size_t capacity)
 		struct disc_check check = { path, summary == NULL, 0, 0 };
 		if (!xiso_visit_maps(path, disc_map, &check) || !(check.solo + check.multi))
 		{
+			if (summary)
+				snprintf(summary, capacity, "No Halo 2 levels found.\nChoose a readable Xbox game disc image.");
 			fprintf(stderr, "Cannot read a Halo 2 Xbox disc with campaign or multiplayer levels.\n");
 			return 0;
 		}
 		if (summary)
-			snprintf(summary, capacity, "Original Xbox disc\n%d campaign and %d multiplayer map headers.\nInspection only. Halo 2 gameplay is unavailable.",
+			snprintf(summary, capacity, "Original Xbox disc\n%d campaign and %d multiplayer map headers.\nInspection only. Ark needs a map folder to play.",
 				check.solo, check.multi);
 		else
 			printf("Halo 2 Xbox disc | %d campaign | %d multiplayer\n", check.solo, check.multi);
@@ -3582,11 +3615,16 @@ int halo2_check_map(char const *path, char *summary, size_t capacity)
 		--cut;
 	if (length >= sizeof(directory) || length <= cut + 4 || _stricmp(path + length - 4, ".map"))
 	{
+		if (summary)
+			snprintf(summary, capacity, length >= sizeof(directory) ?
+				"Map path too long. Choose a shorter path." : "Choose a .map, .iso or .xiso file.");
 		fprintf(stderr, "Specify a Halo 2 .map file with a path under %d characters.\n", H2_CACHE_NAME_SIZE);
 		return 0;
 	}
-	if (!h2_cache_file_is_halo2(path))
+	if (!h2_probe_header(path, &support))
 	{
+		if (summary)
+			snprintf(summary, capacity, "Cannot read a Halo 2 map header.\nChoose a complete Xbox or MCC map.");
 		fprintf(stderr, "Cannot read a Halo 2 Xbox or MCC header from %s.\n", path);
 		return 0;
 	}
@@ -3594,9 +3632,22 @@ int halo2_check_map(char const *path, char *summary, size_t capacity)
 	directory[cut] = 0;
 	memcpy(name, path + cut, length - cut - 4);
 	name[length - cut - 4] = 0;
+	/* Resource caches can contain scenario data without being playable levels. */
+	for (int i = 1; i < H2_RESOURCE_FILES; ++i)
+		if (support || (h2_resource_names[i] && !_stricmp(name, h2_resource_names[i])))
+		{
+			if (summary)
+				snprintf(summary, capacity, "%s.map is a support file.\nChoose a campaign or multiplayer level.", name);
+			fprintf(stderr, "Halo 2 support file, not a playable level: %s.\n", path);
+			return 0;
+		}
 	cache = h2_cache_open_own(directory, name, why, sizeof(why));
 	if (!cache)
 	{
+		if (summary)
+			snprintf(summary, capacity, "Map could not open (%s).\n%s", *why ? why : "read error",
+				strstr(why, "out of memory") ? "Try again when memory is available." :
+				"Check the level and its matching shared files.");
 		fprintf(stderr, "Halo 2 cache could not open %s. %s\n", path, why);
 		return 0;
 	}
