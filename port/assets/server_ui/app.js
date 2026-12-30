@@ -623,14 +623,39 @@ function engineOf(base, builtin) {
 // the schema's fields for a base gametype (every engine's and its own's);
 // table: where a file keeps the key (the schema's, else universal or the
 // engine's own)
-function gametypeFields(schema, base, builtin) {
+function gametypeFields(schema, base, builtin, values = {}) {
   const engine = engineOf(base, builtin);
   return (schema && Array.isArray(schema.fields) ? schema.fields : [])
     .filter((field) => field.engine === 'all' || field.engine === engine)
-    .filter((field) => (!field.key.startsWith('infection_') || base === 'infection') &&
-      (!field.key.startsWith('gun_game_') || base === 'gun_game'))
+    .filter((field) => {
+      if (field.key === 'teams') return engine !== 'ctf' && base !== 'infection' && base !== 'gun_game';
+      if (field.key === 'force_team_spawns') {
+        return engine !== 'ctf' && base !== 'gun_game' && (values.universal?.teams !== false || base === 'infection');
+      }
+      return (!field.key.startsWith('infection_') || base === 'infection') &&
+        (!field.key.startsWith('gun_game_') || base === 'gun_game');
+    })
     .map((field) => ({ ...field, table: field.table || (field.engine === 'all' ? 'universal' : field.engine),
       choices: Array.isArray(field.choices) ? field.choices : null }));
+}
+
+// Keep stale overrides visible after switching bases. Only an explicit
+// reset may remove them from the owner's file.
+function gametypeConflicts(base, builtin, values) {
+  const conflicts = [];
+  const teams = values.universal?.teams;
+  const ctf = engineOf(base, builtin) === 'ctf';
+  if (((base === 'infection' || ctf) && teams === false) || (base === 'gun_game' && teams === true))
+    conflicts.push(['universal', 'teams']);
+  if (values.options?.force_team_spawns === true &&
+      (base === 'gun_game' || (!ctf && base !== 'infection' && teams === false)))
+    conflicts.push(['options', 'force_team_spawns']);
+  for (const key of Object.keys(values.slayer || {})) {
+    if ((key.startsWith('infection_') && base !== 'infection') ||
+        (key.startsWith('gun_game_') && base !== 'gun_game'))
+      conflicts.push(['slayer', key]);
+  }
+  return conflicts;
 }
 
 // a control's text as a field's value (undefined: the base's)
@@ -1091,13 +1116,16 @@ function startPage(root) {
   }
 
   // a control's change goes into the text, the rest of the text as it was
+  let gametypeLayout;
+  const layoutOf = (parsed) => JSON.stringify([parsed.values[''].base, parsed.values.universal?.teams,
+    gametypeConflicts(parsed.values[''].base, page.gametypes.builtin, parsed.values), !!parsed.errors.length]);
   function renderGametypeForm() {
     const parsed = parseToml($('gametype-text').value);
     const top = parsed.values[''];
     const disabled = !roleAtLeast(page.role, 'admin');
     const change = (table, key, value) => {
       $('gametype-text').value = setTomlValue($('gametype-text').value, table, key, value);
-      if (key === 'base') renderGametypeForm();
+      if (key === 'base' || key === 'teams') renderGametypeForm();
       else showTomlErrors();
     };
     const control = (tag, props, children, table, key, field) => h(tag, { ...props, disabled, attrs: { 'data-table': table, 'data-key': key },
@@ -1106,7 +1134,20 @@ function startPage(root) {
       h('label', {}, ['Base', control('select', {}, builtinNames(page.gametypes.builtin).map((name) => option(name, name, name === top.base)), '', 'base')]),
       h('label', {}, ['Name', control('input', { value: top.name || '', maxLength: 11 }, [], '', 'name')]),
     ])];
-    const fields = gametypeFields(page.gametypes.schema, top.base, page.gametypes.builtin);
+    gametypeLayout = layoutOf(parsed);
+    const fields = gametypeFields(page.gametypes.schema, top.base, page.gametypes.builtin, parsed.values);
+    const conflicts = gametypeConflicts(top.base, page.gametypes.builtin, parsed.values);
+    if (conflicts.length) {
+      groups.push(h('fieldset', {}, [h('legend', { text: 'Incompatible overrides' }),
+        ...conflicts.map(([table, key]) => h('button', {
+          type: 'button', disabled: disabled || parsed.errors.length > 0,
+          text: 'Remove ' + table + '.' + key,
+          listen: { click: () => {
+            $('gametype-text').value = setTomlValue($('gametype-text').value, table, key, undefined);
+            renderGametypeForm();
+          } },
+        }))]));
+    }
     for (const table of new Set(fields.map((field) => field.table))) {
       const values = parsed.values[table] || {};
       groups.push(h('fieldset', {}, [h('legend', { text: `[${table}]` }), ...fields.filter((field) => field.table === table).map((field) => {
@@ -1128,11 +1169,11 @@ function startPage(root) {
   // the text typed: the form follows it
   listen('gametype-text', 'input', () => {
     const parsed = showTomlErrors();
-    if (parsed.errors.length) return;
-    if ($('gametype-form').querySelector('[data-key="base"]').value !== parsed.values[''].base) {
+    if (layoutOf(parsed) !== gametypeLayout) {
       renderGametypeForm();
       return;
     }
+    if (parsed.errors.length) return;
     for (const node of $('gametype-form').querySelectorAll('[data-key]:not([data-key="base"])')) {
       const value = (parsed.values[node.getAttribute('data-table')] || {})[node.getAttribute('data-key')];
       node.value = value === undefined ? '' : String(value);
@@ -1642,7 +1683,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rulesText, mapToken, makeEntry, rotationMaps, coopRules, makeCoopEntry, rotationMove, rotationRemove, rotationInsert,
     rotationReplace, rotationRequest, rotationGametypeOptions, markRejected, settingControl,
     settingsChanges, settingValue, normalizeSetting, settingEditable, settingRole, OWNER_SETTINGS, parseToml, setTomlValue,
-    formatTomlValue, engineOf, builtinNames, gametypeFields, fieldValue, newGametypeText, titleOf, playBody,
+    formatTomlValue, engineOf, builtinNames, gametypeFields, gametypeConflicts, fieldValue, newGametypeText, titleOf, playBody,
     commandsFromHelp, complete, historyStep, h, setDocument, createLive,
   };
 } else {

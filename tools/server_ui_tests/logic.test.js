@@ -489,3 +489,27 @@ test('elements are made without HTML, and no style or handler attribute gets in'
   const list = app.h('ul', {}, [app.h('li', { text: 'a' }), null, false, 'b', 3]);
   assert.deepStrictEqual(list.childNodes.map((child) => child.textContent), ['a', 'b', '3']);
 });
+
+test('dedicated preset switches expose incompatible rules without deleting them', () => {
+  const schema = { fields: [
+    { key: 'teams', engine: 'all' }, { key: 'force_team_spawns', engine: 'all', table: 'options' },
+    { key: 'infection_countdown', engine: 'slayer' }, { key: 'gun_game_order', engine: 'slayer' },
+  ] };
+  const keys = (base, values) => app.gametypeFields(schema, base, [], values).map((x) => x.key);
+  assert.deepStrictEqual(keys('infection'), ['force_team_spawns', 'infection_countdown']);
+  assert.deepStrictEqual(keys('gun_game'), ['gun_game_order']);
+  assert.deepStrictEqual(keys('ctf'), []);
+  assert.deepStrictEqual(keys('team_slayer', { universal: { teams: false } }), ['teams']);
+  let text = 'base = "infection"\n[universal]\nteams = true\n[options]\nforce_team_spawns = true\n[slayer]\ninfection_countdown = 0\n# retain\nno_death_bonus = true\n';
+  text = app.setTomlValue(text, '', 'base', 'gun_game');
+  const before = text;
+  const conflicts = app.gametypeConflicts('gun_game', [], app.parseToml(text).values);
+  assert.deepStrictEqual(conflicts, [['universal', 'teams'], ['options', 'force_team_spawns'], ['slayer', 'infection_countdown']]);
+  assert.strictEqual(text, before);
+  for (const [table, key] of conflicts) text = app.setTomlValue(text, table, key, undefined);
+  assert.deepStrictEqual(app.gametypeConflicts('gun_game', [], app.parseToml(text).values), []);
+  assert.ok(text.includes('# retain\nno_death_bonus = true'));
+  assert.deepStrictEqual(app.gametypeConflicts('infection', [], {
+    universal: { teams: false }, slayer: { gun_game_order: 'random' },
+  }), [['universal', 'teams'], ['slayer', 'gun_game_order']]);
+});

@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Embedded server editor mode switches
+
+The web form respects fixed teams for Infection, Gun Game and CTF. It offers explicit removal for incompatible specialized overrides after a base change and refreshes on raw TOML edits. All 28 logic tests passed. A separate simulated document check exercised Infection to Gun Game, malformed text, recovery and removal through the actual form handlers. Installed browser session pending.
+
 ## Dedicated lobby CE revision recovery
 
 The embedded --server director retains the admitted CE wire name and version for the once-per-second lobby check and preserves the exact rotation level for recovery. The Win64 desktop object contained the director and lobby recovery code. Seven native lobby cases and six fault controls passed, including same-name revision changes and MCC pending checks. Live multiplayer rotation remains unverified. Separate HALO_SERVER builds exclude this director.
