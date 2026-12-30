@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Survival refund and reissue
+
+Native harness cases survival-refund-win and survival-refund-loss passed against the Firefight lobby decision and Extraction gear code. Both held the lobby through a failed refund retry, returned once after storage recovered, restored the original weapon ID and issued seven loaded rounds next match. Guarded batch 3.36 s, peak commit 131.3 MiB. Fixture storage and units only. Installed gameplay and authenticated restart remain open.
+
 ## Survival lobby settlement
 
 Both final outcomes wait for connected players' loss and cancellation retries. A storage outage can delay automatic lobby return until recovery or disconnect. Win64 extraction compiled. Six native Survival cases passed, including failure before loss persistence, recovery without a reward, departure, normal defeat, victory retry and restore. Real online storage and lobby transitions remain open.

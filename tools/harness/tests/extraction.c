@@ -769,6 +769,9 @@ static short medical_markers(short local) {medical_draws=medical_traces=0;hud_re
 
 #include "survival_notices.inc"
 #include "firefight_objectives.inc"
+static int lobby_transitions;
+static void main_won_map(void) {lobby_transitions++;}
+#include "survival_lobby.inc"
 #include "resupply.inc"
 #include "evacuation.inc"
 static void advance(short count) { while(count--) { tick++; extraction_update();firefight_try_evacuation(tick); } }
@@ -5507,7 +5510,29 @@ int main(int argc,char **argv)
   CHECK(extraction.survival && !extraction_owns_map(),"gear policy stole Firefight map/lives ownership");
   CHECK(run(0)->phase==_extraction_deployed && run(1)->phase==_extraction_deployed,"Survival gear not reserved at live spawn");
   a=pickup(0,1); pickup(1,2);
-  if(!strcmp(case_name,"survival-win")) {
+  if(!strcmp(case_name,"survival-refund-win")||!strcmp(case_name,"survival-refund-loss")) {
+   byte recovered[GEAR_ID_BYTES];
+   firefight.phase=4;firefight.victory=TRUE;advance(1);
+   CHECK(run(0)->gear.record.count==1,"missing initial recovered weapon");
+   memcpy(recovered,run(0)->gear.record.items[0].id,sizeof(recovered));
+   extraction_reset();players[1].quit_out_of_game=TRUE;
+   firefight.phase=1;firefight.victory=FALSE;fail_confirm=TRUE;advance(1);
+   CHECK(run(0)->phase==_extraction_cancelling&&run(0)->gear.record.reserved_count==1,
+         "failed issue did not retain its original refund");
+   firefight.phase=4;firefight.victory=!strcmp(case_name,"survival-refund-win");firefight.deadline=tick;
+   finish_round(tick);
+   CHECK(!lobby_transitions&&firefight.phase==4,"director left before refund retry");
+   advance(TICKS_PER_SECOND);finish_round(tick);
+   CHECK(!lobby_transitions&&run(0)->phase==_extraction_cancelling,"failed retry released lobby");
+   fail_write=fail_confirm=FALSE;advance(TICKS_PER_SECOND);finish_round(tick);finish_round(tick+1);
+   CHECK(lobby_transitions==1&&firefight.phase==5&&run(0)->gear.record.count==1&&
+         !run(0)->gear.record.reserved_count&&!memcmp(recovered,run(0)->gear.record.items[0].id,sizeof(recovered)),
+         "director did not release once with the original weapon restored");
+   extraction_reset();firefight.phase=1;firefight.victory=FALSE;advance(1);
+   CHECK(run(0)->phase==_extraction_deployed&&run(0)->gear.record.reserved_count==1&&
+         weapon_get(units[0].unit.weapon_object_indices[0])->weapon.magazines[0].rounds_loaded==7,
+         "next match did not recover the refunded weapon and ammunition");
+  } else if(!strcmp(case_name,"survival-win")) {
    /* Only an actual finite success admits a reward. No activation timer,
     * Extraction marker or world rewind is required for this milestone. */
    firefight.phase=4; firefight.victory=TRUE;

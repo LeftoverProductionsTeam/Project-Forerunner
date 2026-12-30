@@ -67,6 +67,10 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
         'firefight_unit_can_act', 'firefight_check_defeat', 'firefight_opening_ready'))))
     files.append(('survival_notices.inc', function(director, 'firefight_notice') + '\n' + function(director, 'firefight_equipment_reports')))
     files.append(('firefight_objectives.inc', director[director.index('enum\n{\n\tff_generator_lost'):director.index('static void firefight_update(void)')]))
+    # Run the actual final lobby decision with the real Extraction settlement gate.
+    update = function(director, 'firefight_update')
+    tail = update[update.index('if (firefight.phase == 4 && now >= firefight.deadline'):]
+    files.append(('survival_lobby.inc', 'static void finish_round(long now)\n{\n' + tail))
     files.append(('resupply.inc', function(director, 'firefight_resupply_players')))
     extraction = re.sub(r'^#include.*\n', '',
         read('port/linux/game/extraction.h') + '\n' + read('port/linux/game/extraction.c'), flags=re.M)
@@ -136,7 +140,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
                                  'mission-complete', 'mission-pending', 'mission-signature', 'mission-return-type', 'mission-restore',
                                  'shared-cache', 'shared-cache-reject', 'shared-cache-failure', 'shared-cache-discard',
                                  'restore', 'pending', 'binding', 'disconnect',
-                                 'survival-win', 'survival-loss', 'survival-loss-retry', 'survival-loss-disconnect', 'survival-retry',
+                                 'survival-win', 'survival-refund-win', 'survival-refund-loss', 'survival-loss', 'survival-loss-retry', 'survival-loss-disconnect', 'survival-retry',
                                  'survival-restore', 'survival-respawn',
                                  'evac-loop', 'evac-pending', 'evac-presence', 'evac-binding',
                                  'evac-proof', 'evac-account', 'evac-body', 'evac-paid', 'evac-paid-quit',
