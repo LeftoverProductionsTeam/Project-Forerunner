@@ -28,7 +28,7 @@ struct unit_datum
 		unsigned long flags,control_flags;real_vector3d throttle;real seat_power[2];} unit;
 	struct {real speed,slide,turn;} vehicle;
 };
-struct obey_individual_simple_control {long last_route_tick;};
+struct obey_individual_simple_control {long last_route_tick;byte current_command_index,loop_counter,metadata_flags;short pause_timer;};
 struct obey_individual_complex_control {
  long destination_surface_index;
  boolean destination_valid,destination_keep_moving,destination_facing,destination_radius_valid;
@@ -42,8 +42,9 @@ struct obey_state_data {
  struct obey_individual_complex_control complex_control;
 };
 struct tag_block {int count;void *data;};
-struct ai_command_definition {short atom_type,atom_modifier;};
-struct ai_command_list_definition {struct tag_block commands;};
+struct ai_command_definition {short atom_type,atom_modifier,point1_index,point2_index;real parameter1;};
+struct ai_command_point_definition {real_point3d position;long surface_index;};
+struct ai_command_list_definition {struct tag_block commands,points;};
 struct scenario {struct tag_block ai_command_lists;};
 static struct ai_command_definition pilot_order;
 static struct ai_command_list_definition pilot_list={{1,&pilot_order}};
@@ -141,10 +142,21 @@ static struct unit_datum *vehicle_get(long id) {return unit_get(id);}
 static struct unit_datum *unit_try_and_get(long id) {return object_try_and_get_and_verify_type(id,_object_mask_unit);}
 static boolean vehicle_is_landed(long id) {return TEST_FLAG(vehicle_get(id)->object.flags,_object_on_ground_bit);}
 static boolean vehicle_is_human_plane(long id) {(void)id;return human_plane;}
-static int flight_halts;
+static int flight_halts, patrol_requests;
+static boolean patrol;
+static struct {boolean print_command_lists;} ai_debug;
+#define SET_FLAG(value,bit,on) ((value)=(on)?((value)|FLAG(bit)):((value)&~FLAG(bit)))
+#define magnitude_squared3d(v) dot_product3d(v,v)
+static void actor_move_keep_moving_past_destination(long index) {actor_get(index)->control.path.destination_orders.keep_moving=TRUE;}
 static boolean actor_move_to_point(long index,real_point3d const *point,long surface,long ignored)
 {
 	struct actor_datum const *actor=actor_get(index);
+	if (patrol) {
+		CHECK(surface==++patrol_requests && ignored==NONE,"unexpected patrol request");
+		native_actor.control.path.path.valid=patrol_requests==1;
+		native_actor.control.path.at_destination=!native_actor.control.path.path.valid;
+		return native_actor.control.path.path.valid;
+	}
 	CHECK(point==&actor->input.position.body_position && surface==actor->input.pathfinding_surface_index &&
 		ignored==NONE,"flight halt changed its target");
 	flight_halts++;
@@ -402,6 +414,39 @@ int main(int argc,char **argv)
 		ship->unit.control_flags = 0;
 		pilot->unit.player_index = 1;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "player pilot acquired AI parking");
+	}
+	else CASE("ground-command-sequence")
+	{
+		struct ai_command_definition commands[]={
+			{.atom_type=_ai_atom_set_radius,.parameter1=.30f},
+			{.atom_type=_ai_atom_go_to,.point1_index=0},
+			{.atom_type=_ai_atom_pause,.parameter1=.25f},
+			{.atom_type=_ai_atom_go_to,.point1_index=1}};
+		struct ai_command_point_definition points[]={{{64,-125,.870f},1},{{64,-124,.870f},2}};
+		pilot_list=(struct ai_command_list_definition){{4,commands},{2,points}};
+		struct obey_individual_simple_control simple={.current_command_index=(byte)NONE};
+		struct obey_individual_complex_control *order=&native_actor.state.action_data.obey.complex_control;
+		native_actor.state.action=_actor_action_obey;
+		native_actor.input.vehicle_index=NONE;
+		native_actor.meta.unit_index=add(0);
+		native_actor.input.position.body_position=(real_point3d){64,-126,.988f};
+		patrol=TRUE;
+		for(int tick=0;tick<=12;tick++,now++){
+			boolean finished=TRUE;
+			if(tick==1 || tick==12){
+				native_actor.input.position.body_position=points[tick==1?0:1].position;
+				native_actor.control.path.at_destination=TRUE;
+			}
+			if(tick==10){
+				native_actor.control.path.path.valid=TRUE;
+				native_actor.control.path.at_destination=FALSE;
+			}
+			action_obey_individual_update(0x56780000,native_actor.meta.unit_index,0,&simple,order,NULL);
+			action_obey_individual_perform(0x56780000,native_actor.meta.unit_index,0,&simple,order,&finished);
+			CHECK(finished==(tick==12),"incorrect completion at tick %d",tick);
+			CHECK(simple.current_command_index==(tick==0?1:tick<8?2:3),"wrong command at tick %d",tick);
+			CHECK(patrol_requests==(tick<8?1:2),"patrol lost or repeated its destination");
+		}
 	}
 	else CASE("ground-command-recovery")
 	{

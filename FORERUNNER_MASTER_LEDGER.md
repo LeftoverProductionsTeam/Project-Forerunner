@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Patrol command sequence
+
+Win64 action_obey compiled with the initial byte sentinel explicit. Native ground-command-sequence exercised the production dispatcher and selected command branches for radius 0.30, stop, pause 0.25 and stop. A rejected second request stayed active until simulated navigation recovered and the actor reached point two. Removing recovery in the generated test copy failed the sequence as expected. Grounded aircraft halt passed. Position and navigation were supplied by the fixture. Live Blood Gulch remains open.
+
 ## Ground patrol path recovery
 
 Ground go-to commands with an explicit radius and surface retain their raw order for native navigation refresh after initial rejection. One simulation second without a path releases the failed move, with a command-list debug diagnostic. Vehicle and flying orders are excluded. Existing command storage and size assertions retained. Win64 action_obey and actor_moving objects compiled. Native ground-command-recovery, ground-command-arrival and plane-landing-arrival passed at helper level. Full Spark Blood Gulch command execution remains open pending private build.

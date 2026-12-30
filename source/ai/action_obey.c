@@ -2909,7 +2909,7 @@ static void action_obey_individual_perform(
 				break;
 			}
 
-			next_command_index = simple_control->current_command_index == NONE ? 0 : simple_control->current_command_index + 1;
+			next_command_index = simple_control->current_command_index == (byte)NONE ? 0 : simple_control->current_command_index + 1;
 
 			if (command_valid)
 			{

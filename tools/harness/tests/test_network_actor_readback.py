@@ -12,10 +12,12 @@ TEST = 'port/linux/game/network_test.c'
 CASES = ['motion-period', 'host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
-         'ground-command-recovery', 'ground-command-arrival', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
+         'ground-command-sequence', 'ground-command-recovery', 'ground-command-arrival', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
          'plane-parked-look', 'plane-parked-rest',
          'scripted-actor-team']
 CONTROLS = {
+    'skip-rejected-patrol': ('if (!result && unit_index == actor->meta.unit_index && action_obey_ground_route(actor, complex_control))',
+                             'if (FALSE)', 'ground-command-sequence'),
     'client-ai-state': ('if ((host || local) && actor_data && unit->unit.actor_index != NONE)',
                         'if (actor_data && unit->unit.actor_index != NONE)', 'host-control'),
     'stale-ai-owner': ('if (actor && actor->meta.unit_index == units[index])',
@@ -44,6 +46,33 @@ CONTROLS = {
     'shifted-cadence': ('now / interval == network_test.actors_logged_time / interval',
                         'now - network_test.actors_logged_time < interval', 'cadence-delayed'),
 }
+
+
+def patrol_commands():
+    """Keep native dispatch and the route atoms. Omit unrelated combat and animation dependencies."""
+    import re
+    src = read('source/ai/action_obey.c')
+    yield '#define error(...) ((void)0)'
+    yield enum_with(read('source/ai/actions.h'), '_obey_metadata_commands_finished_bit')
+    yield enum_with(read('source/ai/ai_scenario_definitions.h'), '_ai_atom_go_to_modifier_stop_at_point')
+    for phase in ('begin', 'perform', 'end'):
+        body = function(src, 'action_obey_command_' + phase)
+        if phase == 'begin':
+            body = body[:body.index('struct actor_definition *')] + body[body.index('struct ai_command_list_definition *'):]
+        start = body.index('\t\tcase ')
+        stop = body.index('\n\t\t}', start)
+        cases = re.split(r'(?m)(?=^\t\tcase )', body[start:stop])
+        selected = ''.join(c for c in cases if c.strip() and c.split(':')[0].strip() in {
+            'case _ai_atom_pause', 'case _ai_atom_set_radius', 'case _ai_atom_go_to', 'case _ai_atom_go_to_and_face',
+            'case _ai_atom_look_object' if phase == 'perform' else '', 'case _ai_atom_teleport' if phase == 'perform' else ''})
+        tail = body[stop:]
+        if phase == 'begin':
+            tail = tail[:tail.index('if (ai_debug.print_command_lists)')] + '}\n\treturn result;\n}'
+        yield body[:start] + selected + tail
+    yield function(src, 'action_obey_individual_perform')
+    update = function(src, 'action_obey_individual_update')
+    yield update[:update.index('if (TEST_FLAG')] + '}'
+    yield '#undef error'
 
 
 def generated(control=None):
@@ -98,6 +127,7 @@ static void trace_body_tick(long biped_index, long host_time, long flags, real y
                                    'actor_move_plane_has_hold_order', 'actor_move_plane_parked_facing', 'actor_move_halt'))
     code += '\n' + '\n'.join(function(read('source/ai/action_obey.c'), name) for name in
                             ('action_obey_ground_route', 'action_obey_path_expired', 'action_obey_destination_facing'))
+    code += '\n' + '\n'.join(patrol_commands())
     code += '\n' + enum_with(read('source/units/units.h'), '_unit_possessed_by_recording_bit')
     vehicles = read('source/units/vehicles.c')
     code += '\n' + '\n'.join(function(vehicles, name) for name in
