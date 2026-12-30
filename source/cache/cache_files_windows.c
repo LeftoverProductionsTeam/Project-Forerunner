@@ -476,6 +476,11 @@ platform.h) */
 
 static struct cached_map_file ce_map_file;
 static char ce_map_name[64];
+/* The network revision is independent of the cache format version. */
+static unsigned long ce_open_revision;
+static unsigned long ce_refused_revision;
+static char ce_refused_path[256];
+static FILETIME ce_refused_written;
 #if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #include "../../port/linux/src/map_archive.h"
 #include "../../port/linux/src/map_file_hash.h"
@@ -561,10 +566,12 @@ static boolean ce_map_open(
 	}
 	ce_map_refused_open = FALSE;
 #endif
-	if (ce_map_file.file && !_stricmp(ce_map_name, map_name))
-		return TRUE;
 	if (strlen(map_name) >= sizeof(ce_map_name) - 1)
 		return FALSE;
+	FILETIME written;
+	unsigned long revision = map_family_game_version(map_name);
+	if (ce_map_file.file && ce_open_revision == revision && !_stricmp(ce_map_name, map_name))
+		return TRUE;
 	/* (its tag cache, which the platform layer maps at start-up: xbox_memory.c) */
 	{
 		extern int platform_ce_tag_cache_ready;
@@ -576,7 +583,9 @@ static boolean ce_map_open(
 		}
 	}
 	family = map_family_parse(map_name, file_name, sizeof(file_name));
-	if (!map_family_find(family, file_name, path, sizeof(path)))
+	/* Resolve the same CE revision as lobby admission. Never promote a
+	 * different local version when the requested file has disappeared. */
+	if (!map_family_find_version(family, file_name, revision, path, sizeof(path)))
 	{
 		ce_refused_text[0] = 0;
 		/* (an MCC map is in the folder: said so, once, not "damaged") */
@@ -625,8 +634,10 @@ static boolean ce_map_open(
 	if (bytes_read == sizeof(header) && !header.file_length && file_size <= 0x7fffffff)
 		header.file_length = (long)file_size;
 	/* (a map refused already, unchanged: refused again, quietly) */
-	if (!_stricmp(ce_refused_map_name, map_name) && ce_refused_map_size == file_size &&
-		ce_refused_map_checksum == header.checksum)
+	if (ce_refused_revision == revision && !_stricmp(ce_refused_map_name, map_name) && ce_refused_map_size == file_size &&
+		ce_refused_map_checksum == header.checksum &&
+		bytes_read == sizeof(header) && !strcmp(ce_refused_path, path) &&
+		GetFileTime(file, NULL, NULL, &written) && !CompareFileTime(&written, &ce_refused_written))
 	{
 		CloseHandle(file);
 		return FALSE;
@@ -656,6 +667,7 @@ static boolean ce_map_open(
 			CloseHandle(ce_map_file.file);
 		ce_refused_map_name[0] = 0;
 		ce_map_file.file = file;
+		ce_open_revision = revision;
 		ce_map_file.header = header;
 #if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 		strcpy(ce_map_open_path, path);
@@ -676,8 +688,12 @@ static boolean ce_map_open(
 	}
 	memset(ce_refused_map_name, 0, sizeof(ce_refused_map_name));
 	strncpy(ce_refused_map_name, map_name, sizeof(ce_refused_map_name) - 1);
+	ce_refused_revision = revision;
 	ce_refused_map_size = file_size;
 	ce_refused_map_checksum = header.checksum;
+	ce_refused_path[0] = 0;
+	if (bytes_read == sizeof(header) && GetFileTime(file, NULL, NULL, &ce_refused_written))
+		strcpy(ce_refused_path, path);
 	CloseHandle(file);
 	/* (its file checked against the hash it should have: a download
 	damaged since, or the map itself: port/linux/game/ce_map_checks.c) */
@@ -710,7 +726,7 @@ progress (server/src/server_commands.c's sv_map, OpenCE's halo --server's
 rotation and sv_map: server_director.c), as a map refused while it loads
 ends the server's game; a playlist's entry is opened as it is hosted
 instead (cache_files_map_can_open, below). The last few verdicts are kept,
-by the file's size and header checksum */
+by resolved path, revision, write time, file size and header checksum */
 boolean cache_files_ce_map_check(
 	char const *map_name,
 	char *text,
@@ -722,7 +738,9 @@ boolean cache_files_ce_map_check(
 	};
 	static struct
 	{
-		char map_name[64];
+		char map_name[64], path[256];
+		unsigned long revision;
+		FILETIME written;
 		unsigned long file_size;
 		unsigned long checksum;
 		boolean refused;
@@ -735,6 +753,9 @@ boolean cache_files_ce_map_check(
 	unsigned long bytes_read = 0;
 	unsigned long file_size;
 	long saved_version = ce_map_cache_version;
+	unsigned long revision;
+	FILETIME written;
+	boolean cacheable;
 	char const *reason = NULL;
 	boolean refused = FALSE;
 	short family;
@@ -745,27 +766,39 @@ boolean cache_files_ce_map_check(
 		text[0] = 0;
 	if (!map_name || !ce_map_name_is(map_name) || strlen(map_name) >= sizeof(verdicts[0].map_name) - 1)
 		return FALSE;
-	if (ce_map_file.file && !_stricmp(ce_map_name, map_name))
+	revision = map_family_game_version(map_name);
+	if (ce_map_file.file && ce_open_revision == revision && !_stricmp(ce_map_name, map_name))
 		return FALSE;
 	family = map_family_parse(map_name, file_name, sizeof(file_name));
-	if (!map_family_find(family, file_name, path, sizeof(path)))
-		return FALSE;
-	file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
+	if (!map_family_probe_version(family, file_name, revision, path, sizeof(path)))
+	{
+		if (size > 0) snprintf(text, (size_t)size, "the selected map revision is unavailable");
+		return TRUE;
+	}
+	file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
 	if (file == INVALID_HANDLE_VALUE)
-		return FALSE;
+	{
+		if (size > 0) snprintf(text, (size_t)size, "the selected map file cannot be opened");
+		return TRUE;
+	}
 	memset(&header, 0, sizeof(header));
 	file_size = GetFileSize(file, NULL);
 	if (!ReadFile(file, &header, sizeof(header), &bytes_read, NULL))
 		bytes_read = 0;
 	if (bytes_read == sizeof(header) && !header.file_length && file_size <= 0x7fffffff)
 		header.file_length = (long)file_size;
-	for (index = 0; index < VERDICTS; index++)
+	/* A transient read failure must never become a reusable verdict. */
+	cacheable = bytes_read == sizeof(header) && file_size != INVALID_FILE_SIZE &&
+		GetFileTime(file, NULL, NULL, &written);
+	for (index = 0; cacheable && index < VERDICTS; index++)
 	{
 		if (verdicts[index].map_name[0] && !_stricmp(verdicts[index].map_name, map_name) &&
+			verdicts[index].revision == revision && !strcmp(verdicts[index].path, path) &&
+			!CompareFileTime(&written, &verdicts[index].written) &&
 			verdicts[index].file_size == file_size && verdicts[index].checksum == header.checksum)
 		{
 			CloseHandle(file);
-			if (verdicts[index].refused)
+			if (verdicts[index].refused && size > 0)
 				snprintf(text, (size_t)size, "%s", verdicts[index].text);
 			return verdicts[index].refused;
 		}
@@ -788,7 +821,13 @@ boolean cache_files_ce_map_check(
 	index = next_verdict;
 	next_verdict = (next_verdict + 1) % VERDICTS;
 	memset(&verdicts[index], 0, sizeof(verdicts[index]));
-	strncpy(verdicts[index].map_name, map_name, sizeof(verdicts[index].map_name) - 1);
+	if (cacheable)
+	{
+		strcpy(verdicts[index].map_name, map_name);
+		strcpy(verdicts[index].path, path);
+		verdicts[index].revision = revision;
+		verdicts[index].written = written;
+	}
 	verdicts[index].file_size = file_size;
 	verdicts[index].checksum = header.checksum;
 	verdicts[index].refused = refused;
@@ -796,7 +835,7 @@ boolean cache_files_ce_map_check(
 	{
 		ce_map_refused_verify(map_name, path, header.checksum, verdict, sizeof(verdict));
 		snprintf(verdicts[index].text, sizeof(verdicts[index].text), "%s; %s", reason, verdict);
-		snprintf(text, (size_t)size, "%s", verdicts[index].text);
+		if (size > 0) snprintf(text, (size_t)size, "%s", verdicts[index].text);
 	}
 	return refused;
 }
@@ -845,6 +884,7 @@ boolean ce_map_check_deferred(
 	ce_refused_map_message[sizeof(ce_refused_map_message) - 1] = 0;
 	memset(ce_refused_map_name, 0, sizeof(ce_refused_map_name));
 	strncpy(ce_refused_map_name, ce_map_name, sizeof(ce_refused_map_name) - 1);
+	ce_refused_revision = ce_open_revision;
 	ce_refused_map_size = GetFileSize(ce_map_file.file, NULL);
 	ce_refused_map_checksum = header->checksum;
 	/* (closed once the load lets go of it: cache_file_close, then the next open) */

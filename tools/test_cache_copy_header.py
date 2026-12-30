@@ -387,3 +387,89 @@ def harness(tmp_path_factory):
 def test_cache_copy_header(harness, case):
     result = subprocess.run([str(harness), case], capture_output=True, text=True)
     assert result.returncode == 0 and result.stdout.strip() == "ok", result.stdout
+
+
+def test_server_ce_revision_verdict(tmp_path):
+    from test_hud_button_style import run_c
+
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef int boolean;
+typedef unsigned long FILETIME;
+typedef int HANDLE;
+#define TRUE 1
+#define FALSE 0
+#define INVALID_FILE_SIZE (~0UL)
+#define INVALID_HANDLE_VALUE (-1)
+#define _stricmp strcmp
+struct cache_file_header {long file_length,version,tag_data_offset,tag_data_size;unsigned long checksum;};
+static struct {HANDLE file;struct cache_file_header header;} ce_map_file={7,{0,7,0,0,0}};
+static char ce_refused_path[256],ce_refused_text[512],ce_refused_map_message[320],ce_refused_map_name[64];
+static unsigned long ce_refused_revision,ce_refused_map_size,ce_refused_map_checksum;
+static FILETIME ce_refused_written;
+int platform_ce_tag_cache_ready=1;
+#define map_family_find_version map_family_probe_version
+#define map_family_find_mcc(...) 0
+#define map_family_resources_ready(...) 1
+#define map_family_kind(f) "CE"
+#define MAP_REASON_MCC_UNSUPPORTED "wrong format"
+#define ce_map_refusal_message() "invalid tags"
+#define error(...) ((void)0)
+#define console_warning(...) ((void)0)
+static unsigned long ce_open_revision=10,host_revision=11,stamp=1;
+static long ce_map_cache_version=7;
+static char ce_map_name[64]="arena@ce";
+static int probes,checks,bad,readable=1,available=1,opened=1,stamped=1;
+static const char *selected="arena.map";
+#define ce_map_name_is(n) 1
+#define map_family_game_version(n) host_revision
+#define map_family_parse(n,f,z) (strcpy(f,"arena"),1)
+#define map_family_probe_version(f,n,r,p,z) (assert((f)==1 && (r)==host_revision && !strcmp(n,"arena")),++probes,strcpy(p,selected),available)
+#define CreateFileA(p,a,s,b,c,d,e) (opened ? 4 : -1)
+#define GetFileSize(f,p) 4096UL
+#define ReadFile(f,h,z,n,o) ((h)->version=609,(h)->checksum=99,*(n)=(z),readable)
+#define GetFileTime(f,a,b,t) (*(t)=stamp,stamped)
+#define CompareFileTime(a,b) (*(a)!=*(b))
+#define CloseHandle(f) assert((f)==4 || (f)==7)
+#define cache_file_header_verify(h,p,b) 1
+#define map_family_cache_version(f) 609
+#define ce_map_check(...) (++checks,!bad)
+#define ce_map_refusal() "invalid tags"
+#define ce_map_refused_verify(n,p,c,v,z) strcpy(v,"test")
+''' + function(CACHE, "ce_map_open") + "\n" + function(CACHE, "cache_files_ce_map_check") + r'''
+int main(void) {
+ char text[512];
+ #define check() cache_files_ce_map_check(ce_map_name,text,sizeof(text))
+ assert(!check() && !check() && checks==1);
+ host_revision=12;bad=1;
+ assert(check() && strstr(text,"invalid tags") && checks==2);
+ assert(check() && checks==2);
+ selected="sibling.map";bad=0;
+ assert(!check() && checks==3);
+ stamp++;bad=1;
+ assert(check() && checks==4);
+ stamp++;readable=0;
+ assert(check() && checks==4);
+ readable=1;bad=0;
+ assert(!check() && checks==5);
+ stamped=0;
+ assert(!check() && !check() && checks==7);
+ available=0;
+ assert(check() && strstr(text,"unavailable"));
+ available=1;opened=0;
+ assert(check() && strstr(text,"cannot be opened"));
+ host_revision=10;probes=0;
+ assert(!check() && !probes && ce_map_file.file==7 && ce_map_cache_version==7);
+ host_revision=12;opened=1;stamped=1;bad=1;checks=0;
+ assert(!ce_map_open("arena@ce") && !ce_map_open("arena@ce") && checks==1);
+ assert(ce_map_file.file==7 && ce_map_cache_version==7);
+ selected="repair.map";
+ assert(!ce_map_open("arena@ce") && checks==2);
+ stamp++;bad=0;
+ assert(ce_map_open("arena@ce") && checks==3 && ce_open_revision==12);
+ assert(ce_map_file.file==4 && ce_map_cache_version==609);
+ return 0;
+}
+''')
