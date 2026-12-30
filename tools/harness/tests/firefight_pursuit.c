@@ -80,6 +80,7 @@ static void actor_move_to_point(long ai,real_point3d const *point,long a,long b)
 
 static struct {
  boolean enabled,script_owner_checked,scripted_extras;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
+ long respawn_players[2];
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  short initial_enemies,wave_growth;
  short team,leader,leader_every,mix,source_count;
@@ -187,7 +188,7 @@ static void object_delete(long ship){deleted++;}
 
 static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
 static int multiplayer_ends, coop_ends;
-enum { _game_connection_network_server = 1, _game_connection_network_client = 2, game_engine_slayer = 3 };
+enum { _game_connection_local = 0, _game_connection_network_server = 1, _game_connection_network_client = 2, game_engine_slayer = 3 };
 static boolean fixture_client;
 static void *global_network_game_server_get(void) { return fixture_server ? &fixture_server : NULL; }
 static short game_connection(void) { return fixture_client ? _game_connection_network_client : (fixture_server ? _game_connection_network_server : 0); }
@@ -260,6 +261,7 @@ static void main_won_map(void) { coop_ends++; }
 enum { _coop_enemies_none = 0 };
 static struct {short mode;} coop_enemies;
 static boolean coop_enemies_host(void) {return fixture_server;}
+static boolean coop_enemies_local_campaign(void) {return !fixture_multiplayer;}
 #include "extra_policy.inc"
 static float hold_wave;
 static int resupplies;
@@ -490,6 +492,14 @@ int main(int argc,char **argv) {
   units[0].object.damage_flags=FLAG(_object_dead_bit);firefight.killed[0]=TRUE;
   clock_tick++;firefight_update();
   CHECK(firefight.phase==3&&deleted==!missing,"wave did not clear exactly once");
+  /* The departing craft is gone, but a teammate still has a paid spawn. */
+  if(!strcmp(argv[1],"lost-paid")||!strcmp(argv[1],"lost-quit")){
+   firefight.respawn_players[1]=owners[1];
+   clock_tick=firefight.deadline;firefight_update();
+   CHECK(firefight.phase==3&&!firefight.victory&&deleted==1,"paid spawn cancelled or ship retired twice");
+   if(!strcmp(argv[1],"lost-quit"))players[1].quit_out_of_game=TRUE;
+   else firefight.respawn_players[1]=NONE;
+  }
   clock_tick=firefight.deadline;firefight_update();
   CHECK(firefight.phase==4&&firefight.victory,"lost flight blocked final victory");
   return 0;
@@ -581,8 +591,12 @@ int main(int argc,char **argv) {
   CHECK(!coop_enemies_on(),"scripted startup scaled before first tick");
   firefight.scripted_extras=TRUE;
   CHECK(coop_enemies_on(),"host could not opt into extra enemies");
-  fixture_server=FALSE;
+  fixture_server=FALSE;fixture_client=TRUE;
   CHECK(!coop_enemies_on(),"guest gained authority");
+  fixture_client=FALSE;
+  CHECK(!coop_enemies_on(),"local authored wave gained host scaling");
+  fixture_authored=FALSE;fixture_multiplayer=FALSE;
+  CHECK(coop_enemies_on(),"ordinary local campaign lost scaling");
   fixture_server=TRUE;coop_enemies.mode=_coop_enemies_none;
   CHECK(!coop_enemies_on(),"disabled scaling became enabled");
   return 0;

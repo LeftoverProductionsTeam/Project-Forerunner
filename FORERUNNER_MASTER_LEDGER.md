@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Firefight director and airlift recovery
+
+Restored director extraction after the local campaign changes and included the actual final-wave respawn gate. Thirteen native fixture cases passed including paid spawn and quit after departure loss, final slot reuse, flight recovery, scripted scaling and Flood retry. Empty outbound loss preserves the squad. Unconfirmed inbound, unloading or occupied loss still aborts. Aircraft and player state are simulated here. Rendered multiplayer acceptance remains open.
+
 ## Invite discovery and transport session selection
 
 PC invite discovery and connection now select the same unique open advertisement. Wait through overlapping sessions on host restart instead of using a closed or ambiguous map listing. Win64 client manager compiled. Native selector fixture passed closed, unrelated, unique, overlapping and expired entries. Live restart and download acceptance remain pending.

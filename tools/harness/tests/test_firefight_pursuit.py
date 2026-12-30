@@ -33,6 +33,7 @@ def generated(fault=None):
     types += '\n' + source[source.index('static char const *const firefight_flights'):source.index('static short firefight_flight_faction')]
     code = function(source, 'firefight_pursue')
     children = '\n'.join(function(source, name) for name in (
+        'firefight_respawn_reserved', 'firefight_respawn_pending', 'firefight_wave_clear_ready',
         'firefight_spawn_pending', 'firefight_slot_available', 'coop_enemies_firefight_tracks_unit',
         'coop_enemies_firefight_track_spawned_unit', 'coop_enemies_firefight_enemy_damaged',
         'coop_enemies_firefight_enemy_died', 'coop_enemies_firefight_spawn_finished',
@@ -51,7 +52,7 @@ def generated(fault=None):
              function(slayer, 'slayer_engine_initialize_for_new_map')),
             ('survival.inc', function(read('source/ai/ai.c'), 'ai_survival_carrier_variant') + '\n' +
              function(read('source/units/units.c'), 'unit_credit_survival_kill')),
-            ('director.inc', source[source.index('enum\n{\n\tff_generator_lost'):source.index('/* whether this game has extra enemies')]),
+            ('director.inc', source[source.index('enum\n{\n\tff_generator_lost'):source.index('static void firefight_update(void)')] + function(source, 'firefight_update')),
             ('under_test.inc', code), ('children.inc', children),
             ('extra_policy.inc', function(source, 'coop_enemies_on')),
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
@@ -64,7 +65,7 @@ def test_pursuit(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['dead', 'removed', 'inbound', 'unloading', 'occupied'])
+@pytest.mark.parametrize('case', ['dead', 'removed', 'inbound', 'unloading', 'occupied', 'paid', 'quit'])
 def test_flight_loss(case):
     status, output = run(build('firefight_pursuit', generated()), 'lost-' + case)
     assert status == 0, output
