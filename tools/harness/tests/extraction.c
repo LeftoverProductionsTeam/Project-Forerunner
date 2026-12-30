@@ -1957,6 +1957,28 @@ int main(int argc,char **argv)
  if(!strncmp(case_name,"ff-wipe-",8)) {
   firefight.enabled=firefight.gear=TRUE;firefight.phase=3;firefight.lives=0;
   memset(firefight.respawn_players,0xff,sizeof(firefight.respawn_players));
+  if(!strncmp(case_name,"ff-wipe-final",13)) {
+   firefight.phase=3;firefight.lives=1;firefight.wave=3;firefight.deadline=tick;
+   units[0].object.damage_flags=FLAG(_object_dead_bit);
+   coop_enemies_firefight_player_died(unit_handles[0]);
+   CHECK(!firefight_check_defeat(tick)&&!firefight.wipe_deadline,"standing teammate counted as wipe");
+   firefight.wave_limit=0;
+   CHECK(firefight_wave_clear_ready(tick),"endless wave stalled");
+   firefight.wave_limit=4;
+   CHECK(firefight_wave_clear_ready(tick),"intermediate wave stalled");
+   firefight.wave_limit=3;
+   CHECK(!firefight_wave_clear_ready(tick),"final victory cancelled reserved life");
+   if(!strcmp(case_name,"ff-wipe-final-quit"))players[0].quit_out_of_game=TRUE;
+   else if(!strcmp(case_name,"ff-wipe-final-recycled"))player_handles[0]+=0x10000;
+   else {
+    units[0].object.damage_flags=0;
+    coop_enemies_firefight_player_spawned(player_handles[0]);
+   }
+   CHECK(!firefight_wave_clear_ready(tick-1)&&firefight_wave_clear_ready(tick),"final wave deadline or release failed");
+   firefight.phase=4;
+   CHECK(!firefight_wave_clear_ready(tick),"finished game awarded twice");
+   return 0;
+  }
   if(!strcmp(case_name,"ff-wipe-empty")) {
    players[0].quit_out_of_game=players[1].quit_out_of_game=TRUE;
    CHECK(!firefight_check_defeat(tick)&&firefight.wipe_deadline==NONE,"vacant room advanced the wave");

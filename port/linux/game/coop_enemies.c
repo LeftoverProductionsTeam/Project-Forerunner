@@ -346,6 +346,16 @@ static boolean firefight_respawn_pending(void)
 	return FALSE;
 }
 
+/* Only terminal victory closes the spawn gate. Intermediate and endless
+waves keep running while a teammate waits for their reserved life. */
+static boolean firefight_wave_clear_ready(long now)
+{
+	if (firefight.phase != 3 || now < firefight.deadline)
+		return FALSE;
+	return !firefight.wave_limit || firefight.wave < firefight.wave_limit ||
+		!firefight_respawn_pending();
+}
+
 /* Team-wipe respawns and defeat both include already paid-for respawns. Quit
 players and recycled slots cannot keep the encounter alive with an old grant. */
 boolean coop_enemies_firefight_out_of_lives(void)
@@ -1953,7 +1963,7 @@ static void firefight_update(void)
 			firefight.status_deadline = now + TICKS_PER_SECOND;
 		}
 	}
-	if (firefight.phase == 3 && now >= firefight.deadline)
+	if (firefight_wave_clear_ready(now))
 	{
 		if (!firefight.wave_limit || firefight.wave < firefight.wave_limit)
 		{

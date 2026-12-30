@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Firefight final wave and shared lives
+
+A surviving teammate no longer closes the spawn gate on a reserved life at the final wave deadline. Intermediate and endless waves continue. The director compiled for Win64 and three native cases passed for respawn, quit and recycled player slot, including deadline and terminal phase checks. Live multiplayer victory remains unverified.
+
 ## Survival evacuation and paid respawns
 
 Reproduced premature victory after loss of identity proof. Return now requires the current unit and gear owner. A connected teammate with a reserved respawn holds evacuation open until respawn or departure. Both Win64 objects compiled. Five native evacuation cases (proof, account, body, paid return and quit) and eight evacuation and wipe regressions passed. Linked gameplay and live peers remain open.
