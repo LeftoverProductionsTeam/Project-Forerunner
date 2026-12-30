@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Host rules on disk
+
+Windows native menu save and independent process reopen passed for Infection and Gun Game. Changing the score retained all six Infection fields, both Gun Game fields and the appropriate team-start flag in original.toml. Free-for-all Gun Game rejected forced team starts. Used real Windows filesystem and parser with profile storage and variant application stubbed. Interactive UI and live dedicated rotation still pending.
+
 ## Desktop and dedicated match rules
 
 Win64 compiled five desktop and three dedicated units using the existing

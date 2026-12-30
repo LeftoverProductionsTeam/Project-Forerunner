@@ -528,3 +528,30 @@ def test_display_name_change_preserves_unloaded_edits(import_menu, tmp_path):
     import_menu(tmp_path, "alias-edit")
     assert original.read_text() == "# concurrent edit"
     assert not (tmp_path / "alias.toml").exists()
+
+
+@pytest.mark.parametrize("base,fields", [
+    ("infection", """infection_initial_zombies = 4
+infection_zombie_speed = 140
+infection_skull_damage = 175
+infection_respawn_time = 7
+infection_countdown = 0
+infection_zombie_shields = true"""),
+    ("gun_game", """gun_game_order = "random"
+gun_game_melee_demotes = false"""),
+])
+def test_specialized_rules_survive_menu_save_and_reopen(import_menu, tmp_path, base, fields):
+    original = tmp_path / "original.toml"
+    original.write_text(f'name = "Alias"\nbase = "{base}"\nscore_limit = 22\n'
+                        f'[slayer]\n{fields}\n[options]\nforce_team_spawns = true\n')
+    if base == "gun_game":
+        assert "selected Alias" not in import_menu(tmp_path, "file:original")
+        original.write_text(original.read_text().replace("force_team_spawns = true", "force_team_spawns = false"))
+    import_menu(tmp_path, "alias-save")
+    saved = original.read_text()
+    assert "score_limit = 33" in saved
+    assert f"force_team_spawns = {str(base == 'infection').lower()}" in saved
+    for field in fields.splitlines():
+        assert field in saved
+    assert "selected Alias score=33" in import_menu(tmp_path, "file:original")
+    assert not (tmp_path / "alias.toml").exists()
