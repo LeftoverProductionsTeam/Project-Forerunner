@@ -34,6 +34,16 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Installed Spark campaign admission
+
+Latest forerunner.exe SHA-256 400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c
+reported second then first from the synthetic ordered pair. It refused
+missing, repeated and parent-relative mission references and non-solo or
+absent chapter two caches without changing fixture files. Only the last
+two errors named chapter two. The expanded native test requires all five
+diagnostics after the next guarded build with 4efe406d6f. Peak commit
+633.1 MiB. No gameplay claim.
+
 ## Spark campaign selection and recovery receipts
 
 The playtest reader rejected ten invalid metadata variants and accepted

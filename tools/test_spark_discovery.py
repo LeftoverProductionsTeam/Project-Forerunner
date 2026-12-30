@@ -2040,6 +2040,14 @@ def test_ordered_campaign_native_admission(runtime):
     result = query(runtime, package.name, option="--spark-check-campaign")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["chapters"] == ["second", "first"]
+    manifest = package / "CampaignInfo.json"
+    original = manifest.read_bytes()
+    for entry, reason in (("missing.json", "missing or unreadable"), ("mission-2.json", "repeats chapter 1"),
+                          ("../outside.json", "invalid mission metadata path")):
+        manifest.write_text(json.dumps({"CampaignMaps": ["mission-2.json", entry]}))
+        result = query(runtime, package.name, option="--spark-check-campaign")
+        assert result.returncode and not result.stdout and "Chapter 2" in result.stderr and reason in result.stderr
+    manifest.write_bytes(original)
     with (package / "first.map").open("r+b") as cache:
         cache.seek(96)
         cache.write(b"\1")
@@ -2051,7 +2059,7 @@ def test_ordered_campaign_native_admission(runtime):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows updater reservation lifetime")
-@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry"])
+@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap"])
 def test_interrupted_executable_pair(tmp_path, monkeypatch, case):
     import sys
     import forerunner_playtest as p
