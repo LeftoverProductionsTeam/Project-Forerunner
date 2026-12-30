@@ -693,11 +693,25 @@ def check_installed(root):
 
 
 def update_source(root):
+    import third_party_notices as notices
     from forerunner_build import git
     revision = git(root, "rev-parse", "HEAD").decode("ascii").strip()
-    changes = git(root, "diff", "--no-ext-diff", "--no-textconv", "--binary", revision,
-                  "--", "port", "source", "tools", "configure.py")
-    return revision, hashlib.sha256(changes).hexdigest()
+    inputs = ("port", "source", "server", "tools", "configure.py")
+    changes = git(root, "diff", "--no-ext-diff", "--no-textconv", "--binary", revision, "--", *inputs)
+    digest = hashlib.sha256(changes)
+    # Include the exact files the offline credits renderer consumes. Git can
+    # normalize line endings and the standalone LICENSE is copied verbatim.
+    extra = {path.relative_to(notices.ROOT).as_posix().encode("utf-8") for path in notices.inputs()}
+    extra.add(b"LICENSE")
+    # Untracked source files and patches are absent from git diff.
+    extra.update(git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", *inputs).split(b"\0"))
+    base = Path(root).resolve()
+    for name in sorted(extra - {b""}):
+        path = base / name.decode("utf-8")
+        if linked_path(path) or not path.is_file() or base not in path.resolve().parents:
+            raise ValueError(f"Unsafe or missing build input: {path}")
+        digest.update(b"\0" + name + b"\0" + bytes.fromhex(file_checksum(path)))
+    return revision, digest.hexdigest()
 
 
 def update_windows64(root, ninja, *, odst_payload=None):

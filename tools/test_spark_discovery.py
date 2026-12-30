@@ -1532,6 +1532,47 @@ def test_update_refuses_running_game_without_closing_it(tmp_path, monkeypatch):
         p.require_idle_playtest(tmp_path)
 
 
+def test_update_source_covers_server_and_new_inputs(tmp_path, monkeypatch):
+    import forerunner_build as build
+    from forerunner_playtest import update_source
+
+    import third_party_notices as notices
+    credit = tmp_path / "CONTRIBUTORS.md"
+    license_file = tmp_path / "LICENSE"
+    credit.write_bytes(b"developer")
+    license_file.write_bytes(b"license\\n")
+    monkeypatch.setattr(notices, "inputs", lambda: [notices.ROOT / credit.name])
+    changes = {"server": b"original", "new": b""}
+
+    def git(root, *args):
+        if args[0] == "rev-parse":
+            return b"1" * 40
+        assert "server" in args and "tools" in args
+        return changes["server"] if args[0] == "diff" else changes["new"]
+
+    monkeypatch.setattr(build, "git", git)
+    original = update_source(tmp_path)
+    changes["server"] = b"changed"
+    server = update_source(tmp_path)
+    assert original != server
+    patch = tmp_path / "new input.patch"
+    patch.write_bytes(b"one")
+    changes["new"] = b"new input.patch\0"
+    first = update_source(tmp_path)
+    patch.write_bytes(b"two")
+    assert first != server and first != update_source(tmp_path)
+    changes["new"] = b""
+    assert update_source(tmp_path) == server
+    credit.write_bytes(b"changed developer")
+    revised = update_source(tmp_path)
+    assert revised != server
+    license_file.write_bytes(b"license\\r\\n")
+    assert update_source(tmp_path) != revised
+    credit.unlink()
+    with pytest.raises(ValueError, match="missing build input"):
+        update_source(tmp_path)
+
+
 def test_native_pair_admission_refuses_partial_or_wrong_family(tmp_path, monkeypatch):
     import forerunner_playtest as p
 
