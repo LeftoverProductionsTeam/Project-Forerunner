@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Dedicated lobby CE revision recovery
+
+The embedded --server director retains the admitted CE wire name and version for the once-per-second lobby check and preserves the exact rotation level for recovery. The Win64 desktop object contained the director and lobby recovery code. Seven native lobby cases and six fault controls passed, including same-name revision changes and MCC pending checks. Live multiplayer rotation remains unverified. Separate HALO_SERVER builds exclude this director.
+
 ## Dedicated rules file coverage
 
 All 11 native Windows parser cases passed. The former every-rule fixture combined mutually exclusive Infection and Gun Game settings into a 49-rule Slayer file. Each mode now exercises its applicable keys at both bounds and the overfull combination remains a rejection check. No runtime limit changed. Live server rotation remains open.

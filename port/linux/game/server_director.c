@@ -143,6 +143,7 @@ static struct
 	none, or the interposed one), and whether it is the interposed one
 	(another sv_map since puts a new one in its place) */
 	struct server_entry current;
+	struct network_game_map ce_map;
 	boolean current_set;
 	long current_index;
 	boolean current_is_interposed;
@@ -593,6 +594,17 @@ static short server_entry_riding_rule(
 	return NONE;
 }
 
+/* Map sharing advertises a CE revision by its canonical name and
+ * version. Keep the rotation's exact filename for recovery and remember
+ * only the identity admitted for this entry, never an MCC stand-in. */
+static void server_remember_ce_map(struct server_entry const *entry, struct network_game const *game)
+{
+	server.ce_map.name[0] = 0;
+	if (entry->map_kind == _server_map_custom && game && strcmp(entry->gametype, "coop") &&
+		game->map.name[0])
+		server.ce_map = game->map;
+}
+
 /* the lobby's map and gametype set to the entry's (the rotation's at index;
 NONE: the interposed one): TRUE, else FALSE (said) */
 static boolean server_apply_entry(
@@ -648,6 +660,7 @@ static boolean server_apply_entry(
 	}
 	/* (every applied entry sets it, NONE without a riding rule: a co-op entry's own, which no later entry inherits) */
 	network_game_port_vehicle_riding_entry(server_entry_riding_rule(entry));
+	server_remember_ce_map(entry, server_game());
 	server.current = *entry;
 	server.current_set = TRUE;
 	server.current_index = index;
@@ -1851,7 +1864,9 @@ static boolean server_lobby_map_lost(
 	struct network_game_server *network_server,
 	struct network_game const *game)
 {
-	return game && csstrcasecmp(game->map.name, server.current.level) &&
+	return game && (server.ce_map.name[0] ?
+		(csstrcasecmp(game->map.name, server.ce_map.name) || game->map.version != server.ce_map.version) :
+		csstrcasecmp(game->map.name, server.current.level)) &&
 		!network_game_server_port_start_sent(network_server) && !mcc_ui_network_map_pending(network_server);
 }
 

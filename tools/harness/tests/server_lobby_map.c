@@ -25,13 +25,10 @@ static int case_compare(char const *a, char const *b)
 }
 #define csstrcasecmp case_compare
 
-struct network_game
-{
-	struct
-	{
-		char name[128];
-	} map;
-};
+struct network_game_map { long version; char name[128]; };
+struct network_game { struct network_game_map map; };
+enum { _server_map_custom = 1 };
+struct server_entry { char level[128], gametype[32]; int map_kind; };
 
 struct network_game_server
 {
@@ -43,10 +40,8 @@ struct network_game_server
 
 static struct
 {
-	struct
-	{
-		char level[128];
-	} current;
+	struct server_entry current;
+	struct network_game_map ce_map;
 } server;
 
 static boolean network_game_server_port_start_sent(struct network_game_server *network_server)
@@ -86,6 +81,27 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
+	CASE("ce-revision")
+	{
+		server.current.map_kind = _server_map_custom;
+		strcpy(server.current.gametype, "slayer");
+		strcpy(server.current.level, "arena_12345678@ce");
+		strcpy(game.map.name, "arena@ce");
+		game.map.version = 0x12345678;
+		server_remember_ce_map(&server.current, &game);
+		CHECK(!server_lobby_map_lost(&network_server, &game), "canonical CE name was reselected");
+		CHECK(!strcmp(server.current.level, "arena_12345678@ce"), "lost the exact rotation filename");
+		game.map.version++;
+		CHECK(server_lobby_map_lost(&network_server, &game), "wrong CE revision stayed selected");
+		game.map.version--;
+		strcpy(game.map.name, "other@ce");
+		CHECK(server_lobby_map_lost(&network_server, &game), "wrong CE name stayed selected");
+		server.current.map_kind = 0;
+		server_remember_ce_map(&server.current, &game);
+		strcpy(game.map.name, "arena@ce");
+		CHECK(server_lobby_map_lost(&network_server, &game), "previous CE identity leaked");
+		return 0;
+	}
 	CASE("legacy-lost")
 	{
 		strcpy(game.map.name, STAND_IN);
