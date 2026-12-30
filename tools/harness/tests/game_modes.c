@@ -112,7 +112,8 @@ static boolean gun_game_allow_pick_up(long unit_index,long weapon_index);
 static boolean unit_add_weapon_to_inventory(long index,long weapon,short mode){
  if(reject||mode!=2||!gun_game_allow_pick_up(index,weapon))return FALSE;
  killer_unit.unit.weapon_object_indices[0]=weapon;
- killer_unit.unit.current_weapon_index=0;
+ /* Native replace selects a desired slot before the draw animation completes. */
+ killer_unit.unit.desired_weapon_index=0;
  return TRUE;
 }
 static struct { boolean objectives_bound; short last_human,survivors_safe; } infection;
@@ -290,7 +291,11 @@ int main(int argc,char **argv)
   killer_unit.unit.desired_weapon_index=1;
   gun_game_postspawn(0);
   CHECK(creates==1&&deletes==1&&slots[0]==100+gun_game.levels[0]&&slots[1]==NONE,"replace shared slots once");
-  CHECK(killer_unit.unit.desired_weapon_index==NONE&&!gun_game.equipping,"clear obsolete selection");
+  CHECK(killer_unit.unit.desired_weapon_index==0&&!gun_game.equipping,"select replacement");
+  CHECK(killer_unit.unit.current_weapon_index==NONE,"draw still pending");
+  gun_game_player_update_each_tick(0);
+  CHECK(creates==1&&deletes==1,"do not restart the draw with another weapon");
+  killer_unit.unit.current_weapon_index=0;
   CHECK(gun_game_allow_pick_up(7,slots[0])&&!gun_game_allow_pick_up(7,91),"only ready held weapon");
   if (!strcmp(case_name,"gun_game_inventory")) {
    gun_game_player_killed_player(0,NONE,1,FALSE);
@@ -305,6 +310,20 @@ int main(int argc,char **argv)
    gun_game_player_update_each_tick(0);
    gun_game_player_update_each_tick(0);
    CHECK(creates==2&&deletes==2&&slots[0]==100+gun_game.levels[1],"advance once after kill");
+   gun_game_postspawn(0);
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==3&&deletes==3&&slots[0]==100+gun_game.levels[1],"respawn once at earned level");
+   slots[0]=NONE;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==4&&slots[0]==100+gun_game.levels[1],"empty desired slot must retry");
+   slots[0]=92; /* Object removed before the desired slot cleared. */
+   client=TRUE;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==4&&slots[0]==92,"client cannot repair a stale slot");
+   client=FALSE;
+   gun_game_player_update_each_tick(0);
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==5&&deletes==3&&slots[0]==100+gun_game.levels[1],"repair stale draw once at earned level");
    /* A transferred weapon still exists but belongs to the other player.
     * Repair the slot without deleting that player's weapon. */
    int issued=creates,removed=deletes;

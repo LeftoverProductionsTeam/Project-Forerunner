@@ -91,8 +91,10 @@ static boolean gun_game_weapon_empty(
 	short magazine;
 	boolean holds_rounds = FALSE;
 
+	/* A nonempty slot can outlive its weapon. Let the host reissue
+	 * the earned weapon instead of waiting on a draw that cannot finish. */
 	if (!weapon)
-		return FALSE;
+		return weapon_index != NONE;
 	definition = weapon_definition_get(weapon->definition_index);
 	if (definition->weapon.magazines.count <= 0)
 		return weapon->weapon.age >= 1.0f;
@@ -180,6 +182,10 @@ static void gun_game_equip(
 		long current = VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT) ?
 			unit->unit.weapon_object_indices[unit->unit.current_weapon_index] : NONE;
 
+		/* Replace mode selects the desired slot before the draw finishes.
+		 * Keep its weapon through that gap instead of restarting every tick. */
+		if (current == NONE && VALID_INDEX(unit->unit.desired_weapon_index, MAXIMUM_WEAPONS_PER_UNIT))
+			current = unit->unit.weapon_object_indices[unit->unit.desired_weapon_index];
 		if (current != NONE && gun_game_weapon_owned(current, player->unit_index, player_index) &&
 			!gun_game_weapon_empty(current))
 			return;
