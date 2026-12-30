@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Regional crossing and passenger ownership
+
+Dedicated votes, living rider checks and independent host transfers now require live owned player bodies. Stale riders cannot invalidate another occupant's region acknowledgement. Win64 player module compiled. Six native cases passed covering ownership, overlapping majority routes, connected AI passenger, independent host crossing, source ownership and root trigger. Sustained separated-peer combat and reunion remain open.
+
 ## Co-op first spawn placement
 
 Ordinary network first-spawn placement now checks the actual teammate's disembark timer and current BSP before teleporting. Another ready player cannot unlock an unready anchor. Existing death, recovery and BSP relocation policies remain separate. Win64 player module and native mixed-faction fixture passed including a blocked ready ally, unready ally, enemy and BSP change. Live co-op placement remains pending.

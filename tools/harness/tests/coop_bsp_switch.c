@@ -81,7 +81,7 @@ struct object_datum {
 #define _object_mask_biped FLAG(_object_type_biped)
 #define _object_mask_weapon FLAG(_object_type_weapon)
 #define _object_mask_equipment FLAG(_object_type_equipment)
-enum {_object_dead_bit=0, _object_type_biped=0, _object_type_vehicle=4, _object_type_weapon=1, _object_type_equipment=2, _object_type_machine=5, _object_type_control=6, _object_type_scenery=7, _object_type_light_fixture=8, _object_type_sound_scenery=9, _object_type_projectile=10};
+enum {_object_dead_bit=0, _object_die_act_of_god_bit, _object_die_act_of_god_silent_bit, _object_die_act_of_god_no_statistics_bit, _object_type_biped=0, _object_type_vehicle=4, _object_type_weapon=1, _object_type_equipment=2, _object_type_machine=5, _object_type_control=6, _object_type_scenery=7, _object_type_light_fixture=8, _object_type_sound_scenery=9, _object_type_projectile=10};
 #define _object_mask_projectile FLAG(_object_type_projectile)
 #define _object_mask_machine FLAG(_object_type_machine)
 #define _object_mask_control FLAG(_object_type_control)
@@ -256,8 +256,9 @@ static boolean player_teleport_internal(long player,long source,real_point3d con
     objects[slot(player_get(player)->unit_index)].object.position=*p;
     return TRUE;
 }
-static boolean player_place_beside_teammate(long player)
+static boolean player_place_beside_teammate(long player,boolean first_spawn)
 {
+    CHECK(!first_spawn,"BSP relocation used first-spawn timing");
     CHECK(crowded,"unexpected placement retry");
     beside_retries++;
     return FALSE;
@@ -649,6 +650,7 @@ static void *object_try_and_get_and_verify_type(long object_index, unsigned long
 {
     if (types==_object_mask_vehicle)
         return object_index==units[2]||object_index==units[3]?object_try_and_get(object_index):NULL;
+    if(types==_object_mask_biped)return unit_try_and_get(object_index);
     CHECK(types==_object_mask_unit,"unexpected actor release type");
     return object_try_and_get(object_index);
 }
@@ -3204,6 +3206,26 @@ int main(int argc,char **argv)
         CHECK(players_coop_vehicle_passenger_crossing_bsp(units[1]), "AI missed the player's alternate route to the same BSP");
         switches[1].destination_structure_bsp_index = 2;
         CHECK(!players_coop_vehicle_passenger_crossing_bsp(units[1]), "an unrelated route carried AI");
+        return 0;
+    }
+    if (!strcmp(name, "crossing-ownership"))
+    {
+        dedicated_vote_routes=TRUE;
+        scenario.bsp_switch_trigger_volumes.count=1;
+        switches[0]=(struct scenario_bsp_switch_trigger_volume){0,old,destination,0};
+        objects[0].unit.parent_seat_index=0;
+        CHECK(players_vehicle_has_living_rider(units[2]),"valid rider missing");
+        people[0].quit_out_of_game=TRUE;
+        CHECK(!players_vehicle_has_living_rider(units[2])&&!players_coop_bsp_switch_majority(0)&&!vote_waiting,"quitter counted");
+        people[0].quit_out_of_game=FALSE;
+        objects[0].unit.player_index+=65536;
+        CHECK(!players_vehicle_has_living_rider(units[2])&&!players_coop_bsp_switch_majority(0)&&!vote_waiting,"stale owner counted");
+        objects[0].unit.player_index=players[0];
+        objects[0].object.damage_flags=FLAG(_object_die_act_of_god_bit);
+        CHECK(!players_vehicle_has_living_rider(units[2])&&!players_coop_bsp_switch_majority(0)&&!vote_waiting,"dying rider counted");
+        objects[0].object.damage_flags=0;
+        people[1].quit_out_of_game=TRUE;
+        CHECK(players_coop_bsp_switch_majority(0)&&players_coop_state.bsp_crossing_count==1,"quit player blocked live rider");
         return 0;
     }
     if (!strcmp(name, "majority-overlapping-routes"))

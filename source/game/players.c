@@ -4897,9 +4897,8 @@ boolean players_vehicle_has_living_rider(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		struct unit_datum const *rider = unit_try_and_get(player->unit_index);
-		if (rider && rider->object.parent_object_index == vehicle_index &&
-			rider->unit.parent_seat_index != NONE && !TEST_FLAG(rider->object.damage_flags, _object_dead_bit))
+		struct unit_datum const *rider = players_coop_live_body(iterator.datum_index, player);
+		if (rider && rider->object.parent_object_index == vehicle_index && rider->unit.parent_seat_index != NONE)
 			return TRUE;
 	}
 	return FALSE;
@@ -4973,7 +4972,7 @@ static boolean players_coop_bsp_switch_majority(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		if (player->unit_index == NONE || !network_coop_player_has_structure_bsp(iterator.datum_index) ||
+		if (!players_coop_live_body(iterator.datum_index, player) || !network_coop_player_has_structure_bsp(iterator.datum_index) ||
 			network_coop_player_away(iterator.datum_index))
 		{
 			continue;
@@ -7032,7 +7031,8 @@ static void player_transfer_regional_root(
 	long player_index = player_index_from_unit_index(player->unit_index);
 	short index;
 
-	if (player_index == NONE || !source_structure || !network_coop_player_has_structure_bsp(player_index))
+	if (player_index == NONE || !source_structure || !players_coop_live_body(player_index, player) ||
+		!network_coop_player_has_structure_bsp(player_index))
 		return;
 	for (index = 0; index < scenario->bsp_switch_trigger_volumes.count; index++)
 	{
@@ -7065,7 +7065,7 @@ static void player_transfer_regional_root(
 		data_iterator_new(&iterator, player_data);
 		while ((rider = data_iterator_next(&iterator)) != NULL)
 		{
-			if (unit_try_and_get(rider->unit_index) &&
+			if (players_coop_live_body(iterator.datum_index, rider) &&
 				object_get_ultimate_parent(rider->unit_index) == root_index)
 				network_coop_note_player_structure_bsp(
 					(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index), NONE);
