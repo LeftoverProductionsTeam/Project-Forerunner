@@ -156,6 +156,76 @@ int main(void) {
     subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
 
 
+def test_editor_tracks_profile_directory(tmp_path):
+    """Exercise both native editor entry points against a moving profile list."""
+    from harness import function
+    from test_hud_button_style import run_c
+    ui = (ROOT / "source/interface/player_ui.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#include <wchar.h>
+typedef int boolean;
+enum { FALSE=0, TRUE=1, NONE=-1, _saved_game_file_type_player_profile=0,
+ _saved_game_file_type_game_variant=1, MAXIMUM_NUMBER_OF_LOCAL_PLAYERS=1 };
+#define TEST_FLAG(i,b) ((i)&8)
+#define SET_FLAG(f,b,v) ((f)=0)
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define ustrncmp wcsncmp
+#define csmemcpy memcpy
+#define csstrcmp strcmp
+#define error(...)
+#define mcc_ui_settings_profile_released() ((void)0)
+#define player_ui_edit_profile_is_dirty() 1
+#define player_ui_set_active_player_profile(...) ((void)0)
+#define saved_game_file_remember_last_used_multiplayer_variant_directory(...) ((void)0)
+struct player_profile { int color; };
+struct game_variant { int flags; wchar_t human_readable_game_description[12]; };
+struct draft {struct player_profile player;struct game_variant variant;};
+static struct {long edit_profile_index; struct {struct draft original,current;} edit_profile;
+ struct {long active_profile_index;} local_players[1];} player_ui_globals;
+static struct {int current,original;} player_ui_edit_options;
+static char edit_profile_directory[256];
+static const char *directory;
+static int kind,writes,clears;
+static long last;
+#define saved_game_file_get_type(i) kind
+#define player_profile_get(i,p) 1
+#define playlist_profile_get(i,p) 1
+#define playlist_profile_get_options(i,o) (*(o)=17)
+#define playlist_profile_new(...) 6
+#define playlist_profile_create_with_options(...) 6
+#define player_profile_save_checked(i,p) (last=(i),++writes,TRUE)
+#define playlist_profile_save_with_options(i,p,o) (last=(i),++writes,TRUE)
+#define clear_profile_edit_data() (++clears)
+static int saved_game_file_get_path_to_enclosing_directory(long index,char *out){
+ if(!directory)return FALSE;
+ strcpy(out,directory);return TRUE;
+}
+""" + function(ui,"player_ui_begin_editing_profile") + function(ui,"player_ui_save_profile") + r"""
+int main(void){
+ for(kind=0;kind<2;kind++){
+  writes=clears=0;
+  directory="A";player_ui_begin_editing_profile(3);
+  assert(player_ui_globals.edit_profile_index==3);
+  player_ui_globals.edit_profile.current.player.color=7;
+  player_ui_edit_options.current=83;
+  directory="B";assert(!player_ui_save_profile());
+  directory=NULL;assert(!player_ui_save_profile());
+  assert(!writes&&!clears&&player_ui_globals.edit_profile.current.player.color==7&&player_ui_edit_options.current==83);
+  directory="A";player_ui_globals.edit_profile_index=2;
+  assert(player_ui_save_profile()&&last==2&&writes==1&&clears==1);
+  directory=NULL;player_ui_begin_editing_profile(3);
+  assert(player_ui_globals.edit_profile_index==NONE&&!player_ui_save_profile()&&writes==1);
+ }
+ kind=1;directory=NULL;player_ui_begin_editing_profile(8);
+ wcscpy(player_ui_globals.edit_profile.current.variant.human_readable_game_description,L"Copy");
+ assert(player_ui_save_profile()&&player_ui_globals.edit_profile_index==6);
+ return 0;
+}
+""")
+
+
 def test_shifted_read_only_profile_slot(tmp_path):
     """A stale index must not open or remove the opposite kind of slot."""
     from harness import function

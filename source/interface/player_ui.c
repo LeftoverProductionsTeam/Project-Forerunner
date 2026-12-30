@@ -242,6 +242,8 @@ static struct
 } player_ui_edit_options;
 static struct game_variant_options player_ui_multiplayer_options;
 static char player1_profile_path[0x100] = { 0 };
+/* A writable profile follows its directory, not a reusable menu slot. */
+static char edit_profile_directory[0x100];
 
 /* ---------- public code */
 
@@ -989,6 +991,15 @@ void player_ui_begin_editing_profile(
 	mcc_ui_settings_profile_released();
 	type = saved_game_file_get_type(profile_index);
 
+	edit_profile_directory[0] = 0;
+	if (profile_index != NONE && !TEST_FLAG(profile_index, _saved_game_file_index_read_only_bit) &&
+		(!saved_game_file_get_path_to_enclosing_directory(profile_index, edit_profile_directory) ||
+		 !edit_profile_directory[0]))
+	{
+		error(_error_silent, "cannot identify the saved profile for editing");
+		return;
+	}
+
 	switch (type)
 	{
 		case _saved_game_file_type_player_profile:
@@ -1042,6 +1053,19 @@ boolean player_ui_save_profile(
 {
 	boolean result = FALSE;
 	char directory_path[256];
+
+	/* Local removals adjust the index. A rescan can instead leave a
+	 * different writable entry in that slot, even with the same title. */
+	if (player_ui_globals.edit_profile_index == NONE)
+		return FALSE;
+	if (!TEST_FLAG(player_ui_globals.edit_profile_index, _saved_game_file_index_read_only_bit) &&
+		(!edit_profile_directory[0] ||
+		 !saved_game_file_get_path_to_enclosing_directory(player_ui_globals.edit_profile_index, directory_path) ||
+		 csstrcmp(edit_profile_directory, directory_path)))
+	{
+		error(_error_silent, "saved profile changed while editing; reopen it before saving");
+		return FALSE;
+	}
 
 	switch (saved_game_file_get_type(player_ui_globals.edit_profile_index))
 	{
