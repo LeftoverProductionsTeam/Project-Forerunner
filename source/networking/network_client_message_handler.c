@@ -1906,7 +1906,8 @@ static boolean network_game_client_handle_message_server_game_over(
 			short packet_type = _message_server_game_over;
 			short packet_version = NETWORK_GAME_MESSAGE_VERSION;
 
-			if (message_size < (short)sizeof(word)) return FALSE;
+			/* Header, version byte, completion word and packet type. */
+			if (message_size < (short)(sizeof(word) + 1 + 4 + 1)) return FALSE;
 			message_size -= sizeof(word);
 			if (!decode_network_game_message(
 				&game_over,
@@ -1954,7 +1955,8 @@ static boolean network_game_client_handle_message_server_switch_to_pregame(
 			short packet_type = _message_server_switch_to_pregame;
 			short packet_version = NETWORK_GAME_MESSAGE_VERSION;
 
-			if (message_size < (short)sizeof(word)) return FALSE;
+			/* Header, version byte, completion word and packet type. */
+			if (message_size < (short)(sizeof(word) + 1 + 4 + 1)) return FALSE;
 			message_size -= sizeof(word);
 			if (!decode_network_game_message(
 				&switch_to_pregame,

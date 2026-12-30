@@ -319,14 +319,20 @@ static int decoded=1, transitions;
 int main(void) {
     struct network_game_client c={1};
     struct transport_address addr={1};
-    word msg[3]={0};
+    word msg[4]={0};
     long won=main_mcc_coop_completion_code();
     player_spawn_count=1;guest=1;test_loaded="mcc_maps\\local\\one";
 #define deliver() network_game_client_handle_message_server_switch_to_pregame(&c,msg,sizeof(msg),&addr)
     assert(won && !deliver());
     wire=won;addr.host=0;deliver();addr.host=1;
 #define finish(n) network_game_client_handle_message_server_game_over(&c,msg,n,&addr)
-    assert(!finish(1));
+    /* The native frame is two header bytes plus the six codec bytes.
+     * Even a permissive decoder must not accept a truncated completion. */
+    for (short bytes=0; bytes<8; ++bytes) {
+        assert(!finish(bytes));
+        assert(!network_game_client_handle_message_server_switch_to_pregame(&c,msg,bytes,&addr));
+        assert(c.state==1 && !transitions);
+    }
     decoded=0;assert(!finish(sizeof(msg)));assert(!deliver());decoded=1;
     ++session.number_of_games_played;
     assert(!finish(sizeof(msg)) && c.state==1 && !deliver());
