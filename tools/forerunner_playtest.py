@@ -257,8 +257,60 @@ def recovery_identity(path):
     return [info.st_dev, info.st_ino, file_checksum(path)]
 
 
+def _journal_notices(current, replacement, staged):
+    import third_party_notices as notices
+
+    validate_runtime_notices(staged)
+    entries = {}
+    for dest, (source, previous, digest) in staged.items():
+        if dest.parent != current or dest.name not in ("LICENSE.txt", notices.NAME):
+            raise ValueError(f"Unexpected notice destination: {dest}")
+        old = recovery_identity(dest) if previous is not None else None
+        if source is not None:
+            # Keep a verified link independent of disposable build staging.
+            os.link(source, replacement / dest.name)
+            new = recovery_identity(replacement / dest.name)
+        else:
+            new = old
+        if (old and old[2] != previous) or not new or new[2] != digest:
+            raise ValueError(f"Notice changed during staging: {dest}")
+        entries[dest.name] = [old, new]
+    return entries
+
+
+def _recover_notices(current, replacement, entries, complete, refused):
+    # Never follow paths from a recovery record. Validate the whole set
+    # before finishing publication after both executables were replaced.
+    pending = []
+    for name, pair in entries.items():
+        if not isinstance(pair, list) or len(pair) != 2 or not pair[1]:
+            raise ValueError(refused)
+        old, new = pair
+        dest, source = current / name, replacement / name
+        actual = recovery_identity(dest) if os.path.lexists(dest) else None
+        if os.path.lexists(source) and recovery_identity(source) != new:
+            raise ValueError(refused)
+        if actual == (new if complete else old):
+            continue
+        if not complete or actual != old or not source.is_file():
+            raise ValueError(refused)
+        pending.append((source, dest, old, new))
+    for source, dest, old, new in pending:
+        if recovery_identity(source) != new:
+            raise ValueError(refused)
+        if old is None:
+            os.link(source, dest)
+        elif recovery_identity(dest) == old:
+            os.replace(source, dest)
+        else:
+            raise ValueError(refused)
+        if recovery_identity(dest) != new:
+            raise ValueError(refused)
+
+
 def recover_executables(root):
-    """Under the storage and updater leases, undo only a proven split pair."""
+    """Recover a verified executable pair and its associated notices under both leases."""
+    import third_party_notices as notices
     current = playtest_directory(root)
     work = root / "build/playtest-promotion"
     rollback, replacement = work / "rollback", work / "replacement"
@@ -270,7 +322,7 @@ def recover_executables(root):
             or not replacement.is_dir() or linked_path(rollback) or not rollback.is_dir()):
         raise ValueError(refused)
     originals = {*names, "SDL3.dll", "config.toml", RECEIPT}
-    if {p.name for p in rollback.iterdir()} != originals or {p.name for p in replacement.iterdir()} - set(names):
+    if {p.name for p in rollback.iterdir()} != originals:
         raise ValueError(refused)
     require_idle_playtest(current)
     check_rollback(rollback)
@@ -278,9 +330,14 @@ def recover_executables(root):
     if not isinstance(record, dict) or record.get("original") != {
             name: recovery_identity(rollback / name) for name in originals}:
         raise ValueError(refused)
-    _restore_executable_pair(current, rollback, replacement, record, refused)
+    entries = record.get("notices", {})
+    if (not isinstance(entries, dict) or set(entries) - {"LICENSE.txt", notices.NAME}
+            or {p.name for p in replacement.iterdir()} - set(names) - set(entries)):
+        raise ValueError(refused)
+    complete = _restore_executable_pair(current, rollback, replacement, record, refused)
+    _recover_notices(current, replacement, entries, complete, refused)
     # The pair is now consistent. Only remove known staging files.
-    for name in names:
+    for name in (*names, *entries):
         (replacement / name).unlink(missing_ok=True)
     for name in originals:
         (rollback / name).unlink()
@@ -350,6 +407,7 @@ def _restore_executable_pair(current, rollback, replacement, record, refused):
                 restore.unlink()
             raise
         print("Restored the original Latest executable pair after an interrupted update.", flush=True)
+    return len(installed) == len(names)
 
 
 def install_payload(root, build, current, stage, pins, *, odst_previous=None, staged_notices=None):
@@ -421,6 +479,8 @@ def install_payload(root, build, current, stage, pins, *, odst_previous=None, st
                           candidate={name: recovery_identity(replacement / name) for name in destinations})
             if any(identity[2] != pins["halo.exe"].lower() for identity in record["candidate"].values()):
                 raise ValueError("An executable changed after staging. Retry the update.")
+            if staged_notices:
+                record["notices"] = _journal_notices(current, replacement, staged_notices)
             with (temporary / "executables.json").open("x", encoding="ascii") as marker:
                 json.dump(record, marker)
                 marker.flush()

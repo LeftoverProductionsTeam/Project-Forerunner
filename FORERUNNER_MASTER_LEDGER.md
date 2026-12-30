@@ -34,6 +34,17 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Interrupted notice publication
+
+Executable-only updates retain verified notice links in the recovery
+transaction. Six Windows child exit cases passed with the existing
+five-folder mapping and simulated idle and directory operations.
+Recovery finished missing notices before, between and after publication
+with both executables installed, reverted a split pair, and refused an
+owner edit or changed staged content. Original stage documents were
+removed before recovery. Peak child commit 19.8 MiB. All folders emptied.
+Full updater layout and installed promotion remain unverified.
+
 ## Windows updater interruption and license publication
 
 At 484e974903, guarded child processes exited before either replacement,

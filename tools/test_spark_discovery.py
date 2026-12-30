@@ -2087,7 +2087,7 @@ def test_ordered_campaign_native_admission(runtime):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows updater reservation lifetime")
-@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap", "late_target", "late_peer"])
+@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap", "late_target", "late_peer", "notice"])
 def test_interrupted_executable_pair(tmp_path, monkeypatch, case):
     import sys
     import forerunner_playtest as p
@@ -2111,15 +2111,27 @@ root = Path.cwd()
 stage = root / "build/stage"
 b._latest.owner = True
 p.require_idle_playtest = lambda path: None
+plan = {}
+if sys.argv[1] == "notice":
+    for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
+        target, source = root / "Latest" / name, stage / name
+        if name != "LICENSE.txt":
+            target.write_bytes(b"old credits")
+        source.write_bytes(b"new " + name.encode())
+        plan[target] = source, p.file_checksum(target) if target.exists() else None, p.file_checksum(source)
 replace = os.replace
 def interrupt(src, dest):
+    if sys.argv[1] == "notice":
+        if dest.name == "THIRD-PARTY-NOTICES.txt":
+            os._exit(77)
+        return replace(src, dest)
     if sys.argv[1] == "before":
         os._exit(77)
     replace(src, dest)
     if sys.argv[1] != "complete" or dest.name == p.GAME_EXE:
         os._exit(77)
 os.replace = interrupt
-p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
+p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")}, staged_notices=plan)
 """
     env = dict(os.environ, PYTHONPATH=str(Path(p.__file__).resolve().parent))
     assert subprocess.run([sys.executable, "-B", "-c", script, case], env=env, cwd=tmp_path,
@@ -2127,6 +2139,9 @@ p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
     assert not (tmp_path / ".forerunner-storage.lock").exists()
     (current / "config.toml").write_bytes(b"owner preferences")
     alias = current / "halo.exe"
+    if case == "notice":
+        for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
+            (stage / name).unlink()
     if case == "owner":
         # Same bytes, different owner-controlled file.
         copy = tmp_path / "owner.exe"
@@ -2181,9 +2196,12 @@ p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
             patch.setattr(os, "replace", locked)
             with pytest.raises(PermissionError, match="sharing violation"):
                 p.recover_executables(tmp_path)
-    if case in ("before", "split", "complete", "retry", "relink", "restored"):
+    if case in ("before", "split", "complete", "retry", "relink", "restored", "notice"):
         p.recover_executables(tmp_path)
-        expected = b"new build" if case == "complete" else b"original"
+        if case == "notice":
+            for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
+                assert (current / name).read_bytes() == b"new " + name.encode()
+        expected = b"new build" if case in ("complete", "notice") else b"original"
         assert alias.read_bytes() == (current / p.GAME_EXE).read_bytes() == expected
         assert not work.exists()
     else:
