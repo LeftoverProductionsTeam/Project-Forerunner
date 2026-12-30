@@ -28,7 +28,9 @@ struct unit_datum
 		unsigned long flags,control_flags;real_vector3d throttle;real seat_power[2];} unit;
 	struct {real speed,slide,turn;} vehicle;
 };
+struct obey_individual_simple_control {long last_route_tick;};
 struct obey_individual_complex_control {
+ long destination_surface_index;
  boolean destination_valid,destination_keep_moving,destination_facing,destination_radius_valid;
  real destination_radius;
  real_point3d destination_point,destination_facing_point;
@@ -400,6 +402,29 @@ int main(int argc,char **argv)
 		ship->unit.control_flags = 0;
 		pilot->unit.player_index = 1;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "player pilot acquired AI parking");
+	}
+	else CASE("ground-command-recovery")
+	{
+		struct obey_individual_complex_control *order=&native_actor.state.action_data.obey.complex_control;
+		struct obey_individual_simple_control control={now};
+		native_actor.input.vehicle_index=NONE;
+		order->destination_surface_index=0;
+		CHECK(!action_obey_ground_route(&native_actor,order),"classic order opted into retry");
+		order->destination_radius_valid=TRUE;
+		CHECK(action_obey_ground_route(&native_actor,order),"valid ground patrol lost retry");
+		now+=TICKS_PER_SECOND-1;
+		CHECK(!action_obey_path_expired(&native_actor,&control),"transient failure skipped point");
+		native_actor.control.path.path.valid=TRUE;
+		now+=5;
+		CHECK(!action_obey_path_expired(&native_actor,&control),"recovered path expired");
+		native_actor.control.path.path.valid=FALSE;
+		now+=TICKS_PER_SECOND;
+		CHECK(action_obey_path_expired(&native_actor,&control),"unreachable patrol never released");
+		order->destination_surface_index=NONE;
+		CHECK(!action_obey_ground_route(&native_actor,order),"invalid surface retried");
+		order->destination_surface_index=1;
+		native_actor.input.vehicle_index=add(1);
+		CHECK(!action_obey_ground_route(&native_actor,order),"vehicle acquired infantry retry");
 	}
 	else CASE("ground-command-arrival")
 	{

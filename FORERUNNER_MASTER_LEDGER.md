@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Ground patrol path recovery
+
+Ground go-to commands with an explicit radius and surface retain their raw order for native navigation refresh after initial rejection. One simulation second without a path releases the failed move, with a command-list debug diagnostic. Vehicle and flying orders are excluded. Existing command storage and size assertions retained. Win64 action_obey and actor_moving objects compiled. Native ground-command-recovery, ground-command-arrival and plane-landing-arrival passed at helper level. Full Spark Blood Gulch command execution remains open pending private build.
+
 ## Authored ground patrol arrival
 
 On-foot Obey orders with an explicit destination radius now check physical range after path clear or reported arrival. Keep-moving pass-by remains in action_obey. Win64 actor_moving object compiled and native ground-command-arrival and plane-landing-arrival passed. The ground case uses Spark's initial Blood Gulch coordinates and a synthetic second point. This isolates stale arrival only. Initial path rejection and actual second-leg progression on the Spark route remain unverified.

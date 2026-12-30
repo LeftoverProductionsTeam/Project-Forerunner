@@ -320,6 +320,7 @@ struct obey_individual_simple_control
 	{
 		struct obey_individual_directmovement_control directmovement;
 		struct obey_individual_jump_control jump;
+		long last_route_tick; /* go_to only, shares the existing command storage */
 	};
 };
 

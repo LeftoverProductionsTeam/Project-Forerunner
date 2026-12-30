@@ -522,7 +522,8 @@ boolean actor_path_at_destination(
 		/* A cleared path is not proof of reaching an authored patrol point.
 		 * Keep-moving orders also have a pass-by test in action_obey. */
 		if (command->destination_valid &&
-			((actor->input.vehicle_index == NONE && command->destination_radius_valid) ||
+			((actor->input.vehicle_index == NONE && !actor->state.flying &&
+			  command->destination_radius_valid && command->destination_surface_index != NONE) ||
 			 (!command->destination_keep_moving && actor_move_plane_definition(actor))))
 		{
 			/* A rejected path refresh also clears the path. Keep the command

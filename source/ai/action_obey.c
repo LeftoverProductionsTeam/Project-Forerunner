@@ -1713,6 +1713,26 @@ static void action_obey_directmovement_update_facing(
 	return;
 }
 
+static boolean action_obey_ground_route(
+	struct actor_datum const *actor,
+	struct obey_individual_complex_control const *command)
+{
+	return actor->input.vehicle_index == NONE && !actor->state.flying &&
+		command->destination_radius_valid && command->destination_surface_index != NONE;
+}
+
+/* actor_destination_update refreshes the existing raw order on navigation
+ * timeslices. Bound the wait for an unavailable path in simulation ticks. */
+static boolean action_obey_path_expired(
+	struct actor_datum const *actor,
+	struct obey_individual_simple_control *control)
+{
+	long now = game_time_get();
+	if (actor->control.path.path.valid)
+		control->last_route_tick = now;
+	return (unsigned long)now - (unsigned long)control->last_route_tick >= TICKS_PER_SECOND;
+}
+
 static boolean action_obey_command_begin(
 	long actor_index,
 	long unit_index,
@@ -1756,6 +1776,7 @@ static boolean action_obey_command_begin(
 					struct ai_command_point_definition);
 
 				simple_control->pause_timer = 0;
+				simple_control->last_route_tick = game_time_get();
 				complex_control->destination_valid = TRUE;
 				complex_control->destination_keep_moving = command->atom_modifier == _ai_atom_go_to_modifier_keep_moving;
 				complex_control->destination_point = destination_point->position;
@@ -1765,6 +1786,9 @@ static boolean action_obey_command_begin(
 					&complex_control->destination_point,
 					complex_control->destination_surface_index,
 					NONE);
+
+				if (!result && unit_index == actor->meta.unit_index && action_obey_ground_route(actor, complex_control))
+					result = TRUE; /* Keep the raw order for the next native refresh. */
 
 				if (result)
 				{
@@ -2637,6 +2661,15 @@ static boolean action_obey_command_perform(
 							done = TRUE;
 						}
 					}
+				}
+
+				if (!done && action_obey_ground_route(actor, complex_control) &&
+					action_obey_path_expired(actor, simple_control))
+				{
+					if (ai_debug.print_command_lists)
+						error(_error_silent, "obey: list %d command %d path unavailable for one second",
+							command_list_index, simple_control->current_command_index);
+					return TRUE; /* End this failed move without treating it as a facing arrival. */
 				}
 
 				if (current_command->atom_type == _ai_atom_go_to_and_face ||

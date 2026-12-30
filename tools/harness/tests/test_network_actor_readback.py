@@ -12,7 +12,7 @@ TEST = 'port/linux/game/network_test.c'
 CASES = ['motion-period', 'host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
-         'ground-command-arrival', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
+         'ground-command-recovery', 'ground-command-arrival', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
          'plane-parked-look', 'plane-parked-rest',
          'scripted-actor-team']
 CONTROLS = {
@@ -96,7 +96,8 @@ static void trace_body_tick(long biped_index, long host_time, long flags, real y
                                    'actor_move_plane_approach_scale', 'actor_path_at_destination', 'actor_move_plane_stop_heading',
                                    'actor_move_plane_grounded', 'actor_move_plane_pilot_suspended', 'actor_move_plane_is_parked',
                                    'actor_move_plane_has_hold_order', 'actor_move_plane_parked_facing', 'actor_move_halt'))
-    code += '\n' + function(read('source/ai/action_obey.c'), 'action_obey_destination_facing')
+    code += '\n' + '\n'.join(function(read('source/ai/action_obey.c'), name) for name in
+                            ('action_obey_ground_route', 'action_obey_path_expired', 'action_obey_destination_facing'))
     code += '\n' + enum_with(read('source/units/units.h'), '_unit_possessed_by_recording_bit')
     vehicles = read('source/units/vehicles.c')
     code += '\n' + '\n'.join(function(vehicles, name) for name in
