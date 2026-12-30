@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Campaign checkpoint and late join anchor ownership
+
+Co-op now binds the disembark wait to the full player and unit handles and resets elapsed eligibility on a BSP change. Checkpoint and ground sampling reject quit, foreign, dead and pending-death bodies. Win64 player object compiled. Native fixture passed same-slot replacement, 119/120 tick boundary, replacement body, pending death, foreign ownership, faction placement and wipe recovery. Live campaign transitions and six-player acceptance remain pending.
+
 ## Survival reconnect score and kill counter
 
 Reproduced loss of points on reconnect after 32,770 simulated Survival kills. Host recovery now retains native long score separately from the visible kills attributable to that account in the current slot. Two transfers preserved unrelated kills and score. Both Win64 modules compiled. Native long-recovery, recovery and survival passed with simulated peer identity. No wire changes or live account acceptance.

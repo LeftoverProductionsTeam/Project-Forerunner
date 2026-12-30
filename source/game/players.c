@@ -493,6 +493,8 @@ spawnable_since: when the player became somewhere others can spawn beside
 static struct
 {
 	long spawnable_since[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long spawnable_owner[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long spawnable_body[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
 	/* when the dead started waiting for a safe teammate to respawn beside */
 	long respawn_wait_since;
 	/* when each player's unit left the loaded structure BSP */
@@ -3420,18 +3422,23 @@ NONE. A game of COOP_MAJORITY_PLAYERS or more respawns with
 players_coop_respawn_unit instead. */
 /* Port: every automatic co-op anchor must be a live, owned friendly body.
  * Keep a dead player's native allegiance; an enemy survivor is not a spawn. */
-static boolean players_coop_teammate(long player_index, long other_index)
+static struct unit_datum *players_coop_live_body(long other_index, struct player_datum const *other)
 {
-	struct player_datum *player = player_try_and_get(player_index);
-	struct player_datum *other = player_try_and_get(other_index);
 	struct unit_datum *unit;
-	if (!player || player->quit_out_of_game || !other || other->quit_out_of_game ||
-		player_index == other_index || other->unit_index == NONE) return FALSE;
+	if (!other || other->quit_out_of_game || other->unit_index == NONE) return NULL;
 	unit = (struct unit_datum *)object_try_and_get_and_verify_type(other->unit_index, _object_mask_biped);
 	return unit && unit->unit.player_index == other_index &&
 		!(unit->object.damage_flags & (FLAG(_object_dead_bit) | FLAG(_object_die_act_of_god_bit) |
-			FLAG(_object_die_act_of_god_silent_bit) | FLAG(_object_die_act_of_god_no_statistics_bit))) &&
-		game_solo_teams_are_friendly(player->team_index, unit->object.owner_team_index);
+			FLAG(_object_die_act_of_god_silent_bit) | FLAG(_object_die_act_of_god_no_statistics_bit))) ? unit : NULL;
+}
+
+static boolean players_coop_teammate(long player_index, long other_index)
+{
+	struct player_datum *player = player_try_and_get(player_index);
+	struct unit_datum *unit;
+	if (!player || player->quit_out_of_game || player_index == other_index) return FALSE;
+	unit = players_coop_live_body(other_index, player_try_and_get(other_index));
+	return unit && game_solo_teams_are_friendly(player->team_index, unit->object.owner_team_index);
 }
 
 static long players_coop_unit_where(
@@ -4222,6 +4229,7 @@ static void players_coop_note_on_foot(
 	if (players_coop_state.ground_structure_bsp_index != global_structure_bsp_index_get())
 	{
 		players_coop_state.ground_structure_bsp_index = global_structure_bsp_index_get();
+		csmemset(players_coop_state.spawnable_since, 0, sizeof(players_coop_state.spawnable_since));
 		csmemset(players_coop_state.has_ground_position, 0, sizeof(players_coop_state.has_ground_position));
 	}
 	data_iterator_new(&iterator, player_data);
@@ -4230,6 +4238,19 @@ static void players_coop_note_on_foot(
 		short index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
 		long *since = &players_coop_state.spawnable_since[index];
 
+		/* A reconnect or replacement body can occur between two ticks. */
+		if (!players_coop_live_body(iterator.datum_index, player))
+		{
+			*since = 0;
+			continue;
+		}
+		if (players_coop_state.spawnable_owner[index] != iterator.datum_index ||
+			players_coop_state.spawnable_body[index] != player->unit_index)
+		{
+			players_coop_state.spawnable_owner[index] = iterator.datum_index;
+			players_coop_state.spawnable_body[index] = player->unit_index;
+			*since = 0;
+		}
 		if (player_spawnable_beside(player) == NONE)
 			*since = 0;
 		else if (*since == 0)
@@ -4257,9 +4278,13 @@ static boolean players_coop_room_to_spawn(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		long since = players_coop_state.spawnable_since[DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index)];
+		short index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
+		long since = players_coop_state.spawnable_since[index];
 
-		if (player_spawnable_beside(player) != NONE && since != 0 && game_time_get() + 1 - since >= COOP_DISEMBARK_TICKS)
+		if (since && game_time_get() + 1 - since >= COOP_DISEMBARK_TICKS &&
+			players_coop_state.spawnable_owner[index] == iterator.datum_index &&
+			players_coop_state.spawnable_body[index] == player->unit_index &&
+			players_coop_live_body(iterator.datum_index, player) && player_spawnable_beside(player) != NONE)
 			return TRUE;
 	}
 
@@ -4357,9 +4382,10 @@ void players_note_checkpoint(
 	{
 		short index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
 
-		if (player->unit_index != NONE && !player->quit_out_of_game)
+		struct unit_datum *body = players_coop_live_body(iterator.datum_index, player);
+		if (body)
 		{
-			players_checkpoint.positions[index] = object_get(player->unit_index)->object.bounding_sphere_center;
+			players_checkpoint.positions[index] = body->object.bounding_sphere_center;
 			players_checkpoint.position_owner[index] = iterator.datum_index;
 			players_checkpoint.has_position[index] = TRUE;
 			players_checkpoint.valid = TRUE;

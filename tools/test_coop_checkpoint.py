@@ -2084,10 +2084,11 @@ def _faction_respawn_unit(fault=None):
     actual = function((ROOT / "source/game/game_allegiance.c").read_text(),
                       "game_solo_teams_are_friendly")
     actual += "\n".join(function(source, name) for name in (
-        "player_counts_for_wipe_recovery", "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
+        "player_counts_for_wipe_recovery", "players_coop_live_body", "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
         "players_coop_use_majority", "players_coop_near_count", "players_coop_respawn_unit",
         "player_place_beside_other", "player_place_beside_teammate", "players_coop_respawn_beside",
         "players_respawn_network_coop", "players_checkpoint_position", "players_note_checkpoint",
+        "players_coop_note_on_foot", "players_coop_room_to_spawn",
         "players_coop_regroup", "players_respawn_dead"))
     actual = (structure(source, "players_coop_progress") +
               "\nstatic struct players_coop_progress coop_progress, coop_checkpoint_progress;\n" +
@@ -2162,7 +2163,10 @@ static boolean scenario_trigger_volume_test_object(short volume,long object){
 static char const *wipe_mode = "regroup";
 static boolean regional,firefight;
 static struct {boolean all_dead;} globals,*players_globals=&globals;
-static struct {long respawn_wait_since,ground_structure_bsp_index,ground_owner[16];
+#define COOP_DISEMBARK_TICKS 120
+#define object_get_ultimate_parent(h) (h)
+static struct {long spawnable_since[16],spawnable_owner[16],spawnable_body[16];
+ long respawn_wait_since,ground_structure_bsp_index,ground_owner[16];
  boolean has_ground_position[16];real_point3d ground_positions[16];} players_coop_state;
 static struct {boolean valid,has_position[16];long position_owner[16],structure_bsp_index;
  real_point3d positions[16];} players_checkpoint;
@@ -2216,6 +2220,20 @@ static void setup(int n) {
 static void team(int i,int value) {players[i].team_index=value;units[i].object.owner_team_index=(short)value;}
 int main(void) {
  int i;long anchor;
+ setup(1);players_coop_note_on_foot();tick+=120;
+ assert(players_coop_room_to_spawn());
+ handles[0]+=65536;units[0].unit.player_index=handles[0];
+ assert(!players_coop_room_to_spawn());
+ players_coop_note_on_foot();tick+=119;assert(!players_coop_room_to_spawn());
+ tick++;assert(players_coop_room_to_spawn());
+ bodies[0]+=65536;players[0].unit_index=bodies[0];assert(!players_coop_room_to_spawn());
+ players_coop_note_on_foot();tick+=120;assert(players_coop_room_to_spawn());
+ units[0].object.damage_flags=FLAG(_object_die_act_of_god_bit);
+ assert(!players_coop_room_to_spawn());players_note_checkpoint();assert(!players_checkpoint.valid);
+ units[0].object.damage_flags=0;units[0].unit.player_index+=65536;
+ players_note_checkpoint();assert(!players_checkpoint.valid);
+ players_coop_note_on_foot();assert(!players_coop_room_to_spawn());
+ memset(&players_coop_state,0,sizeof(players_coop_state));
  /* ANY/ALL results remain native, even when a later object leads the team. */
  setup(3);players[0].local_player_index=0;wipe_mode="respawn";
  inside_mask=5;tested=0;assert(hs_trigger_volume_test_objects(1,0,FALSE)&&tested==1);
