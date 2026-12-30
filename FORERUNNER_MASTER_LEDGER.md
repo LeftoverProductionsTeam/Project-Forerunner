@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Dedicated rules file coverage
+
+All 11 native Windows parser cases passed. The former every-rule fixture combined mutually exclusive Infection and Gun Game settings into a 49-rule Slayer file. Each mode now exercises its applicable keys at both bounds and the overfull combination remains a rejection check. No runtime limit changed. Live server rotation remains open.
+
 ## Host rules on disk
 
 Windows native menu save and independent process reopen passed for Infection and Gun Game. Changing the score retained all six Infection fields, both Gun Game fields and the appropriate team-start flag in original.toml. Free-for-all Gun Game rejected forced team starts. Used real Windows filesystem and parser with profile storage and variant application stubbed. Interactive UI and live dedicated rotation still pending.

@@ -275,21 +275,23 @@ int main(int argc, char **argv)
 			"vehicle_riding goes in [universal], not [options]", 3), "riding in [options] was taken: %s", file.error);
 		return 0;
 	}
-	/* every rule of universal, options and each engine's table in one file:
-	at their least and their most */
+	/* Exercise each applicable rule at both bounds. Infection and Gun Game
+	share the Slayer table but cannot be active in the same preset. */
 	CASE("every-rule")
 	{
-		static char const *const engines[] = { "ctf", "slayer", "king", "oddball", "race" };
+		static char const *const bases[] = { "ctf", "slayer", "king", "oddball", "race", "infection", "gun_game" };
 		static char text[8192];
 		int engine, most;
 
 		for (most = 0; most <= 1; most++)
 		{
-			for (engine = 0; engine < (int)(sizeof(engines) / sizeof(engines[0])); engine++)
+			for (engine = 0; engine < (int)(sizeof(bases) / sizeof(bases[0])); engine++)
 			{
-				char const *tables[3] = { "universal", "options", engines[engine] };
+				char const *base = bases[engine];
+				int infection = !strcmp(base, "infection"), gun_game = !strcmp(base, "gun_game");
+				char const *tables[3] = { "universal", "options", infection || gun_game ? "slayer" : base };
 				int table, index, expected = 0;
-				int length = snprintf(text, sizeof(text), "base = \"%s\"\n", engines[engine]);
+				int length = snprintf(text, sizeof(text), "base = \"%s\"\n", base);
 
 				for (table = 0; table < 3; table++)
 				{
@@ -299,7 +301,9 @@ int main(int argc, char **argv)
 						const struct server_rule_definition *rule = &server_rule_definitions[index];
 						int last = 0;
 
-						if (strcmp(rule->table, tables[table]))
+						if (strcmp(rule->table, tables[table]) ||
+							(!infection && !strncmp(rule->key, "infection_", 10)) ||
+							(!gun_game && !strncmp(rule->key, "gun_game_", 9)))
 							continue;
 						expected++;
 						if (rule->type == _server_rule_integer)
@@ -322,8 +326,16 @@ int main(int argc, char **argv)
 						}
 					}
 				}
+				/* Keep the former overfull input as a rejection check. */
+				if (infection && expected == SERVER_RULES_MAXIMUM - 1)
+				{
+					snprintf(text + length, sizeof(text) - (size_t)length,
+						"gun_game_order = \"random\"\ngun_game_melee_demotes = false\n");
+					CHECK(!parse(text) && strstr(file.error, "more than 48 rules"), "overflow: %s", file.error);
+					text[length] = 0;
+				}
 				CHECK(server_gametype_file_parse(text, length, &file), "every %s rule was refused: %s (line %d)",
-					engines[engine], file.error, file.error_line);
+					base, file.error, file.error_line);
 				CHECK(file.rule_count == expected && expected <= SERVER_RULES_MAXIMUM, "%d of %d rules", file.rule_count,
 					expected);
 				for (index = 0; index < file.rule_count; index++)
