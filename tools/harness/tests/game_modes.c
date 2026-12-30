@@ -86,6 +86,7 @@ struct weapon_definition {
  struct {struct {short count;struct weapon_magazine_definition entries[2];} magazines;} weapon;
 };
 struct weapon_datum {
+ struct {long owner_player_index,parent_object_index;} object;
  long definition_index;
  struct {real age; struct {short rounds_loaded,rounds_total;} magazines[2];} weapon;
 };
@@ -93,9 +94,8 @@ static struct weapon_definition weapon_def;
 static struct weapon_datum held;
 #define TAG_BLOCK_GET_ELEMENT(block, i, type) (&(block)->entries[i])
 static struct unit_datum *unit_get(long index){return unit_try_and_get(index);}
-static struct weapon_datum *weapon_try_and_get(long index){return index==held.definition_index?&held:NULL;}
+static struct weapon_datum *weapon_try_and_get(long index){return index==held.definition_index||index==91?&held:NULL;}
 static struct weapon_definition *weapon_definition_get(long index){(void)index;return &weapon_def;}
-static boolean object_try_and_get(long index){return index!=NONE;}
 static void object_delete(long index){(void)index;deletes++;}
 static void object_placement_data_new(struct object_placement_data *p,long def,long owner){
  (void)owner;p->definition=def;
@@ -103,6 +103,7 @@ static void object_placement_data_new(struct object_placement_data *p,long def,l
 static long object_new(struct object_placement_data *p){
  creates++;
  memset(&held,0,sizeof(held));
+ held.object.parent_object_index=NONE;
  held.definition_index=p->definition;
  held.weapon.magazines[0].rounds_loaded=weapon_def.weapon.magazines.entries[0].rounds_loaded_maximum;
  return p->definition;
@@ -283,6 +284,7 @@ int main(int argc,char **argv)
   players[1].team_index=1;
   players[0].unit_index=7;
   long *slots=killer_unit.unit.weapon_object_indices;
+  held.object.parent_object_index=7;
   slots[0]=slots[1]=91;
   slots[2]=slots[3]=NONE;
   killer_unit.unit.desired_weapon_index=1;
@@ -303,6 +305,17 @@ int main(int argc,char **argv)
    gun_game_player_update_each_tick(0);
    gun_game_player_update_each_tick(0);
    CHECK(creates==2&&deletes==2&&slots[0]==100+gun_game.levels[1],"advance once after kill");
+   /* A transferred weapon still exists but belongs to the other player.
+    * Repair the slot without deleting that player's weapon. */
+   int issued=creates,removed=deletes;
+   held.object.owner_player_index=1;
+   killer_unit.unit.current_weapon_index=0;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==issued+1&&deletes==removed,"deleted another player's weapon");
+   held.object.parent_object_index=8;
+   killer_unit.unit.current_weapon_index=0;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==issued+2&&deletes==removed,"deleted a different unit's weapon");
   } else if (!strcmp(case_name,"gun_game_ammunition")) {
    held.weapon.magazines[0].rounds_loaded=1;
    gun_game_player_update_each_tick(0);

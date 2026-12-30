@@ -112,10 +112,19 @@ static boolean gun_game_weapon_empty(
 	return holds_rounds ? TRUE : weapon->weapon.age >= 1.0f;
 }
 
+/* A pending draw may have no parent yet. Inventory assignment already
+ * records the player in item_in_unit_inventory, even before the draw. */
+static boolean gun_game_weapon_owned(long weapon_index, long unit_index, long player_index)
+{
+	struct weapon_datum const *weapon = weapon_try_and_get(weapon_index);
+	return weapon && weapon->object.owner_player_index == player_index &&
+		(weapon->object.parent_object_index == NONE || weapon->object.parent_object_index == unit_index);
+}
+
 /* every weapon of a unit gone, the one in its hand too (which
 unit_delete_all_weapons keeps) */
 static void gun_game_delete_weapons(
-	long unit_index)
+	long unit_index, long player_index)
 {
 	struct unit_datum *unit = unit_get(unit_index);
 	short slot;
@@ -139,7 +148,7 @@ static void gun_game_delete_weapons(
 					unit->unit.desired_weapon_index = NONE;
 			}
 		}
-		if (object_try_and_get(weapon_index))
+		if (gun_game_weapon_owned(weapon_index, unit_index, player_index))
 			object_delete(weapon_index);
 	}
 }
@@ -171,7 +180,8 @@ static void gun_game_equip(
 		long current = VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT) ?
 			unit->unit.weapon_object_indices[unit->unit.current_weapon_index] : NONE;
 
-		if (current != NONE && !gun_game_weapon_empty(current))
+		if (current != NONE && gun_game_weapon_owned(current, player->unit_index, player_index) &&
+			!gun_game_weapon_empty(current))
 			return;
 	}
 	/* (no weapon in the hand: a grenade being thrown has it, so wait) */
@@ -181,7 +191,7 @@ static void gun_game_equip(
 	if (definition_index == NONE)
 		return;
 	gun_game.equipping = TRUE;
-	gun_game_delete_weapons(player->unit_index);
+	gun_game_delete_weapons(player->unit_index, player_index);
 	object_placement_data_new(&placement, definition_index, NONE);
 	weapon_index = object_new(&placement);
 	if (weapon_index != NONE && !unit_add_weapon_to_inventory(player->unit_index, weapon_index, 2))

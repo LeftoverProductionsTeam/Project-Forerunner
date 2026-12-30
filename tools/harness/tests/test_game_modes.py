@@ -47,7 +47,7 @@ def generated(fault=None):
         function(slayer, 'slayer_engine_player_killed_player'),
         function(gun_game, 'gun_game_player_level'), function(gun_game, 'gun_game_player_killed_player'),
         function(gun_game, 'gun_game_weapon_empty'),
-        *(function(gun_game, name) for name in ('gun_game_delete_weapons', 'gun_game_equip', 'gun_game_postspawn',
+        *(function(gun_game, name) for name in ('gun_game_weapon_owned', 'gun_game_delete_weapons', 'gun_game_equip', 'gun_game_postspawn',
                                                 'gun_game_player_update_each_tick', 'gun_game_allow_pick_up'))])
     if fault:
         code = mutated(code, *fault)
