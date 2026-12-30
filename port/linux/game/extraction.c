@@ -1076,6 +1076,13 @@ static char const *extraction_resolve_owner(struct player_datum const *player, l
 	return extraction_resolve_owner_mode(player, player_index, owner, &session_only);
 }
 
+static void extraction_detach_owner(struct extraction_run *run)
+{
+	long player_index = run->player;
+	extraction_run_close(run);
+	run->player = player_index;
+}
+
 static boolean extraction_open_gear(struct extraction_run *run, struct player_datum const *player)
 {
 	byte owner[GEAR_ID_BYTES];
@@ -1090,11 +1097,7 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 	 * session before clearing its squad and operation, so a pending
 	 * escape keeps the original owner's receipt and retry context. */
 	if (run->gear.opened && memcmp(run->owner, owner, GEAR_ID_BYTES))
-	{
-		long player_index = run->player;
-		extraction_run_close(run);
-		run->player = player_index;
-	}
+		extraction_detach_owner(run);
 	else if (memcmp(run->owner, owner, GEAR_ID_BYTES))
 	{
 		run->squad = NONE; run->squad_operation = 0;
@@ -5760,6 +5763,15 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 	if (run->phase == _extraction_settling || run->phase == _extraction_losing || run->phase == _extraction_cancelling)
 	{
 		if ((unsigned long)now - (unsigned long)run->retry_tick < TICKS_PER_SECOND) return;
+		/* A retry can outlive the account binding without a terminal visit.
+		 * Finish against the original durable record as on disconnect,
+		 * without publishing its report to the replacement player. */
+		if (run->gear.opened && !run->gear.session_only &&
+			(extraction_resolve_owner(player, run->player, owner) || memcmp(owner, run->owner, GEAR_ID_BYTES)))
+		{
+			extraction_detach_owner(run);
+			return;
+		}
 		run->retry_tick = now;
 		if (run->phase == _extraction_settling) extraction_finish_return(run);
 		else if (run->phase == _extraction_losing) extraction_lose_run(run);

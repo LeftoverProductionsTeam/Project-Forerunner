@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Extraction automatic retries
+
+Reproduced stale account state on a timed bank retry without a terminal visit. Pending bank, loss and refund retries now check the persistent binding before publishing personal results. Win64 object compiled. Twelve distinct native fixture cases passed, including changed and unverified accounts with storage available or still failing, receipt isolation, original owner recovery, refund, aircraft and squad loss. Simulated accounts and storage only. Installed authenticated restarts remain pending.
+
 ## Extraction debrief account handoff
 
 Reproduced a second account inheriting a pending escape phase on the same player slot. Close the original run before dropping its squad operation. Seven native fixture cases passed including a failed bank write, changed owner at debrief, recovery of the original item, one squad completion and no repeat on another debrief. Identity and storage were simulated. Live authenticated restart remains open.

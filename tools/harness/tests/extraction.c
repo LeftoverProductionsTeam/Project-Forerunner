@@ -2033,7 +2033,7 @@ int main(int argc,char **argv)
    }
    scenario.hs_scripts.count=6;
   }
-  if(!strcmp(case_name,"squad-reconnect-deferred-escrow-account"))strcpy(names[2].name,"extraction_debrief");
+  if(!strcmp(case_name,"squad-reconnect-deferred-escrow-account")||strstr(case_name,"squad-reconnect-deferred-escrow-auto-"))strcpy(names[2].name,"extraction_debrief");
   if(!strcmp(case_name,"squad-duplicate"))strcpy(names[10].name,names[9].name);
   if(!strcmp(case_name,"squad-alias"))control_handles[6]=control_handles[5];
   if(!strcmp(case_name,"squad-missing"))control_handles[6]=NONE;
@@ -2117,6 +2117,25 @@ int main(int argc,char **argv)
    publish_failure=TRUE;units[1].object.position.x=0;advance(1);
    CHECK(run(1)->phase==_extraction_settling&&!weapon_try_and_get(a)&&!squad_wakes[0],
          "reconnect fixture did not reach durable escape escrow");
+   if(strstr(case_name,"-auto-")) {
+    boolean proof_lost=strstr(case_name,"-proof")!=NULL;
+    boolean outage=strstr(case_name,"-outage")!=NULL;
+    if(proof_lost) verified=FALSE; else remote_account[0]++;
+    int prior=remote_notices;
+    publish_failure=outage;advance(31);
+    CHECK(remote_notices-prior<=4,"receipt check exceeded notice history");
+    for(i=prior;i<remote_notices;i++)
+     CHECK(!strstr(remote_notice_history[i%4],"GEAR BANKED")&&!strstr(remote_notice_history[i%4],"MISSION COMPLETE"),
+           "automatic settlement sent a personal bank receipt to the wrong player");
+    CHECK(!run(1)->gear.opened&&run(1)->phase==_extraction_hub&&!run(1)->report.ready&&
+          !run(1)->squad_operation,"automatic retry left old account state on the player");
+    publish_failure=FALSE;
+    if(proof_lost) verified=TRUE; else remote_account[0]--;
+    touch(2,1);advance(1);
+    CHECK(run(1)->gear.record.count==1&&squad_wakes[0]==1&&!squad_aborts[0],
+          "original account lost the automatic settlement");
+    extraction_reset();return 0;
+   }
    if(!strcmp(case_name,"squad-reconnect-deferred-escrow-account")) {
     byte previous[GEAR_ID_BYTES];
     memcpy(previous,run(1)->owner,sizeof(previous));
@@ -4924,6 +4943,11 @@ int main(int argc,char **argv)
    player_handles[1]+=0x10000;units[1].unit.player_index=player_handles[1];advance(1);
   } else if(!strcmp(case_name,"refund-map-exit")||!strcmp(case_name,"refund-map-outage")) {
    extraction_reset();advance(1);
+  } else if(!strcmp(case_name,"refund-switch")) {
+   remote_account[0]++;advance(31);
+   CHECK(!run(1)->gear.opened&&run(1)->phase==_extraction_hub&&!run(1)->report.ready,
+         "replacement account inherited cancellation");
+   remote_account[0]--;
   } else if(!strcmp(case_name,"refund-retry")) {
    advance(30);
   } else return 2;
