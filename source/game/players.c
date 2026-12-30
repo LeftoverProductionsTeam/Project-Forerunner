@@ -3115,7 +3115,7 @@ static boolean players_coop_room_to_spawn(
 static long player_spawnable_beside(
 	struct player_datum const *player);
 static boolean player_place_beside_teammate(
-	long player_index);
+	long player_index, boolean first_spawn);
 static long players_coop_respawn_unit(
 	long player_index);
 static boolean players_coop_respawn_beside(
@@ -4265,6 +4265,20 @@ static void players_coop_note_on_foot(
 	}
 }
 
+/* Readiness belongs to this specific body, including when another
+ * teammate already opened the join gate earlier in this tick. */
+static boolean players_coop_anchor_ready(long owner, struct player_datum const *player)
+{
+	short index = DATUM_INDEX_TO_ABSOLUTE_INDEX(owner);
+	long since = players_coop_state.spawnable_since[index];
+
+	return since && game_time_get() + 1 - since >= COOP_DISEMBARK_TICKS &&
+		players_coop_state.ground_structure_bsp_index == global_structure_bsp_index_get() &&
+		players_coop_state.spawnable_owner[index] == owner &&
+		players_coop_state.spawnable_body[index] == player->unit_index &&
+		players_coop_live_body(owner, player) && player_spawnable_beside(player) != NONE;
+}
+
 /* Co-op host: TRUE if a new player has somewhere to spawn, i.e. a teammate
 who has been spawnable for COOP_DISEMBARK_TICKS. While every teammate rides
 an AI vehicle (Silent Cartographer's Pelican) or is held by the scripts
@@ -4278,13 +4292,7 @@ static boolean players_coop_room_to_spawn(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		short index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
-		long since = players_coop_state.spawnable_since[index];
-
-		if (since && game_time_get() + 1 - since >= COOP_DISEMBARK_TICKS &&
-			players_coop_state.spawnable_owner[index] == iterator.datum_index &&
-			players_coop_state.spawnable_body[index] == player->unit_index &&
-			players_coop_live_body(iterator.datum_index, player) && player_spawnable_beside(player) != NONE)
+		if (players_coop_anchor_ready(iterator.datum_index, player))
 			return TRUE;
 	}
 
@@ -4306,16 +4314,18 @@ static boolean player_place_beside_other(
 }
 
 static boolean player_place_beside_teammate(
-	long player_index)
+	long player_index, boolean first_spawn)
 {
 	struct data_iterator iterator;
+	struct player_datum *other;
 
 	if (player_get(player_index)->unit_index == NONE)
 		return FALSE;
 	data_iterator_new(&iterator, player_data);
-	while (data_iterator_next(&iterator) != NULL)
+	while ((other = data_iterator_next(&iterator)) != NULL)
 	{
-		if (player_place_beside_other(player_index, iterator.datum_index))
+		if ((!first_spawn || players_coop_anchor_ready(iterator.datum_index, other)) &&
+			player_place_beside_other(player_index, iterator.datum_index))
 			return TRUE;
 	}
 	return FALSE;
@@ -4345,7 +4355,7 @@ static boolean players_coop_respawn_beside(
 	if (player_teleport_with_policy(player_index, anchor_unit_index, &anchor_position, TRUE))
 		return TRUE;
 	if (!players_coop_use_majority(player_index))
-		return player_place_beside_teammate(player_index);
+		return player_place_beside_teammate(player_index, FALSE);
 
 	radius_squared = COOP_MAJORITY_RADIUS * COOP_MAJORITY_RADIUS;
 	data_iterator_new(&iterator, player_data);
@@ -4482,7 +4492,7 @@ static void players_respawn_dead(
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
 		if (unplaced[DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index)])
-			player_place_beside_teammate(iterator.datum_index);
+			player_place_beside_teammate(iterator.datum_index, FALSE);
 	}
 	/* port: (a revert brings back the saved all_dead, FALSE; this brings no state
 	back, so it is cleared here once anyone is back, or the next death would
@@ -5204,7 +5214,7 @@ static void player_teleport_on_bsp_switch(
 				crosser, so the rest go beside whoever is already in */
 				if (!teleport_succeeded && network_coop_active())
 				{
-					teleport_succeeded = player_place_beside_teammate(player_index);
+					teleport_succeeded = player_place_beside_teammate(player_index, FALSE);
 					if (!teleport_succeeded && outside_structure && !extraction_owns_map())
 					{
 						source_biped = biped_try_and_get(source_unit_index);
@@ -6778,7 +6788,7 @@ void players_update_before_game(
 							 * just as its death/wipe respawns do. Do not move them
 							 * into a teammate's field operation before deployment. */
 							if (!extraction_owns_map())
-								player_place_beside_teammate(iterator.datum_index);
+								player_place_beside_teammate(iterator.datum_index, TRUE);
 						}
 						else if (!players_coop_spawn_opening_partner(iterator.datum_index) &&
 							players_coop_use_majority(iterator.datum_index) && !cinematic_in_progress() &&

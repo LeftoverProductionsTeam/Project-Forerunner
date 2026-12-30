@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Co-op first spawn placement
+
+Ordinary network first-spawn placement now checks the actual teammate's disembark timer and current BSP before teleporting. Another ready player cannot unlock an unready anchor. Existing death, recovery and BSP relocation policies remain separate. Win64 player module and native mixed-faction fixture passed including a blocked ready ally, unready ally, enemy and BSP change. Live co-op placement remains pending.
+
 ## Campaign checkpoint and late join anchor ownership
 
 Co-op now binds the disembark wait to the full player and unit handles and resets elapsed eligibility on a BSP change. Checkpoint and ground sampling reject quit, foreign, dead and pending-death bodies. Win64 player object compiled. Native fixture passed same-slot replacement, 119/120 tick boundary, replacement body, pending death, foreign ownership, faction placement and wipe recovery. Live campaign transitions and six-player acceptance remain pending.

@@ -2086,7 +2086,7 @@ def _faction_respawn_unit(fault=None):
     actual += "\n".join(function(source, name) for name in (
         "player_counts_for_wipe_recovery", "players_coop_live_body", "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
         "players_coop_use_majority", "players_coop_near_count", "players_coop_respawn_unit",
-        "player_place_beside_other", "player_place_beside_teammate", "players_coop_respawn_beside",
+        "players_coop_anchor_ready", "player_place_beside_other", "player_place_beside_teammate", "players_coop_respawn_beside",
         "players_respawn_network_coop", "players_checkpoint_position", "players_note_checkpoint",
         "players_coop_note_on_foot", "players_coop_room_to_spawn",
         "players_coop_regroup", "players_respawn_dead"))
@@ -2233,6 +2233,15 @@ int main(void) {
  units[0].object.damage_flags=0;units[0].unit.player_index+=65536;
  players_note_checkpoint();assert(!players_checkpoint.valid);
  players_coop_note_on_foot();assert(!players_coop_room_to_spawn());
+ memset(&players_coop_state,0,sizeof(players_coop_state));
+ /* A ready ally must not authorize placement beside a newly arrived one. */
+ setup(4);team(1,3);spawnable[0]=spawnable[3]=FALSE;
+ players_coop_note_on_foot();tick+=120;spawnable[0]=spawnable[3]=TRUE;
+ players_coop_note_on_foot();assert(players_coop_room_to_spawn());
+ assert(player_place_beside_teammate(handles[3],TRUE)&&teleported_to[3]==bodies[2]);
+ blocked_target=bodies[2];assert(!player_place_beside_teammate(handles[3],TRUE));
+ assert(player_place_beside_teammate(handles[3],FALSE)&&teleported_to[3]==bodies[0]);
+ active_bsp++;assert(!players_coop_room_to_spawn());active_bsp--;
  memset(&players_coop_state,0,sizeof(players_coop_state));
  /* ANY/ALL results remain native, even when a later object leads the team. */
  setup(3);players[0].local_player_index=0;wipe_mode="respawn";
