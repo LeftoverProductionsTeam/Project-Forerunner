@@ -42,6 +42,8 @@ def generated(fault=None):
         '#define GUN_GAME_MAXIMUM_LEVELS NUMBEROF(gun_game_strongest_first)',
         function(gun_game, 'gun_game_levels_build'),
         function(slayer, 'slayer_engine_adjust_score'), function(slayer, 'game_engine_slayer_adjust_score'),
+        function(slayer, 'slayer_get_score'), function(slayer, 'slayer_player_update'),
+        function(gun_game, 'gun_game_initialize_for_new_map'),
         function(slayer, 'slayer_engine_player_killed_player'),
         function(gun_game, 'gun_game_player_level'), function(gun_game, 'gun_game_player_killed_player'),
         function(gun_game, 'gun_game_weapon_empty'),
@@ -54,7 +56,7 @@ def generated(fault=None):
 
 CASES = ['options_default', 'hardcore_restore', 'hardcore_no_restore', 'sanitize_defaults', 'sanitize_range',
          'sanitize_keeps', 'variant_mode', 'round_result', 'state_valid', 'gun_game_order', 'gun_game_missing',
-         'gun_game_random', 'gun_game_kills', 'gun_game_demotion', 'gun_game_inventory', 'gun_game_retry', 'gun_game_ammunition',
+         'gun_game_random', 'gun_game_victory', 'gun_game_short_victory', 'gun_game_kills', 'gun_game_demotion', 'gun_game_inventory', 'gun_game_retry', 'gun_game_ammunition',
          'kind', 'kind_untrusted']
 
 

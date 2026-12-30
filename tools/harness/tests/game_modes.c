@@ -26,6 +26,7 @@ static struct {
  short equipped_level[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
  boolean equipping;
  struct {
+  boolean (*initialize_for_new_map)(void);
   void (*player_update_each_tick)(long);
   long (*get_player_score)(long,short);
   void (*player_killed_player)(long,long,long,boolean);
@@ -40,14 +41,21 @@ static short local_random_range(short lower,short upper){draws++;(void)upper;ret
 /* Hardcore's world: a killer's unit, the host or a client */
 enum { _object_dead_bit = 0, _object_shield_depleted_bit, _object_shield_charging_bit };
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
-struct player_datum { long unit_index,team_index,multiplayer_special; boolean quit_out_of_game; };
+struct player_datum { long unit_index,team_index,multiplayer_special; boolean quit_out_of_game; real speed_multiplier; };
 /* Keep native Slayer kill accounting and Gun Game's callbacks together.
  * No speed effects or kill-in-order targets in this fixture. */
 #define PIN(value,lo,hi) MIN(MAX(value,lo),hi)
-enum { _get_score_individual };
+enum get_score_type { _get_score_individual, _get_score_team };
+static int endings;
+#define extraction_owns_map() FALSE
+#define game_engine_end_game() (++endings)
+#define match_vassert(...) ((void)0)
+#define game_engine_clear_goal_position(...) ((void)0)
+#define game_engine_set_goal_position(...) ((void)0)
+#define game_engine_man_out(i) FALSE
 static struct player_datum players[2];
 static struct { long team_score[2],individual_score[2]; } slayer_globals;
-static struct { struct { struct { boolean kill_in_order; } slayer; } game_engine_variant; } match;
+static struct { struct { struct { boolean kill_in_order,no_kill_penalty,no_death_bonus; } slayer; } game_engine_variant; struct {short score_to_win;} universal_variant; } match;
 static boolean melee;
 static boolean game_modes_killed_by_melee(void){return melee;}
 static struct player_datum *player_get(long i){return &players[i];}
@@ -340,6 +348,34 @@ int main(int argc,char **argv)
    gun_game_player_update_each_tick(0);
    CHECK(creates==3&&deletes==3&&slots[0]==100+gun_game.levels[0],"retry empty hand");
   }
+ } else if (!strcmp(case_name,"gun_game_victory")||!strcmp(case_name,"gun_game_short_victory")) {
+  int levels=!strcmp(case_name,"gun_game_victory")?8:3;
+  options.gun_game_order=_gun_game_order_strongest_first;
+  for(int i=0;i<levels;i++)map_has[gun_game_strongest_first[i]]=TRUE;
+  gun_game.slayer.get_player_score=score_of;
+  gun_game.slayer.player_killed_player=slayer_engine_player_killed_player;
+  gun_game.slayer.player_update_each_tick=slayer_player_update;
+  match.universal_variant.score_to_win=50;
+  CHECK(gun_game_initialize_for_new_map()&&match.universal_variant.score_to_win==levels,"wrong win target");
+  players[0].unit_index=7;players[1].team_index=1;
+  weapon_def.weapon.magazines.count=1;
+  weapon_def.weapon.magazines.entries[0].rounds_loaded_maximum=12;
+  for(int i=0;i<4;i++)killer_unit.unit.weapon_object_indices[i]=NONE;
+  killer_unit.unit.current_weapon_index=killer_unit.unit.desired_weapon_index=NONE;
+  gun_game_postspawn(0);
+  for(int i=0;i<levels;i++) {
+   CHECK(!endings&&creates==i+1&&killer_unit.unit.weapon_object_indices[0]==100+gun_game_strongest_first[i],
+         "incorrect promotion before kill %d",i+1);
+   killer_unit.unit.current_weapon_index=0;
+   gun_game_player_killed_player(0,NONE,1,FALSE);
+   client=TRUE;
+   gun_game_player_update_each_tick(0);
+   CHECK(!endings&&creates==i+1,"client ended match or granted a weapon");
+   client=FALSE;
+   gun_game_player_update_each_tick(0);
+   CHECK(slayer_get_score(0,_get_score_team)==i+1&&endings==(i+1==levels),"victory at wrong score");
+  }
+  CHECK(creates==levels&&deletes==levels-1,"ladder advanced beyond final weapon");
  } else if (!strcmp(case_name,"gun_game_kills")||!strcmp(case_name,"gun_game_demotion")) {
   map_with_every_weapon();
   options.gun_game_order=_gun_game_order_weakest_first;
