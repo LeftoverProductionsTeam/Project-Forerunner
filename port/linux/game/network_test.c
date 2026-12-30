@@ -2169,9 +2169,19 @@ static void network_test_log_scenery(long time, char const *path)
 			blocked = collision_test_line(_collision_test_for_line_of_sight_flags, &eye,
 				&object->object.bounding_sphere_center, ignore, &collision);
 			--global_current_collision_user_depth;
-			hit = !blocked ? "clear" : (collision.type == _collision_result_object &&
-				collision.object_index == objects.index ? "target" : "occluded");
+			hit = blocked ? "occluded" : "clear";
+			if (blocked && collision.type == _collision_result_object && collision.object_index == objects.index)
+			{
+				hit = "target";
+				platform_log("network test: scenery-hit %ld %08lx point=%.5f,%.5f,%.5f normal=%.5f,%.5f,%.5f material=%d surface=%ld",
+					time, (unsigned long)objects.index, collision.point.x, collision.point.y, collision.point.z,
+					collision.plane.n.i, collision.plane.n.j, collision.plane.n.k, collision.material_type, collision.surface_index);
+			}
 		}
+		/* Preserve the existing position record for Spark's line reader. */
+		platform_log("network test: scenery-pose %ld %08lx forward=%.5f,%.5f,%.5f up=%.5f,%.5f,%.5f scale=%.5f",
+			time, (unsigned long)objects.index, object->object.forward.i, object->object.forward.j, object->object.forward.k,
+			object->object.up.i, object->object.up.j, object->object.up.k, object->object.scale);
 		platform_log("network test: scenery %ld %08lx %.5f %.5f %.5f ray=%s %s", time,
 			(unsigned long)objects.index, (double)object->object.position.x, (double)object->object.position.y,
 			(double)object->object.position.z, hit, path);

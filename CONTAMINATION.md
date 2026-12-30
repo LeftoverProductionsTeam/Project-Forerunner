@@ -10,10 +10,12 @@ This ledger tracks experiments separately from the master totals.
 Spark v1 identified MCC Halo 2 Zanzibar scenery `no_swimming`, palette
 21, placement 25 (zero-based), cache SHA256
 563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7.
-Source directory and placement readback only. The external shader template
-is unresolved. No converted CE cache has been received. Conversion, editor preview,
-compilation, rendering, collision, gameplay, peer agreement and save/reopen
-are unverified for this transfer.
+Spark's shared register now records five verified image chains with seven
+levels each, CE bitmap readback and editor placement preview with a collision
+overlay. The original shader template remains external. The 9b48f380 desktop
+trial reached CE Play but did not confirm Slayer within 180 seconds. No CE
+cache has been handed to Forerunner. In-game rendering, physical contact,
+peer agreement and reopened gameplay remain unverified.
 
 Use the existing private CE map check and isolated gameplay capture on a
 disposable export. Keep exact source, conversion report, cache and runtime
@@ -28,6 +30,15 @@ datum handles. A target ray means the local player's camera-to-bounds-center
 line first struck this object. Clear, occluded and untested rays are
 inconclusive. No ray proves player collision or correct rendering.
 Record local peers separately from independent machines.
+
+For private builds with the extended probe, join scenery-pose and scenery-hit
+to the original scenery line by tick and object ID within each process.
+Compare forward, up and scale against the converted CE placement. The point,
+normal, collision material type and surface are logged only for a target hit.
+Compare the hit to the assigned CE collision group, not the render shader.
+The Win64 object compiled and native simulated rays passed target, occluded,
+clear, full collision stack and mismatched path cases. Peak job commit
+59.3 MiB. No runtime installation or converted-map acceptance claimed.
 
 ### Native control only
 
