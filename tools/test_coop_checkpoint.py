@@ -2854,6 +2854,7 @@ typedef unsigned char byte;
 static byte distributed_vote_machines_told[1]={7}, distributed_sends[4][4]={{1},{1}};
 static int distributed_client_identities[4]={3,4},distributed_client_builds[4]={5,6},distributed_client_build_known[4]={1,1};
 static long distributed_machine_players[4][4]={{0},{4,5,6,7}};
+static int distributed_checkpoint_retry[4]={1,1},distributed_game_state_retry[4]={1,1};
 static int distributed_machine_ready[4]={1,1},distributed_machine_sent_bsp[4]={4,4},
  distributed_machine_bsp_ack[4]={1,1},distributed_forge_guests[4]={2,2};
 static struct {long time;} objects_host_machines[4]={{22},{33}};
@@ -2865,6 +2866,8 @@ int main(void){
  network_distributed_machine_gone(-1);network_distributed_machine_gone(4);
  assert(distributed_machines.valid && host_resend.machine_count==3);
  network_distributed_machine_gone(1);network_distributed_machine_gone(1);
+ assert(distributed_checkpoint_retry[0]&&!distributed_checkpoint_retry[1]);
+ assert(distributed_game_state_retry[0]&&!distributed_game_state_retry[1]);
  assert(!distributed_machines.valid && !distributed_machine_ready[1] && !distributed_machine_bsp_ack[1]);
  assert(!distributed_client_identities[1] && !distributed_client_builds[1] && !distributed_client_build_known[1]);
  assert(distributed_vote_machines_told[0]==5 && !distributed_sends[1][0] && distributed_sends[0][0]);

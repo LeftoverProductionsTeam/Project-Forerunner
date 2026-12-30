@@ -10,6 +10,13 @@ regional-ready-retry. The host READY handler withheld objects after a refused
 region send and preserved first-load scores across a rejected baseline.
 Transport, checkpoint boundary and object delivery were simulated.
 
+## Host checkpoint notifications
+
+Win64 network code compiled. Three native fixtures passed repeated host
+restores, selective retry using the newest checkpoint, cancellation on
+successful delivery and slot removal. The transport was simulated.
+Live revert with a dropped guest notification remains open.
+
 ## Guest checkpoint recovery
 
 Win64 network and object code compiled. Ten Win32 recovery cases and eight

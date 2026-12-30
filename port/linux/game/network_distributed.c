@@ -824,6 +824,7 @@ static long distributed_machine_players[HALO_PORT_MAXIMUM_NETWORK_MACHINES][MAXI
 /* (the host) the client machines that have said their ready this game: a
 co-op revert's checkpoint boundary goes to each */
 static boolean distributed_machine_ready[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+static boolean distributed_checkpoint_retry[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static short distributed_machine_sent_bsp[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static long distributed_machine_bsp_start[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static long distributed_machine_bsp_offer[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
@@ -1744,7 +1745,20 @@ boolean distributed_checkpoint_to_machine(long machine_index)
 	if (game_connection() != _game_connection_network_server ||
 		machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
 		return FALSE;
-	return distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_checkpoint, 0, sizeof(message));
+	distributed_checkpoint_retry[machine_index] = !distributed_send_to_machine_reliably(machine_index,
+		&message, _distributed_message_checkpoint, 0, sizeof(message));
+	return !distributed_checkpoint_retry[machine_index];
+}
+
+/* A guest still in the previous world has no reason to ask for a new
+ * snapshot until it sees the boundary. Retry only refused writes, always
+ * with the current epoch, never a saved packet from a previous revert. */
+static void distributed_retry_checkpoints(void)
+{
+	long machine;
+	for (machine = 0; machine < HALO_PORT_MAXIMUM_NETWORK_MACHINES; machine++)
+		if (distributed_checkpoint_retry[machine])
+			distributed_checkpoint_to_machine(machine);
 }
 
 boolean distributed_checkpoint_ready(void)
@@ -6846,6 +6860,7 @@ void network_distributed_new_game(
 		distributed_tick_sent_times[type].time = NONE;
 	csmemset(distributed_machine_players, 0xFF, sizeof(distributed_machine_players));
 	csmemset(distributed_machine_ready, 0, sizeof(distributed_machine_ready));
+	csmemset(distributed_checkpoint_retry, 0, sizeof(distributed_checkpoint_retry));
 	distributed_machines.in_tick = FALSE;
 	distributed_host_time = NONE;
 	/* (a client: blocked until the host speaks, if the host is known to have
@@ -6962,6 +6977,8 @@ void network_distributed_tick(
 		profile_scope(distributed_tick_apply_predictions_section, distributed_apply_predictions(FALSE);)
 		profile_scope(distributed_tick_apply_vehicle_predictions_section, network_objects_apply_vehicle_predictions();)
 		profile_scope(distributed_tick_apply_predictions_section, distributed_apply_predictions(TRUE);)
+		if (game_time_get() % GAME_STATE_INTERVAL_TICKS == 0)
+			distributed_retry_checkpoints();
 		/* Announce the BSP before any new-region position stream. */
 		if (network_synchronizes_structure_bsp() && (network_regional_independent_bsp_ready() ||
 			global_structure_bsp_index_get() != distributed_sent_structure_bsp_index ||
@@ -8025,6 +8042,8 @@ void network_distributed_machine_gone(
 		distributed_machines.valid = FALSE;
 		csmemset(distributed_machine_players[machine_index], 0xFF, sizeof(distributed_machine_players[machine_index]));
 		distributed_machine_ready[machine_index] = FALSE;
+		distributed_checkpoint_retry[machine_index] = FALSE;
+		distributed_game_state_retry[machine_index] = FALSE;
 		distributed_machine_sent_bsp[machine_index] = NONE;
 		distributed_machine_bsp_ack[machine_index] = FALSE;
 		/* The browser, moderation panel and vote notices can run before READY. */

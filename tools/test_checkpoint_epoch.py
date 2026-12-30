@@ -812,3 +812,47 @@ int main(void){
 }
 """
     run_c(tmp_path, code)
+
+
+def test_host_revert_retries_refused_boundaries(tmp_path):
+    source = (ROOT / "port/linux/game/network_distributed.c").read_text()
+    code = generated() + r"""
+#define network_coop_active() TRUE
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+static boolean distributed_checkpoint_retry[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+static int refused, attempts[4], deliveries[4], snapshots;
+static unsigned long last_epoch[4];
+static short distributed_client_machines(long *ids,short n){
+ assert(n==4);ids[0]=1;ids[1]=2;return 2;
+}
+static boolean distributed_send_to_machine_reliably(long m,void *p,byte t,short count,word size){
+ assert((m==1||m==2)&&t==_distributed_message_checkpoint&&!count&&size==sizeof(struct distributed_message_header));
+ attempts[m]++;
+ if(m==refused)return FALSE;
+ last_epoch[m]=distributed_checkpoint_epoch;
+ deliveries[m]++;
+ return TRUE;
+}
+static void network_objects_host_reverted(void){snapshots++;}
+static void network_actors_host_reverted(void){}
+"""
+    for name in ("distributed_checkpoint_to_machine", "distributed_retry_checkpoints", "network_distributed_reverted"):
+        code += function(source, name)
+    run_c(tmp_path, code + r"""
+int main(void){
+ setup();connection=_game_connection_network_server;
+ refused=2;network_distributed_reverted();
+ assert(snapshots==1&&deliveries[1]==1&&!deliveries[2]);
+ distributed_retry_checkpoints();
+ assert(attempts[1]==1&&attempts[2]==2);
+ network_distributed_reverted();
+ refused=0;distributed_retry_checkpoints();distributed_retry_checkpoints();
+ assert(deliveries[1]==2&&deliveries[2]==1&&last_epoch[2]==distributed_checkpoint_epoch);
+ assert(attempts[1]==2&&attempts[2]==4);
+ refused=1;network_distributed_reverted();
+ refused=0;assert(distributed_checkpoint_to_machine(1));
+ distributed_retry_checkpoints();
+ assert(attempts[1]==4&&attempts[2]==5);
+ return 0;
+}
+""")
