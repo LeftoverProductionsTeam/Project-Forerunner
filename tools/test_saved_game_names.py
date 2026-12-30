@@ -418,6 +418,57 @@ int main(int argc,char **argv){
         subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows profile metadata")
+def test_metadata_identity_and_failed_creation(tmp_path):
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("clang required")
+    api = (ROOT / "port/linux/src/xbox_xapi.c").read_text()
+    source, exe = tmp_path / "metadata.c", tmp_path / "metadata.exe"
+    source.write_text(r'''
+#include <windows.h>
+#include <stdio.h>
+#include <wchar.h>
+#include <assert.h>
+#define MAX_GAMENAME 128
+''' + api[api.index('#define SAVE_DATA_DIRECTORY'):api.index('/* A PC profile')] + r'''
+static int made,removed;
+static BOOL save_find_named(LPCSTR root,LPCWSTR name,char *dir) {return FALSE;}
+#define GetFileAttributesA(p) INVALID_FILE_ATTRIBUTES
+#define CreateDirectoryA(p,s) (++made)
+#define RemoveDirectoryA(p) (++removed,SetLastError(ERROR_DIR_NOT_EMPTY),TRUE)
+static HANDLE fail_open(DWORD mode) {
+    assert(mode==CREATE_NEW);
+    SetLastError(ERROR_ACCESS_DENIED);
+    return INVALID_HANDLE_VALUE;
+}
+#define CreateFileA(a,b,c,d,e,f,g) fail_open(e)
+''' + api[api.index('DWORD WINAPI XCreateSaveGame'):api.index('static void delete_tree')] + r'''
+static void check(const void *value, size_t bytes, int expected) {
+    WCHAR readback[128];
+    FILE *file=fopen(SAVE_META_FILE,"wb");assert(file);
+    assert(fwrite(value,1,bytes,file)==bytes && !fclose(file));
+    assert(!!save_read_name("",readback,128)==expected);
+    if(expected) assert(wcslen(readback)*sizeof(WCHAR)==bytes && !memcmp(value,readback,bytes));
+}
+int main(void) {
+    WCHAR long_name[129];
+    char path[MAX_PATH];
+    for(int i=0;i<129;i++)long_name[i]='A';
+    check(L"Pilot",10,1);check(L"Pilot",0,0);check(L"Pilot",9,0);
+    check(L"Pilot\0Bravo",22,0);
+    check(long_name,254,1);check(long_name,256,0);check(long_name,258,0);
+    assert(XCreateSaveGame(".",L"Pilot",CREATE_NEW,0,path,2)==ERROR_INSUFFICIENT_BUFFER);
+    assert(!made && !removed);
+    assert(XCreateSaveGame(".",L"Pilot",CREATE_NEW,0,path,sizeof(path))==ERROR_ACCESS_DENIED);
+    assert(made==3 && removed==1);
+    return 0;
+}
+''')
+    subprocess.run([cc, "-std=gnu99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe.resolve())], cwd=tmp_path, check=True, timeout=5)
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows native save locks")
 def test_profile_slot_during_lock(tmp_path):
     from harness import function

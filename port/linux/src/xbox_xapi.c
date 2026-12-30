@@ -95,9 +95,15 @@ static BOOL save_read_name(const char *directory, WCHAR *name, unsigned long nam
 	if (file == INVALID_HANDLE_VALUE)
 		return FALSE;
 	memset(name, 0, name_count * sizeof(WCHAR));
-	success = ReadFile(file, name, (name_count - 1) * sizeof(WCHAR), &read, NULL);
+	/* Read one extra code unit so a truncated prefix cannot select or
+	 * delete another profile. Native metadata has no trailing NUL. */
+	success = ReadFile(file, name, name_count * sizeof(WCHAR), &read, NULL);
 	CloseHandle(file);
-	return success;
+	if (!success || !read || read % sizeof(WCHAR) || read >= name_count * sizeof(WCHAR))
+		return FALSE;
+	for (DWORD i = 0; i < read / sizeof(WCHAR); ++i)
+		if (!name[i]) return FALSE;
+	return TRUE;
 }
 
 /* A PC profile's directory is also its offline inventory identity. Its
@@ -161,6 +167,8 @@ DWORD WINAPI XCreateSaveGame(LPCSTR root_path_name, LPCWSTR save_game_name, DWOR
 			if (GetFileAttributesA(directory) == (DWORD)-1) break;
 		}
 		if (attempt == 1024) return ERROR_ALREADY_EXISTS;
+		if (path_buffer && buffer_size && strlen(directory) + 1 > buffer_size)
+			return ERROR_INSUFFICIENT_BUFFER;
 		snprintf(data_directory, sizeof(data_directory), "%s%s" SAVE_DATA_DIRECTORY, root_path_name,
 			(root_length && (root_path_name[root_length - 1] == '\\' || root_path_name[root_length - 1] == '/')) ? "" : "\\");
 		CreateDirectoryA(root_path_name, NULL);
@@ -168,9 +176,13 @@ DWORD WINAPI XCreateSaveGame(LPCSTR root_path_name, LPCWSTR save_game_name, DWOR
 		if (!CreateDirectoryA(directory, NULL))
 			return GetLastError();
 		snprintf(meta_path, sizeof(meta_path), "%s" SAVE_META_FILE, directory);
-		file = CreateFileA(meta_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		file = CreateFileA(meta_path, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
 		if (file == INVALID_HANDLE_VALUE)
-			return GetLastError();
+		{
+			DWORD failure = GetLastError();
+			RemoveDirectoryA(directory); /* only succeeds if still empty */
+			return failure;
+		}
 		expected = (DWORD)(wcslen(save_game_name) * sizeof(WCHAR));
 		saved = WriteFile(file, save_game_name, expected, &written, NULL);
 		if (!CloseHandle(file) || !saved || written != expected)
