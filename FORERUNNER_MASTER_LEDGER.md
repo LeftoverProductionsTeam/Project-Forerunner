@@ -3,6 +3,13 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Independent region handoff
+
+Win64 network_distributed.c compiled. Six Win32 co-op BSP cases passed.
+Simulated rejected writes retained visibility and retried crossing, same-region
+READY and guest geometry acknowledgment. A stale reply while no offer was
+queued was ignored. Live crossing under transport pressure remains open.
+
 ## Multiplayer score updates
 
 Win64 dispatch compiled. All 24 Win32 game_modes cases passed. mode_envelope

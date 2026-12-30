@@ -187,7 +187,7 @@ def generated(fault=None):
                              'distributed_handle_regional_positions', 'distributed_handle_inventory_snapshot',
                              'distributed_handle_actor_states', 'distributed_handle_bsp_world_snapshot',
                              'distributed_handle_structure_bsp', 'distributed_handle_unit_states',
-                             'distributed_send_structure_bsp_ack',
+                             'distributed_queue_bsp_handoff', 'distributed_send_structure_bsp_ack',
                              'distributed_combat_sample_matches_bsp',
                              'distributed_machine_replication_bsp', 'distributed_machine_replication_bsp_matches',
                              'distributed_hit_report_matches_structure_bsp', 'distributed_handle_structure_bsp_ack',

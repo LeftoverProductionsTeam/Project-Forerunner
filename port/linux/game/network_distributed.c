@@ -6295,6 +6295,19 @@ boolean distributed_hit_report_matches_structure_bsp(
 		network_coop_player_has_structure_bsp(DATUM_INDEX_NEW(player_index, player->identifier));
 }
 
+/* Keep the pending handoff until the reliable stream accepts it. */
+static boolean distributed_queue_bsp_handoff(long machine, struct distributed_structure_bsp_message *message)
+{
+	word size = (word)sizeof(*message);
+	boolean to_host = machine == NONE;
+	if (to_host && distributed_held_back(_distributed_message_structure_bsp))
+		return FALSE;
+	if (!distributed_fill_header(message, _distributed_message_structure_bsp, 1, size))
+		return FALSE;
+	return distributed_wire_send(to_host ? _distributed_wire_to_host_reliably : _distributed_wire_to_machine_reliably,
+		machine, WIRE_MESSAGE(message, size), size);
+}
+
 static void distributed_send_independent_structure_bsp(long machine_index, boolean force)
 {
 	struct distributed_structure_bsp_message message;
@@ -6321,15 +6334,19 @@ static void distributed_send_independent_structure_bsp(long machine_index, boole
 		if (index == NONE)
 			index = global_structure_bsp_index_get();
 	}
-	if (!force && index == distributed_machine_sent_bsp[machine_index])
+	if (!force && index == distributed_machine_sent_bsp[machine_index] && distributed_machine_bsp_offer[machine_index] != NONE)
 		return;
 
 	message.structure_bsp.structure_bsp_index = index;
 	message.structure_bsp.handoff = DISTRIBUTED_INDEPENDENT_BSP_HANDOFF;
-	distributed_machine_bsp_offer[machine_index] = game_time_get();
 	distributed_machine_bsp_ack[machine_index] = FALSE;
-	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_structure_bsp,
-		1, (word)sizeof(message));
+	if (!distributed_queue_bsp_handoff(machine_index, &message))
+	{
+		/* Retry even when READY requested the same region again. */
+		distributed_machine_bsp_offer[machine_index] = NONE;
+		return;
+	}
+	distributed_machine_bsp_offer[machine_index] = game_time_get();
 	if (distributed_machine_sent_bsp[machine_index] != index)
 	{
 		csmemset(distributed_viewers[machine_index], 0, sizeof(distributed_viewers[machine_index]));
@@ -6421,15 +6438,15 @@ static void distributed_send_structure_bsp_ack(void)
 		return;
 	message.structure_bsp.structure_bsp_index = distributed_host_structure_bsp_index;
 	message.structure_bsp.handoff = (short)(word)distributed_host_structure_bsp_offer;
-	distributed_send(&message, _distributed_message_structure_bsp, 1, (word)sizeof(message),
-		_distributed_to_host_reliably);
-	distributed_host_structure_bsp_offer = NONE;
+	if (distributed_queue_bsp_handoff(NONE, &message))
+		distributed_host_structure_bsp_offer = NONE;
 }
 
 static void distributed_handle_structure_bsp_ack(long machine, struct distributed_structure_bsp const *ack)
 {
 	if (!network_regional_independent_bsp_ready() || !distributed_machine_replication_bsp_matches(machine,
-			ack->structure_bsp_index) || (word)ack->handoff != (word)distributed_machine_bsp_offer[machine])
+			ack->structure_bsp_index) || distributed_machine_bsp_offer[machine] == NONE ||
+		(word)ack->handoff != (word)distributed_machine_bsp_offer[machine])
 		return;
 	distributed_machine_bsp_ack[machine] = TRUE;
 }

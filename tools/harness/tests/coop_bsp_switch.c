@@ -1069,6 +1069,20 @@ static void distributed_send(void *message, byte type, word count, word size, in
     }
     bsp_announcement_broadcast++;
 }
+static boolean refuse_handoff;
+enum { _distributed_wire_to_host_reliably, _distributed_wire_to_machine_reliably };
+#define WIRE_MESSAGE(m,s) (m)
+#define distributed_held_back(type) FALSE
+#define distributed_fill_header(m,type,count,size) TRUE
+static boolean distributed_wire_send(short route,long machine,void *message,word size)
+{
+    if(refuse_handoff)return FALSE;
+    if(route==_distributed_wire_to_host_reliably)
+        distributed_send(message,_distributed_message_structure_bsp,1,size,_distributed_to_host_reliably);
+    else
+        distributed_send_to_machine_reliably(machine,message,_distributed_message_structure_bsp,1,size);
+    return TRUE;
+}
 #define TARGET_HISTORY_TICKS 4
 #define MAXIMUM_SIGHT_POINTS 2
 #define PLAYER_TRAIL_POINTS 4
@@ -3669,6 +3683,11 @@ int main(int argc,char **argv)
         bsp_machine_players[0][1]=NONE;
         distributed_seen[7][0]=distributed_seen[8][0]=TRUE;
         distributed_viewers[7][0]=distributed_viewers[8][0]=TRUE;
+        refuse_handoff=TRUE;
+        distributed_send_structure_bsp(NONE);
+        CHECK(distributed_seen[7][0]&&distributed_viewers[7][0]&&distributed_machine_sent_bsp[7]==old&&
+              !distributed_machine_bsp_ack[7],"failed offer committed a crossing");
+        refuse_handoff=FALSE;
         distributed_send_structure_bsp(NONE);
         CHECK(!distributed_seen[7][0]&&!distributed_viewers[7][0]&&
               distributed_seen[8][0]&&distributed_viewers[8][0],"handoff reused stale PVS or reset another client");
@@ -3687,6 +3706,14 @@ int main(int argc,char **argv)
               !distributed_machine_replication_bsp_matches(NONE,destination)&&
               !distributed_machine_replication_bsp_matches(HALO_PORT_MAXIMUM_NETWORK_MACHINES,destination),
               "an unassigned machine or unowned object matched a BSP");
+        refuse_handoff=TRUE;
+        distributed_send_structure_bsp(7);
+        struct distributed_structure_bsp stale={destination,-1};
+        distributed_handle_structure_bsp_ack(7,&stale);
+        CHECK(!distributed_machine_bsp_ack[7],"accepted an ack without a queued offer");
+        refuse_handoff=FALSE;
+        distributed_send_structure_bsp(NONE);
+        CHECK(bsp_announcement_targeted==5,"same-region READY retry lost");
         connection=_game_connection_network_client;
         distributed_handle_structure_bsp(90,&targeted);
         CHECK(distributed_host_structure_bsp_index==destination,"client rejected its negotiated handoff");
@@ -3696,6 +3723,10 @@ int main(int argc,char **argv)
         CHECK(distributed_host_structure_bsp_index==destination,"shared update overrode the independent handoff");
         main_switch_to_structure_bsp_private();
         CHECK(global_structure_bsp_index==destination,"client did not load its assigned BSP");
+        refuse_handoff=TRUE;
+        distributed_send_structure_bsp_ack();
+        CHECK(!bsp_geometry_acks&&distributed_host_structure_bsp_offer==90,"lost failed geometry ack");
+        refuse_handoff=FALSE;
         distributed_send_structure_bsp_ack();
         distributed_send_structure_bsp_ack();
         CHECK(bsp_geometry_acks==1&&checked_geometry_ack.structure_bsp_index==destination&&
