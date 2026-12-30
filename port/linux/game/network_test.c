@@ -2131,6 +2131,27 @@ void network_test_grenade_released(long unit_index, short type, long projectile,
 			game_time_get(), (unsigned long)unit_index, (int)type, (unsigned long)projectile, (int)premature);
 }
 
+/* Observe the resolved projectile response without firing a second ray.
+ * The impact damage pass may override the collision surface material. */
+void network_test_scenery_impact(long projectile_index, struct collision_result const *collision,
+	short material, short response, long effect)
+{
+	struct object_datum const *object;
+	char const *path;
+	if (!(network_test.items_interval > 0.0f))
+		return;
+	path = config_string("debug.network_test_scenery");
+	if (!path || !path[0])
+		return;
+	object = object_try_and_get_and_verify_type(collision->object_index, _object_mask_scenery);
+	if (!object || strcmp(tag_get_name(object->definition_index), path))
+		return;
+	platform_log("network test: scenery-impact %ld %08lx projectile=%08lx point=%.5f,%.5f,%.5f surface=%ld material=%d resolved=%d response=%d effect=%08lx %s",
+		game_time_get(), (unsigned long)collision->object_index, (unsigned long)projectile_index,
+		collision->point.x, collision->point.y, collision->point.z, collision->surface_index,
+		collision->material_type, material, response, (unsigned long)effect, path);
+}
+
 /* Keep scenery separate from the pickup stream. A blocked or missed
  * center ray says nothing about collision on the rest of the mesh. */
 static void network_test_log_scenery(long time, char const *path)

@@ -321,6 +321,10 @@ static void projectile_detonate(
 	long projectile_index,
 	boolean first_collision,
 	real time_left);
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+void network_test_scenery_impact(long projectile_index, struct collision_result const *collision,
+	short material, short response, long effect);
+#endif
 static void projectile_collision(
 	long projectile_index,
 	struct collision_result *collision,
@@ -1840,6 +1844,11 @@ static void projectile_collision(
 			response = _projectile_material_response_detonate;
 		}
 	}
+
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+	if (collision->type == _collision_result_object)
+		network_test_scenery_impact(projectile_index, collision, material_type, response, effect_definition_index);
+#endif
 
 	if (response == _projectile_material_response_reflect)
 	{

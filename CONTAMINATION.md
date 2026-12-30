@@ -12,17 +12,25 @@ Spark v1 identified MCC Halo 2 Zanzibar scenery `no_swimming`, palette
 563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7.
 Spark's shared register now records five verified image chains with seven
 levels each, CE bitmap readback and editor placement preview with a collision
-overlay. The original shader template remains external. Spark e4b4c63b compiled after native
-linked collision checks passed. The desktop GPU guard stopped the mixed
-metal/ice check before acceptance. No CE
-cache has been handed to Forerunner. In-game rendering, physical contact,
-peer agreement and reopened gameplay remain unverified.
+overlay. The original shader template remains external.
+### Verified local transfer
 
-Use the existing private CE map check and isolated gameplay capture on a
-disposable export. Keep exact source, conversion report, cache and runtime
-hashes with the matched camera evidence. Compare the original CE scene
-and edited scene. Check material textures and placement, then walk into
-and around the object. Check the same placement after reopening in Spark.
+Spark docs/CONTAMINATION.md at 15dcf0471b64d64ecc4bdf7360f7ed49cdaea758
+records the exact source, cache and frame hashes. Installed Forerunner
+SHA-256 400da259a371fc6d0b083fcf930d63f89b12a3435cc2680d3e96c50664f90c9c
+was rechecked against that evidence. Spark 1f1069bb loaded both edited
+Blood Gulch copies. Private Spark 0cfc4d37 captured D3D11 frame 300
+on ee1ecffa and 0657d906. At 640x480 the changed artwork affected
+1,557 center pixels and zero control pixels by more than 32 in at least one color channel.
+
+Private Spark 7b3afec1 recorded full forward input at X 66.699 from ticks
+330-420 on 3835f72a and 26de6388. At tick 480 both players in separate
+solo runs had cleared the sign on opposite sides. This accepts local
+blocking and clearance. It does not establish precise texture orientation,
+projectile response or synchronized contact. The temporary caches were
+disposed. Reuse the existing sign fixture for the remaining checks.
+
+### Contact evidence
 
 In a native test session set HALO_NETWORK_TEST_ITEMS=1 and
 HALO_NETWORK_TEST_SCENERY to the exact compiled tag path without extension.
@@ -46,8 +54,17 @@ then check each material type. Missing records, a center hit alone or
 two hits on the same group do not verify both groups. Win64 probe
 compiled only. Spark's owned_ce_long_shader_and_linked_collision fixture confirmed
 saved DXT1 input, full render shader, 11 UV pairs, five collision surfaces
-and metal_thin plus ice in compiled tags. Live mixed-surface acceptance
-awaits Spark's CE cache export.
+and metal_thin plus ice in compiled tags. Live mixed-surface acceptance remains open.
+
+With the same item interval and exact scenery path, scenery-impact is an
+event from projectile collision, independent of the periodic aim sample.
+Match the scenery ID within the same process and object lifetime. Compare
+point and surface against the exported triangles. material is the collision
+material type, resolved is the material after impact damage, response is the selected
+projectile behavior and effect is the selected local effect tag ID. Do not
+compare local IDs across peers or infer visible effects from selection.
+Require real impacts on each material group.
+
 The Win64 object compiled and native simulated rays passed target, occluded,
 clear, full collision stack and mismatched path cases. Peak job commit
 59.3 MiB. No runtime installation or converted-map acceptance claimed.

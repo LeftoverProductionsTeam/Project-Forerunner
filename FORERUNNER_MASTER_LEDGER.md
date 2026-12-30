@@ -34,6 +34,16 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Project Contamination C-001 follow-up (outside master totals)
+
+Spark 15dcf047 evidence matched the installed runtime hash. Local visible
+artwork revision and infantry blocking and clearance passed. See
+CONTAMINATION.md. Win64 projectile and network test objects compiled.
+Focused native fixture logged one matching impact including distinct
+surface and resolved materials. Disabled, empty, wrong tag and absent
+object produced no records. Peak job commit 58.7 MiB. Real mixed impacts,
+exact orientation and peer contact remain open.
+
 ## Interrupted notice publication
 
 Executable-only updates retain verified notice links in the recovery
