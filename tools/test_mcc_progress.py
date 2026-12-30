@@ -509,10 +509,13 @@ def test_stock_campaign_profile_workers(tmp_path):
     from harness import read, function, structure
     threads = read('source/bungie_net/common/thread_win32.c')
     profile = read('source/saved games/player_profile.c')
-    run_c(tmp_path, r'''
+    files = read('source/saved games/saved_game_files.c')
+    code = r'''
 #include <windows.h>
 #include <assert.h>
 #include <string.h>
+#include <stdio.h>
+#include "posix.h"
 typedef unsigned short word;
 #define FLAG(n) (1u<<(n))
 #define TEST_FLAG(x,n) ((x)&FLAG(n))
@@ -522,33 +525,70 @@ typedef unsigned short word;
 #define csmemset memset
 #define error(...) ((void)0)
 ''' + threads[threads.index('enum\n{'):threads.index('boolean create_mutex(')] + function(threads,'get_thread_from_pool') + r'''
-struct player_profile { unsigned char single_player_map_flags[10]; int player_name; };
-struct player_profile_file_block { struct player_profile profile; int checksum; };
+struct player_profile { byte prefix[28]; unsigned char single_player_map_flags[10]; int player_name; };
+struct player_profile_file_block { struct player_profile profile; byte checksum[512-sizeof(struct player_profile)]; };
 ''' + structure(profile,'player_profile_write_request') + structure(profile,'player_profile_runtime_globals') + r'''
 static struct player_profile_runtime_globals player_profile_globals;
-static struct player_profile active[2], saved[2];
-static int writes[2], difficulty;
+static struct player_profile active[2];
+static int difficulty, requests[2];
 enum { MAXIMUM_NUMBER_OF_LOCAL_PLAYERS=2, NUMBER_OF_SINGLE_PLAYER_LEVELS=10,
        NUMBER_OF_GAME_DIFFICULTY_LEVELS=4, NONE=-1 };
 #define game_difficulty_level_get() difficulty_value()
 static int difficulty_value(void) {return difficulty;}
-#define player_ui_get_active_player_profile_index(i) (i)
+#define player_ui_get_active_player_profile_index(i) ((i)|4)
 #define player_ui_get_active_player_profile(i,p) (*(p)=active[i])
 #define player_ui_set_active_player_profile(i,j,p) (active[i]=*(p))
 #define saved_game_files_take_mutex() 1
 #define saved_game_files_release_mutex() ((void)0)
 #define saved_game_file_generate_checksum(...) ((void)0)
 #define synchronize_metadata_display_name_with_profile_name(...) 1
-static int saved_game_file_write_player_profile(long i, struct player_profile_file_block *b) {
+#define NATIVE_ATOMIC_PLAYER_PROFILES
+#define SAVED_GAME_FILE_BLOCK_SIZE 512
+#define MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT 2
+#define SAVED_GAME_FILE_INDEX_TYPE(i) 0
+#define SAVED_GAME_FILE_INDEX_MEMORY_UNIT(i) 0
+#define SAVED_GAME_FILE_INDEX_FILE_INDEX(i) ((i)&1)
+#define _saved_game_file_index_valid_bit 2
+#define _saved_game_file_index_read_only_bit 3
+#define _memory_unit_hard_drive 0
+#define _saved_game_file_type_player_profile 0
+struct enumerated_saved_game_file {int type,read_only;char path[64];};
+static const char *paths[]={"slot0.sav","slot1.sav"};
+static int get_nth_entry_in_mapfile(int device,int i,struct enumerated_saved_game_file *f){
+    requests[i]++;
     Sleep(5);
-    saved[i]=b->profile;
-    writes[i]++;
+    f->type=f->read_only=0;
+    strcpy(f->path,paths[i]);
     return 1;
+}
+static void platform_translate_path(const char *p,char *out,unsigned long size){snprintf(out,size,"%s",p);}
+''' + function(files,'saved_game_file_write_profile_block') + function(files,'saved_game_file_write_player_profile') + r'''
+static void verify(int slot, int first, int second, int third) {
+    byte block[512]={0};
+    posix_ulong n;
+    assert(posix_gear_read(paths[slot],block,sizeof(block),&n)==1 && n==512);
+    assert(block[28]==first && block[29]==second && block[30]==third);
 }
 ''' + '\n'.join(function(profile,n) for n in ('player_profile_write_thread_proc','player_profile_write',
         'player_profile_save_campaign_level_completed','player_profiles_dispose')) + r'''
-int main(void) {
-    int i;
+struct player_datum { int local_player_index, quit_out_of_game; };
+struct data_iterator { int next; };
+static struct player_datum roster[]={{0,0},{1,1},{-1,0},{2,0},{1,0}};
+#define data_iterator_new(it,data) ((it)->next=0)
+#define data_iterator_next(it) ((it)->next<5 ? &roster[(it)->next++] : NULL)
+#define MAXIMUM_LOCAL_PLAYERS 2
+#define VALID_INDEX(i,n) ((unsigned)(i)<(n))
+''' + function(read('source/main/main.c'),'main_credit_coop_campaign_players') + r'''
+int main(int argc,char **argv) {
+    int i,lock;
+    byte blank[512]={0};
+    assert(sizeof(struct player_profile_file_block)==512);
+    if(argc==2) {
+        verify(0,12,1,0);
+        verify(1,0,9,4);
+        return 0;
+    }
+    for(i=0;i<2;i++) assert(posix_gear_replace(paths[i],blank,sizeof(blank)));
     difficulty=3;
     player_profile_save_campaign_level_completed(0,0);
     assert(player_profile_globals.thread);
@@ -556,15 +596,40 @@ int main(void) {
     difficulty=2;
     player_profile_save_campaign_level_completed(0,0);
     player_profiles_dispose();
-    assert(!player_profile_globals.thread && writes[0]==2 && writes[1]==1);
-    assert(saved[0].single_player_map_flags[0]==12 && saved[1].single_player_map_flags[1]==8);
+    assert(!player_profile_globals.thread);
+    verify(0,12,0,0);
+    verify(1,0,8,0);
+    assert(requests[0]==2 && requests[1]==1);
+    difficulty=0;
+    main_credit_coop_campaign_players(1);
+    player_profiles_dispose();
+    assert(requests[0]==3 && requests[1]==2);
+    verify(0,12,1,0);
+    verify(1,0,9,0);
+    difficulty=2;
     for(i=0;i<MAXIMUM_THREAD_REFERENCES;i++) {
         assert(!thread_globals.thread_references[i].in_use);
         thread_globals.thread_references[i].in_use=1;
     }
     player_profile_save_campaign_level_completed(1,2);
-    assert(!player_profile_globals.thread && writes[1]==2);
-    assert(saved[1].single_player_map_flags[1]==8 && saved[1].single_player_map_flags[2]==4);
+    assert(!player_profile_globals.thread);
+    assert(requests[1]==3);
+    verify(1,0,9,4);
+    lock=posix_gear_lock("slot0.sav.lock");
+    assert(lock>=0);
+    player_profile_save_campaign_level_completed(0,2);
+    posix_gear_unlock(lock);
+    assert(requests[0]==4);
+    verify(0,12,1,0);
     return 0;
 }
-''')
+'''
+    cc = shutil.which('clang')
+    if not cc:
+        pytest.skip('clang required')
+    source, exe = tmp_path/'profile.c', tmp_path/'profile.exe'
+    source.write_text(code)
+    subprocess.run([cc, '-std=gnu99', '-I', str(ROOT/'port/linux/src'), str(source),
+                    str(ROOT/'port/windows/src/win32_files.c'), '-o', str(exe)], check=True, timeout=30)
+    for args in ([], ['reopen']):
+        subprocess.run([str(exe), *args], cwd=tmp_path, check=True, timeout=10)
