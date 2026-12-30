@@ -5846,6 +5846,7 @@ static struct
 {
 	boolean pending;
 	unsigned int request;
+	short mode;
 	/* the game's host (its XNADDR's abEnet) */
 	unsigned char identifier[6];
 	/* whose press is posted again once the map is there */
@@ -9875,6 +9876,7 @@ boolean ui_widget_port_join_map_fetch(void *advertised_game)
 	csmemcpy(map_fetch.identifier, game->xnaddr + 2, sizeof(map_fetch.identifier));
 #ifndef HALO_BROWSER
 	map_fetch.request = map_torrents_claim();
+	map_fetch.mode = multiplayer.mode;
 #endif
 	map_fetch.pending = TRUE;
 	/* (the server browser's join, which reached the host: not pressed
@@ -9901,10 +9903,10 @@ still listed */
 static void map_fetch_update(struct widget_instance *list)
 {
 	char level_name[0x80];
-	short index;
+	short index, match = NONE, count;
 
 #ifndef HALO_BROWSER
-	if (map_fetch.pending && !map_torrents_current(map_fetch.request))
+	if (map_fetch.pending && (map_fetch.mode != multiplayer.mode || !map_torrents_current(map_fetch.request)))
 	{
 		map_fetch.pending = FALSE;
 		return;
@@ -9913,40 +9915,45 @@ static void map_fetch_update(struct widget_instance *list)
 	if (!map_fetch.pending || !map_torrents_take_ready(level_name, sizeof(level_name)))
 		return;
 	map_fetch.pending = FALSE;
+	/* Only retry a unique host in the original browser. Two listings
+	 * can share an adapter address, especially on a local network. */
+	count = multiplayer.mode == _multiplayer_mode_server_browser ? lobby_browser.count : multiplayer.game_count;
+	for (index = 0; index < count; index++)
+	{
+		void const *identifier = multiplayer.mode == _multiplayer_mode_server_browser ?
+			(void const *)lobby_browser.games[index].identifier : (void const *)(multiplayer.games[index]->xnaddr + 2);
+		if (csmemcmp(identifier, map_fetch.identifier, sizeof(map_fetch.identifier)))
+			continue;
+		if (match != NONE)
+		{
+			platform_log("menus: multiple hosts match after downloading %s; select the game again", level_name);
+			return;
+		}
+		match = index;
+	}
+	if (match == NONE)
+	{
+		platform_log("menus: the map %s is there, but its game is no longer listed", level_name);
+		return;
+	}
 	if (multiplayer.mode == _multiplayer_mode_server_browser)
 	{
-		for (index = 0; index < lobby_browser.count; index++)
-		{
-			if (!csmemcmp(lobby_browser.games[index].identifier, map_fetch.identifier, sizeof(map_fetch.identifier)))
-			{
-				short first = lobby_browser.first;
-				if (index < first || index >= first + BROWSER_ROWS)
-					first = (short)MIN(index, MAX(0, lobby_browser.count - BROWSER_ROWS));
-				if (!lobby_browser_focus_row(list, (short)(index - first)))
-					return;
-				lobby_browser.first = first;
-				lobby_browser.last_row = (short)(index - first);
-				lobby_browser.chosen = index;
-				ui_widget_port_post_button(map_fetch.controller, BUTTON_A);
-				return;
-			}
-		}
+		short first = lobby_browser.first;
+		if (match < first || match >= first + BROWSER_ROWS)
+			first = (short)MIN(match, MAX(0, lobby_browser.count - BROWSER_ROWS));
+		if (!lobby_browser_focus_row(list, (short)(match - first)))
+			return;
+		lobby_browser.first = first;
+		lobby_browser.last_row = (short)(match - first);
+		lobby_browser.chosen = match;
 	}
 	else
 	{
-		for (index = 0; index < multiplayer.game_count; index++)
-		{
-			if (!csmemcmp(multiplayer.games[index]->xnaddr + 2, map_fetch.identifier, sizeof(map_fetch.identifier)))
-			{
-				if (!lobby_browser_focus_row(list, index))
-					return;
-				multiplayer.game_chosen = index;
-				ui_widget_port_post_button(map_fetch.controller, BUTTON_A);
-				return;
-			}
-		}
+		if (!lobby_browser_focus_row(list, match))
+			return;
+		multiplayer.game_chosen = match;
 	}
-	platform_log("menus: the map %s is there, but its game is no longer listed", level_name);
+	ui_widget_port_post_button(map_fetch.controller, BUTTON_A);
 }
 
 static void browser_games_refresh(void)

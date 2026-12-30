@@ -539,6 +539,7 @@ def test_torrent_completion_has_one_owner(tmp_path):
 #define platform_log(...)
 #define FALSE 0
 #define BROWSER_ROWS 8
+#define NONE (-1)
 #define MIN(a,b) ((a)<(b)?(a):(b))
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define BUTTON_A 1
@@ -559,7 +560,7 @@ static struct { unsigned char identifier[6]; char name[32];
     int joining, ready, refusal_watched, failed_time, joining_dedicated, join_time, controller;
     int first, count, last_row, chosen; struct { unsigned char identifier[6]; } games[12]; } lobby_browser;
 static struct { int mode, game_count, game_chosen; struct game { char xnaddr[8]; } *games[12]; } multiplayer;
-static struct { unsigned int request; int pending, controller; unsigned char identifier[6]; } map_fetch;
+static struct { unsigned int request; int pending, controller, mode; unsigned char identifier[6]; } map_fetch;
 static struct { int torrents, cancel, lock; unsigned int torrent_request; } map_download;
 static struct { int ready, active; char level_name[64]; } fetch;
 static unsigned int fetch_request;
@@ -574,7 +575,7 @@ static void ui_widget_port_post_button(int c, int b) { ++posted; }
         + function(download, 'map_download_cancel') + function(menus, 'lobby_browser_join') + function(menus, 'map_fetch_update') + r"""
 int main(void) {
     struct widget_instance list = {-1};
-    multiplayer.mode = _multiplayer_mode_server_browser;
+    map_fetch.mode = multiplayer.mode = _multiplayer_mode_server_browser;
     lobby_browser.count = 1;
     map_fetch.pending = 1;
     map_fetch.request = map_torrents_claim();
@@ -614,6 +615,17 @@ int main(void) {
     multiplayer.game_count=9;
     for(int i=0;i<8;i++)multiplayer.games[i]=&elsewhere;
     multiplayer.games[8]=&target;
+    multiplayer.games[2]=&target;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(!map_fetch.pending && fetch.ready && posted==2);
+    map_fetch.mode=multiplayer.mode;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(!map_fetch.pending && !fetch.ready && posted==2 && list.row==7);
+    multiplayer.games[2]=&elsewhere;
     map_fetch.request=map_torrents_claim();
     map_fetch.pending=fetch.ready=1;
     map_fetch_update(&list);
@@ -624,6 +636,12 @@ int main(void) {
     map_fetch.pending=fetch.ready=1;
     map_fetch_update(&list);
     assert(posted==3 && list.row==3 && multiplayer.game_chosen==3);
+    map_fetch.mode=multiplayer.mode=_multiplayer_mode_server_browser;
+    lobby_browser.games[1].identifier[0]=7;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(!map_fetch.pending && !fetch.ready && posted==3 && list.row==3);
     /* A fresh listing can connect while the old transfer finishes. */
     struct p2p_listing next={{9},"second",0};
     multiplayer.mode=_multiplayer_mode_server_browser;
@@ -781,7 +799,8 @@ static const char *config_string(const char *name) {
 typedef int boolean;
 enum { FALSE, TRUE, _map_family_custom_edition };
 struct advertised_game { char *map_name; unsigned long map_version; char xnaddr[8]; };
-static struct { char identifier[6]; int pending; unsigned int request; } map_fetch;
+static struct { char identifier[6]; int pending, mode; unsigned int request; } map_fetch;
+static struct {int mode;} multiplayer={3};
 static unsigned int map_torrents_claim(void) { return 7; }
 static struct { int joining, ready; } lobby_browser;
 #define map_family_from_wire_name(n,m,l) _map_family_custom_edition
@@ -834,7 +853,7 @@ int main(void) {
     assert(!ui_widget_port_join_map_fetch(&host) && !requested);
     installed = 0;
     assert(ui_widget_port_join_map_fetch(&host));
-    assert(requested == 1 && map_fetch.pending && map_fetch.request == 7 && !lobby_browser.joining && !lobby_browser.ready);
+    assert(requested == 1 && map_fetch.pending && map_fetch.mode == 3 && map_fetch.request == 7 && !lobby_browser.joining && !lobby_browser.ready);
     assert(!memcmp(map_fetch.identifier,"12345",6));
     installed = 1;
     assert(!ui_widget_port_join_map_fetch(&host));

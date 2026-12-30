@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Map download automatic rejoin
+
+Bound pending pre-join downloads to their originating browser mode. Require one matching host identifier before moving focus or posting Join. The Win64 menu object compiled. Native ownership and consent fixtures passed including browser change, duplicate LAN and online hosts, reordered pages, missing widgets and cancellation. Public transfers and live automatic rejoin remain pending.
+
 ## C-001 projectile surface identity
 
 The companion scenery-partition trace identifies collision node, model BSP and material slot without changing scenery-impact. Win64 module compiled. Native fixture passed repeated surface numbers, damage override logging and disabled, wrong-path and stale-object filters. Pending private link and actual two-material shots. No change to acceptance totals.
