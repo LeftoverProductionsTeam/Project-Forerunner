@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Independent region recovery after body removal
+
+A mismatched input report gates controls while retaining the host region through corpse removal. Repeated wrong reports cannot grant foreground control. A valid report reopens input at its own prediction tick and a replacement player starts without the previous region. Both changed Win64 objects compiled. Native independent-bsp-input, bsp-input, bsp-slot-reuse and scripted-selection passed. Live reconnect and reunion remain unverified.
+
 ## Cooperative campaign transition ownership
 
 Departed and recycled player records no longer delay a shared switch. A connected owner still owes load acknowledgement during death. Only live owned bodies initiate transitions or reserve local host leadership. Replaced the queue stub with native policy. Win64 players compiled. Five native cases passed across the batch covering admission, overlapping routes, majority, independent host and preview. Final admission case includes death, host respawn, guest timeout and server cooldown. Live campaign transitions remain open.

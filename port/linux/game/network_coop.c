@@ -1127,6 +1127,8 @@ static struct
 /* host: the structure BSP each client player's machine last said it has,
 NONE before its first input */
 static short host_player_structure_bsps[MAXIMUM_TRACKED_PLAYERS];
+/* Independent regions retain the host location while client input is gated. */
+static boolean host_player_bsp_pending[MAXIMUM_TRACKED_PLAYERS];
 
 /* host: each player's friendly fire, by the player's absolute index: whether
 they chose to play without it, the buttons of their last input, and the ticks
@@ -4721,7 +4723,9 @@ boolean network_coop_note_player_structure_bsp(
 	short structure_bsp_index)
 {
 	if (!VALID_INDEX(player_index, NUMBEROF(host_player_structure_bsps)) ||
-		host_player_structure_bsps[player_index] == structure_bsp_index) return FALSE;
+		(!host_player_bsp_pending[player_index] && host_player_structure_bsps[player_index] == structure_bsp_index))
+		return FALSE;
+	host_player_bsp_pending[player_index] = FALSE;
 	host_player_structure_bsps[player_index] = structure_bsp_index;
 	/* The first input acknowledging the loaded BSP can now receive changes
 	 * that finished while this player was loading. */
@@ -4758,6 +4762,30 @@ short network_coop_player_authoritative_bsp(long player_index)
 	return global_structure_bsp_index_get();
 }
 
+boolean network_coop_acknowledge_player_bsp(long player_index, short reported)
+{
+	short slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	if (!VALID_INDEX(slot, NUMBEROF(host_player_structure_bsps)))
+		return FALSE;
+	if (network_regional_bsp_active())
+	{
+		short owned = network_coop_player_authoritative_bsp(player_index);
+		if (reported != owned)
+		{
+			if (network_regional_independent_bsp_ready())
+			{
+				/* Clearing readiness must not relocate a player after corpse cleanup. */
+				boolean changed = !host_player_bsp_pending[slot] || host_player_structure_bsps[slot] != owned;
+				host_player_structure_bsps[slot] = owned;
+				host_player_bsp_pending[slot] = TRUE;
+				return changed;
+			}
+			reported = NONE;
+		}
+	}
+	return network_coop_note_player_structure_bsp(slot, reported);
+}
+
 boolean network_coop_player_has_structure_bsp(
 	long player_index)
 {
@@ -4772,8 +4800,9 @@ boolean network_coop_player_has_structure_bsp(
 		return TRUE;
 	/* Occupied seats inherit the host vehicle's partition. */
 	return player->local_player_index != NONE ||
-		host_player_structure_bsps[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)] ==
-			network_coop_player_authoritative_bsp(player_index);
+		(!host_player_bsp_pending[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)] &&
+		 host_player_structure_bsps[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)] ==
+			network_coop_player_authoritative_bsp(player_index));
 }
 
 word network_coop_device_state_entry_size(

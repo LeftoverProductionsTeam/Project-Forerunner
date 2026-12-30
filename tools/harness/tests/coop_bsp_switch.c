@@ -687,6 +687,7 @@ static struct {long unit_index;} objects_client_unit_grenades[MAXIMUM_TRACKED_OB
 static struct {boolean after_simulation; int id;} objects_client_retried_inventories[3];
 static short objects_client_retried_inventory_count;
 static struct {long time,vehicle_index;} objects_client_own_vehicles[MAXIMUM_LOCAL_PLAYERS][OWN_VEHICLE_POSITION_TICKS];
+static boolean host_player_bsp_pending[2];
 static short host_player_structure_bsps[2]={NONE,NONE};
 static struct {boolean scene_refresh,refresh;} host_resend;
 #define NUMBEROF(array) (sizeof(array) / sizeof(array[0]))
