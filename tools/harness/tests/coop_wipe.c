@@ -52,7 +52,7 @@ static int reverts,respawns;
 static boolean firefight_active,firefight_exhausted;
 static boolean coop_enemies_firefight_active(void){return firefight_active;}
 static boolean coop_enemies_firefight_out_of_lives(void){return firefight_exhausted;}
-static struct {boolean lost_map,saving_map;short loss_timer;} main_globals;
+static struct {boolean lost_map,saving_map,won_map;short loss_timer;} main_globals;
 static struct {boolean saved_game_valid;void *base_address;unsigned long cpu_allocation_size;} game_state_globals;
 /* These legacy checkpoints contain no temporary console or MCC state. */
 #define GAME_STATE_SIZE 1024
@@ -179,6 +179,13 @@ int main(int argc,char **argv)
   CHECK(sound_syncs==0,"a host's time for a sound survived a new game/map");
   CHECK(checkpoint_hud_state.objective==NONE&&!checkpoint_hud_state.nav_point_count,"guidance checkpoint survived a new map");
  } else CASE("delay") {
+  main_globals.won_map=TRUE;
+  main_lost_map();
+  CHECK(!main_globals.won_map && !main_script_next_level[0],"script win survived loss");
+  main_globals.won_map=TRUE;
+  main_script_map_name_clear();
+  CHECK(main_globals.won_map,"clearing an empty script target cancelled an ordinary win");
+  setup();
   main_lost_map();tick=91;main_lost_map_private();CHECK(!reverts&&!respawns,"rewound early");
   tick=92;main_lost_map_private();CHECK(reverts==1&&!main_globals.lost_map&&!main_globals.loss_timer,"wipe did not clear loss state");
   wipe();CHECK(reverts==2&&!respawns,"second wipe failed");

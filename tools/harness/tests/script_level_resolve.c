@@ -36,6 +36,25 @@ static char const *tag_name_strip_path(char const *name) {
     char const *slash = strrchr(name, '\\');
     return slash ? slash + 1 : name;
 }
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define error(...) ((void)0)
+enum { _game_connection_local, _game_connection_network_server, _game_connection_network_client, _scenario_type_solo };
+static struct { int type; } scenario={_scenario_type_solo};
+#define global_scenario (&scenario)
+static struct network_game { struct {const char *name;} map; } host={{"custom_maps\\start"}};
+static struct {
+    int won_map, lost_map, reset_map, revert_map, saving_map, loss_timer, switch_to_structure_bsp_index;
+    const char *soloplayer_map_name;
+} main_globals;
+static int role, main_loss_last_tick;
+#define game_time_get() 1
+#define game_connection() role
+#define network_game_get_game() (&host)
+#define network_coop_active() TRUE
+#define game_in_progress() TRUE
+#define extraction_owns_map() FALSE
+#define coop_enemies_firefight_active() FALSE
+#define coop_enemies_firefight_result_ready() FALSE
 #include "under_test.inc"
 
 int main(int argc, char **argv)
@@ -46,6 +65,29 @@ int main(int argc, char **argv)
     boolean expected = TRUE;
     CHECK(argc == 2, "case required");
     name = argv[1];
+    if (!strcmp(name,"recover")) {
+        void (*cancel[])(void)={main_lost_map, main_reset_map, main_revert_map};
+        for(role=_game_connection_local;role<=_game_connection_network_server;role++)
+            for(int i=0;i<3;i++) {
+                memset(&main_globals,0,sizeof(main_globals));
+                main_globals.soloplayer_map_name=current;
+                main_script_map_name("next");
+                CHECK(main_globals.won_map && !strcmp(main_script_next_level,role?"next@ce":catalog_level),"queue");
+                cancel[i]();
+                if (!i) CHECK(main_loss_last_tick==1 && main_globals.lost_map,"loss not recorded");
+                CHECK(!main_globals.won_map && !main_script_next_level[0],"pending win survived");
+                main_script_map_name("next");
+                CHECK(!main_globals.won_map && !main_script_next_level[0],"rearmed during recovery");
+                main_globals.lost_map=main_globals.reset_map=main_globals.revert_map=FALSE;
+                main_script_map_name("next");
+                CHECK(main_globals.won_map && main_script_next_level[0],"recovery blocked future travel");
+                main_script_map_name_clear();
+            }
+        role=_game_connection_network_client;
+        main_script_map_name("next");
+        CHECK(!main_globals.won_map && !main_script_next_level[0],"guest chose a destination");
+        return 0;
+    }
     if (!strcmp(name, "stock-credit")) {
         CHECK(main_get_solo_level_from_name("a10") == 0, "stock lobby name");
         CHECK(main_get_solo_level_from_name("levels\\A30\\A30") == 1, "stock scenario path");

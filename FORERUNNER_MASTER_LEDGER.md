@@ -43,6 +43,12 @@ admission cases passed with simulated reads. Retained the native host
 scaling preflight checks in TEST_EVIDENCE.md. Installed Continue and
 full-world recovery across peers remain open.
 
+Scripted recovery. Win64 main compiled. The strict Win32 recover case
+used native destination resolution and loss, reset and revert handlers.
+Each cancelled pending scripted travel and its win, refused a second request
+during recovery, then allowed travel again for solo MCC and hosted CE.
+A simulated guest could not queue travel. Live recovery remains open.
+
 ## MCC campaign handoff
 
 Win64 test_campaign_route_states now connects catalog ordering to the

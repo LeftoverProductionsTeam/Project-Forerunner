@@ -1031,6 +1031,10 @@ static char main_script_next_level[64];
 /* port: pending script transitions are outside the saved game image. */
 void main_script_map_name_clear(void)
 {
+	/* Cancelling map_name must also cancel its queued win. Otherwise the
+	   win handler sees an empty target and advances by manifest order. */
+	if (main_script_next_level[0])
+		main_globals.won_map = FALSE;
 	main_script_next_level[0] = 0;
 }
 
@@ -1130,6 +1134,9 @@ void main_script_map_name(
 	}
 #endif
 	if (!game_in_progress() || !global_scenario || global_scenario->type != _scenario_type_solo)
+		return;
+	/* A later script tick cannot re-arm travel during checkpoint recovery. */
+	if (main_globals.lost_map || main_globals.reset_map || main_globals.revert_map)
 		return;
 	if (!main_script_level_resolve(current, map_name, next, sizeof(next)))
 	{
