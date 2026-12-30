@@ -26,6 +26,8 @@ boolean create_thread(
 	struct thread_reference **thread_reference);
 boolean thread_has_exited(
 	struct thread_reference *thread_reference);
+void thread_wait_for_exit(
+	struct thread_reference *thread_reference);
 void dispose_thread(
 	struct thread_reference *thread_reference);
 boolean create_mutex(

@@ -171,6 +171,18 @@ boolean thread_has_exited(
 	return result;
 }
 
+void thread_wait_for_exit(
+	struct thread_reference *thread_reference)
+{
+	/* Wait on the worker handle rather than spinning on its exit code.
+	 * Never let the caller recycle a live worker's input on a wait error. */
+	if (WaitForSingleObject(thread_reference->handle, INFINITE) != WAIT_OBJECT_0)
+	{
+		while (!thread_has_exited(thread_reference))
+			Sleep(1);
+	}
+}
+
 void dispose_thread(
 	struct thread_reference *thread_reference)
 {

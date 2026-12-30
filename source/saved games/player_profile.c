@@ -232,9 +232,7 @@ void player_profiles_dispose(
 		error(
 			_error_silent,
 			"waiting for asynchronous player profile writes to finish...");
-		while (!thread_has_exited(player_profile_globals.thread))
-		{
-		}
+		thread_wait_for_exit(player_profile_globals.thread);
 		dispose_thread(player_profile_globals.thread);
 		player_profile_globals.thread = NULL;
 	}
@@ -719,9 +717,7 @@ static boolean player_profile_read(
 		error(
 			_error_silent,
 			"waiting for asynchronous player profile io to finish...");
-		while (!thread_has_exited(player_profile_globals.thread))
-		{
-		}
+		thread_wait_for_exit(player_profile_globals.thread);
 		dispose_thread(player_profile_globals.thread);
 		player_profile_globals.thread = NULL;
 	}
@@ -921,9 +917,7 @@ static void player_profile_write(
 		error(
 			_error_silent,
 			"waiting for asynchronous player profile io to finish...");
-		while (!thread_has_exited(player_profile_globals.thread))
-		{
-		}
+		thread_wait_for_exit(player_profile_globals.thread);
 		dispose_thread(player_profile_globals.thread);
 		player_profile_globals.thread = NULL;
 	}
@@ -934,11 +928,15 @@ static void player_profile_write(
 		profile,
 		sizeof(struct player_profile));
 
-	create_thread(
+	if (!create_thread(
 		0,
 		player_profile_write_thread_proc,
 		&player_profile_globals.write_request,
-		&player_profile_globals.thread);
+		&player_profile_globals.thread))
+	{
+		/* A full thread pool must not silently discard campaign credit. */
+		player_profile_write_thread_proc(&player_profile_globals.write_request);
+	}
 
 	return;
 }

@@ -501,3 +501,70 @@ int main(void) {
     return 0;
 }
 ''', journal=True)
+
+
+def test_stock_campaign_profile_workers(tmp_path):
+    if sys.platform != 'win32':
+        pytest.skip('Windows worker handles required')
+    from harness import read, function, structure
+    threads = read('source/bungie_net/common/thread_win32.c')
+    profile = read('source/saved games/player_profile.c')
+    run_c(tmp_path, r'''
+#include <windows.h>
+#include <assert.h>
+#include <string.h>
+typedef unsigned short word;
+#define FLAG(n) (1u<<(n))
+#define TEST_FLAG(x,n) ((x)&FLAG(n))
+#define match_assert(file,line,x) assert(x)
+#define match_vassert(file,line,x,msg) assert(x)
+#define csmemcpy memcpy
+#define csmemset memset
+#define error(...) ((void)0)
+''' + threads[threads.index('enum\n{'):threads.index('boolean create_mutex(')] + function(threads,'get_thread_from_pool') + r'''
+struct player_profile { unsigned char single_player_map_flags[10]; int player_name; };
+struct player_profile_file_block { struct player_profile profile; int checksum; };
+''' + structure(profile,'player_profile_write_request') + structure(profile,'player_profile_runtime_globals') + r'''
+static struct player_profile_runtime_globals player_profile_globals;
+static struct player_profile active[2], saved[2];
+static int writes[2], difficulty;
+enum { MAXIMUM_NUMBER_OF_LOCAL_PLAYERS=2, NUMBER_OF_SINGLE_PLAYER_LEVELS=10,
+       NUMBER_OF_GAME_DIFFICULTY_LEVELS=4, NONE=-1 };
+#define game_difficulty_level_get() difficulty_value()
+static int difficulty_value(void) {return difficulty;}
+#define player_ui_get_active_player_profile_index(i) (i)
+#define player_ui_get_active_player_profile(i,p) (*(p)=active[i])
+#define player_ui_set_active_player_profile(i,j,p) (active[i]=*(p))
+#define saved_game_files_take_mutex() 1
+#define saved_game_files_release_mutex() ((void)0)
+#define saved_game_file_generate_checksum(...) ((void)0)
+#define synchronize_metadata_display_name_with_profile_name(...) 1
+static int saved_game_file_write_player_profile(long i, struct player_profile_file_block *b) {
+    Sleep(5);
+    saved[i]=b->profile;
+    writes[i]++;
+    return 1;
+}
+''' + '\n'.join(function(profile,n) for n in ('player_profile_write_thread_proc','player_profile_write',
+        'player_profile_save_campaign_level_completed','player_profiles_dispose')) + r'''
+int main(void) {
+    int i;
+    difficulty=3;
+    player_profile_save_campaign_level_completed(0,0);
+    assert(player_profile_globals.thread);
+    player_profile_save_campaign_level_completed(1,1);
+    difficulty=2;
+    player_profile_save_campaign_level_completed(0,0);
+    player_profiles_dispose();
+    assert(!player_profile_globals.thread && writes[0]==2 && writes[1]==1);
+    assert(saved[0].single_player_map_flags[0]==12 && saved[1].single_player_map_flags[1]==8);
+    for(i=0;i<MAXIMUM_THREAD_REFERENCES;i++) {
+        assert(!thread_globals.thread_references[i].in_use);
+        thread_globals.thread_references[i].in_use=1;
+    }
+    player_profile_save_campaign_level_completed(1,2);
+    assert(!player_profile_globals.thread && writes[1]==2);
+    assert(saved[1].single_player_map_flags[1]==8 && saved[1].single_player_map_flags[2]==4);
+    return 0;
+}
+''')
