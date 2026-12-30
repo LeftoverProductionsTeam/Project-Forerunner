@@ -65,6 +65,10 @@ both deliberate write and reset guard removals. Used existing QA folder
 and redirected stderr. Does not reproduce or explain the earlier 647b2ad3
 snapshot failure. Full current executable and detached startup still open.
 
+## Direct MCC inventory verification
+
+Current working tree at base 7427127368. Native cache identity, menu level headers and direct inventory fixtures passed. Win64 launcher, server_mode, xbox_files and sdl_platform compiled individually against existing SDL 3.4.16 headers (51.3 MiB maximum job commit). Scratch files removed. This does not cover linking, installed selection or gameplay.
+
 ## Windows dependency recovery and storage admission
 
 Offline SDL cache recovery passed missing and empty inputs, timeout, checksum and extraction checks. Win64 menu_files.c compiled with static Expat declarations using existing server SDL 3.4.16 headers (45.1 MiB peak job commit). No linked executable. Build statistics matched guarded rejection at 9,925,217,674 project bytes with 4,220,184,970 bytes short for the incremental reservation.
