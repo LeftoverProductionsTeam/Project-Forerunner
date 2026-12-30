@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Loaded MCC crossing follow-up
+
+Native regional-source-ownership and regional-preview-admission passed with a shared MCC reference fixture. The server queued a vehicle into a resident destination despite a recycled or retiring remote rider, rejected a new vehicle contact and accepted the cleared route. This closes the fixture gap below. Collision masks are simulated. Installed multiplayer traversal and reunion remain open.
+
 ## Regional residency and crossing clearance
 
 Regional occupancy, simulation visibility, source contact capture and crossing checks now use live biped ownership. Win64 players object compiled. Six native harness cases passed across the batch, including recycled player handles and retiring riders in regional-source-ownership. MCC occupancy and cold preflight exercised separately from queueing with classic fixture references. Loaded MCC destination collision, live reunion and installed acceptance remain open.

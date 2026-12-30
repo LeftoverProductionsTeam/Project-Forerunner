@@ -1370,6 +1370,23 @@ static void send_to_clients(struct distributed_coop_object_transforms_message *m
 }
 #include "scene_edits.inc"
 
+static void prepare_mcc_destination(short destination)
+{
+    static struct mcc_cache_bsp checked;
+    checked=(struct mcc_cache_bsp){.file_offset=4096,.size=1024,.address=0x40001000,
+        .tag_handle=(uint32_t)destination,.structure_address=0x40001018};
+    struct scenario_structure_bsp_reference *ref=&references[destination];
+    mcc_loaded_cache.report.bsp_count=1;
+    mcc_loaded_cache.report.bsps=&checked;
+    ref->file_offset=checked.file_offset;
+    ref->file_size=checked.size;
+    ref->base_address=checked.address;
+    mcc_file_structure.collision_bsp.count=1;
+    mcc_file_structure.clusters.count=2;
+    mcc_file_structure.cluster_data.size=8;
+    mcc_file_structure.sound_cluster_data.size=1;
+}
+
 static void setup(short old,short destination)
 {
     scenario.bsp_switch_trigger_volumes=(struct tag_block){1,switches};
@@ -1909,23 +1926,24 @@ int main(int argc,char **argv)
               "a living player in another BSP did not prevent the shared switch");
         mcc_loaded=TRUE;
         scenario.type=_scenario_type_multiplayer;
-        scenario.structure_bsp_references.count=2;
+        prepare_mcc_destination(destination);
+        structures[destination].clusters.count=4;
+        preview_available=TRUE;
         CHECK(players_occupied_regional_bsps()==3,"living players lost regional residency");
         objects[1].unit.player_index ^= 0x10000;
         CHECK(players_occupied_regional_bsps()==FLAG(old),"invalid body retained remote region");
         CHECK(players_continuous_bsp_crossing_valid(&switches[0],NULL,NULL),"MCC cold crossing blocked");
-        /* The fixture has classic BSP references for the actual queue. */
-        mcc_loaded=FALSE;
-        CHECK(players_queue_regional_bsp_switch(&switches[0]),
+        bsp_vehicle_contacts[destination]=FLAG(2);
+        CHECK(!players_queue_regional_bsp_switch(&switches[0]) && main_globals.switch_to_structure_bsp_index==NONE,
+              "stale rider bypassed a new destination contact on the live vehicle");
+        bsp_vehicle_contacts[destination]=0;
+        CHECK(players_queue_regional_bsp_switch(&switches[0]) && main_globals.switch_to_structure_bsp_index==destination,
               "a recycled player slot held a remote region or prevented crossing");
         main_globals.switch_to_structure_bsp_index=NONE;
-        mcc_loaded=TRUE;
         objects[1].unit.player_index=players[1];
         objects[1].object.damage_flags=FLAG(_object_die_act_of_god_bit);
         CHECK(players_occupied_regional_bsps()==FLAG(old),"invalid body retained remote region");
         CHECK(players_continuous_bsp_crossing_valid(&switches[0],NULL,NULL),"MCC cold crossing blocked");
-        /* The fixture has classic BSP references for the actual queue. */
-        mcc_loaded=FALSE;
         CHECK(players_queue_regional_bsp_switch(&switches[0]),
               "a retiring body held a remote region or prevented crossing");
         main_globals.switch_to_structure_bsp_index=NONE;
@@ -1971,18 +1989,7 @@ int main(int argc,char **argv)
         coop=regional_match=regional_room_ready=FALSE;
         mcc_loaded=TRUE;
         scenario.type=_scenario_type_multiplayer;
-        struct mcc_cache_bsp checked={.file_offset=4096,.size=1024,.address=0x40001000,
-            .tag_handle=(uint32_t)destination,.structure_address=0x40001018};
-        struct scenario_structure_bsp_reference *ref=&references[destination];
-        mcc_loaded_cache.report.bsp_count=1;
-        mcc_loaded_cache.report.bsps=&checked;
-        ref->file_offset=checked.file_offset;
-        ref->file_size=checked.size;
-        ref->base_address=checked.address;
-        mcc_file_structure.collision_bsp.count=1;
-        mcc_file_structure.clusters.count=2;
-        mcc_file_structure.cluster_data.size=8;
-        mcc_file_structure.sound_cluster_data.size=1;
+        prepare_mcc_destination(destination);
         main_globals.switch_to_structure_bsp_index=NONE;
         preview_available=TRUE;
         player_queue_structure_bsp_switch(&people[0], units[0]);
