@@ -127,6 +127,11 @@ enum extraction_hud_bank_row
 struct extraction_run
 {
 	long player, unit, activation_ticks, retry_tick;
+	boolean restore_pose;
+	long restore_unit;
+	short restore_bsp;
+	real_point3d restore_position;
+	real_vector3d restore_forward, restore_up;
 	short local_player;
 	enum extraction_phase phase;
 	boolean blocked, loadout_seen, stash_preview, discard_stash, field_reached, field_exit_ready;
@@ -3886,14 +3891,23 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	}
 	if (!gear_confirm_deployment(&run->gear))
 	{
-		if (start)
-			object_set_physics_pose(player->unit_index, origin_bsp, &origin, &origin_forward, &origin_up);
+		if (start && !object_set_physics_pose(player->unit_index, origin_bsp, &origin, &origin_forward, &origin_up))
+		{
+			run->restore_pose = TRUE;
+			run->restore_unit = player->unit_index;
+			run->restore_bsp = origin_bsp;
+			run->restore_position = origin;
+			run->restore_forward = origin_forward;
+			run->restore_up = origin_up;
+			run->phase = _extraction_cancelling;
+		}
 		/* No tick/input occurs between grant and confirmation. Remove only
 		 * this grant before refunding; never leave usable unissued equipment. */
 		game_modes_inventory_revoke(player->unit_index, &loadout, created);
 		if (!gear_cancel_reservation(&run->gear)) run->phase = _extraction_cancelling;
 		run->retry_tick = game_time_get();
-		extraction_block(run, "DEPLOYMENT PENDING | Equipment returned; stash confirmation failed. Retry after storage recovers.");
+		extraction_block(run, run->restore_pose ? "DEPLOYMENT CANCELLED | Restoring your original position and loadout." :
+			"DEPLOYMENT PENDING | Stash confirmation failed. Retry after storage recovers.");
 		return FALSE;
 	}
 	gear_track_reserved(&run->gear, created);
@@ -5776,8 +5790,24 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		run->retry_tick = now;
 		if (run->phase == _extraction_settling) extraction_finish_return(run);
 		else if (run->phase == _extraction_losing) extraction_lose_run(run);
-		else if (gear_cancel_reservation(&run->gear))
+		else
 		{
+			boolean refunded = gear_cancel_reservation(&run->gear);
+			if (run->restore_pose)
+			{
+				/* Never move a replacement body or a vehicle on a delayed refund. */
+				unit = (struct unit_datum *)object_try_and_get_and_verify_type(run->restore_unit, _object_mask_biped);
+				if (player->unit_index == run->restore_unit && unit && unit->unit.player_index == run->player &&
+					!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !extraction_unit_pending_death(unit))
+				{
+					if (unit->object.parent_object_index != NONE ||
+						!object_set_physics_pose(run->restore_unit, run->restore_bsp, &run->restore_position,
+							&run->restore_forward, &run->restore_up))
+						return;
+				}
+				run->restore_pose = FALSE;
+			}
+			if (!refunded) return;
 			run->phase = _extraction_hub; run->blocked = FALSE;
 			extraction_tell(run, "LOADOUT RETURNED | Retry deployment when ready.");
 		}

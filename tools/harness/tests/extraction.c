@@ -569,6 +569,8 @@ struct scenario_structure_bsp_reference {short bsp;};
 static unsigned long fixture_simulation_holds;
 static boolean fixture_hold_refused;
 static short fixture_pose_bsp=NONE;
+static int rollback_requests;
+static boolean rollback_fixture;
 static void mcc_cache_bsp_set_in_use(struct scenario_structure_bsp_reference const *reference,boolean in_use)
 {
  CHECK(in_use&&reference->bsp==10,"deployment touched another BSP hold");
@@ -580,6 +582,13 @@ static void mcc_cache_bsp_set_in_use(struct scenario_structure_bsp_reference con
 static boolean object_set_physics_pose(long object,short bsp,real_point3d const *point,real_vector3d const *forward,real_vector3d const *up)
 {
  if(!use_pool_fixture)return FALSE;
+ if(rollback_fixture){
+  CHECK(object==unit_handles[0],"moved replacement body");
+  if(bsp==0){rollback_requests++;if(rollback_requests<3)return FALSE;}
+  else {CHECK(bsp==10,"wrong region");fail_write=TRUE;}
+  fixture_pose_bsp=bsp;
+  return TRUE;
+ }
  CHECK(object==unit_handles[0]&&point->x==25.f&&up->k==1.f,"wrong deployment body or pose");
  CHECK(bsp==0||scenario_structure_bsp_try_and_get(bsp),"pose changed before destination activation");
  fixture_pose_bsp=bsp;
@@ -1018,6 +1027,37 @@ int main(int argc,char **argv)
   CHECK(players_extraction_deployment_move(player_handles[0],10,&start,&forward),"first move into a preview BSP failed");
   CHECK(fixture_pose_bsp==10&&fixture_simulation_holds==(prior_holds|FLAG(10)),"deployment did not preserve concurrent residency");
   return 0;
+ }
+ if(!strcmp(case_name,"pool-rollback")||!strcmp(case_name,"pool-replacement")) {
+  struct scenario_structure_bsp_reference references[11]={{0}};
+  struct player_starting_location authored[2]={{0}};
+  touch(0,0);pickup(0,1);escape(0);
+  references[10].bsp=10;
+  scenario.structure_bsp_references=(struct tag_block){11,references};
+  scenario.players=(struct tag_block){2,authored};
+  scenario.type=_scenario_type_solo;
+  connection=_game_connection_local;
+  extraction_pools_enabled=use_pool_fixture=rollback_fixture=TRUE;
+  extraction.pools.region_count=1;
+  extraction.pools.regions[0].bsp_index=10;
+  extraction.dropship_boarding_groups[0]=NONE;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_player;
+  authored[0].team_index=authored[1].team_index=NONE;
+  fixture_unit_bsp=fixture_control_bsp=0;
+  touch(0,0);
+  CHECK(run(0)->phase==_extraction_cancelling&&run(0)->restore_pose&&rollback_requests==1,
+        "failed deployment did not retain rollback phase=%d attempts=%d pose=%d",run(0)->phase,rollback_requests,fixture_pose_bsp);
+  fail_write=FALSE;
+  advance(TICKS_PER_SECOND);
+  CHECK(run(0)->phase==_extraction_cancelling&&rollback_requests==2&&run(0)->gear.record.count==1,
+        "refund released player before pose recovery");
+  if(!strcmp(case_name,"pool-replacement"))players[0].unit_index=unit_handles[2];
+  advance(TICKS_PER_SECOND);
+  CHECK(run(0)->phase==_extraction_hub&&!run(0)->restore_pose&&run(0)->gear.record.count==1,
+        "rollback lost or duplicated gear");
+  CHECK(!strcmp(case_name,"pool-replacement")?rollback_requests==2:fixture_pose_bsp==0,
+        "rollback failed to respect body identity");
+  extraction_reset();return 0;
  }
  if(!strcmp(case_name,"regional-pool-run")) {
   extraction_pools_enabled=TRUE;

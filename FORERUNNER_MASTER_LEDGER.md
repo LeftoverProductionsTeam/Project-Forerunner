@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Extraction deployment rollback
+
+If gear confirmation and immediate pose restoration both fail, cancellation keeps the original unit handle, region and pose. Refund and position retries can recover independently. A replacement body is never moved and occupied seats wait for disembarkation. Win64 extraction compiled. Native pool-rollback, pool-replacement, confirmation-outage and regional-pool-run passed with fixture storage and placement. Authenticated live recovery remains open.
+
 ## Extraction regional deployment
 
 Committed pool deployment retains the host-observed destination while waiting for fresh client input in independent rooms. Shared deployments still clear the prior acknowledgement. Win64 players compiled. Native pool-deployment and shared-rider-crossing passed, including guest isolation, facing, velocity, local camera slot and acknowledgement. This exercises post-confirmation behavior only. Live deployment, return and settlement remain open.
