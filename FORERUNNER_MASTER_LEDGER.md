@@ -65,6 +65,20 @@ both deliberate write and reset guard removals. Used existing QA folder
 and redirected stderr. Does not reproduce or explain the earlier 647b2ad3
 snapshot failure. Full current executable and detached startup still open.
 
+## Ark staged source 0076 through 0081
+
+The six existing adaptations and focused fixtures are now tracked with
+their original commit and contributor records. All six parsed as patches.
+The generated credits check covered the full series. Win32 extracted aim
+logic passed measured and fallback views, four independent player values,
+override and bounds. Peak job commit 10.5 MiB. Reuse prior object and
+receiver evidence below. Preview 68 remains the qualified package.
+No new link, rendering or multiplayer claim.
+
+Latest plus Previous measured 5,896,543,787 bytes. Even without other
+files the 4 GiB build reservation would exceed 10 GB by 191,511,083 bytes.
+No cleanup of generated files alone can satisfy this admission gate.
+
 ## Ark package and attribution handoff
 
 Installed Win64 63b903a0 discovery and package readback matched

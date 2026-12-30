@@ -1,0 +1,392 @@
+Subject: Stabilize Halo 3 level creation and invalidate version 27 caches
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Commit: d9331dfb9938c1d5f5ba21c01091283fa0270fcb
+Pull-request: https://github.com/ChupathingyCE/chupathingyce/pull/4459
+Scope: Ark level generation only, omitting upstream CI and Linux readlink declaration.
+
+diff --git a/port/linux/game/halo2/h2_animation.c b/port/linux/game/halo2/h2_animation.c
+--- a/port/linux/game/halo2/h2_animation.c
++++ b/port/linux/game/halo2/h2_animation.c
+@@ -3723,7 +3723,7 @@
+ 	{
+ 		unsigned char *o = host->at(c, nodes + CE_NODE_SIZE * i);
+ 
+-		memcpy(o, graph->node_names[i], 31);
++		strncpy((char *)o, graph->node_names[i], 31);
+ 		write16(o + 0x20, graph->next_siblings[i]);
+ 		write16(o + 0x22, graph->first_children[i]);
+ 		write16(o + 0x24, graph->parents[i]);
+@@ -3738,7 +3738,7 @@
+ 
+ 		/* (an alias written whole: blocks are never shared) */
+ 		seat_offsets[i] = s;
+-		memcpy(host->at(c, s), seat->label, 31);
++		strncpy((char *)host->at(c, s), seat->label, 31);
+ 		memcpy(host->at(c, s + 0x20), seat->looking, 24);
+ 		index_block(host, s + 0x40, seat->animations, CE_SEAT_ANIMATIONS);
+ 		host->block(c, s + 0x4C, 0, CE_IK_SIZE);
+@@ -3751,7 +3751,7 @@
+ 				unsigned long w = classes + CE_CLASS_SIZE * k, types;
+ 				long t;
+ 
+-				memcpy(host->at(c, w), class->label, 31);
++				strncpy((char *)host->at(c, w), class->label, 31);
+ 				if (strcmp(class->label, "unarmed"))
+ 					memcpy(host->at(c, w + 0x40), "right hand", 11);
+ 				memcpy(host->at(c, w + 0x60), class->aiming, 24);
+@@ -3760,7 +3760,7 @@
+ 				units.c uses it where the weapon has it and the unit's
+ 				Halo 2 biped names it; else the weapon's origin, as before) */
+ 				if (strcmp(class->label, "unarmed") && graph->grip_marker[0])
+-					memcpy(host->at(c, w + 0x20), graph->grip_marker, 31);
++					strncpy((char *)host->at(c, w + 0x20), graph->grip_marker, 31);
+ 				/* (Halo 2's weapon IK: the unit's hand on the weapon's
+ 				marker - units.c, unit_animation_weapon_ik) */
+ 				{
+@@ -3769,14 +3769,14 @@
+ 
+ 					for (p = 0; p < class->ik_count && !host->failed(c); p++)
+ 					{
+-						memcpy(host->at(c, ik + CE_IK_SIZE * p), class->ik[p][0], 31);
+-						memcpy(host->at(c, ik + CE_IK_SIZE * p + 0x20), class->ik[p][1], 31);
++						strncpy((char *)host->at(c, ik + CE_IK_SIZE * p), class->ik[p][0], 31);
++						strncpy((char *)host->at(c, ik + CE_IK_SIZE * p + 0x20), class->ik[p][1], 31);
+ 					}
+ 				}
+ 				types = host->block(c, w + 0xB0, class->type_count, CE_TYPE_SIZE);
+ 				for (t = 0; t < class->type_count && !host->failed(c); t++)
+ 				{
+-					memcpy(host->at(c, types + CE_TYPE_SIZE * t), class->types[t].label, 31);
++					strncpy((char *)host->at(c, types + CE_TYPE_SIZE * t), class->types[t].label, 31);
+ 					index_block(host, types + CE_TYPE_SIZE * t + 0x30, class->types[t].animations, CE_TYPE_ANIMATIONS);
+ 				}
+ 			}
+@@ -3822,7 +3822,7 @@
+ 		unsigned char *o = host->at(c, at);
+ 		int k;
+ 
+-		memcpy(o, a->name, 31);
++		strncpy((char *)o, a->name, 31);
+ 		write16(o + 0x20, a->type);
+ 		write16(o + 0x22, a->frame_count);
+ 		write16(o + 0x24, a->frame_size);
+diff --git a/port/linux/game/halo2/h3_cache.c b/port/linux/game/halo2/h3_cache.c
+--- a/port/linux/game/halo2/h3_cache.c
++++ b/port/linux/game/halo2/h3_cache.c
+@@ -428,7 +428,11 @@
+ 		return x->page < y->page ? -1 : 1;
+ 	if (x->offset != y->offset)
+ 		return x->offset < y->offset ? -1 : 1;
+-	return 0;
++	/* (two reads of the same bytes - a bitmap's tinted copies - in the
++	order they were asked for: qsort's order of equals is the C library's
++	own, and a Mac made a level's bitmaps in another order than a Linux
++	server, their tags naming other offsets, #4383) */
++	return x < y ? -1 : x > y ? 1 : 0;
+ }
+ 
+ /* the bytes [at, at + size) of a page's data given to the requests that
+diff --git a/port/linux/game/halo2/h3_characters.c b/port/linux/game/halo2/h3_characters.c
+--- a/port/linux/game/halo2/h3_characters.c
++++ b/port/linux/game/halo2/h3_characters.c
+@@ -57,6 +57,9 @@
+ #include "scenario/scenario_definitions.h"
+ #include "units/biped_definitions.h"
+ #include "physics/collision_model_definitions.h"
++
++/* (the make's sorts and float maths the same on every machine, #4383) */
++#include "h3_make_portable.h"
+ 
+ /* (h3_level.c) this engine's collision BSP (0x60 bytes at field of the
+ region) from a Halo 3 one in the map's tag data (its eight blocks at
+diff --git a/port/linux/game/halo2/h3_fx_tags.c b/port/linux/game/halo2/h3_fx_tags.c
+--- a/port/linux/game/halo2/h3_fx_tags.c
++++ b/port/linux/game/halo2/h3_fx_tags.c
+@@ -37,6 +37,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++
++/* (the make's sorts and float maths the same on every machine, #4383) */
++#include "h3_make_portable.h"
+ 
+ void platform_log(const char *format, ...);
+ 
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -108,6 +108,9 @@
+ make's: h2_build_heap.h; the desktop's PC tier as before) */
+ #define H2_BUILD_HEAP_WRAP
+ #include "h2_build_heap.h"
++
++/* (the make's sorts and float maths the same on every machine, #4383) */
++#include "h3_make_portable.h"
+ 
+ #define H3_ALIGN __attribute__((force_align_arg_pointer))
+ 
+@@ -11454,9 +11457,13 @@
+ 
+ H3_ALIGN static int surface_ref_compare(void const *a, void const *b)
+ {
+-	float x = ((struct surface_ref const *)a)->center, y = ((struct surface_ref const *)b)->center;
+-
+-	return x < y ? -1 : x > y ? 1 : 0;
++	struct surface_ref const *p = a, *q = b;
++
++	/* (equal centres by their surface: qsort's order of equals is the C
++	library's own, and differs between machines) */
++	if (p->center != q->center)
++		return p->center < q->center ? -1 : 1;
++	return p->surface < q->surface ? -1 : p->surface > q->surface ? 1 : 0;
+ }
+ 
+ H3_ALIGN static int material_compare(void const *a, void const *b)
+@@ -13110,6 +13117,12 @@
+ 		struct material *m = &build->materials[i];
+ 		short const *clusters = (short const *)m->clusters.data;
+ 		float const *bounds = (float const *)m->bounds.data;
++		/* (each surface's every field set, the ones a material puts in more
++		clusters too: theirs was left as the heap had it, and a surface whose
++		byte said "last" was sorted after the rest - its cluster's subclusters
++		came out in another order from one make to the next) */
++		boolean last = menu_decorators_last(build) && m->shader >= 0 &&
++			!strncmp(build->shaders[m->shader].path, "h3\\shaders\\decorator", 19);
+ 
+ 		for (k = 0; k < m->triangle_count; k++)
+ 		{
+@@ -13119,10 +13132,10 @@
+ 			if (c < 0 || c >= build->cluster_count || !cluster_surfaces[c])
+ 				continue;
+ 			s = &cluster_surfaces[c][cluster_surface_counts[c]++];
++			memset(s, 0, sizeof(*s));
+ 			s->surface = material_first[i] + k;
+ 			memcpy(s->bounds, bounds + 6 * k, sizeof(s->bounds));
+-			s->last = menu_decorators_last(build) && m->shader >= 0 &&
+-				!strncmp(build->shaders[m->shader].path, "h3\\shaders\\decorator", 19);
++			s->last = last;
+ 		}
+ 		for (k = 0; k < (long)(m->more_clusters.size / (2 * sizeof(long))); k++)
+ 		{
+@@ -13132,8 +13145,10 @@
+ 			if (c < 0 || c >= build->cluster_count || !cluster_surfaces[c] || t < 0 || t >= m->triangle_count)
+ 				continue;
+ 			s = &cluster_surfaces[c][cluster_surface_counts[c]++];
++			memset(s, 0, sizeof(*s));
+ 			s->surface = material_first[i] + t;
+ 			memcpy(s->bounds, bounds + 6 * t, sizeof(s->bounds));
++			s->last = last;
+ 		}
+ 		bytes_free(&m->more_clusters);
+ 		bytes_free(&m->clusters);
+diff --git a/port/linux/game/halo2/h3_level.h b/port/linux/game/halo2/h3_level.h
+--- a/port/linux/game/halo2/h3_level.h
++++ b/port/linux/game/halo2/h3_level.h
+@@ -27,7 +27,7 @@
+ {
+ 	H3_LEVEL_WHY_SIZE = 192,
+ 	/* the make's version (the header's 0x704: what made the level's tags) */
+-	H3_LEVEL_MAKE_VERSION = 27,
++	H3_LEVEL_MAKE_VERSION = 28,
+ 	/* (a shield shader's padding, 0x40: Halo 3's colours of it follow, a hit's then the overshield's) */
+ 	H3_SHIELD_LOOK_MARK = 0x68337368,
+ };
+diff --git a/port/linux/game/halo2/h3_make_portable.h b/port/linux/game/halo2/h3_make_portable.h
+new file mode 100644
+--- /dev/null
++++ b/port/linux/game/halo2/h3_make_portable.h
+@@ -0,0 +1,178 @@
++/*
++H3_MAKE_PORTABLE.H
++
++The Halo 3 level make's sorts and float maths, the same on every machine
++(#4383). The make's output is to be the same bytes from one run to the next
++and from one machine to another: a server on Linux and a player on a Mac
++make the same level.
++
++Two things the C library does its own way:
++- qsort's order of items that compare equal. Apple's and glibc's differ,
++  and a make that sorts by a key with ties came out in another order on
++  each. Here every sort the make does is a merge sort of its own, which
++  keeps equals in the order given: the same order everywhere.
++- the float functions (sinf, atan2f, powf...). Apple's and glibc's differ
++  in the last bit for some inputs, and so did the made tags (a Mac's
++  Guardian and a Linux server's in 115 bytes of one machine's tag and in
++  about 30 effects). Here each goes through
++  the double function and is rounded to float once: both libraries give
++  the double nearest the true value, or one next to it, which round to
++  the same float.
++
++Included last, after the system's headers, by the units that make a level.
++*/
++
++#ifndef __H3_MAKE_PORTABLE_H
++#define __H3_MAKE_PORTABLE_H
++
++#include <math.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* ---------- the sort */
++
++enum { H3_MAKE_SORT_RUN = 8 };
++
++static void h3_make_sort_range(unsigned char *base, unsigned char *temp, size_t count, size_t size,
++	int (*compare)(void const *, void const *))
++{
++	size_t half, i, j, k;
++
++	if (count < 2)
++		return;
++	/* (a short run: insertion, which keeps equals in order too) */
++	if (count <= H3_MAKE_SORT_RUN)
++	{
++		for (i = 1; i < count; i++)
++		{
++			j = i;
++			if (compare(base + (j - 1) * size, base + i * size) <= 0)
++				continue;
++			memcpy(temp, base + i * size, size);
++			while (j > 0 && compare(base + (j - 1) * size, temp) > 0)
++			{
++				memcpy(base + j * size, base + (j - 1) * size, size);
++				j--;
++			}
++			memcpy(base + j * size, temp, size);
++		}
++		return;
++	}
++	half = count / 2;
++	h3_make_sort_range(base, temp, half, size, compare);
++	h3_make_sort_range(base + half * size, temp, count - half, size, compare);
++	if (compare(base + (half - 1) * size, base + half * size) <= 0)
++		return;
++	/* (the two halves merged into temp, the left's first among equals;
++	what is left of the right half is already where it belongs) */
++	i = 0, j = half, k = 0;
++	while (i < half && j < count)
++	{
++		if (compare(base + j * size, base + i * size) < 0)
++			memcpy(temp + k * size, base + j * size, size), j++;
++		else
++			memcpy(temp + k * size, base + i * size, size), i++;
++		k++;
++	}
++	while (i < half)
++		memcpy(temp + k * size, base + i * size, size), i++, k++;
++	memcpy(base, temp, k * size);
++}
++
++/* qsort's arguments; equals stay in the order given */
++static void h3_make_sort(void *base, size_t count, size_t size, int (*compare)(void const *, void const *))
++{
++	unsigned char *temp;
++
++	if (count < 2 || !size)
++		return;
++	temp = malloc(count * size);
++	if (!temp)
++	{
++		/* (no room for the merge: insertion alone, slow but in order) */
++		unsigned char one[256];
++		unsigned char *key = size <= sizeof(one) ? one : NULL;
++		size_t i, j;
++
++		if (!key)
++		{
++			(qsort)(base, count, size, compare);
++			return;
++		}
++		for (i = 1; i < count; i++)
++		{
++			unsigned char *b = base;
++
++			memcpy(key, b + i * size, size);
++			for (j = i; j > 0 && compare(b + (j - 1) * size, key) > 0; j--)
++				memcpy(b + j * size, b + (j - 1) * size, size);
++			memcpy(b + j * size, key, size);
++		}
++		return;
++	}
++	h3_make_sort_range(base, temp, count, size, compare);
++	free(temp);
++}
++
++#undef qsort
++#define qsort(base, count, size, compare) h3_make_sort((base), (count), (size), (compare))
++
++/* ---------- the float functions, through double */
++
++static __inline__ float h3_make_sinf(float x) { return (float)sin((double)x); }
++static __inline__ float h3_make_cosf(float x) { return (float)cos((double)x); }
++static __inline__ float h3_make_tanf(float x) { return (float)tan((double)x); }
++static __inline__ float h3_make_asinf(float x) { return (float)asin((double)x); }
++static __inline__ float h3_make_acosf(float x) { return (float)acos((double)x); }
++static __inline__ float h3_make_atanf(float x) { return (float)atan((double)x); }
++static __inline__ float h3_make_atan2f(float y, float x) { return (float)atan2((double)y, (double)x); }
++static __inline__ float h3_make_expf(float x) { return (float)exp((double)x); }
++static __inline__ float h3_make_exp2f(float x) { return (float)exp2((double)x); }
++static __inline__ float h3_make_logf(float x) { return (float)log((double)x); }
++static __inline__ float h3_make_log2f(float x) { return (float)log2((double)x); }
++static __inline__ float h3_make_log10f(float x) { return (float)log10((double)x); }
++static __inline__ float h3_make_powf(float x, float y) { return (float)pow((double)x, (double)y); }
++static __inline__ float h3_make_cbrtf(float x) { return (float)cbrt((double)x); }
++static __inline__ float h3_make_hypotf(float x, float y) { return (float)hypot((double)x, (double)y); }
++static __inline__ float h3_make_sinhf(float x) { return (float)sinh((double)x); }
++static __inline__ float h3_make_coshf(float x) { return (float)cosh((double)x); }
++static __inline__ float h3_make_tanhf(float x) { return (float)tanh((double)x); }
++
++#undef sinf
++#undef cosf
++#undef tanf
++#undef asinf
++#undef acosf
++#undef atanf
++#undef atan2f
++#undef expf
++#undef exp2f
++#undef logf
++#undef log2f
++#undef log10f
++#undef powf
++#undef cbrtf
++#undef hypotf
++#undef sinhf
++#undef coshf
++#undef tanhf
++#define sinf(x) h3_make_sinf(x)
++#define cosf(x) h3_make_cosf(x)
++#define tanf(x) h3_make_tanf(x)
++#define asinf(x) h3_make_asinf(x)
++#define acosf(x) h3_make_acosf(x)
++#define atanf(x) h3_make_atanf(x)
++#define atan2f(y, x) h3_make_atan2f((y), (x))
++#define expf(x) h3_make_expf(x)
++#define exp2f(x) h3_make_exp2f(x)
++#define logf(x) h3_make_logf(x)
++#define log2f(x) h3_make_log2f(x)
++#define log10f(x) h3_make_log10f(x)
++#define powf(x, y) h3_make_powf((x), (y))
++#define cbrtf(x) h3_make_cbrtf(x)
++#define hypotf(x, y) h3_make_hypotf((x), (y))
++#define sinhf(x) h3_make_sinhf(x)
++#define coshf(x) h3_make_coshf(x)
++#define tanhf(x) h3_make_tanhf(x)
++
++#endif
+diff --git a/port/linux/game/halo2/h3_sandbox.c b/port/linux/game/halo2/h3_sandbox.c
+--- a/port/linux/game/halo2/h3_sandbox.c
++++ b/port/linux/game/halo2/h3_sandbox.c
+@@ -20,6 +20,9 @@
+ #include "h3_gren1.h"
+ #include "h3_fx_tags.h"
+ #include "h2_map_source.h"
++
++/* (the make's sorts and float maths the same on every machine, #4383) */
++#include "h3_make_portable.h"
+ 
+ /* Halo 3's effects (h3_effects.inc: on h2_effects.c's maker) */
+ #include "h3_effects.inc"

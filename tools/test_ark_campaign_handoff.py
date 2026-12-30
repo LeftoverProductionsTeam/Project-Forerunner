@@ -7,6 +7,179 @@ import pytest
 from test_ark_firefight import PATCHES, compiler, patched_function
 
 
+def test_h3_zoom_per_player(compiler, tmp_path):
+    text, getter = patched_function("0076-h3-zoom-aim.patch", "float h3_first_person_aim_fraction(short")
+    assert "game == 2 ? HUD1_H2_AIM_K : h3_first_person_aim_fraction(local_player_index)" in text
+    state = next(line for line in text.splitlines() if line.startswith("static float h3_fp_view_aim_fraction["))
+    source, exe = tmp_path / "zoom.c", tmp_path / "zoom.exe"
+    source.write_text("""
+#include <assert.h>
+#include <string.h>
+static float measured = 1, override = -1;
+static float h3_fp_env(const char *key, float fallback) {
+    if (!strcmp(key, "HALO_H3_FOV_MEASURED")) return measured;
+    if (!strcmp(key, "HALO_H3_RETICLE") && override >= 0) return override;
+    return fallback;
+}
+""" + state + "\n" + getter + """
+int main(void) {
+    assert(h3_first_person_aim_fraction(0) == 0.224f);
+    measured = 0;
+    assert(h3_first_person_aim_fraction(3) == 7.0f/32.0f);
+    override = 0.3f;
+    for (short i=0; i<4; ++i) h3_fp_view_aim_fraction[i] = i * 0.125f;
+    for (short i=0; i<4; ++i) assert(h3_first_person_aim_fraction(i) == i * 0.125f);
+    assert(h3_first_person_aim_fraction(-1) == 0.3f);
+    override = 1;
+    assert(h3_first_person_aim_fraction(4) == 0);
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_h3_stable_make(compiler, tmp_path):
+    patch = (PATCHES / "0079-stable-level.patch").read_text()
+    block = patch.split("+++ b/port/linux/game/halo2/h3_make_portable.h\n", 1)[1].split("diff --git", 1)[0]
+    header = "".join(line[1:] for line in block.splitlines(True) if line.startswith("+"))
+    assert "+\tH3_LEVEL_MAKE_VERSION = 28," in patch
+    assert patch.count('+#include "h3_make_portable.h"') == 4
+    source, exe = tmp_path / "stable.c", tmp_path / "stable.exe"
+    source.write_text(header + r"""
+#include <assert.h>
+struct row { int key, ordinal; };
+static int compare(const void *x, const void *y) {
+    return ((const struct row *)x)->key - ((const struct row *)y)->key;
+}
+int main(void) {
+    struct row rows[4097];
+    for (int n=1; n<=4097; n=n*2+1) {
+        for (int i=0; i<n; i++) rows[i]=(struct row){(i*31)%13,i};
+        qsort(rows,n,sizeof(*rows),compare);
+        for (int i=1; i<n; i++) {
+            assert(rows[i-1].key<=rows[i].key);
+            if (rows[i-1].key==rows[i].key) assert(rows[i-1].ordinal<rows[i].ordinal);
+        }
+    }
+    for (int i=1; i<=4096; i++) {
+        float x=i/151.0f;
+        assert(sinf(x)==(float)sin((double)x));
+        assert(atan2f(x,-1.0f)==(float)atan2((double)x,-1.0));
+        assert(powf(x,1.5f)==(float)pow((double)x,1.5));
+    }
+    return 0;
+}
+""")
+    subprocess.run([compiler, str(source), "-o", str(exe), *([] if os.name == "nt" else ["-lm"])], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=10)
+
+
+def test_banshee_controls(compiler, tmp_path):
+    _, trigger = patched_function("0078-banshee-flight.patch", "void h2_vehicle_gunner_triggers(")
+    _, choose = patched_function("0078-banshee-flight.patch", "static unsigned char h3vp_trick_asked(")
+    source, exe = tmp_path / "flight.c", tmp_path / "flight.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <math.h>
+typedef int boolean;
+typedef float real;
+struct vehicle_datum { struct { struct { real i,j; } throttle; } unit; };
+enum { H2VP_TRICK_NONE, H2VP_TRICK_LEFT, H2VP_TRICK_RIGHT, H2VP_TRICK_LOOP };
+struct unit_datum { long definition_index; struct { long player_index, control_flags; } unit; };
+static struct definition { unsigned secondary_on_melee; } gun;
+static real boost;
+#define NONE (-1)
+#define FALSE 0
+#define HALO_ENV_ONCE(key) 0
+#define platform_log(...) ((void)0)
+#define TEST_FLAG(flags,bit) (((flags) >> (bit)) & 1)
+#define SET_FLAG(flags,bit,v) ((flags) = ((flags) & ~(1L << (bit))) | ((long)(v) << (bit)))
+enum { _unit_control_weapon_secondary_trigger_bit, _unit_control_use_equipment_bit };
+static boolean h2_vehicle_secondary_on_melee(long id){return gun.secondary_on_melee & 1;}
+static struct definition *h2_vehicle_physics_definition_made(long id){return &gun;}
+static real h2_vehicle_boost_value(long id){return boost;}
+""" + choose + trigger + r"""
+int main(void) {
+    struct vehicle_datum v = {0};
+    struct unit_datum craft = {0}, pilot = {0};
+    for (int mode=0; mode<=3; mode++) {
+        if (mode==2) continue;
+        gun.secondary_on_melee=mode;
+        for (int mask=0; mask<16; mask++) {
+            int ai=mask&1, left=(mask>>1)&1, melee=(mask>>2)&1;
+            boost=(mask>>3)&1;
+            pilot.unit.player_index=ai ? NONE : 0;
+            pilot.unit.control_flags=left | (melee<<1);
+            craft.unit.control_flags=0x40 | left;
+            h2_vehicle_gunner_triggers(1,&craft,&pilot);
+            int bomb=(ai || !mode) ? left : melee && !(mode==3 && boost);
+            assert(craft.unit.control_flags==(0x40 | bomb));
+            assert(pilot.unit.control_flags==(left | (melee<<1)));
+        }
+    }
+    assert(h3vp_trick_asked(&v,1,0)==H2VP_TRICK_NONE);
+    v.unit.throttle.j=1;
+    assert(h3vp_trick_asked(&v,0,0)==H2VP_TRICK_NONE);
+    assert(h3vp_trick_asked(&v,1,1)==H2VP_TRICK_NONE);
+    assert(h3vp_trick_asked(&v,1,0)==H2VP_TRICK_LEFT);
+    v.unit.throttle.j=-1;
+    assert(h3vp_trick_asked(&v,1,0)==H2VP_TRICK_RIGHT);
+    v.unit.throttle.j=0;
+    v.unit.throttle.i=-1;
+    assert(h3vp_trick_asked(&v,1,0)==H2VP_TRICK_LOOP);
+    v.unit.throttle.i=1;
+    assert(h3vp_trick_asked(&v,1,0)==H2VP_TRICK_NONE);
+    return 0;
+}
+""")
+    subprocess.run([compiler, str(source), "-o", str(exe), *([] if os.name == "nt" else ["-lm"])], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=10)
+
+
+def test_h3_turret_recovery(compiler, tmp_path):
+    patch = "0077-turret-recovery.patch"
+    text, note = patched_function(patch, "static void mpbots_turret_failure_note(")
+    _, near = patched_function(patch, "static boolean mpbots_turret_failure_near(")
+    limits = "\n".join(line for line in text.splitlines() if line.startswith("#define MPBOTS_TURRET_FAILURE"))
+    source, exe = tmp_path / "turrets.c", tmp_path / "turrets.exe"
+    source.write_text(limits + r"""
+#include <assert.h>
+#include <math.h>
+typedef int boolean;
+typedef float real;
+typedef struct {float x,y,z;} real_point3d;
+#define TRUE 1
+#define FALSE 0
+#define TICKS_PER_SECOND 30
+static long tick;
+static long game_time_get(void){return tick;}
+static float mpbots_distance2d(const real_point3d *a,const real_point3d *b){
+    return hypotf(a->x-b->x,a->y-b->y);
+}
+static struct {
+    struct {long vehicle_index; real_point3d point; long until_tick;} turret_failures[MPBOTS_TURRET_FAILURES];
+} mpbots_globals;
+""" + note + near + r"""
+int main(void){
+    real_point3d low={0}, high={0,0,3}, far={9,0,0};
+    float reach=MPBOTS_TURRET_FAILURE_REACH;
+    mpbots_turret_failure_note(5,&low);
+    assert(mpbots_turret_failure_near(5,&low,reach));
+    assert(!mpbots_turret_failure_near(6,&low,reach));
+    assert(!mpbots_turret_failure_near(5,&high,reach));
+    assert(!mpbots_turret_failure_near(5,&far,reach));
+    tick=119*TICKS_PER_SECOND;
+    assert(mpbots_turret_failure_near(5,&low,reach));
+    tick=120*TICKS_PER_SECOND;
+    assert(!mpbots_turret_failure_near(5,&low,reach));
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", source, "-lm", "-o", exe], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_campaign_next_lobby(compiler, tmp_path):
     patch = "0021-h3-campaign-handoff.patch"
     # Skip the declaration in the mission and the handheld stubs.
@@ -1699,6 +1872,51 @@ int main(void) {
     subprocess.run([str(exe)], check=True, timeout=5)
 
 
+def test_ark_partial_inventory_transfer(compiler, tmp_path):
+    """A fresh transfer revokes just the named slots, including multi-weapon swaps."""
+    patch = "0081-pending-ownership.patch"
+    _, revoke = patched_function(patch, "static void distributed_client_forget_pending_ownership(")
+    _, receive = patched_function(patch, "void network_objects_handle_inventories(")
+    source, exe = tmp_path / "transfer.c", tmp_path / "transfer.exe"
+    source.write_text(r"""
+#include <assert.h>
+typedef int boolean;
+enum { FALSE=0, TRUE=1, NONE=-1, MAXIMUM_WEAPONS_PER_UNIT=4 };
+struct distributed_inventory { long unit_index; long weapon_indices[4]; int current_weapon_index; };
+struct distributed_pending_inventory { struct distributed_inventory inventory; long time; };
+static struct distributed_pending_inventory objects_client_pending_inventories[4];
+static short objects_client_pending_inventory_count;
+static int deliveries;
+static void distributed_client_apply_inventory(struct distributed_inventory const *entry) {
+    assert(entry->unit_index==20);
+    deliveries++;
+}
+""" + revoke + receive + r"""
+int main(void) {
+    for(int a=0;a<4;a++) for(int b=0;b<4;b++) for(int count=1;count<=3;count++) {
+        struct distributed_inventory fresh={20,{-1,-1,-1,-1},b};
+        struct distributed_pending_inventory *p=objects_client_pending_inventories;
+        int keep=(a+1)%4;
+        *p=(struct distributed_pending_inventory){{10,{-1,-1,-1,-1},a},55};
+        p->inventory.weapon_indices[a]=fresh.weapon_indices[b]=101;
+        if(count>1)p->inventory.weapon_indices[keep]=102;
+        if(count==3)p->inventory.weapon_indices[(a+2)%4]=fresh.weapon_indices[(b+1)%4]=103;
+        objects_client_pending_inventory_count=1;
+        network_objects_handle_inventories(&fresh,1);
+        assert(objects_client_pending_inventory_count==(count>1));
+        if(count>1) {
+            assert(p->time==55 && p->inventory.current_weapon_index==NONE);
+            for(int i=0;i<4;i++)assert(p->inventory.weapon_indices[i]==(i==keep?102:NONE));
+        }
+    }
+    assert(deliveries==48);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=20)
+    subprocess.run([str(exe)], check=True, timeout=5)
+
+
 def test_ark_local_files_join(compiler, tmp_path):
     """Pass the invite and the actual admission result through without relaunching."""
     patch = "0073-ark-local-file-joins.patch"
@@ -1838,3 +2056,31 @@ int main(void) {
     subprocess.run([compiler, "-std=c11", str(source), "-o", str(exe)] +
                    ([] if os.name == "nt" else ["-lm"]), check=True, timeout=15)
     subprocess.run([str(exe)], check=True, timeout=5)
+
+
+def test_scenario_vehicle_physics(compiler, tmp_path):
+    _, getter = patched_function("0080-preview-handshake.patch", "int h2_net_stamp_host_physics(void)")
+    source, exe = tmp_path / "stamp_hull.c", tmp_path / "stamp_hull.exe"
+    source.write_text("""
+#include <assert.h>
+static unsigned long halo_scenario_generation;
+static struct { unsigned long heard_at, heard_generation; int host_physics, refused; } h2_net_stamp;
+""" + getter + """
+int main(void) {
+    assert(h2_net_stamp_host_physics() == -1);
+    h2_net_stamp.heard_at = 101;
+    h2_net_stamp.host_physics = 1;
+    assert(h2_net_stamp_host_physics() == 1);
+    h2_net_stamp.refused = 1;
+    assert(h2_net_stamp_host_physics() == -1);
+    h2_net_stamp.refused = 0;
+    ++halo_scenario_generation;
+    assert(h2_net_stamp_host_physics() == -1);
+    h2_net_stamp.heard_generation = halo_scenario_generation;
+    h2_net_stamp.host_physics = 0;
+    assert(h2_net_stamp_host_physics() == 0);
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

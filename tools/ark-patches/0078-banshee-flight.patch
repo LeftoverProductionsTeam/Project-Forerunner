@@ -1,0 +1,1435 @@
+Subject: Separate Banshee weapons, boost and tricks with title-specific flight
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+Original-Author: Milenko <39630670+MrMilenko@users.noreply.github.com>
+Original-Commit: 7e44525e925578034679b3381ac1a1aa652877c4
+Pull-request: https://github.com/ChupathingyCE/chupathingyce/pull/4443
+Original-Commit: 7f7f3fc19aa01c24bff49e8f4b67886169b54006
+Pull-request: https://github.com/ChupathingyCE/chupathingyce/pull/4455
+Original-Commit: bbde3972904482ab17a69acdb084f578999b6320
+Pull-request: https://github.com/ChupathingyCE/chupathingyce/pull/4456
+
+Forerunner backport onto the Preview queue. Keep the Halo 3 fighter tag
+reader and force model together with their input and weapon consumers.
+References in Milenko's work include Kirk's Halo 2 decompilation and
+Aaron Summers' Halo 3 vehicle research. No original game assets included.
+
+diff --git a/port/linux/game/halo2/h2_vehicle_physics.c b/port/linux/game/halo2/h2_vehicle_physics.c
+--- a/port/linux/game/halo2/h2_vehicle_physics.c
++++ b/port/linux/game/halo2/h2_vehicle_physics.c
+@@ -125,6 +125,7 @@
+ 
+ void platform_log(char const *format, ...);
+ real h2_vehicle_boost_scale(long vehicle_index);
++boolean h2_vehicle_boost_capable(long vehicle_index);
+ 
+ /* ---------- constants */
+ 
+@@ -233,6 +234,16 @@
+ 	/* (each friction point's spring compression this update, 0 off the ground - the suspension overlays') */
+ 	float vp1_compression[H2VP_MAXIMUM_POINTS];
+ 	float vp1_depth;
++	/* (Halo 3's fighter, h3vp_fighter: its strafe speed, its lift and thrust, its boost's timers, the brake of the
++	last update; its forward speed and turn are speed and turn, its trick's kind and ticks trick and trick_ticks) */
++	real h3_vertical;
++	real h3_lift;
++	real h3_thrust;
++	real h3_boost_time, h3_boost_decay_time;
++	real_vector3d h3_spin; /* (the spin it sets on its body this update, radians a second) */
++	long h3_tick; /* (the game tick it last flew by h3vp_fighter; NONE never) */
++	real h3_boost; /* (its boost's fraction while boosting, 0 not) */
++	boolean h3_brake;
+ };
+ 
+ /* the state the step fills, a tick's */
+@@ -272,6 +283,15 @@
+ 	unsigned long generation;
+ } h2vp = { NONE };
+ 
++static boolean h3vp_fighter_log(void)
++{
++	static int on = -1;
++
++	if (on < 0)
++		on = getenv("HALO_H3_FIGHTER_LOG") && atoi(getenv("HALO_H3_FIGHTER_LOG"));
++	return on;
++}
++
+ static boolean h2vp_h3_fighter(void)
+ {
+ 	static int on = -1;
+@@ -538,6 +558,7 @@
+ 	h2vp.vehicles[free_slot].definition = definition;
+ 	h2vp.vehicles[free_slot].gear = H2VP_NO_GEAR;
+ 	h2vp.vehicles[free_slot].pending_gear = H2VP_NO_SHIFT;
++	h2vp.vehicles[free_slot].h3_tick = NONE;
+ 	return &h2vp.vehicles[free_slot];
+ }
+ 
+@@ -1359,14 +1380,29 @@
+ 	return fraction * fraction;
+ }
+ 
+-/* the trick the fighter's controls ask for: the brake held and the
+-stick pushed far - back (144..216 degrees) a loop, else a roll to that
+-side; none */
++/* a trick running: begun and not yet as long as its length (vehicle_is_performing_trick, vehicles.cpp: true
++from its first tick, where the fraction is still 0) */
++static boolean h2vp_trick_running(struct h2vp_vehicle const *s)
++{
++	real duration = s->trick == H2VP_TRICK_LOOP ? H2VP_TRICK_LOOP_SECONDS : s->trick ? H2VP_TRICK_ROLL_SECONDS : 0.0f;
++
++	if (h2vp_h3_fighter() && s->trick)
++		duration = H2VP_H3_TRICK_SECONDS;
++	return s->trick != H2VP_TRICK_NONE && s->trick_ticks * H2VP_DT < duration;
++}
++
++/* the trick the fighter's controls ask for: the brake (the jump button) held, the boost not, and the
++stick pushed far - back (144..216 degrees) a loop, else a roll to that side, none within 5 degrees of
++straight ahead. Halo 2's vehicle_get_requested_trick (Kirk's halo2-decompiled, vehicles.cpp, retail
++0xf4360): driving flag 3 (the brake, from the jump bit) and not control bit 11 (the boost, this port's
++crouch bit on the vehicle, as h2_vehicle_boost.c reads it). It is no double tap: the button is read
++held, each tick, once the last trick's wait is over */
+ static unsigned char h2vp_trick_asked(struct vehicle_datum const *vehicle, boolean brake_control)
+ {
+ 	real throttle = vehicle->unit.throttle.i, steering = vehicle->unit.throttle.j, direction;
+ 
+-	if (!brake_control || (fabs(throttle) <= 0.75f && fabs(steering) <= 0.7f))
++	if (!brake_control || TEST_FLAG(vehicle->unit.control_flags, _unit_control_crouch_modifier_bit) ||
++		(fabs(throttle) <= 0.75f && fabs(steering) <= 0.7f))
+ 		return H2VP_TRICK_NONE;
+ 	direction = (real)fmod(atan2(steering, throttle) + 4.0 * H2VP_PI, 2.0 * H2VP_PI);
+ 	if (direction >= 2.5132742f && direction <= 3.7699113f)
+@@ -1623,6 +1659,665 @@
+ 	}
+ }
+ 
++/* ---------- Halo 3's fighter (the Banshee)
++
++Ported from Aaron Summers' (summers-aaron) Halo 3 decomp, commit f0728e3:
++objectslibxbox/vehicle_type_alien_fighter.cpp (update_control, update_physics,
++compute_new_trick_type, compute_trick_t, compute_reference_and_trick_rotation),
++objectslibxbox/vehicle_utilities.cpp (vehicle_update_boost,
++vehicle_update_control_classic, vehicle_compute_acceleration),
++objectslibxbox/units.cpp (the boost's timer, unit_compute_boost_fraction),
++objectslibxbox/vehicle_type_component.cpp (adjust_gravity) and
++blamlibxbox/physics_variables.cpp (the speed and position seeks). The values
++are the vehicle's own alien fighter block (h3_vehicles.c). What the game
++hands to Havok - a force and a torque, the body's velocity and spin set from
++them, its gravity scaled - goes on this engine's body as the force model's
++other vehicles do (h2_vehicle_physics_update's step). On a Halo 3 level, in
++place of the engine's own fighter and the measured speed governor
++(h3_spec_vehicles.c, which leaves it alone); HALO_H3_FIGHTER=0: those, as
++before. HALO_H3_FIGHTER_LOG=1: a line every third update. */
++
++enum
++{
++	H3VP_CUSP = 0, H3VP_EXPONENT, H3VP_TURN_UPPER, H3VP_TURN_LOWER, H3VP_TURN_RATE,
++	H3VP_FORWARD, /* 5..8: positive limit, negative limit, away rate, toward rate */
++	H3VP_STRAFE = 9, /* 9..12 */
++	H3VP_TORQUE_SCALE = 13, H3VP_GUN_YAW, H3VP_GUN_PITCH, H3VP_TRICK_FREQUENCY, H3VP_LOOP_DURATION, H3VP_ROLL_DURATION,
++	H3VP_ZERO_GRAVITY_SPEED, H3VP_FULL_GRAVITY_SPEED, H3VP_STRAFE_BOOST_SCALE, H3VP_OFF_STICK_DECEL, H3VP_CRUISING_THROTTLE,
++	H3VP_DIVE_SPEED_SCALE,
++};
++
++static boolean h3vp_fighter_on(void)
++{
++	static int on = -1;
++
++	if (on < 0)
++	{
++		on = !(getenv("HALO_H3_FIGHTER") && !atoi(getenv("HALO_H3_FIGHTER")));
++		platform_log("h3 fighter: Halo 3's own fighter %s", on ? "ON" : "OFF (HALO_H3_FIGHTER=0: the engine's, governed)");
++	}
++	return on;
++}
++
++/* (h2_vehicle_physics_update) a Halo 3 level's vehicle with its own alien fighter block, the switch on */
++static boolean h3vp_fighter_definition(struct h2vp_definition const *d)
++{
++	return d && h2vp.halo3 && d->type == H2VP_VEHICLE_TYPE_FIGHTER && d->has_h3_fighter && h3vp_fighter_on();
++}
++
++/* (h2_vehicle_boost.c) a Halo 2 level's fighter running a trick: Halo 2's unit_update_control_input (Kirk's
++halo2-decompiled, unit_object_type.cpp) holds the boost through it, as the boost button does */
++boolean h2_vehicle_physics_trick_running(long vehicle_index)
++{
++	long i;
++
++	if (!h2vp.halo2 || vehicle_index == NONE)
++		return FALSE;
++	for (i = 0; i < H2VP_MAXIMUM_VEHICLES; i++)
++	{
++		struct h2vp_vehicle const *s = &h2vp.vehicles[i];
++
++		if (s->vehicle == vehicle_index && s->definition && s->definition->type == H2VP_VEHICLE_TYPE_FIGHTER)
++			return h2vp_trick_running(s);
++	}
++	return FALSE;
++}
++
++/* (h3_spec_vehicles.c, h2_vehicle_boost.c) whether the vehicle flew by Halo 3's fighter this tick or the last
++(the governor leaves it alone then); its boost's fraction while it boosts, 0 not */
++boolean h3vp_fighter_flying(long vehicle_index, real *boost)
++{
++	long i, now = (long)game_time_get();
++
++	if (boost)
++		*boost = 0.0f;
++	if (!h2vp.halo3 || vehicle_index == NONE)
++		return FALSE;
++	for (i = 0; i < H2VP_MAXIMUM_VEHICLES; i++)
++	{
++		struct h2vp_vehicle const *s = &h2vp.vehicles[i];
++
++		if (s->vehicle == vehicle_index && s->h3_tick != NONE && s->h3_tick <= now && now - s->h3_tick <= 1)
++		{
++			if (boost)
++				*boost = s->h3_boost;
++			return TRUE;
++		}
++	}
++	return FALSE;
++}
++
++/* physics_variable_speed_update / _update_seek (physics_variables.cpp): limits, then away and toward rates; the
++negative limit as the tag has it (the Banshee's forward -3.5: a pull back seeks +3.5, it never backs up) */
++static void h3vp_speed_update(real *value, float const *speed, real input)
++{
++	real magnitude = (real)fabs(input), away = speed[2] * magnitude * H2VP_DT, toward = speed[3] * magnitude * H2VP_DT;
++
++	if (input > 0.0f)
++	{
++		if (*value <= -toward)
++			*value += toward;
++		else if (*value >= 0.0f)
++			*value += away;
++		else
++			*value = (*value / toward + 1.0f) * away;
++		*value = *value > speed[0] ? speed[0] : *value;
++	}
++	else
++	{
++		if (*value >= toward)
++			*value -= toward;
++		else if (*value <= 0.0f)
++			*value -= away;
++		else
++			*value = (*value / toward - 1.0f) * away;
++		*value = *value > -speed[1] ? *value : -speed[1];
++	}
++}
++
++static void h3vp_speed_seek(real *value, float const *speed, real target)
++{
++	if (*value > target)
++	{
++		h3vp_speed_update(value, speed, -1.0f);
++		if (*value <= target)
++			*value = target;
++	}
++	else if (*value < target)
++	{
++		h3vp_speed_update(value, speed, 1.0f);
++		if (*value >= target)
++			*value = target;
++	}
++}
++
++/* physics_variable_position_update_seek: toward the target at the rate, inside the bounds */
++static void h3vp_position_seek(real *value, real upper, real lower, real target, real rate)
++{
++	real delta = target - *value, direction;
++
++	if (delta == 0.0f)
++		return;
++	direction = delta > 0.0f ? 1.0f : -1.0f;
++	*value += direction * rate * H2VP_DT;
++	if (*value < lower)
++		*value = lower;
++	else if (*value > upper)
++		*value = upper;
++	if (direction != h2vp_sign(target - *value))
++		*value = target;
++}
++
++/* vehicle_compute_acceleration: toward the desired velocity in a tick, at most between the two rates by how
++square the change is to the desired velocity (the away rate along it) */
++static void h3vp_compute_acceleration(real_vector3d const *current, real_vector3d const *desired, real maximum, real minimum,
++	real_vector3d *result)
++{
++	real dot, length_squared, desired_squared;
++
++	result->i = (desired->i - current->i) / H2VP_DT;
++	result->j = (desired->j - current->j) / H2VP_DT;
++	result->k = (desired->k - current->k) / H2VP_DT;
++	dot = h2vp_dot(result, desired);
++	length_squared = h2vp_dot(result, result);
++	desired_squared = h2vp_dot(desired, desired);
++	if (dot > 0.0001f && length_squared > 0.0f && desired_squared > 0.0f)
++		maximum = minimum + dot * dot / length_squared / desired_squared * (maximum - minimum);
++	else
++		maximum = minimum;
++	h2vp_limit(result, maximum);
++}
++
++/* a trick's length (trick_duration) */
++static real h3vp_trick_duration(struct h2vp_definition const *d, unsigned char trick)
++{
++	if (trick == H2VP_TRICK_LEFT || trick == H2VP_TRICK_RIGHT)
++		return d->h3_fighter[H3VP_ROLL_DURATION];
++	return trick == H2VP_TRICK_LOOP ? d->h3_fighter[H3VP_LOOP_DURATION] : 0.0f;
++}
++
++/* (is_running_trick) */
++static boolean h3vp_trick_running(struct h2vp_vehicle const *s)
++{
++	return s->trick != H2VP_TRICK_NONE && (real)s->trick_ticks * H2VP_DT < h3vp_trick_duration(s->definition, s->trick);
++}
++
++/* (compute_trick_t) how far through: a roll eased out, a loop in; 0 none */
++static real h3vp_trick_t(struct h2vp_vehicle const *s)
++{
++	real elapsed = (real)s->trick_ticks * H2VP_DT, duration = h3vp_trick_duration(s->definition, s->trick), t;
++
++	if (!(elapsed < duration))
++		return 0.0f;
++	if (s->trick == H2VP_TRICK_LEFT || s->trick == H2VP_TRICK_RIGHT)
++	{
++		t = 1.0f - elapsed / duration;
++		return 1.0f - t * t;
++	}
++	t = elapsed / duration;
++	return t * t;
++}
++
++/* (compute_new_trick_type) the brake held, not boosting, the stick pushed far: back (144..216 degrees) a loop, else
++a roll to that side */
++static unsigned char h3vp_trick_asked(struct vehicle_datum const *vehicle, boolean brake_flag, boolean boost_held)
++{
++	real throttle = vehicle->unit.throttle.i, steering = vehicle->unit.throttle.j, angle;
++
++	if (!brake_flag || boost_held || !(fabs(throttle) > 0.75f || fabs(steering) > 0.7f))
++		return H2VP_TRICK_NONE;
++	angle = (real)fmod((double)((real)atan2(steering, throttle) + 12.566371f), (double)6.2831855f);
++	if (angle >= 2.5132742f && angle <= 3.7699113f)
++		return H2VP_TRICK_LOOP;
++	if (angle >= 0.08726646f && angle <= 6.195919f)
++		return angle <= 2.5132742f ? H2VP_TRICK_LEFT : H2VP_TRICK_RIGHT;
++	return H2VP_TRICK_NONE;
++}
++
++/* v turned toward a perpendicular (rotate_vector: v cos + p sin) */
++static void h3vp_turn_toward(real_vector3d *v, real_vector3d const *perpendicular, real sine, real cosine)
++{
++	v->i = v->i * cosine + perpendicular->i * sine;
++	v->j = v->j * cosine + perpendicular->j * sine;
++	v->k = v->k * cosine + perpendicular->k * sine;
++}
++
++/* (yaw_vectors) v turned about an axis square to it: v cos + (axis x v) sin */
++static void h3vp_yaw(real_vector3d *v, real_vector3d const *axis, real sine, real cosine)
++{
++	real_vector3d perpendicular;
++
++	h2vp_cross(axis, v, &perpendicular);
++	h3vp_turn_toward(v, &perpendicular, sine, cosine);
++}
++
++/* (pitch_vectors) forward turned toward up, up toward -forward */
++static void h3vp_pitch(real_vector3d *forward, real_vector3d *up, real sine, real cosine)
++{
++	real_vector3d negative_forward = *forward;
++
++	h2vp_scale(&negative_forward, -1.0f);
++	h3vp_turn_toward(forward, up, sine, cosine);
++	h3vp_turn_toward(up, &negative_forward, sine, cosine);
++}
++
++/* the turn from one frame (forward, left, up) to another, world space: its axis and angle 0..pi (the game's
++matrix3x3_rotation_to_quaternion of desired x current^T, then quaternion_to_angle_and_vector) */
++static real h3vp_turn_between(real_vector3d const *from[3], real_vector3d const *to[3], real_vector3d *axis)
++{
++	real m[3][3], w, x, y, z, trace, length, angle;
++	int r, c, k;
++
++	/* (R = sum over the axes of to_k from_k^T: it takes each of FROM's axes onto TO's) */
++	for (r = 0; r < 3; r++)
++	{
++		for (c = 0; c < 3; c++)
++		{
++			m[r][c] = 0.0f;
++			for (k = 0; k < 3; k++)
++				m[r][c] += (&to[k]->i)[r] * (&from[k]->i)[c];
++		}
++	}
++	trace = m[0][0] + m[1][1] + m[2][2];
++	if (trace > 0.0f)
++	{
++		real q = (real)sqrt(trace + 1.0f) * 2.0f;
++
++		w = 0.25f * q;
++		x = (m[2][1] - m[1][2]) / q;
++		y = (m[0][2] - m[2][0]) / q;
++		z = (m[1][0] - m[0][1]) / q;
++	}
++	else if (m[0][0] > m[1][1] && m[0][0] > m[2][2])
++	{
++		real q = (real)sqrt(1.0f + m[0][0] - m[1][1] - m[2][2]) * 2.0f;
++
++		w = (m[2][1] - m[1][2]) / q;
++		x = 0.25f * q;
++		y = (m[0][1] + m[1][0]) / q;
++		z = (m[0][2] + m[2][0]) / q;
++	}
++	else if (m[1][1] > m[2][2])
++	{
++		real q = (real)sqrt(1.0f + m[1][1] - m[0][0] - m[2][2]) * 2.0f;
++
++		w = (m[0][2] - m[2][0]) / q;
++		x = (m[0][1] + m[1][0]) / q;
++		y = 0.25f * q;
++		z = (m[1][2] + m[2][1]) / q;
++	}
++	else
++	{
++		real q = (real)sqrt(1.0f + m[2][2] - m[0][0] - m[1][1]) * 2.0f;
++
++		w = (m[1][0] - m[0][1]) / q;
++		x = (m[0][2] + m[2][0]) / q;
++		y = (m[1][2] + m[2][1]) / q;
++		z = 0.25f * q;
++	}
++	if (w < 0.0f)
++		w = -w, x = -x, y = -y, z = -z;
++	length = (real)sqrt(x * x + y * y + z * z);
++	if (length < 0.000001f)
++	{
++		set_real_vector3d(axis, 0.0f, 0.0f, 1.0f);
++		return 0.0f;
++	}
++	angle = 2.0f * (real)atan2(length, w);
++	set_real_vector3d(axis, x / length, y / length, z / length);
++	return angle;
++}
++
++/* (units.cpp) the boost's timer a tick (held: the boost button or a trick running) and its fraction 0..1
++(unit_compute_boost_fraction); the vehicle's tag: boost_rise_power the boost's peak time, boost_peak_time its dead
++time, boost_fall_power its decay time, boost_dead_time its fraction (Halo 3's names) */
++static real h3vp_boost_update(struct h2vp_vehicle *s, boolean held, boolean ai)
++{
++	struct h2vp_definition const *d = s->definition;
++	real peak = d->boost_rise_power, dead = d->boost_peak_time, decay = d->boost_fall_power, share = d->boost_dead_time;
++
++	if (!(d->boost_peak_power > 1.0f))
++	{
++		s->h3_boost_time = s->h3_boost_decay_time = 0.0f;
++		return 0.0f;
++	}
++	if (held || s->h3_boost_time > 0.0f)
++	{
++		if (s->h3_boost_decay_time == 0.0f)
++		{
++			real peak_time = peak + dead;
++
++			if (!held || (s->h3_boost_time += H2VP_DT) >= peak_time)
++			{
++				real decay_time, fraction;
++
++				if (s->h3_boost_time < peak_time)
++				{
++					decay_time = s->h3_boost_time < peak && peak > 0.0f ? decay * s->h3_boost_time / peak : decay;
++					fraction = share * (s->h3_boost_time + decay_time) / (peak_time + decay);
++				}
++				else
++				{
++					decay_time = decay;
++					fraction = share;
++				}
++				if (ai)
++					fraction = 0.0001f;
++				s->h3_boost_time = decay_time + fraction;
++				s->h3_boost_decay_time = fraction;
++			}
++		}
++		else
++		{
++			s->h3_boost_time -= H2VP_DT;
++			if (s->h3_boost_time <= 0.0f)
++				s->h3_boost_time = s->h3_boost_decay_time = 0.0f;
++		}
++	}
++	if (!(s->h3_boost_time > 0.0f))
++		return 0.0f;
++	if (s->h3_boost_decay_time == 0.0f)
++		return peak <= 0.0f || s->h3_boost_time >= peak ? 1.0f : s->h3_boost_time / peak;
++	if (!(s->h3_boost_time > s->h3_boost_decay_time) || decay <= 0.0f)
++		return 0.0f;
++	return PIN((s->h3_boost_time - s->h3_boost_decay_time) / decay, 0.0f, 1.0f);
++}
++
++static void h3vp_fighter(struct h2vp_vehicle *s, struct vehicle_datum *vehicle, struct h2vp_step *step, long vehicle_index,
++	boolean brake_control, real power, real body_gravity_scale)
++{
++	struct h2vp_definition const *d = s->definition;
++	float const *f = d->h3_fighter;
++	real gravity = global_gravity * TICKS_PER_SECOND * TICKS_PER_SECOND;
++	struct unit_datum *driver = vehicle->unit.driver_object_index != NONE ?
++		(struct unit_datum *)object_try_and_get(vehicle->unit.driver_object_index) : NULL;
++	boolean player = driver && driver->unit.player_index != NONE;
++	boolean boost_held = driver && (TEST_FLAG(driver->unit.control_flags, _unit_control_crouch_modifier_bit) ||
++		TEST_FLAG(driver->unit.control_flags, _unit_control_throw_grenade_bit));
++	boolean running, running_roll, boosting, stopped;
++	real boost_fraction, boost, pitch, pitch_scale, maximum_forward_speed, acceleration_scale, t, speed, horizontal;
++	real steering_angle;
++	real_vector3d facing, reference_forward, reference_up, reference_left, velocity = step->velocity, desired, acceleration;
++	real_vector3d desired_forward, desired_up, desired_left;
++
++	/* (the unit's update: the boost's timer, a trick holding it on) */
++	boost_fraction = h3vp_boost_update(s, power > 0.0f && (boost_held || h3vp_trick_running(s)), driver && !player);
++	boosting = s->h3_boost_time > s->h3_boost_decay_time && s->h3_boost_time > 0.0f;
++	s->h3_boost = boosting ? boost_fraction : 0.0f;
++	s->h3_tick = (long)game_time_get();
++	boost = boosting ? 1.0f + boost_fraction * (d->boost_peak_power - 1.0f) : 1.0f;
++
++	/* (update_control) the cruising throttle floor; the boost's or a trick's throttle; a roll's strafe */
++	running = h3vp_trick_running(s);
++	if (power != 0.0f)
++	{
++		if (!(vehicle->unit.throttle.i < 0.0f) && !(vehicle->unit.throttle.i > f[H3VP_CRUISING_THROTTLE]))
++			vehicle->unit.throttle.i = f[H3VP_CRUISING_THROTTLE];
++		/* (vehicle_update_boost: the boost held or a trick running flies it full ahead) */
++		if (d->boost_peak_power > 1.0f && (running || boost_held))
++		{
++			set_real_vector3d(&vehicle->unit.throttle, 1.0f, 0.0f, 0.0f);
++			if (running && s->trick == H2VP_TRICK_LEFT)
++			{
++				set_real_vector3d(&vehicle->unit.throttle, 0.0f, 1.0f, 0.0f);
++				s->h3_vertical = (real)fabs(f[H3VP_STRAFE + 0]);
++			}
++			else if (running && s->trick == H2VP_TRICK_RIGHT)
++			{
++				set_real_vector3d(&vehicle->unit.throttle, 0.0f, -1.0f, 0.0f);
++				s->h3_vertical = -(real)fabs(f[H3VP_STRAFE + 1]);
++			}
++		}
++	}
++	/* (vehicle_update_control_classic) the brake of the last update stops the speeds, but in a trick or a boost */
++	stopped = s->h3_brake && !running && !(boost_fraction > 0.0f);
++	s->h3_brake = brake_control;
++	{
++		real_vector3d left;
++
++		h2vp_cross(&step->up, &step->forward, &left);
++		facing = vehicle->unit.desired_facing_vector;
++		if (h2vp_normalize(&facing) <= 0.0f)
++			facing = step->forward;
++		steering_angle = (real)atan2(h2vp_dot(&facing, &left), h2vp_dot(&facing, &step->forward));
++	}
++	{
++		real throttle = vehicle->unit.throttle.i, strafe = vehicle->unit.throttle.j;
++
++		h3vp_speed_seek(&s->speed, &f[H3VP_FORWARD], stopped ? 0.0f : throttle * (throttle < 0.0f ? f[H3VP_FORWARD + 1] : f[H3VP_FORWARD]));
++		h3vp_speed_seek(&s->h3_vertical, &f[H3VP_STRAFE], stopped ? 0.0f : strafe * (strafe < 0.0f ? f[H3VP_STRAFE + 1] : f[H3VP_STRAFE]));
++	}
++	{
++		real cusp = f[H3VP_CUSP], fraction;
++
++		steering_angle = PIN(steering_angle, -3.14159265f, 3.14159265f);
++		if (fabs(cusp) > 0.0f)
++		{
++			fraction = (real)fabs(steering_angle / cusp);
++			steering_angle = (steering_angle >= 0.0f ? 1.0f : -1.0f) * cusp * (real)pow(fraction, f[H3VP_EXPONENT]);
++		}
++		steering_angle = PIN(steering_angle, -3.14159265f, 3.14159265f);
++		h3vp_position_seek(&s->turn, f[H3VP_TURN_UPPER], f[H3VP_TURN_LOWER], steering_angle, f[H3VP_TURN_RATE]);
++		s->steering_angle = s->turn;
++	}
++
++	/* (update_physics) a new trick, the last one's wait over */
++	if (s->trick_ticks > (unsigned char)(long)(f[H3VP_TRICK_FREQUENCY] * TICKS_PER_SECOND + 0.5f))
++	{
++		unsigned char asked = power > 0.0f ? h3vp_trick_asked(vehicle, brake_control, boost_held) : H2VP_TRICK_NONE;
++
++		if (asked != H2VP_TRICK_NONE)
++		{
++			s->trick = asked;
++			s->trick_ticks = 0;
++			if (h3vp_fighter_log())
++				platform_log("h3 fighter %lx t%ld trick %d", (unsigned long)vehicle_index, (long)game_time_get(), (int)asked);
++		}
++	}
++	pitch = (real)atan2(step->forward.k, sqrt(step->forward.i * step->forward.i + step->forward.j * step->forward.j));
++	pitch_scale = 1.0f + (pitch >= 0.0f ? -1.0f : 1.0f) * f[H3VP_DIVE_SPEED_SCALE] * PIN((real)fabs(pitch), 0.0f, 0.5890486f) / 0.5890486f;
++	maximum_forward_speed = f[H3VP_FORWARD] * pitch_scale * boost;
++
++	/* (compute_reference_and_trick_rotation) the facing's frame, level; the trick's turn of it */
++	t = h3vp_trick_t(s);
++	running = t > 0.0f;
++	reference_forward = facing;
++	set_real_vector3d(&reference_up, 0.0f, 0.0f, 1.0f);
++	h2vp_add_scaled(&reference_up, &reference_forward, -h2vp_dot(&reference_forward, &reference_up));
++	if (h2vp_normalize(&reference_up) == 0.0f)
++		set_real_vector3d(&reference_up, 1.0f, 0.0f, 0.0f);
++	h2vp_cross(&reference_up, &reference_forward, &reference_left);
++	if (running)
++	{
++		desired_forward = reference_forward;
++		desired_up = reference_up;
++		if (s->trick == H2VP_TRICK_LOOP)
++		{
++			real angle = t * 6.2831855f;
++
++			h3vp_pitch(&desired_forward, &desired_up, (real)sin(angle), (real)cos(angle));
++		}
++		else
++		{
++			real angle = s->trick == H2VP_TRICK_LEFT ? -t * 6.086836f + 0.19634955f : t * 6.086836f - 0.19634955f;
++
++			h3vp_yaw(&desired_up, &desired_forward, (real)sin(angle), (real)cos(angle));
++		}
++	}
++	if (s->trick_ticks < 254)
++		s->trick_ticks++;
++
++	/* (its push along its nose, toward its speed) */
++	desired = step->forward;
++	h2vp_scale(&desired, s->speed * pitch_scale * boost);
++	if (boosting && !running && !s->h3_brake)
++		acceleration_scale = 1.0f;
++	else if (s->speed > 0.0f)
++		acceleration_scale = fabs(maximum_forward_speed) < 0.001f ? 0.0f : s->speed / maximum_forward_speed;
++	else
++		acceleration_scale = fabs(f[H3VP_FORWARD + 1]) < 0.001f ? 0.0f : -s->speed / f[H3VP_FORWARD + 1];
++	h3vp_compute_acceleration(&velocity, &desired, f[H3VP_FORWARD + 2] * acceleration_scale, f[H3VP_FORWARD + 3] * acceleration_scale, &acceleration);
++	if (s->speed == 0.0f)
++	{
++		/* (no forward speed: the drift but its sideways part slowed) */
++		real_vector3d drift = velocity;
++
++		h2vp_add_scaled(&drift, &reference_left, -h2vp_dot(&reference_left, &velocity));
++		drift.k = 0.0f;
++		if (h2vp_normalize(&drift) != 0.0f)
++			h2vp_add_scaled(&acceleration, &drift, -f[H3VP_OFF_STICK_DECEL] * (real)fabs(f[H3VP_FORWARD + 3]));
++	}
++	if (s->speed <= 0.0f)
++	{
++		/* (none past stopping; none up or down) */
++		real *a = &acceleration.i, *v = &velocity.i;
++		int c;
++
++		for (c = 0; c < 3; c++)
++		{
++			boolean nonpositive = a[c] <= 0.0f;
++
++			if ((a[c] + v[c] >= 0.0f) != nonpositive)
++				a[c] = -v[c];
++		}
++		acceleration.k = 0.0f;
++	}
++	/* (its strafe along the facing's left; a roll's at the trick's speed, boosted) */
++	running_roll = h3vp_trick_running(s) && (s->trick == H2VP_TRICK_LEFT || s->trick == H2VP_TRICK_RIGHT);
++	if (!boosting || running_roll)
++	{
++		real trick_scale = running_roll ? f[H3VP_STRAFE_BOOST_SCALE] * boost * (1.0f - h3vp_trick_t(s)) : 1.0f;
++		real control = s->h3_vertical, limit = f[H3VP_FORWARD] * trick_scale, fraction, side_speed, along;
++		real_vector3d target = reference_left, current = reference_left, strafe_acceleration;
++
++		if (trick_scale * control > 0.0f)
++			fraction = fabs(limit) < 0.001f ? 0.0f : trick_scale / limit * control;
++		else
++			fraction = fabs(limit) < 0.001f ? 0.0f : -trick_scale / limit * control;
++		h2vp_scale(&target, control * trick_scale);
++		side_speed = h2vp_dot(&reference_left, &velocity);
++		h2vp_scale(&current, side_speed);
++		h3vp_compute_acceleration(&current, &target, f[H3VP_STRAFE + 2] * fraction, trick_scale * fraction * f[H3VP_STRAFE + 3], &strafe_acceleration);
++		along = h2vp_dot(&acceleration, &reference_left);
++		h2vp_add_scaled(&acceleration, &reference_left, -along * fraction);
++		add_vectors3d(&strafe_acceleration, &acceleration, &acceleration);
++		if (control == 0.0f)
++		{
++			real current_speed = h2vp_dot(&velocity, &reference_left), absolute = (real)fabs(current_speed);
++			real damping = PIN(f[H3VP_OFF_STICK_DECEL] * f[H3VP_STRAFE + 3], -absolute, absolute);
++
++			h2vp_add_scaled(&acceleration, &reference_left, current_speed < 0.0f ? damping : -damping);
++		}
++	}
++	/* (its lift by speed: none at the full gravity speed, all of it at the zero gravity speed (a trick all of it);
++	the push's up part scaled by it, and its gravity by 1 - power x lift: adjust_gravity) */
++	horizontal = (real)sqrt(velocity.i * velocity.i + velocity.j * velocity.j);
++	speed = MAX((real)fabs(s->speed), MAX((real)fabs(s->h3_vertical), horizontal));
++	{
++		real full = f[H3VP_FULL_GRAVITY_SPEED], zero = f[H3VP_ZERO_GRAVITY_SPEED];
++
++		s->h3_lift = fabs(zero - full) > 0.0001f ? PIN(speed - full, 0.0f, zero) / (zero - full) : (speed >= zero ? 1.0f : 0.0f);
++		s->h3_lift = PIN(s->h3_lift, 0.0f, 1.0f);
++	}
++	if (running)
++		s->h3_lift = 1.0f;
++	if (s->speed == 0.0f && !running)
++		s->h3_lift *= 1.0f - PIN(velocity.k, 0.0f, 1.0f) * 0.2f;
++	acceleration.k *= s->h3_lift;
++	h2vp_scale(&acceleration, power);
++	acceleration.k += d->gravity_scale * gravity * power * s->h3_lift;
++	if (d->gravity_scale > 0.0f)
++		acceleration.k += (body_gravity_scale - d->gravity_scale) * gravity;
++	step->force.i += acceleration.i;
++	step->force.j += acceleration.j;
++	step->force.k += acceleration.k;
++
++	/* (the turn: toward the facing, level (the trick's frame in a trick), a player's nose up by the fixed gun pitch,
++	banked by its skid and strafe; a spin toward it of the angle x the turn rate / pi, reached in an update, by the
++	flying torque scale x power) */
++	if (!running)
++	{
++		desired_forward = facing;
++		set_real_vector3d(&desired_up, 0.0f, 0.0f, 1.0f);
++		h2vp_add_scaled(&desired_up, &desired_forward, -desired_forward.k);
++		if (h2vp_normalize(&desired_up) == 0.0f)
++			set_real_vector3d(&desired_up, 1.0f, 0.0f, 0.0f);
++	}
++	if (player)
++		h3vp_pitch(&desired_forward, &desired_up, (real)sin(f[H3VP_GUN_PITCH]), (real)cos(f[H3VP_GUN_PITCH]));
++	if (!running || s->trick != H2VP_TRICK_LOOP)
++	{
++		real forward_limit = f[H3VP_FORWARD], turn_limit = f[H3VP_TURN_UPPER];
++		real forward_fraction = forward_limit < 0.001f ? 0.0f : (real)fabs(s->speed) / forward_limit;
++		real turn_fraction = (real)fabs(turn_limit < 0.001f ? 0.0f : s->turn / turn_limit);
++		real strafe_fraction = f[H3VP_STRAFE] < 0.001f ? 0.0f : s->h3_vertical / f[H3VP_STRAFE];
++		real dead_zone = turn_fraction * 2.0f;
++		real side_speed = desired_forward.i * velocity.j - desired_forward.j * velocity.i;
++		real side_correction = fabs(side_speed) < 0.001f ? 0.0f :
++			side_speed < 0.0f ? MIN(side_speed + dead_zone, 0.0f) - dead_zone : MAX(side_speed - dead_zone, 0.0f) + dead_zone;
++		real skid = fabs(maximum_forward_speed) < 0.000001f ? 0.0f : MAX(forward_fraction, turn_fraction) / maximum_forward_speed * side_correction * turn_limit;
++		real bank = strafe_fraction * turn_limit * -0.7f, yaw;
++
++		if (bank < 0.0f)
++			yaw = skid < 0.0f ? (skid > bank ? bank : skid) : skid + bank;
++		else
++			yaw = skid >= 0.0f ? (skid > bank ? skid : bank) : skid + bank;
++		h3vp_yaw(&desired_up, &desired_forward, (real)sin(yaw), (real)cos(yaw));
++	}
++	h2vp_cross(&desired_up, &desired_forward, &desired_left);
++	{
++		real_vector3d const *from[3], *to[3];
++		real_vector3d axis, want, alpha;
++		real angle, scale;
++
++		from[0] = &step->forward, from[1] = &step->left, from[2] = &step->up;
++		to[0] = &desired_forward, to[1] = &desired_left, to[2] = &desired_up;
++		angle = h3vp_turn_between(from, to, &axis);
++		want = axis;
++		h2vp_scale(&want, angle * f[H3VP_TURN_RATE] / 3.1415927f);
++		alpha.i = (want.i - step->angular_velocity.i) / H2VP_DT;
++		alpha.j = (want.j - step->angular_velocity.j) / H2VP_DT;
++		alpha.k = (want.k - step->angular_velocity.k) / H2VP_DT;
++		scale = f[H3VP_TORQUE_SCALE] * power;
++		h2vp_scale(&alpha, scale);
++		/* (havok_vehicle_physics_update, blamlibxbox/havok_vehicle_physics.cpp: the body's spin set to its spin plus
++		the torque's turn in an update - at a flying torque scale of 1 with power, the spin wanted) */
++		s->h3_spin = step->angular_velocity;
++		h2vp_add_scaled(&s->h3_spin, &alpha, H2VP_DT);
++
++		/* (its thrust, for its effects: toward its spin over its turn rate) */
++		{
++			real spin = f[H3VP_TURN_RATE] > 0.0f ? h2vp_length(&step->angular_velocity) / f[H3VP_TURN_RATE] : 0.0f, change;
++
++			if (spin > s->h3_thrust)
++			{
++				change = PIN((1.0f - s->h3_thrust) * (1.0f - s->h3_thrust) * 0.2f, 0.01f, 0.05f);
++				change = spin - s->h3_thrust > change ? change : spin - s->h3_thrust;
++			}
++			else
++			{
++				change = -MAX(s->h3_thrust * s->h3_thrust * 0.05f, 0.005f);
++				change = MAX(spin - s->h3_thrust, change);
++			}
++			s->h3_thrust += change;
++			vehicle->vehicle.thrust = s->h3_thrust;
++		}
++		if (h3vp_fighter_log() && (game_time_get() % 3) == 0)
++		{
++			real_vector3d const *v = &step->velocity;
++
++			platform_log("h3 fighter %lx t%ld at %.2f %.2f %.2f fwd %.3f %.3f %.3f up %.3f %.3f %.3f facing %.3f %.3f %.3f off %.1f "
++				"spin %.2f %.2f %.2f want %.2f %.2f %.2f vel %.2f %.2f %.2f nose %.2f | thr %.2f %.2f fwd %.2f strafe %.2f turn %.2f "
++				"lift %.2f boost %.2f trick %d/%d power %.2f",
++				(unsigned long)vehicle_index, (long)game_time_get(), step->center.x, step->center.y, step->center.z,
++				step->forward.i, step->forward.j, step->forward.k, step->up.i, step->up.j, step->up.k, facing.i, facing.j, facing.k,
++				angle * 57.29578f, step->angular_velocity.i, step->angular_velocity.j, step->angular_velocity.k, want.i, want.j, want.k,
++				v->i, v->j, v->k, h2vp_dot(v, &step->forward), vehicle->unit.throttle.i, vehicle->unit.throttle.j, s->speed,
++				s->h3_vertical, s->turn, s->h3_lift, boost, (int)s->trick, (int)s->trick_ticks, power);
++		}
++	}
++}
++
+ /* a velocity change (a tick's) given the body at a point: all of it to
+ its centre, and its turn by the body's inertia (this engine's: the
+ stand-in's inverse inertia, its mass) */
+@@ -1678,6 +2373,7 @@
+ {
+ 	struct vehicle_datum *vehicle = vehicle_datum_get(vehicle_index);
+ 	struct h2vp_definition const *d = h2vp_definition_find(vehicle->definition_index, TRUE);
++	boolean h3_fighter = FALSE;
+ 	struct object_definition *object_definition;
+ 	struct physics_definition *physics;
+ 	struct h2vp_vehicle *s;
+@@ -1691,12 +2387,21 @@
+ 	int vp1 = VP1_NONE;
+ 	real_vector3d vp1_before_velocity, vp1_before_angular;
+ 
++	/* (a Halo 3 level's Banshee: Halo 3's own fighter, a player's or an empty one - an AI driver keeps the engine's
++	fighter and the governor, as the Halo 3 handling's vehicles do; HALO_H3_FIGHTER_AI=1 AI drivers too) */
++	if (!d && h2vp.halo3)
++	{
++		d = h2vp_definition_find_as(vehicle->definition_index, FALSE, TRUE);
++		h3_fighter = h3vp_fighter_definition(d) && ((HALO_ENV_ONCE("HALO_H3_FIGHTER_AI") && atoi(HALO_ENV_ONCE("HALO_H3_FIGHTER_AI"))) || !vp1_ai_driven(vehicle_index));
++		if (!h3_fighter)
++			d = NULL;
++	}
+ 	if (!d)
+ 		return FALSE;
+ 	vp1 = vp1_ai_driven(vehicle_index) ? VP1_NONE : vp1_kind(vehicle->definition_index, d);
+ 	/* (on a Halo 3 level only the Halo 3 handling's vehicles are the force model's - a name that matched with
+-	the wrong type stays on the engine's jeep, not Halo 2's model) */
+-	if (h2vp.halo3 && vp1 == VP1_NONE)
++	the wrong type stays on the engine's jeep, not Halo 2's model -, and Halo 3's fighter, h3vp_fighter) */
++	if (h2vp.halo3 && vp1 == VP1_NONE && !h3_fighter)
+ 		return FALSE;
+ 	object_definition = object_definition_get(vehicle->definition_index);
+ 	if (object_definition->object.physics.index == NONE)
+@@ -1781,16 +2486,39 @@
+ 	/* (the controls: the jump button the brake, as the stand-in's) */
+ 	brake_control = TEST_FLAG(vehicle->unit.control_flags, _unit_control_jump_bit) != 0;
+ 	/* (a fighter's throttle is at least the fighter throttle, 0.4:
+-	the stick let go or pulled back still flies the Banshee
+-	forward at 0.4 of its maximum forward speed - it neither stops nor backs
+-	up -, a push past it flies it faster, to its 4.5 wu/s, and its boost
+-	(peak power 2.5) past that. Not a ceiling too (anything outside 0..0.4
+-	made 0.4) - the tags say so:
++	the stick let go still flies the Banshee forward at 0.4 of its maximum
++	forward speed, a push past it flies it faster, to its 4.5 wu/s, and its
++	boost (peak power 2.5) past that. Not a ceiling too (anything outside
++	0..0.4 made 0.4) - the tags say so:
+ 	the Banshee's strafe is 3.5 wu/s and the Ghost flies 5.0, so a 1.8 wu/s
+ 	Banshee that strafes faster than it flies, and boosts to 4.5 while a
+ 	Ghost boosts to 8.25, is not Halo 2's - a floor of 0.4 is) */
+-	if (d->type == H2VP_VEHICLE_TYPE_FIGHTER && vehicle->unit.throttle.i < H2VP_FIGHTER_THROTTLE)
++	if (d->type == H2VP_VEHICLE_TYPE_FIGHTER && !h3_fighter && vehicle->unit.throttle.i >= 0.0f &&
++		vehicle->unit.throttle.i < H2VP_FIGHTER_THROTTLE)
++	{
+ 		vehicle->unit.throttle.i = H2VP_FIGHTER_THROTTLE;
++	}
++	/* (only a throttle of 0 up to 0.4 is raised: Halo 2's vehicle_update_controls, Kirk's halo2-decompiled,
++	vehicles.cpp, retail 0xef4f0, pins the throttle to 0..0.4 and sets 0.4 only where the pin left it as it
++	was. The stick pulled back stays back: the Banshee, its reverse speed 0, slows toward a stop, and A with
++	the stick back asks for the loop - raised to 0.4 it never could.
++	And a trick holds the boost and flies on the trick's own input, whatever the stick: full ahead for the
++	loop, full left or right for a roll with the slide at its fastest that way, there; so a roll's sideways
++	lunge, the juke, keeps its whole strength after the stick is let go) */
++	if (d->type == H2VP_VEHICLE_TYPE_FIGHTER && !h3_fighter && h2vp_trick_running(s) && h2_vehicle_boost_capable(vehicle_index))
++	{
++		set_real_vector3d(&vehicle->unit.throttle, 1.0f, 0.0f, 0.0f);
++		if (s->trick == H2VP_TRICK_LEFT)
++		{
++			set_real_vector3d(&vehicle->unit.throttle, 0.0f, 1.0f, 0.0f);
++			s->turn = (real)fabs(d->slide[0]);
++		}
++		else if (s->trick == H2VP_TRICK_RIGHT)
++		{
++			set_real_vector3d(&vehicle->unit.throttle, 0.0f, -1.0f, 0.0f);
++			s->turn = -(real)fabs(d->slide[1]);
++		}
++	}
+ 	throttle = vehicle->unit.throttle.i;
+ 	power = vehicle->unit.seat_power[0];
+ 
+@@ -1851,7 +2579,7 @@
+ 	/* (a fighter brakes but while it does a trick or boosts) */
+ 	if (d->type == H2VP_VEHICLE_TYPE_FIGHTER && (h2vp_trick_fraction(s) > 0.0f || h2_vehicle_boost_scale(vehicle_index) > 1.0f))
+ 		braking = FALSE;
+-	if (vp1 == VP1_NONE)
++	if (vp1 == VP1_NONE && !h3_fighter)
+ 		step.steering = h2vp_controls_update(s, vehicle, steering_angle, braking);
+ 
+ 	if (vp1 != VP1_NONE && d->type == H2VP_VEHICLE_TYPE_JEEP)
+@@ -1932,7 +2660,10 @@
+ 	else if (d->type == H2VP_VEHICLE_TYPE_FIGHTER)
+ 	{
+ 		h2vp_wheel_log = FALSE;
+-		h2vp_fighter(s, vehicle, &step, vehicle_index, brake_control, power, physics->gravity_scale);
++		if (h3_fighter)
++			h3vp_fighter(s, vehicle, &step, vehicle_index, brake_control, power, physics->gravity_scale);
++		else
++			h2vp_fighter(s, vehicle, &step, vehicle_index, brake_control, power, physics->gravity_scale);
+ 	}
+ 	else
+ 	{
+@@ -1978,7 +2709,7 @@
+ 		vehicle with neither - the Scarab, turrets - as before); OFF by default
+ 		for now: it moves 08b's FAST run onto a path whose Tartarus fight never
+ 		completes a cycle, to be understood first) */
+-		if (d->has_center_of_mass && !d->weight_at_body &&
++		if (d->has_center_of_mass && !d->weight_at_body && !h3_fighter &&
+ 			(!HALO_ENV_ONCE("HALO_H2_COM_FREEFALL") || step.touching_friction > 0 || step.touching_antigrav > 0 ||
+ 			(d->friction_count == 0 && d->antigrav_count == 0)))
+ 		{
+@@ -2048,6 +2779,13 @@
+ 		vp1_before_angular = vehicle->object.angular_velocity;
+ 		if (h2vp.halo2)
+ 			h2_collision_damage_hull(vehicle_index, passive);
++		/* (Halo 3's fighter: its spin set, no torque's turn on top) */
++		if (h3_fighter)
++		{
++			vehicle->object.angular_velocity = s->h3_spin;
++			h2vp_scale(&vehicle->object.angular_velocity, 1.0f / (real)TICKS_PER_SECOND);
++			set_real_vector3d(&torque, 0.0f, 0.0f, 0.0f);
++		}
+ 		physics_update_with_forces(vehicle_index, mass_points, passive, touching_mask, H2VP_HULL_FRICTION, &force, &torque);
+ 		vector_from_points3d((real_point3d *)&before, (real_point3d *)&vehicle->object.translational_velocity, &s->physics_change);
+ 		/* (Halo 2's collision damage over this tick's contacts, its speed
+@@ -2207,6 +2945,7 @@
+ 		held to the measured curve; nothing on a Halo 2 level) */
+ 		void h3_spec_vehicle_govern(long vehicle_index, boolean grounded);
+ 
++		/* (Halo 3's fighter is its own: the governor's walls alone, h3vp_fighter_flying) */
+ 		h3_spec_vehicle_govern(vehicle_index, step.touching_friction || step.touching_antigrav || s->hull_points > 0);
+ 	}
+ 	{
+diff --git a/port/linux/game/halo2/h2_vehicle_physics.h b/port/linux/game/halo2/h2_vehicle_physics.h
+--- a/port/linux/game/halo2/h2_vehicle_physics.h
++++ b/port/linux/game/halo2/h2_vehicle_physics.h
+@@ -20,7 +20,7 @@
+ /* ---------- constants */
+ 
+ #define H2VP_MAGIC 0x50563248UL     /* 'H2VP' */
+-#define H2VP_VERSION 13UL
++#define H2VP_VERSION 14UL
+ #define H2VP_MAXIMUM_CHILD_NODES 16
+ 
+ enum
+@@ -202,7 +202,8 @@
+ 	float pitch_limits[2];
+ 	long has_yaw_limits;
+ 	/* (its gun's second trigger on the melee button - the Banshee's fuel
+-	rod bomb, Halo 2's trigger input "melee attack") */
++	rod bomb, Halo 2's trigger input "melee attack": bit 0; bit 1 its
++	gun "cannot fire while boosting", weap flag 19 - Halo 2's Banshee's) */
+ 	long secondary_on_melee;
+ 	/* (its hatch or canopy: Halo 2's "combat:opening" and "combat:closing"
+ 	lengths, seconds - the graph's hatch overlay played open while a rider
+@@ -228,6 +229,14 @@
+ 	definitions - Halo 3's Warthog 2.2, Mongoose 2.0, Ghost 3: how far past one g a contact's normal force may go;
+ 	0 not read) */
+ 	float maximum_normal_force;
++	/* (a Halo 3 fighter's - the Banshee's - alien fighter block (vehi 0x2F0, 0x64 bytes) as the tag has it, radians and
++	world units a second: 0 steering cusp, 1 exponent, 2 / 3 turn bounds, 4 turn rate, 5..8 forward speed (positive and
++	negative limits, away and toward rates), 9..12 strafe speed, 13 flying torque scale, 14 fixed gun yaw, 15 fixed gun
++	pitch, 16 maximum trick frequency, 17 loop and 18 roll trick durations, 19 zero gravity speed, 20 full gravity
++	speed, 21 strafe boost scale, 22 off stick deceleration scale, 23 cruising throttle, 24 dive speed scale; field
++	names as Aaron Summers' Halo 3 decomp has them, units/vehicle_alien_fighter_definition.h. has_h3_fighter 0: none) */
++	float h3_fighter[25];
++	long has_h3_fighter;
+ 	unsigned long end;                  /* (0: the string list's terminator) */
+ };
+ 
+@@ -237,5 +246,7 @@
+ it has none (not a Halo 2 level, or HALO_H2_STOCK_VEHICLE_PHYSICS) */
+ struct h2vp_definition const *h2_vehicle_physics_definition(long definition_index);
+ struct h2vp_definition const *h2_vehicle_physics_definition_made(long definition_index);
++/* a Halo 2 level's fighter running a trick (the boost held through it) */
++boolean h2_vehicle_physics_trick_running(long vehicle_index);
+ 
+ #endif
+diff --git a/port/linux/game/halo2/h3_spec_vehicles.c b/port/linux/game/halo2/h3_spec_vehicles.c
+--- a/port/linux/game/halo2/h3_spec_vehicles.c
++++ b/port/linux/game/halo2/h3_spec_vehicles.c
+@@ -584,7 +584,12 @@
+ {
+ 	struct unit_datum *vehicle, *driver;
+ 	struct sv_rule const *rule;
+-
++	boolean h3vp_fighter_flying(long vehicle_index, real *boost);
++	real boost;
++
++	/* (Halo 3's fighter: its own boost's timer, a trick's boost too) */
++	if (h3vp_fighter_flying(vehicle_index, &boost))
++		return boost > 0.0f;
+ 	return sv_on() && vehicle_index != NONE && (vehicle = (struct unit_datum *)object_try_and_get(vehicle_index)) != NULL &&
+ 		vehicle->object.type == _object_type_vehicle && (rule = sv_rule_of(vehicle->definition_index)) != NULL && rule->boost != SV_BOOST_NONE &&
+ 		(driver = sv_player_driver(vehicle)) != NULL && (TEST_FLAG(driver->unit.control_flags, _unit_control_crouch_modifier_bit) ||
+@@ -611,6 +616,14 @@
+ 		boolean vehphys1_handles(long vehicle_index);
+ 
+ 		if (vehphys1_handles(vehicle_index))
++			return;
++	}
++	/* (h2_vehicle_physics.c h3vp_fighter: the Banshee flies by Halo 3's own fighter - its speeds, turn, tricks and
++	boost are the original's: no governor; HALO_H3_FIGHTER=0 as before) */
++	{
++		boolean h3vp_fighter_flying(long vehicle_index, real *boost);
++
++		if (h3vp_fighter_flying(vehicle_index, NULL))
+ 			return;
+ 	}
+ 	/* (HALO_H3_SPEC_VEHICLE_LOG=1 with the rules off: the speeds logged, not held) */
+diff --git a/port/linux/game/halo2/h3_vehicles.c b/port/linux/game/halo2/h3_vehicles.c
+--- a/port/linux/game/halo2/h3_vehicles.c
++++ b/port/linux/game/halo2/h3_vehicles.c
+@@ -979,6 +979,14 @@
+ 				p->slide[3] = h3_cache_readf(cache, at + 0x28);
+ 			}
+ 			p->flying_torque_scale = h3_cache_readf(cache, at + 0x34);
++			/* (the whole block as it is, for Halo 3's own fighter, h2_vehicle_physics.c h3vp_fighter) */
++			{
++				int f;
++
++				for (f = 0; f < (int)NUMBEROF(p->h3_fighter); f++)
++					p->h3_fighter[f] = h3_cache_readf(cache, at + 4 * (unsigned long)f);
++				p->has_h3_fighter = 1;
++			}
+ 			memcpy(v->slide, p->slide, sizeof(v->slide));
+ 			{
+ 				char line[512];
+@@ -1184,7 +1192,7 @@
+ 	struct h3_cache_tag t, pt, jt;
+ 	long count, trigger_count;
+ 	unsigned long barrels, triggers, barrel;
+-	short primary = 0, secondary = NONE;
++	short primary = 0, secondary = NONE, secondary_input = NONE;
+ 
+ 	h3->weapon = weapon;
+ 	if (weapon == NONE || !h3_cache_tag_get(cache, weapon, &t) || t.group_tag != 'weap' ||
+@@ -1196,12 +1204,15 @@
+ 	{
+ 		primary = h3_cache_read16(cache, triggers + 8);
+ 		secondary = h3_cache_read16(cache, triggers + H3W_TRIGGER_SECONDARY_BARREL);
++		if (secondary != NONE)
++			secondary_input = h3_cache_read16(cache, triggers + H3W_TRIGGER_INPUT);
+ 		/* (a second trigger's own barrel: the Banshee's bomb, the Hornet's missiles;
+ 		HALO_H3_VEHICLE_SECOND_TRIGGER=0: none, as before) */
+ 		if (trigger_count > 1 && secondary == NONE &&
+ 			!(getenv("HALO_H3_VEHICLE_SECOND_TRIGGER") && !atoi(getenv("HALO_H3_VEHICLE_SECOND_TRIGGER"))))
+ 		{
+ 			secondary = h3_cache_read16(cache, triggers + H3W_TRIGGER_SIZE + 8);
++			secondary_input = h3_cache_read16(cache, triggers + H3W_TRIGGER_SIZE + H3W_TRIGGER_INPUT);
+ 			/* (its bomb is a second trigger on its gun: a gun of its own, the stand-in's
+ 			copied - the stand-in's is the other vehicles' too) */
+ 			if (secondary >= 0 && secondary < count && secondary != (primary >= 0 && primary < count ? primary : 0) &&
+@@ -1303,10 +1314,74 @@
+ 			/* (its damage Halo 3's: h2w_projectile_write takes a Halo 2 tag;
+ 			the kit rocket's detonation stands in - flagged) */
+ 			v->gun2_projectile = NONE;
+-			platform_log("h3 vehicles: %s: its second barrel %.2f a second, %s at %.1f wu/s, gravity %.2f, guided %.1f deg/s, range %.1f (its damage the kit rocket's: flagged)",
+-				v->name, v->gun2_rate, tag_short_name(h3_cache_tag_name(cache, projectile2)), v->gun2_velocity, v->gun2_gravity, v->gun2_guided * 57.29578f, v->gun2_range);
+-		}
+-	}
++			/* (the trigger's input, @4: 0 the right trigger, 1 the left, 2 the melee button. Halo 3 fires a trigger
++			from the press its input names - weapon_update's trigger_down[trigger_definition->input], set by
++			units.cpp's unit_update_weapons from the unit's control bits 18, 19 and 31, which player_control.cpp's
++			player_control_get_controller_input sets from the right trigger, the left trigger and, in a seat, B;
++			Aaron Summers' (summers-aaron) Halo 3 decomp, commit f0728e3, objectslibxbox/weapons.cpp,
++			objectslibxbox/units.cpp, blamlibxbox/player_control.cpp. The Banshee's bomb is on B) */
++			v->gun2_input = secondary_input;
++			v->gun2_no_boost_fire = (h3_cache_read32(cache, t.address + H3W_WEAP_FLAGS) & (1UL << 19)) != 0;
++			{
++				long detonation = h3_cache_reference(cache, pt.address + H3W_PROJ_DETONATION_DAMAGE);
++				long impact = h3_cache_reference(cache, pt.address + H3W_PROJ_IMPACT_DAMAGE);
++				struct h3w_jpt dj, ij;
++				boolean has_detonation = h3w_jpt_read(cache, detonation, &dj), has_impact = h3w_jpt_read(cache, impact, &ij);
++
++				/* (its detonation's damage Halo 3's - 140 out to 1.5 wu for the Banshee's bomb, hurting its owner
++				as every other -, on the bomb's own copy of the kit rocket's explosion, h2_vehicles.c: the kit's
++				Halo 1 rocket explosion reached farther and hurt more, a bomb bursting on a wall killed the
++				pilot. HALO_H3_BOMB_KIT_DAMAGE=1: the kit rocket's, as before) */
++				if (has_detonation && !getenv("HALO_H3_BOMB_KIT_DAMAGE"))
++				{
++					v->gun2_h3_damage_read = TRUE;
++					memcpy(v->gun2_h3_radius, dj.radius, sizeof(v->gun2_h3_radius));
++					memcpy(v->gun2_h3_damage, dj.damage, sizeof(v->gun2_h3_damage));
++					v->gun2_h3_acceleration = dj.acceleration;
++					v->gun2_h3_flags = dj.flags;
++					v->gun2_h3_side_effect = dj.side_effect;
++					v->gun2_h3_spartan[0] = dj.spartan[0];
++					v->gun2_h3_spartan[1] = dj.spartan[1];
++					snprintf(v->gun2_h3_damage_name, sizeof(v->gun2_h3_damage_name), "%s", dj.name);
++				}
++				platform_log("h3 vehicles: %s: its second barrel %.2f a second, %s at %.1f wu/s, gravity %.2f, guided %.1f deg/s, range %.1f (its damage %s); "
++					"its trigger's input %d (%s); the gun %s fire while boosting; its detonation %s %.1f..%.1f out to %.2f..%.2f, flags %lx (%s the owner), its impact %s %.1f",
++					v->name, v->gun2_rate, tag_short_name(h3_cache_tag_name(cache, projectile2)), v->gun2_velocity, v->gun2_gravity, v->gun2_guided * 57.29578f, v->gun2_range,
++					v->gun2_h3_damage_read ? "its detonation's, on the kit rocket's explosion" : "the kit rocket's",
++					(int)secondary_input, secondary_input == 0 ? "right trigger" : secondary_input == 1 ? "left trigger" : secondary_input == 2 ? "melee" : "none",
++					(h3_cache_read32(cache, t.address + H3W_WEAP_FLAGS) & (1UL << 19)) ? "cannot" : "can",
++					has_detonation ? dj.name : "none", dj.damage[1], dj.damage[2], dj.radius[0], dj.radius[1], has_detonation ? dj.flags : 0UL,
++					(has_detonation && (dj.flags & 1)) ? "spares" : "hurts", has_impact ? ij.name : "none", ij.damage[2]);
++			}
++		}
++	}
++}
++
++/* (h2_vehicles.c, the bomb's tags) a Halo 3 second barrel's detonation
++damage written on the bomb's own copy of the kit rocket's explosion at root:
++Halo 3's radii, damage, acceleration, flags and Spartan multipliers
++(h3w_jpt_write); FALSE: none read, the copy left the kit's */
++H2_ALIGN static boolean h3v_bomb_damage_write(struct region *r, unsigned long root, struct h2v_vehicle const *v)
++{
++	struct h3w_jpt j;
++
++	if (!v->gun2_h3_damage_read)
++		return FALSE;
++	memset(&j, 0, sizeof(j));
++	j.valid = TRUE;
++	j.tag = NONE;
++	memcpy(j.radius, v->gun2_h3_radius, sizeof(j.radius));
++	memcpy(j.damage, v->gun2_h3_damage, sizeof(j.damage));
++	j.acceleration = v->gun2_h3_acceleration;
++	j.flags = v->gun2_h3_flags;
++	j.side_effect = v->gun2_h3_side_effect;
++	j.spartan[0] = v->gun2_h3_spartan[0];
++	j.spartan[1] = v->gun2_h3_spartan[1];
++	snprintf(j.name, sizeof(j.name), "%s", v->gun2_h3_damage_name);
++	h3w_jpt_write(r, root, &j);
++	platform_log("h3 vehicles: %s: its bomb's detonation Halo 3's %s: %.1f..%.1f out to %.2f..%.2f, %s its owner", v->name, j.name,
++		j.damage[1], j.damage[2], j.radius[0], j.radius[1], (j.flags & 1) ? "sparing" : "hurting");
++	return TRUE;
+ }
+ 
+ /* ---------- private code: the graph */
+@@ -1786,6 +1861,9 @@
+ 	v->blip_size = -1;
+ 	v->gun_sound = NONE;
+ 	v->gun_damage_tag = v->gun_detonation_tag = v->gun2_impact_tag = v->gun2_projectile = NONE;
++	v->gun2_input = NONE;
++	v->gun2_no_boost_fire = FALSE;
++	v->gun2_h3_damage_read = FALSE;
+ 	v->h2_collision = v->h2_render_model = NONE;
+ 	snprintf(v->name, sizeof(v->name), "%s", k->collection);
+ 	snprintf(h3->h3_name, sizeof(h3->h3_name), "%s", tag_short_name(k->pieces[0].render_model));
+@@ -2053,7 +2131,7 @@
+ 			/* (the turrets somebody mounts: solid, and broken by damage) */
+ 			!strcmp(v->name, "machinegun_turret") || !strcmp(v->name, "plasma_cannon") || !strcmp(v->name, "shade"));
+ 	}
+-	v->physics.secondary_on_melee = v->gun2_rate > 0.0f;
++	v->physics.secondary_on_melee = v->gun2_rate > 0.0f && v->gun2_input == 2 ? 1 | (v->gun2_no_boost_fire ? 2 : 0) : 0;
+ 	/* its vitality (the hlmt's damage info) */
+ 	if (h3_cache_block(cache, ht.address + H3V_HLMT_DAMAGE_INFO, 4, &count, &block) && count > 0)
+ 		v->vitality = h3_cache_readf(cache, block + H3V_DAMAGE_INFO_VITALITY);
+diff --git a/port/linux/game/halo2/h2_spec_play.c b/port/linux/game/halo2/h2_spec_play.c
+--- a/port/linux/game/halo2/h2_spec_play.c
++++ b/port/linux/game/halo2/h2_spec_play.c
+@@ -2975,6 +2975,13 @@
+ 	struct h2_weapon_fields const *fields;
+ 	real scale;
+ 
++	/* (HALO_H2_VEHICLE_TRIGGER_LOG=1: each round a vehicle's gun fires, h2_vehicle_boost.c's log's) */
++	if (HALO_ENV_ONCE("HALO_H2_VEHICLE_TRIGGER_LOG") && owner_index != NONE && object_try_and_get(owner_index) &&
++		object_get(owner_index)->object.type == _object_type_vehicle && object_try_and_get(projectile_index))
++	{
++		platform_log("h2 vehicle triggers %ld: %s fires %s", (long)game_time_get(), tag_get_name(object_get(owner_index)->definition_index),
++			tag_get_name(object_get(projectile_index)->definition_index));
++	}
+ 	if (factor <= 0.0f || (fields = h2_weapon_fields_get(weapon_get(weapon_index)->definition_index)) == NULL)
+ 		return;
+ 	/* (the fields' scale is 1 where the tag gives none) */
+diff --git a/port/linux/game/halo2/h2_vehicle_boost.c b/port/linux/game/halo2/h2_vehicle_boost.c
+--- a/port/linux/game/halo2/h2_vehicle_boost.c
++++ b/port/linux/game/halo2/h2_vehicle_boost.c
+@@ -394,8 +394,11 @@
+ 	if (!(parts & H2VB_PART_BOOST) || !unit || unit->object.type != _object_type_vehicle || (slot = h2vb_slot(unit_index, TRUE)) == NONE)
+ 		return;
+ 	kind = &h2vb.kinds[h2vb.vehicles[slot].kind];
+-	held = (parts & H2VB_PART_DRIVER_MAY_BOOST) && unit->unit.driver_object_index != NONE && TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&
+-		unit->unit.throttle.i > 0.1f && unit->object.body_vitality > 0.0f &&
++	/* (a fighter's trick holds it too, as the button does - Halo 2's unit_update_control_input, Kirk's
++	halo2-decompiled, unit_object_type.cpp: boosting is a vehicle performing a trick, or control bit 11) */
++	held = (parts & H2VB_PART_DRIVER_MAY_BOOST) && unit->unit.driver_object_index != NONE &&
++		((TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) && unit->unit.throttle.i > 0.1f) ||
++		h2_vehicle_physics_trick_running(unit_index)) && unit->object.body_vitality > 0.0f &&
+ 		(h2vb.vehicles[slot].dead_until == NONE || now >= h2vb.vehicles[slot].dead_until) &&
+ 		h2vb.vehicles[slot].held_ticks < (long)(kind->peak_seconds * TICKS_PER_SECOND);
+ 	if (held)
+@@ -677,23 +680,79 @@
+ 		h2_vehicle_boost_value(unit->object.parent_object_index) > 0.0f;
+ }
+ 
+-/* (player_control.c) whether the unit is the gunner of a vehicle whose
+-gun's second trigger is on the melee button (the Banshee's fuel rod bomb:
+-force model values' secondary_on_melee) */
+-boolean h2_vehicle_secondary_on_melee(long unit_index)
+-{
+-	struct object_datum *unit = object_try_and_get(unit_index), *parent;
++/* (units.c, a vehicle taking its gunner's controls) a Halo 2 or Halo 3
++vehicle whose gun's second barrel is fired by a trigger on the melee button
++(the Banshee's fuel rod bomb: force model values' secondary_on_melee, the
++trigger's input read from its weapon tag, h2_vehicles.c and h3_vehicles.c):
++its secondary trigger is its gunner's melee, never his left trigger - the
++left trigger boosts it, and this engine's secondary trigger was the left
++trigger's (player_control.c) so a boost fired the bomb too.
++
++Both originals fire a weapon's trigger from the press its input names: a
++vehicle takes its gunner's weapon bits (Halo 2's 16-31, Halo 3's 18-31), and
++of those the left trigger's drives a trigger of input 1 and the B button's,
++set only in a seat, a trigger of input 2. The boost is another bit, 11 (the
++left trigger's too), from the driver.
++- Halo 2: Kirk's halo2-decompiled, unit_object_type.cpp unit_update_control_input
++  (retail 0xc49b0) and unit_update_weapon_control (0xc58f0): bits 16, 17, 29
++  to the weapon's presses 0, 1, 2; player_control_gamepad_input.cpp: 17 the
++  left trigger, 29 B; weapons.cpp: the trigger's input @4 picks the press.
++- Halo 3: Aaron Summers (summers-aaron), Halo 3 decomp, commit f0728e3:
++  objectslibxbox/units.cpp unit_update_control (the gunner's 0xfffc0000) and
++  unit_update_weapons (18, 19, 31 to trigger_down 0, 1, 2), blamlibxbox/
++  player_control.cpp player_control_get_controller_input (19 the left
++  trigger, 31 B in a seat, 11 the left trigger for the boost),
++  objectslibxbox/weapons.cpp weapon_update (trigger_down[input]).
++An AI gunner pulls the secondary trigger itself: left as it is. */
++boolean h2_vehicle_secondary_on_melee(long vehicle_index)
++{
++	struct object_datum *vehicle = object_try_and_get(vehicle_index);
+ 	struct h2vp_definition const *definition;
+ 
++	if (!vehicle || vehicle->object.type != _object_type_vehicle)
++		return FALSE;
+ 	h2vb_level();
+-	if (!h2vb.halo2 || !unit || unit->object.parent_object_index == NONE ||
+-		(parent = object_try_and_get(unit->object.parent_object_index)) == NULL || parent->object.type != _object_type_vehicle ||
+-		((struct unit_datum *)parent)->unit.gunner_object_index != unit_index)
+-	{
++	if (!h2vb.halo3 && !(global_scenario_index != NONE && !strncmp(tag_get_name(global_scenario_index), "h2\\", 3)))
+ 		return FALSE;
+-	}
+-	definition = h2_vehicle_physics_definition(parent->definition_index);
++	definition = h2_vehicle_physics_definition_made(vehicle->definition_index);
+ 	return definition && definition->secondary_on_melee;
++}
++
++/* (units.c, just after the vehicle took its gunner's weapon controls) its
++secondary trigger its player gunner's melee where its gun's second trigger
++is on the melee button (h2_vehicle_secondary_on_melee). HALO_H2_VEHICLE_TRIGGER_LOG=1:
++each change of it logged */
++void h2_vehicle_gunner_triggers(long vehicle_index, struct unit_datum *vehicle, struct unit_datum const *gunner)
++{
++	boolean before, now;
++
++	if (gunner->unit.player_index == NONE || !h2_vehicle_secondary_on_melee(vehicle_index))
++		return;
++	before = TEST_FLAG(vehicle->unit.control_flags, _unit_control_weapon_secondary_trigger_bit);
++	now = TEST_FLAG(gunner->unit.control_flags, _unit_control_use_equipment_bit);
++	/* (a gun that "cannot fire while boosting" - Halo 2's Banshee's, weap flag 19 - holds its bomb while the boost
++	is on: Kirk's weapons.cpp checks the flag against the vehicle's boost before a barrel fires; Halo 3's Banshee's
++	gun can, Aaron's weapons.cpp weapon_barrel_can_fire. h2_vehicle_boost_update_parts' own clear runs before
++	this vehicle takes its gunner's bits) */
++	if (now && (h2_vehicle_physics_definition_made(vehicle->definition_index)->secondary_on_melee & 2) &&
++		h2_vehicle_boost_value(vehicle_index) > 0.0f)
++	{
++		now = FALSE;
++	}
++	SET_FLAG(vehicle->unit.control_flags, _unit_control_weapon_secondary_trigger_bit, now);
++	if (HALO_ENV_ONCE("HALO_H2_VEHICLE_TRIGGER_LOG"))
++	{
++		static long last_vehicle = NONE;
++		static boolean last, last_before;
++
++		if (last_vehicle != vehicle_index || last != now || last_before != before)
++			platform_log("h2 vehicle triggers %ld: %s %08lx: its secondary trigger %s (melee %s, left trigger %s)", (long)game_time_get(),
++				tag_get_name(vehicle->definition_index), (unsigned long)vehicle_index, now ? "pulled" : "let go", now ? "down" : "up",
++				before ? "down" : "up");
++		last_vehicle = vehicle_index;
++		last = now;
++		last_before = before;
++	}
+ }
+ 
+ /* (effects, sounds) the vehicle's boost: 0 none .. 1 full */
+diff --git a/port/linux/game/halo2/h2_vehicles.c b/port/linux/game/halo2/h2_vehicles.c
+--- a/port/linux/game/halo2/h2_vehicles.c
++++ b/port/linux/game/halo2/h2_vehicles.c
+@@ -700,6 +700,17 @@
+ 	float gun2_rate, gun2_velocity, gun2_gravity, gun2_guided;
+ 	float gun2_range;           /* (a Halo 3 second barrel's projectile: its maximum range; 0 the stand-in's) */
+ 	long gun2_projectile;       /* (Halo 2's: its damage and effects, h2w_projectile_write) */
++	short gun2_input;           /* the input of the trigger that fires the second barrel, Halo 2's and Halo 3's trigger
++	                               @4: 0 the right trigger, 1 the left, 2 the melee button (the Banshee's bomb's); NONE none read */
++	boolean gun2_no_boost_fire; /* its weapon tag's "cannot fire while boosting" (Halo 2's and Halo 3's weap flag 19) */
++	/* (a Halo 3 second barrel's) its projectile's detonation damage, Halo 3's (h3_vehicles.c h3v_gun_read): its radii
++	(falloff, cutoff, core), damage (minimum, lower, upper), acceleration, flags (bit 0 "does not hurt owner"), side
++	effect and multipliers on a Spartan's shield and body; gun2_h3_damage_read FALSE: none, the kit rocket's own */
++	boolean gun2_h3_damage_read;
++	float gun2_h3_radius[3], gun2_h3_damage[3], gun2_h3_acceleration, gun2_h3_spartan[2];
++	unsigned long gun2_h3_flags;
++	short gun2_h3_side_effect;
++	char gun2_h3_damage_name[64];
+ 	boolean own_gun;            /* (a Halo 3 vehicle) a gun of its own though its kind has none: the stand-in's copied, as a
+ 	                               kind's gun is - the Banshee's and the Hornet's, for their second barrel's trigger */
+ 	float gun_damage[3];
+@@ -941,6 +952,56 @@
+ 	return v->gun2_rate > 0.0f && h2v_gun_own(v);
+ }
+ 
++/* the input of the Halo 2 gun's trigger that fires its second barrel (weap
++0x2C8, 0x40 each: @4 the input - 0 the right trigger, 1 the left, 2 the melee
++button -, @8 the primary barrel, @0xA the secondary): the trigger whose
++primary barrel is the second, else one whose secondary barrel is. Halo 2
++fires a trigger from the button its input names (weapons.cpp's trigger update,
++the input @4 picking one of three presses, which unit_update_weapon_control
++sets from the right trigger's, the left trigger's and the B button's bits -
++Kirk's halo2-decompiled, unit_object_type.cpp, retail 0xc58f0). Logged with
++the gun's "cannot fire while boosting" flag (0x12C bit 19) and the bomb's
++damage's "does not hurt owner" (jpt! @0x14 bit 0) */
++H2_ALIGN static void h2v_gun2_input_read(struct h2_cache *cache, struct h2v_vehicle *v, long gun, unsigned long gun_address,
++	unsigned long projectile_address)
++{
++	long trigger_count, k, found = NONE;
++	unsigned long triggers;
++	long detonation = h2_cache_reference(cache, projectile_address + 0x100), impact = h2_cache_reference(cache, projectile_address + 0x148);
++	struct h2_cache_tag d;
++	unsigned long detonation_flags = 0, impact_flags = 0;
++
++	v->gun2_input = NONE;
++	v->gun2_no_boost_fire = (h2_cache_read32(cache, gun_address + 0x12C) & (1UL << 19)) != 0;
++	if (h2_cache_block(cache, gun_address + 0x2C8, 0x40, &trigger_count, &triggers) && trigger_count > 0)
++	{
++		for (k = 0; k < trigger_count && found == NONE; k++)
++		{
++			if ((short)h2w_read_short(cache, triggers + 0x40 * (unsigned long)k + 8) == 1)
++				found = k;
++		}
++		for (k = 0; k < trigger_count && found == NONE; k++)
++		{
++			if ((short)h2w_read_short(cache, triggers + 0x40 * (unsigned long)k + 0xA) == 1)
++				found = k;
++		}
++		if (found != NONE)
++			v->gun2_input = (short)h2w_read_short(cache, triggers + 0x40 * (unsigned long)found + 4);
++	}
++	if (detonation != NONE && h2_cache_tag_get(cache, detonation, &d))
++		detonation_flags = h2_cache_read32(cache, d.address + 0x14);
++	if (impact != NONE && h2_cache_tag_get(cache, impact, &d))
++		impact_flags = h2_cache_read32(cache, d.address + 0x14);
++	platform_log("h2 vehicles: %s: its second barrel's trigger %ld of %ld, input %d (%s); the gun %s fire while boosting; "
++		"its detonation's damage %s %s the owner, its impact's %s %s",
++		v->name, found, trigger_count, (int)v->gun2_input,
++		v->gun2_input == 0 ? "right trigger" : v->gun2_input == 1 ? "left trigger" : v->gun2_input == 2 ? "melee" : "none",
++		v->gun2_no_boost_fire ? "cannot" : "can",
++		detonation != NONE ? h2_cache_tag_name(cache, detonation) : "none", (detonation_flags & 1) ? "spares" : "hurts",
++		impact != NONE ? h2_cache_tag_name(cache, impact) : "none", (impact_flags & 1) ? "spares the owner" : "hurts the owner");
++	(void)gun;
++}
++
+ H2_ALIGN static long h2v_tag_named(struct h2_cache *cache, unsigned long group, char const *name)
+ {
+ 	long i;
+@@ -3059,6 +3120,9 @@
+ 	v->gun_detonation_tag = NONE;
+ 	v->gun2_impact_tag = NONE;
+ 	v->gun2_projectile = NONE;
++	v->gun2_input = NONE;
++	v->gun2_no_boost_fire = FALSE;
++	v->gun2_h3_damage_read = FALSE;
+ 	snprintf(v->name, sizeof(v->name), "%s", k->collection);
+ 	h2w_model_begin(&v->model);
+ 	v->model.levels = TRUE;
+@@ -3459,6 +3523,7 @@
+ 					v->gun2_projectile = getenv("HALO_H2_BOMB_KIT_DAMAGE") ? NONE : projectile2;
+ 					platform_log("h2 vehicles: %s: its second barrel %.2f a second, %s at %.1f wu/s, gravity %.2f, guided %.1f deg/s", v->name,
+ 						v->gun2_rate, h2_cache_tag_name(cache, projectile2), v->gun2_velocity, v->gun2_gravity, v->gun2_guided * 57.29578f);
++					h2v_gun2_input_read(cache, v, gun, t.address, p2.address);
+ 				}
+ 			}
+ 			/* (the Scorpion's machine gun, its stand-in's second trigger:
+@@ -3507,7 +3572,8 @@
+ 			}
+ 		}
+ 	}
+-	v->physics.secondary_on_melee = v->gun2_rate > 0.0f;
++	/* (1 its second trigger on melee; 2 too where its gun cannot fire while boosting, h2_vehicle_gunner_triggers) */
++	v->physics.secondary_on_melee = v->gun2_rate > 0.0f && v->gun2_input == 2 ? 1 | (v->gun2_no_boost_fire ? 2 : 0) : 0;
+ 	if (getenv("HALO_H2_DEBUG"))
+ 		fprintf(stderr, "h2 vehicles: %s: model %ld (%ld nodes, %ld markers, %ld parts)%s gun %.1f..%.1f/s %.0f wu/s damage %.0f..%.0f radius %.1f\n",
+ 			v->name, v->model.model, v->model.node_count, v->model.marker_count, build->models[v->model.model].part_count,
+@@ -3931,6 +3997,7 @@
+ }
+ 
+ H2_ALIGN static boolean h3v_collision_write(struct region *r, unsigned long instances, unsigned long root, long tag, struct h2v_vehicle const *v);
++H2_ALIGN static boolean h3v_bomb_damage_write(struct region *r, unsigned long root, struct h2v_vehicle const *v);
+ 
+ H2_ALIGN static long h2v_tags(struct h2v_vehicle const *v)
+ {
+@@ -6763,6 +6830,31 @@
+ 								snprintf(bomb_name, sizeof(bomb_name), "h2\\vehicles\\%s gun bomb", v->name);
+ 								h2w_projectile_write(build, r, instances, bomb, &p2, bomb_index + 1, bomb_index + 2 - H2W_SLOT_DETONATION_DAMAGE, bomb_name);
+ 							}
++							/* (Halo 3's: the kit rocket's explosion copied - its own, not the rocket
++							launcher's - with Halo 3's detonation damage on it, h3v_bomb_damage_write) */
++							else if (v->gun2_h3_damage_read)
++							{
++								long stand_in_effect = (short)read16(region_at(r, bomb + offsetof(struct projectile_definition, projectile.effect) + 12));
++								long stand_in_damage = h2w_effect_damage_part(r, instances, stand_in_effect);
++								long detonations = bomb_index + 2 - H2W_SLOT_DETONATION_DAMAGE;
++								unsigned long from = stand_in_damage >= 0 ? h2w_root(r, instances, stand_in_damage) : 0;
++
++								if (from && stand_in_effect >= 0)
++								{
++									unsigned long damage_root = h2w_tag_copy(r, from, sizeof(struct damage_effect_definition), 'jpt!');
++
++									if (!r->b.failed)
++									{
++										write32(region_at(r, instances + XBOX_TAG_INSTANCE_SIZE * (detonations + H2W_SLOT_DETONATION_DAMAGE) + 20),
++											r->link + damage_root);
++										h3v_bomb_damage_write(r, damage_root, v);
++										h2w_effect_damage_copy(r, instances, stand_in_effect, detonations + H2W_SLOT_DETONATION_EFFECT,
++											tag_id(detonations + H2W_SLOT_DETONATION_DAMAGE));
++										region_reference(r, bomb + offsetof(struct projectile_definition, projectile.effect), 'effe',
++											tag_id(detonations + H2W_SLOT_DETONATION_EFFECT));
++									}
++								}
++							}
+ 							/* (its tags none was made for: empty) */
+ 							for (bomb_k = 1; bomb_k < H2V_BOMB_TAGS && !r->b.failed; bomb_k++)
+ 							{
+diff --git a/port/linux/game/halo2/h2_weapons.c b/port/linux/game/halo2/h2_weapons.c
+--- a/port/linux/game/halo2/h2_weapons.c
++++ b/port/linux/game/halo2/h2_weapons.c
+@@ -145,7 +145,7 @@
+ {
+ 	/* (the made levels' files are made again when it changes: their
+ 	header's builder version is h2_level.h's plus a thousand times it) */
+-	H2_WEAPONS_BUILDER_VERSION = 151,   /* (151: MCC's multiplayer tags take the Xbox's words that change play before the level is made - the ball's pickup, the scopes' night vision, active camouflage's collision, a stationary gun's damage response; h2_xbox_tags.c h2_xbox_flags_apply) (150: the level's explosive objects' blasts, Halo 2's own damage effects, h2_vehicles.c) (149: a vehicle on its own rig with no animation of Halo 2's has a graph of its own, empty, h2_vehicles.c) (148: a model's markers up to 256, the engine's limit - Halo 3's Warthog's chaingun's "primary trigger" past the hull's 128) (147: a vehicle whose gun's barrel staggers its fire across its markers flagged, h2_vehicles.c) (146: a weapon's first-person sway its Halo 2 rates - the rocket launcher's, brute shot's and flak cannon's -, h2_dual_fp.c) (145: a vehicle's gun's projectile its Halo 2 maximum range, h2_vehicles.c) (144: a vehicle's gun its barrel's error rise and fall times and least error, h2_vehicles.c) (143: a glass shader keeps whether its pass draws both sides - two_alpha_env_illum's -, and two_alpha_env_illum and the road signs' glass take Halo 2's pass too) (142: a pitch_and_turn without a blend screen kept as the set's own, the Elite's two SMGs) (141: Halo 3's ammunition animation made - the needler's needles) (139: the Elite's first-person arms on a multiplayer level, objects\\characters\\elite\\fp_arms) (138: a glass shader keeps the rest of Halo 2's pass - its tint colours, maps' scales, illumination - for the pass drawn as Halo 2's, h2_bugfix1.c) (137: Assault's bomb made, Halo 2's assault_bomb on the stand-in's ball) (136: the sword's battery, its age a strike - a tenth where it has no barrel) (135 (h2-bugfix1): an explosion's damage flash pure red 0.59 over 23 updates, spec render.md DF-1/DF-2) (134 (h2-build3): the campaign mounted machine gun fires the AP turret's weapon, a vehicle gun's round draws from Halo 2's upper pair - spec h2/combat-damage.md D-9) (133: glass reflection colours the tint times the environment colour, at its brightnesses - h2w_glass_fill) (132 (h2/logic-accuracy r7): an animation's Halo 2 effect event kept (its effect and frame, the made animation's unused words), the animations' effects' damage effects made - the hammer's blow) (131 (h2/logic-accuracy r6): the gravity hammer made an AI's held weapon (Tartarus's), Halo 2's lighten flashes an opacity of alpha x fade) (130 (h2/logic-accuracy): the needler's ammunition overlay frame f Halo 2's frame f - min(rounds, last) -, not the rounds spread over every frame) (129 (fix/h2-campaign-2): a campaign level's scripts' damage effects made - damage_new, damage_players: h2\\<name>) (128 (fix/h2-outskirts-9): a campaign level's ammunition boxes made - its equipment palette's) (127: merge of 126 and the Vita full-detail 125) (125b (perf/h2-vita-textures-full: the Vita's vehicles and weapons their finest level, as the PC's)) (126: merge of 124 and 125) (125 (fix/h2-weapons-audit-2): the strikes' self damage Halo 2's (two more tags a weapon, " melee response", " lunge response"), a melee's damage the weapon's own 0x190 where its strike has none; the bipeds' head materials by Halo 2's headshotable sections) (124 (feat/vita-renderer-parity): the damage flashes' fade functions Halo 2's) (123 (fix/h2-vehicle-fx): a model's markers on every permutation) (122 (fix/h2-rocket-hunter): the armor classes' multipliers in a damage effect; 121 (fix/h2-rocket-hunter): character material types in a damage effect's modifiers; 120 (h2cine): the Scarab's main gun; 119 (fix/h2-vehicle-fx): grenade flashes, marker copies; 118 (feat/h2-campaign-11): skull weapons; 116 (fix/h2-weapons-11): grenades' damage categories Halo 2's, the stuck one flagged; 115 (fix/h2-weapons-11): a damage effect's "lethal to the unsuspecting" kept, melee from behind; 114 (fix/h2-weapons-11): a graph's melee_strike_3 and 4 kept, Halo 2 picks among all four (g_4407f4); 113 (fix/h2-mapfx-11): a weapon's overheated effect Halo 2's (a 19th tag a weapon, " overheated"); 112 (h2bugs): a damage effect's table on Halo 2's thick and thin metal, slots 33, 34 of its material modifiers; 111: fix/h2-weapons-11 - the ready effect's Halo 2 sound parts (the sword's sword_ready), 192 weapon sounds; 110: fix/h2-weapons-11 - a weapon's ready effect Halo 2's (an 18th tag a weapon, " ready"), a burst's sounding firing effect second; 109: fix/h2-weapons-11 - each trigger's rounds between tracers Halo 2's barrel's; 108: fix/h2-weapons-11 - the stand-in's muzzle light taken away where Halo 2's weapon has none (carbine, Brute Shot, beam rifle); 107: fix/h2-hud-11 - a grenade's attached detonation damage flagged (bit 20) for Halo 2's stuck kills; 106: fix/h2-hud-11 - each damage effect keeps Halo 2's damage category (the sniper rifle's and beam rifle's the sniper's), the kill's kind in Halo 2's kill lines; 105: fix/h2-anim-fx - Halo 2's shake radius kept in each damage effect (players past the damage radius shaken), the grenades' camera impulse and shaking Halo 2's; 104: fix/h2-vehicle-deaths - each vehicle's damage definition kept in the level, the second string of its "<name> physics" list (a level read back from its cached file has Halo 2's damage sections), its pieces' markers, speeds, cones and spins, its effects' markers; 103: fix/h2-weapon-look - Halo 2's muzzle lights (radius, colour, marker, illumination recovery) in place of the stand-ins', a detonation damage part where the stand-in's detonation has none (the needler), damage effects' camera impulse and shaking Halo 2's; 102: fix/h2-mp-core2 - the rate of fire's rise and fall times Halo 2's (the plasma rifles' spin), its movement penalties Halo 2's (none); 101: h2ai a5b0c978 - the gravity throne boarding seats in the vehicle table, merged on h2engine/play; 100: h2/characters 59a8df3d - Sentinels' built-in guns, merged on h2engine/play; 99 (r03a r7): the meters' maps their colour, outside black; 98 (r03a r6): the meters' maps their DXT alpha; 97 (r03a r5): the meters made shader_transparent_meter, filled live; 96: play 95 + r03a 95 merged - r03a: the plasma current in bands; 95: fix/h2-vehicle-damage 4d0f35bc 6c420e0b - the Hunter's assault cannon, long bursts, merged on h2engine/play; 94: play 91 + r03a 93 merged - r03a: the plasma currents their noise in their colour, h2cc's plasma noise cards undrawn; 91: fix/h2-vehicle-damage d14065e9 - extra seat cameras, merged on h2engine/play; 90: fix/h2-vehicle-damage 8fc03ccd e47aa1d2 - only the weapons a level starts with, no dead collision copies, merged on h2engine/play; 89: fix/h2-vehicle-damage 7e5b38ea - a campaign level's weapon palette made Halo 2's, Shadow seats, merged on h2engine/play; 88: h2ai/squad-vehicles ae8ac2b9 - the Phantom's turret, merged on h2engine/play; 87: fix/h2-vehicle-damage - the Shadow and the insertion pod, nearest-door seats, merged on h2engine/play; 86: h2ai/squad-vehicles - the Phantom and Pelican rigs and seats, merged on h2engine/play; 85: fix/h2-vehicle-damage b8359040 - the Covenant and gun tower turrets, 12 vehicle kinds, merged on h2engine/play; 84: r03a merged - 83 (r03a): damage effects' screen flashes from Halo 2's player responses; 83: fix/h2-vehicle-damage 2f9fcb27 799a9d9d - h_turret_mp, one burst a pull, merged on h2engine/play; 82: h2mcc/03a-fixes - a campaign starting profile's unloaded rounds Halo 2's total minus loaded; 81: fix/h2-vehicle-damage 0b44cdb6 - the plasma cannon gunner seat c_turret_mp_d, merged on h2engine/play; 80: fix/h2-vehicle-damage - armor, damage sections, collision spheres, death blasts, merged on h2engine/play; 79: fix/h2-props-weapon-physics e0076c82 - first-person animation node flags, merged on h2engine/play; 78: T5 - a campaign level's starting profile Halo 2's weapons, merged on h2engine/play; 77: S2 merged; 74: S2 - the tanks' hull boarding seats, the boarding melee damage (S2); 76: S2 merged; 73: S2 - the Banshee bomb's own damage (S2); 75: S2 merged; 72 (S2): the vehicles' hatches and canopies; 74: T1 merged; 73 (T1): no zoom where Halo 2 has none; 72 (T1): the carbine, beam rifle and Brute plasma rifle made, a trigger's own barrel; 72: S8 - the Pelican and the gravity thrones on campaign levels, merged on h2engine/play; 71: S2 - seat rules, the Banshee bomb tag, boarding seats, merged on h2engine/play; 70: S2 - the vehicles' own rigs and graphs, merged on h2engine/play; 69: S7 - the powerups' plasma orbs and glass shells; 68: S7 - Halo 2's powerups' models; 67: S7 - the Sentinel Beam, battery ages, the random powerup; 62: pitch_and_turn, the first-person sway; 63: the oddball Halo 2's; 64: the weapons' animation labels Halo 2's types; 65: merged with projectiles + scope lens; 66: the vehicles' force model tags, h2_vehicle_physics.h) */
++	H2_WEAPONS_BUILDER_VERSION = 152,   /* (152: a vehicle's second trigger on the melee button only where its weapon tag's trigger input is the melee button's - the Banshee's bomb -, and a Halo 3 bomb's detonation damage Halo 3's own - 140 out to 1.5 wu, hurting its owner as Halo 3's does - on its own copy of the kit rocket's explosion, h2_vehicles.c and h3_vehicles.c) (151: MCC's multiplayer tags take the Xbox's words that change play before the level is made - the ball's pickup, the scopes' night vision, active camouflage's collision, a stationary gun's damage response; h2_xbox_tags.c h2_xbox_flags_apply) (150: the level's explosive objects' blasts, Halo 2's own damage effects, h2_vehicles.c) (149: a vehicle on its own rig with no animation of Halo 2's has a graph of its own, empty, h2_vehicles.c) (148: a model's markers up to 256, the engine's limit - Halo 3's Warthog's chaingun's "primary trigger" past the hull's 128) (147: a vehicle whose gun's barrel staggers its fire across its markers flagged, h2_vehicles.c) (146: a weapon's first-person sway its Halo 2 rates - the rocket launcher's, brute shot's and flak cannon's -, h2_dual_fp.c) (145: a vehicle's gun's projectile its Halo 2 maximum range, h2_vehicles.c) (144: a vehicle's gun its barrel's error rise and fall times and least error, h2_vehicles.c) (143: a glass shader keeps whether its pass draws both sides - two_alpha_env_illum's -, and two_alpha_env_illum and the road signs' glass take Halo 2's pass too) (142: a pitch_and_turn without a blend screen kept as the set's own, the Elite's two SMGs) (141: Halo 3's ammunition animation made - the needler's needles) (139: the Elite's first-person arms on a multiplayer level, objects\\characters\\elite\\fp_arms) (138: a glass shader keeps the rest of Halo 2's pass - its tint colours, maps' scales, illumination - for the pass drawn as Halo 2's, h2_bugfix1.c) (137: Assault's bomb made, Halo 2's assault_bomb on the stand-in's ball) (136: the sword's battery, its age a strike - a tenth where it has no barrel) (135 (h2-bugfix1): an explosion's damage flash pure red 0.59 over 23 updates, spec render.md DF-1/DF-2) (134 (h2-build3): the campaign mounted machine gun fires the AP turret's weapon, a vehicle gun's round draws from Halo 2's upper pair - spec h2/combat-damage.md D-9) (133: glass reflection colours the tint times the environment colour, at its brightnesses - h2w_glass_fill) (132 (h2/logic-accuracy r7): an animation's Halo 2 effect event kept (its effect and frame, the made animation's unused words), the animations' effects' damage effects made - the hammer's blow) (131 (h2/logic-accuracy r6): the gravity hammer made an AI's held weapon (Tartarus's), Halo 2's lighten flashes an opacity of alpha x fade) (130 (h2/logic-accuracy): the needler's ammunition overlay frame f Halo 2's frame f - min(rounds, last) -, not the rounds spread over every frame) (129 (fix/h2-campaign-2): a campaign level's scripts' damage effects made - damage_new, damage_players: h2\\<name>) (128 (fix/h2-outskirts-9): a campaign level's ammunition boxes made - its equipment palette's) (127: merge of 126 and the Vita full-detail 125) (125b (perf/h2-vita-textures-full: the Vita's vehicles and weapons their finest level, as the PC's)) (126: merge of 124 and 125) (125 (fix/h2-weapons-audit-2): the strikes' self damage Halo 2's (two more tags a weapon, " melee response", " lunge response"), a melee's damage the weapon's own 0x190 where its strike has none; the bipeds' head materials by Halo 2's headshotable sections) (124 (feat/vita-renderer-parity): the damage flashes' fade functions Halo 2's) (123 (fix/h2-vehicle-fx): a model's markers on every permutation) (122 (fix/h2-rocket-hunter): the armor classes' multipliers in a damage effect; 121 (fix/h2-rocket-hunter): character material types in a damage effect's modifiers; 120 (h2cine): the Scarab's main gun; 119 (fix/h2-vehicle-fx): grenade flashes, marker copies; 118 (feat/h2-campaign-11): skull weapons; 116 (fix/h2-weapons-11): grenades' damage categories Halo 2's, the stuck one flagged; 115 (fix/h2-weapons-11): a damage effect's "lethal to the unsuspecting" kept, melee from behind; 114 (fix/h2-weapons-11): a graph's melee_strike_3 and 4 kept, Halo 2 picks among all four (g_4407f4); 113 (fix/h2-mapfx-11): a weapon's overheated effect Halo 2's (a 19th tag a weapon, " overheated"); 112 (h2bugs): a damage effect's table on Halo 2's thick and thin metal, slots 33, 34 of its material modifiers; 111: fix/h2-weapons-11 - the ready effect's Halo 2 sound parts (the sword's sword_ready), 192 weapon sounds; 110: fix/h2-weapons-11 - a weapon's ready effect Halo 2's (an 18th tag a weapon, " ready"), a burst's sounding firing effect second; 109: fix/h2-weapons-11 - each trigger's rounds between tracers Halo 2's barrel's; 108: fix/h2-weapons-11 - the stand-in's muzzle light taken away where Halo 2's weapon has none (carbine, Brute Shot, beam rifle); 107: fix/h2-hud-11 - a grenade's attached detonation damage flagged (bit 20) for Halo 2's stuck kills; 106: fix/h2-hud-11 - each damage effect keeps Halo 2's damage category (the sniper rifle's and beam rifle's the sniper's), the kill's kind in Halo 2's kill lines; 105: fix/h2-anim-fx - Halo 2's shake radius kept in each damage effect (players past the damage radius shaken), the grenades' camera impulse and shaking Halo 2's; 104: fix/h2-vehicle-deaths - each vehicle's damage definition kept in the level, the second string of its "<name> physics" list (a level read back from its cached file has Halo 2's damage sections), its pieces' markers, speeds, cones and spins, its effects' markers; 103: fix/h2-weapon-look - Halo 2's muzzle lights (radius, colour, marker, illumination recovery) in place of the stand-ins', a detonation damage part where the stand-in's detonation has none (the needler), damage effects' camera impulse and shaking Halo 2's; 102: fix/h2-mp-core2 - the rate of fire's rise and fall times Halo 2's (the plasma rifles' spin), its movement penalties Halo 2's (none); 101: h2ai a5b0c978 - the gravity throne boarding seats in the vehicle table, merged on h2engine/play; 100: h2/characters 59a8df3d - Sentinels' built-in guns, merged on h2engine/play; 99 (r03a r7): the meters' maps their colour, outside black; 98 (r03a r6): the meters' maps their DXT alpha; 97 (r03a r5): the meters made shader_transparent_meter, filled live; 96: play 95 + r03a 95 merged - r03a: the plasma current in bands; 95: fix/h2-vehicle-damage 4d0f35bc 6c420e0b - the Hunter's assault cannon, long bursts, merged on h2engine/play; 94: play 91 + r03a 93 merged - r03a: the plasma currents their noise in their colour, h2cc's plasma noise cards undrawn; 91: fix/h2-vehicle-damage d14065e9 - extra seat cameras, merged on h2engine/play; 90: fix/h2-vehicle-damage 8fc03ccd e47aa1d2 - only the weapons a level starts with, no dead collision copies, merged on h2engine/play; 89: fix/h2-vehicle-damage 7e5b38ea - a campaign level's weapon palette made Halo 2's, Shadow seats, merged on h2engine/play; 88: h2ai/squad-vehicles ae8ac2b9 - the Phantom's turret, merged on h2engine/play; 87: fix/h2-vehicle-damage - the Shadow and the insertion pod, nearest-door seats, merged on h2engine/play; 86: h2ai/squad-vehicles - the Phantom and Pelican rigs and seats, merged on h2engine/play; 85: fix/h2-vehicle-damage b8359040 - the Covenant and gun tower turrets, 12 vehicle kinds, merged on h2engine/play; 84: r03a merged - 83 (r03a): damage effects' screen flashes from Halo 2's player responses; 83: fix/h2-vehicle-damage 2f9fcb27 799a9d9d - h_turret_mp, one burst a pull, merged on h2engine/play; 82: h2mcc/03a-fixes - a campaign starting profile's unloaded rounds Halo 2's total minus loaded; 81: fix/h2-vehicle-damage 0b44cdb6 - the plasma cannon gunner seat c_turret_mp_d, merged on h2engine/play; 80: fix/h2-vehicle-damage - armor, damage sections, collision spheres, death blasts, merged on h2engine/play; 79: fix/h2-props-weapon-physics e0076c82 - first-person animation node flags, merged on h2engine/play; 78: T5 - a campaign level's starting profile Halo 2's weapons, merged on h2engine/play; 77: S2 merged; 74: S2 - the tanks' hull boarding seats, the boarding melee damage (S2); 76: S2 merged; 73: S2 - the Banshee bomb's own damage (S2); 75: S2 merged; 72 (S2): the vehicles' hatches and canopies; 74: T1 merged; 73 (T1): no zoom where Halo 2 has none; 72 (T1): the carbine, beam rifle and Brute plasma rifle made, a trigger's own barrel; 72: S8 - the Pelican and the gravity thrones on campaign levels, merged on h2engine/play; 71: S2 - seat rules, the Banshee bomb tag, boarding seats, merged on h2engine/play; 70: S2 - the vehicles' own rigs and graphs, merged on h2engine/play; 69: S7 - the powerups' plasma orbs and glass shells; 68: S7 - Halo 2's powerups' models; 67: S7 - the Sentinel Beam, battery ages, the random powerup; 62: pitch_and_turn, the first-person sway; 63: the oddball Halo 2's; 64: the weapons' animation labels Halo 2's types; 65: merged with projectiles + scope lens; 66: the vehicles' force model tags, h2_vehicle_physics.h) */
+ 
+ 	H2W_MAXIMUM_NODES = 43,             /* (the renderer's skinned nodes, less one) */
+ 	/* (the Warthog has 96 with its turret's and its "left hand" copies; Halo 3's Warthog's hull alone filled 128 and
+diff --git a/port/linux/game/halo2/h3_weapons.c b/port/linux/game/halo2/h3_weapons.c
+--- a/port/linux/game/halo2/h3_weapons.c
++++ b/port/linux/game/halo2/h3_weapons.c
+@@ -121,6 +121,7 @@
+ 	0x30, a second trigger was garbage: the Banshee's bomb trigger and the
+ 	Hornet's missile trigger, both primary barrel 1, read as barrel 0) */
+ 	H3W_TRIGGER_SIZE = 0x90,
++	H3W_TRIGGER_INPUT = 0x4,
+ 	H3W_TRIGGER_SECONDARY_BARREL = 0xA,
+ 	H3W_TRIGGER_CHARGING_TIME = 0x1C,
+ 	H3W_TRIGGER_CHARGED_TIME = 0x20,
+diff --git a/source/units/units.c b/source/units/units.c
+--- a/source/units/units.c
++++ b/source/units/units.c
+@@ -5815,7 +5815,7 @@
+ 
+ 					unit->unit.desired_aiming_vector = gunner_unit->unit.desired_aiming_vector;
+ 					unit->unit.desired_looking_vector = gunner_unit->unit.desired_aiming_vector;
+-					unit->unit.control_flags |= gunner_unit->unit.control_flags&UNIT_CONTROL_GUNNER_MASK;
++					unit->unit.control_flags |= gunner_unit->unit.control_flags&UNIT_CONTROL_GUNNER_MASK; HALO2({ extern void h2_vehicle_gunner_triggers(long vehicle_index, struct unit_datum *vehicle, struct unit_datum const *gunner); /* port: a Halo 2 or Halo 3 gun whose second trigger is on the melee button (the Banshee's bomb) fires it from its player gunner's melee, not his left trigger, which boosts it (h2_vehicle_boost.c) */ h2_vehicle_gunner_triggers(unit_index, unit, gunner_unit); })
+ 					unit->unit.primary_trigger = gunner_unit->unit.primary_trigger;
+ 				}
+ 			}
+diff --git a/tools/halo2_hooks_reviewed.txt b/tools/halo2_hooks_reviewed.txt
+--- a/tools/halo2_hooks_reviewed.txt
++++ b/tools/halo2_hooks_reviewed.txt
+@@ -861,6 +861,7 @@
+ source/units/units.c 355baf86c459b85b
+ source/units/units.c 37641841f95b02cb
+ source/units/units.c 3bb51ebd11c6e737
++source/units/units.c 3c4262b80bb4bf7c
+ source/units/units.c 42490e9bd81c4745
+ source/units/units.c 44d61c2a15f2017d
+ source/units/units.c 4531cdbd3722ef5a

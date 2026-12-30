@@ -1,0 +1,91 @@
+Subject: Prevent late inventory replay from reclaiming transferred weapons
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+Original-Author: birchwoodgod
+Original-Commit: b5381933fc998dc2429ab5d77112c8df82fd9b8a
+Pull-request: https://github.com/ChupathingyCE/chupathingyce/pull/1432
+
+Forerunner adaptation of our CE ownership fix c6f9255c24 to Ark's pending inventory queue.
+Only fresh host messages supersede older owners. No change to the wire format.
+
+diff --git a/port/linux/game/network_objects.c b/port/linux/game/network_objects.c
+--- a/port/linux/game/network_objects.c
++++ b/port/linux/game/network_objects.c
+@@ -4330,29 +4330,76 @@
+ 		}
+ 		/* port: a one-weapon loadout's second weapon is readied when it
+ 		arrives, including while firing. Dropping the announcement on a
+ 		held trigger left it holstered until a manual switch. */
+ 		player_control_set_desired_weapon(unit_index, weapon_slot);
+ 		unit->unit.desired_weapon_index = weapon_slot;
+ 		picked_up->definition_index = NONE;
+ 	}
+ }
+ 
++static void distributed_client_forget_pending_ownership(
++	struct distributed_inventory const *inventory)
++{
++	short index = 0;
++
++	while (index < objects_client_pending_inventory_count)
++	{
++		struct distributed_pending_inventory *pending = &objects_client_pending_inventories[index];
++		struct distributed_inventory *older = &pending->inventory;
++		boolean transferred = FALSE;
++		short slot, other, remaining = 0;
++
++		/* A transfer cancels only that weapon's claim. Preserve the other
++		 * slots and their original expiry while their objects arrive. */
++		if (older->unit_index != inventory->unit_index)
++			for (other = 0; other < MAXIMUM_WEAPONS_PER_UNIT; other++)
++			{
++				long weapon = older->weapon_indices[other];
++				if (weapon == NONE)
++					continue;
++				for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
++					if (inventory->weapon_indices[slot] == weapon)
++						break;
++				if (slot == MAXIMUM_WEAPONS_PER_UNIT)
++				{
++					remaining++;
++					continue;
++				}
++				older->weapon_indices[other] = NONE;
++				if (older->current_weapon_index == other)
++					older->current_weapon_index = NONE;
++				transferred = TRUE;
++			}
++		if (transferred && !remaining)
++			*pending = objects_client_pending_inventories[--objects_client_pending_inventory_count];
++		else
++			index++;
++	}
++}
++
+ void network_objects_handle_inventories(
+ 	void const *entries,
+ 	short count)
+ {
+ 	struct distributed_inventory const *inventories = (struct distributed_inventory const *)entries;
+ 	short index;
+ 
+ 	for (index = 0; index < count; index++)
++	{
++		if (inventories[index].unit_index == NONE)
++			continue;
++		/* A newer owner supersedes an earlier incomplete snapshot even
++		 * when the recipient's unit has not arrived yet. */
++		distributed_client_forget_pending_ownership(&inventories[index]);
+ 		distributed_client_apply_inventory(&inventories[index]);
++	}
+ }
+ 
+ /* the host's inventories kept for a unit or weapon not here then: applied
+ once all they name is here, dropped once old (the host's refresh has come
+ since: its newer took their place) */
+ static void distributed_client_apply_pending_inventories(
+ 	void)
+ {
+ 	short index = 0;
+ 
