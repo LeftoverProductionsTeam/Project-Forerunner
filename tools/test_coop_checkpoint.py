@@ -2084,7 +2084,7 @@ def _faction_respawn_unit(fault=None):
     actual = function((ROOT / "source/game/game_allegiance.c").read_text(),
                       "game_solo_teams_are_friendly")
     actual += "\n".join(function(source, name) for name in (
-        "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
+        "player_counts_for_wipe_recovery", "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
         "players_coop_use_majority", "players_coop_near_count", "players_coop_respawn_unit",
         "player_place_beside_other", "player_place_beside_teammate", "players_coop_respawn_beside",
         "players_respawn_network_coop", "players_checkpoint_position", "players_note_checkpoint",
@@ -2156,6 +2156,7 @@ static boolean scenario_trigger_volume_test_object(short volume,long object){
 }
 #define scenario_uses_regional_gameplay(s) regional
 #define coop_enemies_firefight_active() firefight
+#define _object_mask_unit 1
 #define coop_enemies_authored_round() FALSE
 #define config_string(key) wipe_mode
 static char const *wipe_mode = "regroup";
@@ -2184,8 +2185,9 @@ static boolean player_teleport_with_policy(long player,long anchor,real_point3d 
  int slot=(int)(player&65535);teleports++;teleported_to[slot]=anchor;
  if(anchor==blocked_target)return FALSE;object_get(players[slot].unit_index)->object.bounding_sphere_center=*p;return TRUE;
 }
+static boolean allocation_failed;
 static void player_spawn(long h) {
- int i=(int)(h&65535);spawn_anchor[i]=players_coop_spawn_beside_index;bodies[i]+=65536;
+ int i=(int)(h&65535);if(allocation_failed)return;spawn_anchor[i]=players_coop_spawn_beside_index;bodies[i]+=65536;
  players[i].unit_index=bodies[i];units[i].unit.player_index=h;units[i].object.owner_team_index=(short)players[i].team_index;
  units[i].object.damage_flags=0;
 }
@@ -2259,6 +2261,18 @@ int main(void) {
   hub=i==0;regional=i==1;firefight=i==2;wipe_mode=i==3?"respawn":"regroup";
   players_respawn_dead(i!=4);assert(!teleports);
  }
+ /* Failed wipe placement must retry while only stale bodies remain. */
+ setup(2);firefight=TRUE;globals.all_dead=TRUE;allocation_failed=TRUE;
+ players[0].unit_index=NONE;players[1].quit_out_of_game=TRUE;
+ players_respawn_dead(TRUE);assert(globals.all_dead);
+ players[1].quit_out_of_game=FALSE;units[1].object.damage_flags=FLAG(_object_dead_bit);
+ players_respawn_dead(TRUE);assert(globals.all_dead);
+ units[1].object.damage_flags=0;units[1].unit.player_index+=65536;
+ players_respawn_dead(TRUE);assert(globals.all_dead);
+ players[1].unit_index+=65536;
+ players_respawn_dead(TRUE);assert(globals.all_dead);
+ allocation_failed=FALSE;players_respawn_dead(TRUE);assert(!globals.all_dead);
+ firefight=FALSE;assert(player_counts_for_wipe_recovery(handles[1],&players[1]));
  /* Mixed factions use independent anchors, reusing a search within each batch. */
  setup(6);players[0].unit_index=players[3].unit_index=players[5].unit_index=NONE;
  team(1,3);team(3,3);team(4,3);players[1].local_player_index=0;

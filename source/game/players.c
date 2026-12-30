@@ -944,6 +944,21 @@ long player_index_from_unit_index(
 	return player_index;
 }
 
+/* A stale body must not cancel Firefight's paid team-wipe retry.
+Keep the original unit-presence rule for other game modes. */
+static boolean player_counts_for_wipe_recovery(long index, struct player_datum const *player)
+{
+	struct unit_datum *unit;
+	if (player->unit_index == NONE)
+		return FALSE;
+	if (!coop_enemies_firefight_active())
+		return TRUE;
+	if (player->quit_out_of_game)
+		return FALSE;
+	unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_unit);
+	return unit && unit->unit.player_index == index && !(unit->object.damage_flags & FLAG(_object_dead_bit));
+}
+
 void player_died(
 	long player_index)
 {
@@ -970,8 +985,11 @@ void player_died(
 		player_data);
 	while ((other_player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
 	{
-		if (other_player->unit_index != NONE)
+		if (player_counts_for_wipe_recovery(iterator.datum_index, other_player))
+		{
 			players_globals->all_dead = FALSE;
+			break;
+		}
 	}
 
 	return;
@@ -4447,8 +4465,11 @@ static void players_respawn_dead(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		if (player->unit_index != NONE)
+		if (player_counts_for_wipe_recovery(iterator.datum_index, player))
+		{
 			players_globals->all_dead = FALSE;
+			break;
+		}
 	}
 
 	return;

@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Firefight wipe recovery after failed placement
+
+Death and checkpoint recovery now count only connected players with live owned units in Firefight. The Win64 player module compiled. Native faction and placement checks passed with forced allocation failure, quit, dead, recycled owner and stale unit cases, followed by successful retry. Classic keeps its unit-presence rule. Live wipe and retry remain unverified.
+
 ## Firefight final wave and shared lives
 
 A surviving teammate no longer closes the spawn gate on a reserved life at the final wave deadline. Intermediate and endless waves continue. The director compiled for Win64 and three native cases passed for respawn, quit and recycled player slot, including deadline and terminal phase checks. Live multiplayer victory remains unverified.
