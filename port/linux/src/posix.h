@@ -54,6 +54,9 @@ int posix_fstat(int descriptor, struct posix_file_information *information);
 int posix_config_size(const char *path, posix_ulong *size);
 int posix_config_publish(const char *path, const char *text, posix_ulong size, int create_only);
 /* Same replacement semantics for files read by the narrow CRT. */
+#ifdef _WIN32
+int posix_cache_create(const char *path, const void *data, posix_ulong size);
+#endif
 int posix_cache_publish(const char *path, const void *data, posix_ulong size);
 #endif
 

@@ -935,7 +935,7 @@ symbols in this file:
 #ifdef HALO_64BIT
 /* port: (saved games/playlist_profile.h's, whose other prototypes this unit
 declares its own way; the 64-bit build takes no implicit declarations) */
-boolean playlist_profile_get_options(long playlist_profile_index, struct game_variant_options *options);
+boolean playlist_profile_get_with_options(long index, struct game_variant *variant, struct game_variant_options *options);
 #endif
 #include "text/unicode.h"
 #include "halo_menus.h" /* port: PC_MENU_FUNCTION_BASE */
@@ -1026,7 +1026,7 @@ void game_engine_playlist_next(
 	long,
 	long,
 	long);
-void playlist_profile_delete(
+boolean playlist_profile_delete(
 	long profile_index);
 boolean virtual_keyboard_launch(
 	void *text,
@@ -2526,8 +2526,7 @@ static boolean delete_playlist_profile_final(
 
 	if ((profile_index & 0xF) == 1)
 	{
-		playlist_profile_delete(profile_index);
-		result = TRUE;
+		result = playlist_profile_delete(profile_index);
 	}
 	else
 		error(2, "#0x%08lX is not a playlist profile index", profile_index);
@@ -6215,6 +6214,8 @@ static boolean multiplayer_profile_set_for_game(
 	boolean *widget_deleted)
 {
 	struct game_variant profile;
+	struct game_variant_options options;
+	boolean automated = FALSE;
 	char variant_name[128];
 	struct game_variant automation_profile;
 	struct game_variant empty_profile;
@@ -6261,7 +6262,7 @@ static boolean multiplayer_profile_set_for_game(
 		ui_play_audio_feedback_sound(4);
 		return FALSE;
 	}
-	if (playlist_profile_get(profile_index, &profile))
+	if (playlist_profile_get_with_options(profile_index, &profile, &options))
 	{
 		server = global_network_game_server_get();
 		if (saved_game_file_get_path_to_enclosing_directory(profile_index, directory_path))
@@ -6280,18 +6281,15 @@ static boolean multiplayer_profile_set_for_game(
 			memset(&empty_profile, 0, sizeof(empty_profile));
 			automation_profile = *game_engine_get_variant_by_name(&temporary_profile, variant_name);
 			if (memcmp(&automation_profile, &empty_profile, sizeof(automation_profile)))
+			{
 				profile = automation_profile;
+				automated = TRUE;
+			}
 			fclose(file);
 		}
 		player_ui_set_game_variant(&profile);
-		/* port: and its PC options (a custom loadout, the vehicles: as the
-		PC menus' choice gives them, ui_widget_port_gametype_choose) */
-		{
-			struct game_variant_options options;
-
-			if (playlist_profile_get_options(profile_index, &options))
-				player_ui_set_game_variant_options(&options);
-		}
+		if (!automated)
+			player_ui_set_game_variant_options(&options);
 		if (server)
 			network_game_server_change_game_variant(server, &profile);
 		return TRUE;
@@ -6728,6 +6726,7 @@ if there is one */
 boolean ui_widget_port_gametype_choose(
 	long profile_index)
 {
+	struct game_variant_options options;
 	struct game_variant profile;
 	char directory_path[256];
 	void *server;
@@ -6737,19 +6736,13 @@ boolean ui_widget_port_gametype_choose(
 		ui_play_audio_feedback_sound(4);
 		return FALSE;
 	}
-	if (!playlist_profile_get(profile_index, &profile))
+	if (!playlist_profile_get_with_options(profile_index, &profile, &options))
 		return FALSE;
 	server = global_network_game_server_get();
 	if (saved_game_file_get_path_to_enclosing_directory(profile_index, directory_path))
 		saved_game_file_remember_last_used_multiplayer_variant_directory(directory_path);
 	player_ui_set_game_variant(&profile);
-	/* (and its PC options: game_engine.h) */
-	{
-		struct game_variant_options options;
-
-		playlist_profile_get_options(profile_index, &options);
-		player_ui_set_game_variant_options(&options);
-	}
+	player_ui_set_game_variant_options(&options);
 	if (server)
 		network_game_server_change_game_variant(server, &profile);
 	return TRUE;
@@ -6949,8 +6942,7 @@ boolean ui_widget_port_gametype_delete(
 {
 	if ((profile_index & 0xF) != 1 || (profile_index & 0x40000000))
 		return FALSE;
-	playlist_profile_delete(profile_index);
-	return TRUE;
+	return playlist_profile_delete(profile_index);
 }
 
 /* the game's gametype (Server Setup's options' copy), the server's */

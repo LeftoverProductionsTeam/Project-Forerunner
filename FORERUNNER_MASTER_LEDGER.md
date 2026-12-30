@@ -45,6 +45,12 @@ slot after locking left the original bytes intact. Refused publication restored
 the original block. The pending playlist rename rollback fixture also passed
 on Win64. Changes after the second lookup remain outside this check.
 
+Integrated the playlist changes referenced above. The Win64 import fixture
+with a simulated profile boundary skipped both case-colliding names, imported
+the unique entry, then accepted the remaining alias after conflict removal.
+Six Windows units compiled including the selected menu and file changes.
+The installer, linked runtime and interactive Create Game remain unverified.
+
 ## Host checkpoint notifications
 
 Win64 network code compiled. Three native fixtures passed repeated host

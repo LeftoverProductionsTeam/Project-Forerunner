@@ -1123,20 +1123,19 @@ boolean player_ui_save_profile(
 					NUMBEROF(player_ui_globals.edit_profile.current.variant.human_readable_game_description)))
 				{
 					long new_profile_index;
+					/* Save a copy so cleanup and the default flag cannot change
+					 * the user's draft if creation fails. */
+					struct game_variant draft = player_ui_globals.edit_profile.current.variant;
 
 					SET_FLAG(
-						player_ui_globals.edit_profile.current.variant.flags,
+						draft.flags,
 						_variant_is_system_default_bit,
 						FALSE);
-					new_profile_index = playlist_profile_new(
-						0,
-						player_ui_globals.edit_profile.current.variant.human_readable_game_description);
+					new_profile_index = playlist_profile_create_with_options(
+						&draft,
+						&player_ui_edit_options.current);
 					if (new_profile_index != NONE)
 					{
-						playlist_profile_save_with_options(
-							new_profile_index,
-							&player_ui_globals.edit_profile.current.variant,
-							&player_ui_edit_options.current);
 						player_ui_globals.edit_profile_index = new_profile_index;
 						if (saved_game_file_get_path_to_enclosing_directory(
 							new_profile_index,
@@ -1150,6 +1149,7 @@ boolean player_ui_save_profile(
 					else
 					{
 						error(_error_silent, "failed to save renamed profile to disk");
+						return FALSE;
 					}
 				}
 				else
@@ -1157,14 +1157,16 @@ boolean player_ui_save_profile(
 					error(
 						_error_silent,
 						"cannot save over default profiles; must rename and save-as a new profile");
+					return FALSE;
 				}
 			}
 			else
 			{
-				playlist_profile_save_with_options(
+				if (!playlist_profile_save_with_options(
 					player_ui_globals.edit_profile_index,
 					&player_ui_globals.edit_profile.current.variant,
-					&player_ui_edit_options.current);
+					&player_ui_edit_options.current))
+					return FALSE;
 				if (saved_game_file_get_path_to_enclosing_directory(
 					player_ui_globals.edit_profile_index,
 					directory_path))

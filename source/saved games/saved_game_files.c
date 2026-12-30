@@ -1146,16 +1146,17 @@ static boolean saved_game_rename_profile(char const *root, struct enumerated_sav
 	posix_ulong size, bytes = ustrlen(name) * sizeof(*name);
 	int lock;
 	boolean success = FALSE;
+	char const *leaf = file->type == _saved_game_file_type_game_variant ? "blam.lst" : "blam.sav";
 
 	if (!bytes || bytes >= sizeof(previous)) return FALSE;
 	if (XCreateSaveGame(root, name, OPEN_EXISTING, 0, directory, sizeof(directory)) == 0)
 	{
 		/* A completed write may have outlived a failed mapfile refresh. */
-		_snprintf(metadata, sizeof(metadata), "%sblam.sav", directory);
+		_snprintf(metadata, sizeof(metadata), "%s%s", directory, leaf);
 		return !csstrcasecmp(file->path, metadata);
 	}
 	if (XCreateSaveGame(root, file->display_name, OPEN_EXISTING, 0, directory, sizeof(directory))) return FALSE;
-	_snprintf(metadata, sizeof(metadata), "%sblam.sav", directory);
+	_snprintf(metadata, sizeof(metadata), "%s%s", directory, leaf);
 	if (csstrcasecmp(file->path, metadata)) return FALSE;
 	_snprintf(metadata, sizeof(metadata), "%sSaveMeta.xbx", directory);
 	platform_translate_path(metadata, path, sizeof(path));
@@ -1177,7 +1178,7 @@ boolean synchronize_metadata_display_name_with_profile_name(
 	wchar_t *game_display_name)
 {
 	struct enumerated_saved_game_file file;
-	boolean success = TRUE;
+	boolean success = FALSE;
 	long type = SAVED_GAME_FILE_INDEX_TYPE(profile_index);
 	long memory_unit = SAVED_GAME_FILE_INDEX_MEMORY_UNIT(profile_index);
 	long n = SAVED_GAME_FILE_INDEX_FILE_INDEX(profile_index);
@@ -1219,14 +1220,21 @@ boolean synchronize_metadata_display_name_with_profile_name(
 				char save_game_directory[MAXIMUM_FILENAME_LENGTH+1] = {0};
 
 #ifdef NATIVE_ATOMIC_PLAYER_PROFILES
-				if (file.type == _saved_game_file_type_player_profile)
+				if (file.type == _saved_game_file_type_player_profile || file.type == _saved_game_file_type_game_variant)
 				{
+					wchar_t previous[MAXIMUM_SAVED_GAME_NAME_LENGTH];
+					if (file.type != type || file.read_only) return FALSE;
+					ustrncpy(previous, file.display_name, MAXIMUM_SAVED_GAME_NAME_LENGTH - 1);
+					previous[MAXIMUM_SAVED_GAME_NAME_LENGTH - 1] = 0;
 					if (!saved_game_rename_profile(
 						wide_to_ascii(memory_unit_root_path[memory_unit], root_path, sizeof(root_path)),
 						&file, game_display_name)) return FALSE;
 					ustrncpy(file.display_name, game_display_name, MAXIMUM_SAVED_GAME_NAME_LENGTH - 1);
 					file.display_name[MAXIMUM_SAVED_GAME_NAME_LENGTH - 1] = 0;
-					return set_nth_entry_in_mapfile(memory_unit, n, &file);
+					if (set_nth_entry_in_mapfile(memory_unit, n, &file)) return TRUE;
+					if (!saved_game_rename_profile(root_path, &file, previous))
+						error(_error_silent, "could not restore save name after index update failure");
+					return FALSE;
 				}
 #endif
 				if (!XCreateSaveGame(
@@ -1328,6 +1336,7 @@ boolean synchronize_metadata_display_name_with_profile_name(
 				error(_error_silent, "failed to mount memory unit #%d", memory_unit);
 			}
 		}
+		else success = TRUE; /* The display name is unchanged. */
 	}
 	else
 	{

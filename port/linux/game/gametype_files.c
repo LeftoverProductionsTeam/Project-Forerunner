@@ -78,16 +78,11 @@ static char const *folder(
 }
 
 /* a saved gametype's name as a file's (printable ASCII, 11 characters) */
-static boolean profile_title(
-	long profile_index,
-	char *title)
+static boolean printable_title(wchar_t const *name, char *title)
 {
-	wchar_t name[MAX_GAMENAME];
 	long index;
 
 	title[0] = 0;
-	if (profile_index == NONE || !playlist_profile_get_display_name(profile_index, name))
-		return FALSE;
 	/* A truncated or lossy display name could match a different preset. */
 	for (index = 0; index < SERVER_GAMETYPE_TITLE_SIZE - 1 && name[index]; index++)
 	{
@@ -97,6 +92,14 @@ static boolean profile_title(
 	}
 	title[index] = 0;
 	return title[0] != 0 && !name[index];
+}
+
+static boolean profile_title(long profile_index, char *title)
+{
+	wchar_t name[MAX_GAMENAME];
+	title[0] = 0;
+	return profile_index != NONE && playlist_profile_get_display_name(profile_index, name) &&
+		printable_title(name, title);
 }
 
 static boolean titles_match(
@@ -213,45 +216,88 @@ static boolean source_name(const char *title, char *name)
 	return TRUE;
 }
 
-static enum gametype_save_result file_write(
+/* Only round-trip extended modes through a playlist when our editor
+ * explicitly wrote the file. External OpenCE rules stay file-only even
+ * when their keys happen to be a subset of the shared server schema. */
+#define PROFILE_RULES_MARKER "# Forerunner playlist profile"
+#define PROFILE_RULES_HEADER PROFILE_RULES_MARKER "\n"
+#if HALO_SERVER_BUILD
+static boolean profile_rules_owned(char const *text, size_t length)
+{
+	size_t end = sizeof(PROFILE_RULES_MARKER) - 1;
+	if (length <= end || memcmp(text, PROFILE_RULES_MARKER, end))
+		return FALSE;
+	if (text[end] == '\r')
+		end++;
+	return end < length && text[end] == '\n';
+}
+#endif
+static boolean profile_rules_parse(char const *text, size_t length, struct server_gametype *game,
+	char *error, int size)
+{
+	if (!server_gametype_parse(text, length, game, error, size))
+		return FALSE;
+#if HALO_SERVER_BUILD
+	if (server_builtins[game->values[SERVER_GAMETYPE_BASE]].opence &&
+		!profile_rules_owned(text, length))
+	{
+		snprintf(error, size, "external OpenCE rules");
+		return FALSE;
+	}
+#endif
+	return TRUE;
+}
+
+static enum gametype_save_result file_write_locked(
 	struct server_gametype const *gametype,
 	char const *name,
-	const char *legacy)
+	const char *legacy,
+	boolean create_only,
+	int bound_slot)
 {
 	static char text[SERVER_GAMETYPE_TEXT_SIZE];
 	static struct server_gametype check;
 	char error[SERVER_CONFIG_ERROR_SIZE];
 
 	char previous[SERVER_GAMETYPE_TITLE_SIZE], requested[SERVER_GAMETYPE_TITLE_SIZE];
+	int base = gametype->values[SERVER_GAMETYPE_BASE];
+	size_t prefix = base >= 0 && base < server_builtin_count && server_builtins[base].opence ?
+		sizeof(PROFILE_RULES_HEADER) - 1 : 0;
 	int absent;
 	int length = gametype_folder_read_checked(folder(), name, text, sizeof(text), &absent);
 
+	/* Edits and renames keep the authored stem. Refuse a removed or edited
+	 * source even if the replacement still has the original display name. */
+	if (bound_slot != NONE && (absent || length < 0 ||
+		rules_stamp((const unsigned char *)text, length) != gametype_sources[bound_slot].stamp))
+		return GAMETYPE_SAVE_CONFLICT;
 	/* Different titles can normalize to the same stem. Preserve unreadable
 	 * files too, including hand-edited rules with a syntax error. */
 	if (!absent)
 	{
-		if (legacy)
+		if (legacy || create_only)
 			return GAMETYPE_SAVE_CONFLICT;
-		if (length < 0 || !server_gametype_parse(text, (size_t)length, &check, error, sizeof(error)))
+		if (length < 0 || !profile_rules_parse(text, (size_t)length, &check, error, sizeof(error)))
 		{
 			platform_log("game types: preserving unreadable %s.toml", name);
 			return GAMETYPE_SAVE_FAILED;
 		}
 		file_title(&check, name, previous);
 		file_title(gametype, name, requested);
-		if (!titles_match(previous, requested))
+		if (!titles_match(previous, bound_slot == NONE ? requested : gametype_sources[bound_slot].title))
 		{
 			platform_log("game types: %s.toml belongs to %s", name, previous);
 			return GAMETYPE_SAVE_CONFLICT;
 		}
 	}
-	if (server_gametype_format(gametype, name, text, sizeof(text)) < 0 ||
-		!server_gametype_parse(text, strlen(text), &check, error, sizeof(error)))
+	memcpy(text, PROFILE_RULES_HEADER, prefix);
+	if (server_gametype_format(gametype, name, text + prefix, sizeof(text) - prefix) < 0 ||
+		!profile_rules_parse(text, strlen(text), &check, error, sizeof(error)))
 	{
 		platform_log("game types: %s does not make a file the server reads", name);
 		return GAMETYPE_SAVE_FAILED;
 	}
-	if (!(legacy ? gametype_folder_create(folder(), name, text) : gametype_folder_write(folder(), name, text)))
+	if (!((legacy || create_only) ? gametype_folder_create(folder(), name, text) : gametype_folder_write(folder(), name, text)))
 	{
 		platform_log("game types: could not write %s/%s.toml", folder(), name);
 		return GAMETYPE_SAVE_FAILED;
@@ -269,9 +315,35 @@ static enum gametype_save_result file_write(
 		return GAMETYPE_SAVE_FAILED;
 	}
 	file_title(gametype, name, requested);
+	if (bound_slot != NONE)
+		snprintf(gametype_sources[bound_slot].title, sizeof(gametype_sources[bound_slot].title), "%s", requested);
 	source_remember(requested, name, text, (int)strlen(text));
 	platform_log("game types: saved %s.toml", name);
 	return GAMETYPE_SAVE_OK;
+}
+
+static enum gametype_save_result file_write(
+	struct server_gametype const *gametype,
+	char const *name,
+	const char *legacy,
+	boolean create_only,
+	int bound_slot)
+{
+	/* Create-only writes already use exclusive publication. Serialize
+	 * bound edits from the final source check through replacement. */
+#ifdef _WIN32
+	if (bound_slot != NONE)
+	{
+		int lock = gametype_folder_lock(folder());
+		enum gametype_save_result result;
+		if (lock < 0)
+			return GAMETYPE_SAVE_CONFLICT;
+		result = file_write_locked(gametype, name, legacy, create_only, bound_slot);
+		gametype_folder_unlock(lock);
+		return result;
+	}
+#endif
+	return file_write_locked(gametype, name, legacy, create_only, bound_slot);
 }
 
 /* a game type's variant and PC options, its name its own */
@@ -305,25 +377,14 @@ static long profile_write(
 	long profile_index = gametype_files_profile_find(title);
 
 	gametype_build(gametype, title, &variant, &options);
-	if (profile_index == NONE)
-	{
-		wchar_t name[SERVER_GAMETYPE_TITLE_SIZE];
-		long index;
-
-		for (index = 0; title[index] && index < SERVER_GAMETYPE_TITLE_SIZE - 1; index++)
-			name[index] = (wchar_t)(unsigned char)title[index];
-		name[index] = 0;
-		profile_index = playlist_profile_new(0, name);
-		if (profile_index == NONE)
-		{
-			platform_log("game types: could not make a saved gametype named %s (another saved game has the name?)",
-				title);
-			return NONE;
-		}
-	}
 	gametype_files_importing = TRUE;
-	playlist_profile_save_with_options(profile_index, &variant, &options);
+	if (profile_index == NONE)
+		profile_index = playlist_profile_create_with_options(&variant, &options);
+	else if (!playlist_profile_save_with_options(profile_index, &variant, &options))
+		profile_index = NONE;
 	gametype_files_importing = FALSE;
+	if (profile_index == NONE)
+		platform_log("game types: could not save %s. Check name conflicts, free space and profile permissions.", title);
 	return profile_index;
 }
 
@@ -385,15 +446,21 @@ long gametype_files_profile_find(
 	return NONE;
 }
 
-enum gametype_save_result gametype_files_save(struct server_gametype const *gametype)
+enum gametype_save_result gametype_files_save(struct server_gametype const *gametype, char const *original_title)
 {
 	char file_name[GAMETYPE_FOLDER_NAME_SIZE];
 	char title[SERVER_GAMETYPE_TITLE_SIZE];
 	enum gametype_save_result result;
 
-	if (!source_name(gametype->title, file_name))
+	/* A new title is Save As. Never adopt another preset's source binding
+	 * or overwrite an unimported file that normalizes to the same stem. */
+	boolean creating = !original_title || !titles_match(original_title, gametype->title);
+	int slot = source_slot(gametype->title);
+	boolean bound = slot != NONE && gametype_sources[slot].stem[0];
+	if ((creating && (bound || gametype_files_profile_find(gametype->title) != NONE)) ||
+		!source_name(gametype->title, file_name))
 		return GAMETYPE_SAVE_CONFLICT;
-	result = file_write(gametype, file_name, NULL);
+	result = file_write(gametype, file_name, NULL, !bound, bound ? slot : NONE);
 	if (result != GAMETYPE_SAVE_OK)
 		return result;
 	/* A committed file can be imported again if the profile list is full. */
@@ -401,8 +468,17 @@ enum gametype_save_result gametype_files_save(struct server_gametype const *game
 	return profile_write(gametype, title) == NONE ? GAMETYPE_SAVE_FILE_ONLY : GAMETYPE_SAVE_OK;
 }
 
-void gametype_files_profile_saved(
-	long profile_index,
+boolean gametype_files_profile_writable(long profile_index)
+{
+	char title[SERVER_GAMETYPE_TITLE_SIZE];
+	char name[GAMETYPE_FOLDER_NAME_SIZE];
+	if (gametype_files_importing || !profile_title(profile_index, title))
+		return TRUE;
+	return source_name(title, name);
+}
+
+boolean gametype_files_profile_saved(
+	long profile_index, wchar_t const *previous,
 	struct game_variant const *variant,
 	struct game_variant_options const *options)
 {
@@ -410,45 +486,85 @@ void gametype_files_profile_saved(
 	char title[SERVER_GAMETYPE_TITLE_SIZE];
 	char name[GAMETYPE_FOLDER_NAME_SIZE];
 
-	if (gametype_files_importing || ((unsigned long)profile_index & READ_ONLY_BIT) ||
-		!profile_title(profile_index, title))
-	{
-		return;
-	}
+	char original[SERVER_GAMETYPE_TITLE_SIZE];
+	if (gametype_files_importing || ((unsigned long)profile_index & READ_ONLY_BIT))
+		return TRUE;
+	int prior = printable_title(previous, original) ? source_slot(original) : NONE;
+	boolean tracked = prior != NONE && gametype_sources[prior].stem[0];
+	if (!profile_title(profile_index, title))
+		return !tracked;
 	server_gametype_variant_capture(variant, options, title, &gametype);
-	if (source_name(title, name))
-		file_write(&gametype, name, NULL);
+	int slot = source_slot(title);
+	boolean bound = slot != NONE && gametype_sources[slot].stem[0];
+	if (bound && slot != prior)
+		return FALSE;
+	if (tracked)
+	{
+		if (!source_name(original, name))
+			return FALSE;
+		return file_write(&gametype, name, NULL, FALSE, prior) == GAMETYPE_SAVE_OK;
+	}
+	/* A native-only legacy profile may have no writable mirror. Never
+	 * adopt an unimported file just because its title happens to match. */
+	if (!source_name(title, name))
+		return FALSE;
+	enum gametype_save_result saved = file_write(&gametype, name, NULL, TRUE, NONE);
+	return saved == GAMETYPE_SAVE_OK || saved == GAMETYPE_SAVE_FAILED;
 }
 
-void gametype_files_profile_deleted(
-	long profile_index)
+static boolean delete_bound_profile(long profile_index, char const *title, int slot)
 {
+	char name[GAMETYPE_FOLDER_NAME_SIZE];
 	static char text[GAMETYPE_FOLDER_TEXT_SIZE];
 	struct server_gametype gametype;
-	char title[SERVER_GAMETYPE_TITLE_SIZE];
-	char shown[SERVER_GAMETYPE_TITLE_SIZE];
-	char name[GAMETYPE_FOLDER_NAME_SIZE];
-	char error[SERVER_CONFIG_ERROR_SIZE];
-	int length;
-
-	if (((unsigned long)profile_index & READ_ONLY_BIT) || !profile_title(profile_index, title))
-		return;
+	char shown[SERVER_GAMETYPE_TITLE_SIZE], error[SERVER_CONFIG_ERROR_SIZE];
 	if (!source_name(title, name))
-		return;
-	length = gametype_folder_read(folder(), name, text, sizeof(text));
-	/* (only the file of this gametype: another name can make the same
-	file's) */
-	if (length < 0 || !server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
-		return;
+		return FALSE;
+	int length = gametype_folder_read(folder(), name, text, sizeof(text));
+	if (length < 0 || !profile_rules_parse(text, (size_t)length, &gametype, error, sizeof(error)))
+		return FALSE;
 	file_title(&gametype, name, shown);
-	if (titles_match(shown, title) && gametype_folder_remove(folder(), name))
-	{
-		int i = source_slot(title);
+	if (!titles_match(shown, title) || !delete_enumerated_saved_game_file(profile_index))
+		return FALSE;
 
-		if (i != NONE)
-			memset(&gametype_sources[i], 0, sizeof(gametype_sources[i]));
-		platform_log("game types: deleted %s.toml", name);
+	/* Deletion can renumber the native list. Use the captured title and
+	 * check the source stamp again before removing its companion. */
+	if (!source_name(title, name) || !gametype_folder_remove(folder(), name))
+	{
+		platform_log("game types: kept %s.toml after native deletion; reload the preset list", name);
+		return FALSE;
 	}
+	memset(&gametype_sources[slot], 0, sizeof(gametype_sources[slot]));
+	platform_log("game types: deleted %s.toml", name);
+	return TRUE;
+}
+
+boolean gametype_files_profile_delete(
+	long profile_index)
+{
+	char title[SERVER_GAMETYPE_TITLE_SIZE];
+	int slot;
+
+	if ((unsigned long)profile_index & READ_ONLY_BIT)
+		return FALSE;
+	/* Only remove an explicitly bound companion. A derived filename can
+	 * belong to a different preset or a file added since the last import. */
+	slot = profile_title(profile_index, title) ? source_slot(title) : NONE;
+	if (slot == NONE || !gametype_sources[slot].stem[0])
+		return delete_enumerated_saved_game_file(profile_index);
+#ifdef _WIN32
+	{
+		int lock = gametype_folder_lock(folder());
+		boolean removed;
+		if (lock < 0)
+			return FALSE;
+		removed = delete_bound_profile(profile_index, title, slot);
+		gametype_folder_unlock(lock);
+		return removed;
+	}
+#else
+	return delete_bound_profile(profile_index, title, slot);
+#endif
 }
 
 /* Legacy game type files adapted from ChupathingyCE d2c55e9ea6 (Milenko). */
@@ -572,7 +688,7 @@ static void blam_import(
 			platform_log("game types: %s/blam.lst is not read: nine game types have its name", names[index]);
 			continue;
 		}
-		if (file_write(&gametype, name, line) != GAMETYPE_SAVE_OK)
+		if (file_write(&gametype, name, line, TRUE, NONE) != GAMETYPE_SAVE_OK)
 			continue;
 		profile_write(&gametype, gametype.title);
 		platform_log("game types: %s/blam.lst is %s.toml (%s)%s%s", names[index], name, gametype.title,
@@ -585,6 +701,10 @@ void gametype_files_import(
 {
 	static char names[MAXIMUM_GAMETYPES][GAMETYPE_FOLDER_NAME_SIZE];
 	static char text[GAMETYPE_FOLDER_TEXT_SIZE];
+	/* Resolve all display-name collisions before writing even the first
+	 * profile. Retain parsed rules so this still reads each file once. */
+	static struct server_gametype candidates[MAXIMUM_GAMETYPES];
+	int slots[MAXIMUM_GAMETYPES];
 	int count = gametype_folder_list(folder(), names, MAXIMUM_GAMETYPES);
 	int index;
 
@@ -596,12 +716,12 @@ void gametype_files_import(
 		char error[SERVER_CONFIG_ERROR_SIZE];
 		char title[SERVER_GAMETYPE_TITLE_SIZE];
 		int length = gametype_folder_read(folder(), names[index], text, sizeof(text));
-		long profile_index;
+		slots[index] = NONE;
 
-		if (length < 0 || !server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
+		if (length < 0 || !profile_rules_parse(text, (size_t)length, &gametype, error, sizeof(error)))
 		{
 #if HALO_SERVER_BUILD
-			/* Legacy playlist serialization loses OpenCE-only rules. Keep the
+			/* Legacy playlist serialization loses dedicated-only rules. Keep the
 			 * authored file intact and leave matching saved profiles alone. */
 			if (length >= 0)
 			{
@@ -618,7 +738,7 @@ void gametype_files_import(
 					opence_files[opence_count].variant = variant;
 					opence_files[opence_count].options = options;
 					opence_count++;
-					platform_log("game types: %s.toml available as file:%s (OpenCE rules, file only)",
+					platform_log("game types: %s.toml available as file:%s (dedicated rules, file only)",
 						names[index], names[index]);
 					continue;
 				}
@@ -629,6 +749,23 @@ void gametype_files_import(
 		}
 		file_title(&gametype, names[index], title);
 		source_remember(title, names[index], text, length);
+		slots[index] = source_slot(title);
+		candidates[index] = gametype;
+	}
+	for (index = 0; index < count; index++)
+	{
+		int slot = slots[index];
+		long profile_index;
+		const char *title;
+		if (slot == NONE)
+			continue;
+		title = gametype_sources[slot].title;
+		if (gametype_sources[slot].ambiguous)
+		{
+			platform_log("game types: skipped %s.toml. Give each file named %s a unique display name.",
+				names[index], title);
+			continue;
+		}
 		profile_index = gametype_files_profile_find(title);
 		if (profile_index != NONE)
 		{
@@ -639,16 +776,15 @@ void gametype_files_import(
 			/* (the same game: left as it is. Both as a file of the game
 			they make holds them: a file may give a setting its base's
 			value) */
-			if (!playlist_profile_get(profile_index, &variant))
+			if (!playlist_profile_get_with_options(profile_index, &variant, &options))
 				continue;
-			playlist_profile_get_options(profile_index, &options);
 			server_gametype_variant_capture(&variant, &options, title, &saved);
-			gametype_build(&gametype, title, &variant, &options);
+			gametype_build(&candidates[index], title, &variant, &options);
 			server_gametype_variant_capture(&variant, &options, title, &filed);
 			if (gametypes_same(&saved, &filed))
 				continue;
 		}
-		if (profile_write(&gametype, title) != NONE)
+		if (profile_write(&candidates[index], title) != NONE)
 			platform_log("game types: %s.toml is the saved gametype %s", names[index], title);
 	}
 	/* Reserve the titles of existing TOML files before assigning new names.
@@ -704,14 +840,14 @@ boolean gametype_files_read_game(
 			"missing, unreadable or too large");
 		return FALSE;
 	}
-	if (!server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
+	if (!profile_rules_parse(text, (size_t)length, &gametype, error, sizeof(error)))
 	{
 #if HALO_SERVER_BUILD
 		char why[SERVER_CONFIG_ERROR_SIZE];
 		snprintf(title, sizeof(title), "%s", canonical);
 		if (!server_gametype_opence_text(text, length, variant, options, title, sizeof(title), why, sizeof(why)))
 		{
-			platform_log("game types: %s.toml is not read: %s (OpenCE: %s)", canonical, error, why);
+			platform_log("game types: %s.toml is not read: %s (dedicated rules: %s)", canonical, error, why);
 			return FALSE;
 		}
 		gametype_title(variant, title);

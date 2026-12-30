@@ -210,13 +210,16 @@ def import_menu(tmp_path_factory):
         pytest.skip("no C compiler")
     source = GAMETYPE_FILES.read_text(encoding="utf-8")
     code = "\n".join(function(source, name) for name in
-                     ("profile_title", "titles_match", "file_title", "gametype_files_name"))
+                     ("printable_title", "profile_title", "titles_match", "file_title", "gametype_files_name"))
     code += "\n" + source[source.index("/* The display name can differ"):source.index("static void gametype_build(")]
     code += "\n" + function(source, "gametype_files_save")
-    code += "\n" + function(source, "gametype_files_profile_deleted")
+    code += "\n" + function(source, "delete_bound_profile")
+    code += "\n" + function(source, "gametype_files_profile_delete")
     assert "source_remember(title, names[index], text, length);" in function(source, "gametype_files_import")
     code += "\n" + source[source.index("#define BLAM_NAME_CUT"):source.index("void gametype_files_import(")]
     code += "\n" + function(source, "gametype_build")
+    code += "\n" + function(source, "gametypes_same")
+    code += "\n" + function(source, "gametype_files_import")
     code += "\n" + function(source, "gametype_files_read_game")
     menu = GAMETYPE_FILES.with_name("menu_functions.c").read_text(encoding="utf-8", errors="surrogateescape")
     code += "\n" + function(menu, "gametype_choose_file")
@@ -271,6 +274,7 @@ static int mark(const char *folder, const char *line)
 }
 #define gametype_folder_blam_mark mark
 #define platform_log printf
+#define delete_enumerated_saved_game_file(index) ((index) == 2)
 #include <limits.h>
 static struct { const char *map_list, *variant_name; short map_count; } network_test;
 long gametype_files_profile_find(const char *title) { return !strcmp(title, "Arena 2") ? 1 : NONE; }
@@ -283,7 +287,9 @@ static long profile_write(const struct server_gametype *game, const char *title)
 }
 /* Exercise selection against the real folder and parser. Only the
  * catalog lookup and final player UI write are replaced here. */
-static int applied, score, entry;
+static int applied, score, entry, opence_count;
+#define playlist_profile_get_with_options(i,v,o) FALSE
+#define server_gametype_variant_capture(v,o,t,g) memset(g, 0, sizeof(*(g)))
 const char *gametype_files_opence_stem(long index) { return index == 0 ? "riders" : NULL; }
 static boolean ui_widget_port_game_variant_set(struct game_variant *variant,
                                                const struct game_variant_options *options)
@@ -299,7 +305,10 @@ int main(int argc, char **argv)
     assert(argc == 3);
     root = argv[1];
     mode = argv[2];
-    if (!strcmp(mode, "reload")) {
+    if (!strcmp(mode, "import")) {
+        gametype_files_import();
+        assert(opence_count == 0);
+    } else if (!strcmp(mode, "reload")) {
         assert(gametype_choose_file(0));
         assert(applied == 1 && score == 37 && entry);
         assert(gametype_folder_write(root, "riders", "base = ["));
@@ -348,11 +357,12 @@ int main(int argc, char **argv)
         if (!strcmp(mode, "alias-conflict"))
             source_remember(game.title, "other", text, length);
         if (!strcmp(mode, "alias-save")) {
+            assert(gametype_files_save(&game, "Different") == GAMETYPE_SAVE_CONFLICT);
             game.values[SERVER_GAMETYPE_SCORE_LIMIT] = 33;
-            assert(gametype_files_save(&game) == GAMETYPE_SAVE_OK);
+            assert(gametype_files_save(&game, game.title) == GAMETYPE_SAVE_OK);
         } else {
-            if (strcmp(mode, "alias-delete")) assert(gametype_files_save(&game) == GAMETYPE_SAVE_CONFLICT);
-            gametype_files_profile_deleted(2);
+            if (strcmp(mode, "alias-delete")) assert(gametype_files_save(&game, game.title) == GAMETYPE_SAVE_CONFLICT);
+            assert(!!gametype_files_profile_delete(2) == !strcmp(mode, "alias-delete"));
         }
     } else {
         blam_import();
@@ -380,6 +390,18 @@ int main(int argc, char **argv)
         return result.stdout
 
     return run
+
+
+def test_duplicate_titles_never_overwrite_profiles(import_menu, tmp_path):
+    originals = {"first": "Alias", "second": "ALIAS", "third": "Unique"}
+    for stem, title in originals.items():
+        (tmp_path / (stem + ".toml")).write_text(f'base = "slayer"\nname = "{title}"\n')
+    output = import_menu(tmp_path, "import")
+    assert output.count("profile: ") == 1 and "profile: Unique" in output
+    assert output.count("unique display name") == 2
+    (tmp_path / "second.toml").unlink()
+    output = import_menu(tmp_path, "import")
+    assert output.count("profile: ") == 2 and "profile: Alias" in output
 
 
 def test_file_launch_canonical_stem_and_authored_title(import_menu, tmp_path):

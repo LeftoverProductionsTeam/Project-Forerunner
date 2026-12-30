@@ -5811,7 +5811,7 @@ short network_game_client_get_seconds_to_game_start(void *client);
 boolean network_player_is_valid(struct network_player *player);
 boolean playlist_profile_get(long index, struct game_variant *variant);
 boolean playlist_profile_get_display_name(long index, wchar_t *name);
-boolean playlist_profile_get_options(long index, struct game_variant_options *options);
+boolean playlist_profile_get_with_options(long index, struct game_variant *variant, struct game_variant_options *options);
 boolean input_get_key(struct key_stroke *key);
 boolean game_engine_running(void);
 void game_engine_end_game(void);
@@ -6731,7 +6731,7 @@ static short gametype_bank(long profile_index)
 
 	if (!((unsigned long)profile_index & PLAYLIST_READ_ONLY_BIT))
 		return GAMETYPE_BANK_CUSTOM;
-	if (playlist_profile_get(profile_index, &variant) && playlist_profile_get_options(profile_index, &options) &&
+	if (playlist_profile_get_with_options(profile_index, &variant, &options) &&
 		game_modes_variant_is_opence(&variant, &options))
 	{
 		return GAMETYPE_BANK_OPENCE;
@@ -6787,25 +6787,6 @@ static void gametype_variant_rules_text(struct game_variant variant, struct game
 	text[size - 1] = 0;
 }
 
-static boolean gametype_profile_preview(long profile_index, struct game_variant *variant, struct game_variant_options *options)
-{
-	if (!playlist_profile_get(profile_index, variant))
-		return FALSE;
-	if (!playlist_profile_get_options(profile_index, options))
-		game_variant_options_default(variant, options);
-	return TRUE;
-}
-
-static void gametype_rules_text(long profile_index, wchar_t *text, short size)
-{
-	struct game_variant variant;
-	struct game_variant_options options;
-
-	text[0] = 0;
-	if (gametype_profile_preview(profile_index, &variant, &options))
-		gametype_variant_rules_text(variant, options, text, size);
-}
-
 #ifdef HALO_GAME_BROWSER
 static boolean gametype_choose_file(long index)
 {
@@ -6834,7 +6815,7 @@ static boolean gametype_list_initialize(struct widget_instance *list)
 			struct game_variant_options options;
 
 			if (((unsigned long)profile & PLAYLIST_READ_ONLY_BIT) &&
-				playlist_profile_get(profile, &variant) && playlist_profile_get_options(profile, &options))
+				playlist_profile_get_with_options(profile, &variant, &options))
 			{
 				short mode = game_modes_variant_mode(&variant, &options);
 				if (mode == _game_mode_infection)
@@ -6962,7 +6943,7 @@ static void gametype_list_update(struct widget_instance *list)
 			preview = gametype_files_opence_preview(chosen - multiplayer.bank_profiles, &variant, &options);
 		else
 #endif
-			preview = gametype_profile_preview(multiplayer.gametypes[multiplayer.bank[chosen]], &variant, &options);
+			preview = playlist_profile_get_with_options(multiplayer.gametypes[multiplayer.bank[chosen]], &variant, &options);
 		if (preview)
 		{
 			long engine = PIN(variant.game_engine_index, 0, (long)NUMBEROF(engine_names) - 1);
@@ -12725,6 +12706,7 @@ static void gametype_edit_list_update(struct widget_instance *list)
 	if (gametype_edit.chosen < gametype_edit.count)
 	{
 		long profile_index = gametype_edit.gametypes[gametype_edit.chosen];
+		struct game_variant_options options;
 		struct game_variant variant;
 		wchar_t text[ROW_TEXT_LENGTH * 2];
 
@@ -12732,7 +12714,7 @@ static void gametype_edit_list_update(struct widget_instance *list)
 			((unsigned long)profile_index & PLAYLIST_READ_ONLY_BIT) != 0);
 		gametype_display_name(profile_index, text);
 		text_set(named(description, "gametype_right_name", 0), text);
-		if (playlist_profile_get(profile_index, &variant))
+		if (playlist_profile_get_with_options(profile_index, &variant, &options))
 		{
 			long engine = PIN(variant.game_engine_index, 0, (long)NUMBEROF(engine_names) - 1);
 
@@ -12741,7 +12723,7 @@ static void gametype_edit_list_update(struct widget_instance *list)
 			if ((widget = named(description, "gametype_right_pic", 0)) != NULL)
 				widget->animation.current_frame_index = (short)(engine == game_engine_bomb ? game_engine_oddball :
 					engine <= 5 ? engine : 0);
-			gametype_rules_text(profile_index, text, NUMBEROF(text));
+			gametype_variant_rules_text(variant, options, text, NUMBEROF(text));
 			text_set(named(description, "gametype_right_data", 0), text);
 		}
 	}
@@ -13111,6 +13093,7 @@ static struct
 	/* the game type being edited, and its base's values */
 	boolean editing;
 	struct server_gametype gametype;
+	char original_title[SERVER_GAMETYPE_TITLE_SIZE];
 	int base_cached;
 	struct game_variant base_variant;
 	struct game_variant_options base_options;
@@ -14066,6 +14049,7 @@ static void host_edit_begin(void)
 	if (host_title_built_in(title))
 		title[0] = 0;
 	server_gametype_variant_capture(&variant, &options, title, &host_setup.gametype);
+	snprintf(host_setup.original_title, sizeof(host_setup.original_title), "%s", title);
 	host_setup.base_cached = 0;
 	host_setup.editing = TRUE;
 }
@@ -14128,7 +14112,7 @@ static boolean host_edit_save(struct widget_instance *widget, boolean *widget_de
 		host_message(L"A built-in game type has that name.");
 		return FALSE;
 	}
-	switch (gametype_files_save(&host_setup.gametype))
+	switch (gametype_files_save(&host_setup.gametype, host_setup.original_title))
 	{
 	case GAMETYPE_SAVE_OK:
 		break;
@@ -14136,6 +14120,7 @@ static boolean host_edit_save(struct widget_instance *widget, boolean *widget_de
 		host_message(L"Rules conflict. Reload or use a new name.");
 		return FALSE;
 	case GAMETYPE_SAVE_FILE_ONLY:
+		snprintf(host_setup.original_title, sizeof(host_setup.original_title), "%s", host_setup.gametype.title);
 		host_message(L"Rules saved. Check game type slots and retry.");
 		return FALSE;
 	default:

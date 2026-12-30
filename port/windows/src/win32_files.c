@@ -184,6 +184,11 @@ int posix_config_publish(const char *path, const char *text, posix_ulong size, i
 	return publish_whole(path, text, size, create_only, CP_UTF8);
 }
 
+int posix_cache_create(const char *path, const void *data, posix_ulong size)
+{
+	return publish_whole(path, data, size, 1, CP_ACP);
+}
+
 int posix_cache_publish(const char *path, const void *data, posix_ulong size)
 {
 	return publish_whole(path, data, size, 0, CP_ACP);

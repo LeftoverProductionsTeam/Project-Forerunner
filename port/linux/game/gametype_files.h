@@ -27,7 +27,7 @@ enum gametype_save_result
 	GAMETYPE_SAVE_FILE_ONLY
 };
 
-enum gametype_save_result gametype_files_save(struct server_gametype const *gametype);
+enum gametype_save_result gametype_files_save(struct server_gametype const *gametype, char const *original_title);
 
 /* Resolve a saved rules file with the same parser used by the game list. */
 boolean gametype_files_read_game(char const *name, struct game_variant *variant, struct game_variant_options *options);
@@ -45,9 +45,10 @@ long gametype_files_profile_find(char const *title);
 
 /* playlist_profile.c's: a saved gametype written (its file written to
 match), and one about to be deleted (its file deleted) */
-void gametype_files_profile_saved(long profile_index, struct game_variant const *variant,
+boolean gametype_files_profile_writable(long profile_index);
+boolean gametype_files_profile_saved(long profile_index, wchar_t const *previous, struct game_variant const *variant,
 	struct game_variant_options const *options);
-void gametype_files_profile_deleted(long profile_index);
+boolean gametype_files_profile_delete(long profile_index);
 
 /* the folder's files that no saved gametype has, or that were changed by
 hand, made saved gametypes as the menus load. Extended OpenCE modes

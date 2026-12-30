@@ -31,6 +31,12 @@ enum
 };
 
 /* whether name is a game type file's name */
+#ifdef _WIN32
+/* Nonblocking, shared by desktop preset editors. */
+int gametype_folder_lock(const char *folder);
+void gametype_folder_unlock(int lock);
+#endif
+
 int gametype_folder_name_valid(const char *name);
 
 /* the names of the folder's game type files (those with a valid name),

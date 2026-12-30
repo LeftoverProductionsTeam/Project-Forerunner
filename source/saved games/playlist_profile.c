@@ -190,10 +190,11 @@ static void playlist_profile_create_default_profiles_on_disk(
 	void);
 static boolean playlist_profile_read(
 	long playlist_profile_index,
-	struct game_variant *variant);
+	struct game_variant *variant,
+	struct game_variant_options *options);
 static unsigned long __stdcall playlist_profile_write_thread_proc(
 	void *input);
-static void playlist_profile_write(
+static boolean playlist_profile_write(
 	long playlist_profile_index,
 	struct game_variant *variant);
 static boolean playlist_profile_read_block(
@@ -332,24 +333,18 @@ void playlist_profiles_dispose(
 	return;
 }
 
-void playlist_profile_delete(
+boolean playlist_profile_delete(
 	long playlist_profile_index)
 {
+	if (!TEST_FLAG(playlist_profile_index, _saved_game_file_index_valid_bit) ||
+		TEST_FLAG(playlist_profile_index, _saved_game_file_index_read_only_bit) ||
+		saved_game_file_get_type(playlist_profile_index) != _saved_game_file_type_game_variant)
+		return FALSE;
 #ifdef HALO_GAME_BROWSER
-	/* port: its game type file goes with it (gametype_files.c) */
-	if (playlist_profile_index != NONE)
-		gametype_files_profile_deleted(playlist_profile_index);
+	return gametype_files_profile_delete(playlist_profile_index);
+#else
+	return delete_enumerated_saved_game_file(playlist_profile_index);
 #endif
-	if (playlist_profile_index != NONE &&
-		!delete_enumerated_saved_game_file(playlist_profile_index))
-	{
-		error(
-			_error_silent,
-			"playlist_profile_delete() failed (profile index= #0x%lX)",
-			playlist_profile_index);
-	}
-
-	return;
 }
 
 word playlist_profile_number_of_default_profiles_on_disk(
@@ -416,17 +411,19 @@ long playlist_profile_new(
 				PLAYLIST_PROFILE_CHECKSUM_DATA_SIZE,
 				(XCALCSIG_SIGNATURE *)(block + PLAYLIST_PROFILE_CHECKSUM_DATA_SIZE));
 
-			if (!file_set_position(&file, 0) ||
-				!file_write(&file, sizeof(block), block))
+			/* Close with the original index before rolling back the placeholder,
+			 * including when seeking or writing failed. */
+			boolean initialized = file_set_position(&file, 0) &&
+				file_write(&file, sizeof(block), block);
+			if (!saved_game_file_close(&file, playlist_profile_index) || !initialized)
 			{
 				error(
 					_error_silent,
 					"failed to initialize newly created playlist profile");
-				delete_enumerated_saved_game_file(playlist_profile_index);
+				if (!delete_enumerated_saved_game_file(playlist_profile_index))
+					error(_error_silent, "failed to remove incomplete playlist profile");
 				playlist_profile_index = NONE;
 			}
-
-			saved_game_file_close(&file, playlist_profile_index);
 		}
 		else
 		{
@@ -557,6 +554,14 @@ boolean playlist_profile_get(
 	long playlist_profile_index,
 	struct game_variant *variant)
 {
+	return playlist_profile_get_with_options(playlist_profile_index, variant, NULL);
+}
+
+boolean playlist_profile_get_with_options(
+	long playlist_profile_index,
+	struct game_variant *variant,
+	struct game_variant_options *options)
+{
 	boolean success = FALSE;
 
 	match_assert(
@@ -570,7 +575,7 @@ boolean playlist_profile_get(
 	}
 	else
 	{
-		success = playlist_profile_read(playlist_profile_index, variant);
+		success = playlist_profile_read(playlist_profile_index, variant, options);
 	}
 
 	return success;
@@ -613,7 +618,7 @@ boolean playlist_profile_get_options(
 }
 
 /* port: a gametype saved with its PC options */
-void playlist_profile_save_with_options(
+boolean playlist_profile_save_with_options(
 	long playlist_profile_index,
 	struct game_variant *variant,
 	struct game_variant_options const *options)
@@ -636,16 +641,31 @@ void playlist_profile_save_with_options(
 			dispose_thread(playlist_profile_globals.thread);
 			playlist_profile_globals.thread = NULL;
 		}
-		playlist_profile_write_options = *options;
-		playlist_profile_write(playlist_profile_index, variant);
 #ifdef HALO_GAME_BROWSER
-		/* port: and its game type file, the dedicated server's format
-		(gametype_files.c) */
-		gametype_files_profile_saved(playlist_profile_index, variant, options);
+		if (!gametype_files_profile_writable(playlist_profile_index))
+			return FALSE;
 #endif
+		playlist_profile_write_options = *options;
+		return playlist_profile_write(playlist_profile_index, variant);
 	}
 
-	return;
+	return FALSE;
+}
+
+long playlist_profile_create_with_options(
+	struct game_variant *variant,
+	struct game_variant_options const *options)
+{
+	long index = playlist_profile_new(0, variant->human_readable_game_description);
+	if (index != NONE && !playlist_profile_save_with_options(index, variant, options))
+	{
+		/* Only the CREATE_NEW placeholder belongs to this attempt. Do not
+		 * use playlist_profile_delete: the imported TOML belongs to the user. */
+		if (!delete_enumerated_saved_game_file(index))
+			error(_error_silent, "could not remove incomplete new gametype");
+		return NONE;
+	}
+	return index;
 }
 
 /* ---------- private code */
@@ -798,12 +818,14 @@ static void playlist_profile_create_default_profiles_on_disk(
 
 static boolean playlist_profile_read(
 	long playlist_profile_index,
-	struct game_variant *variant)
+	struct game_variant *variant,
+	struct game_variant_options *options)
 {
 	byte block[SAVED_GAME_FILE_BLOCK_SIZE];
 	struct file_reference file;
 	struct game_variant temporary;
 	struct game_variant default_variant;
+	boolean options_loaded = FALSE;
 	XCALCSIG_SIGNATURE checksum;
 	boolean success = FALSE;
 
@@ -847,6 +869,8 @@ static boolean playlist_profile_read(
 							block,
 							sizeof(struct game_variant));
 						playlist_profile_loaded(variant);
+						if (options)
+							options_loaded = playlist_profile_options_from_block(block, options);
 					}
 					else
 					{
@@ -912,14 +936,38 @@ static boolean playlist_profile_read(
 		success = TRUE;
 	}
 
+	/* Legacy and recovered profiles inherit the variant actually returned. */
+	if (success && options && !options_loaded)
+		game_variant_options_default(variant, options);
 	return success;
 }
+
+#ifdef HALO_GAME_BROWSER
+static boolean playlist_profile_publish(void *input)
+{
+	struct playlist_profile_write_request *request = input;
+	wchar_t previous[MAX_GAMENAME];
+	wchar_t *name = request->variant.human_readable_game_description;
+	long index = request->playlist_profile_index;
+
+	/* The native block is still locked. Never export a failed rename
+	 * under the prior title. A rejected companion also rolls back the name. */
+	if (!name[0] || !playlist_profile_get_display_name(index, previous)) return FALSE;
+	if (ustrcmp(previous, name) && !synchronize_metadata_display_name_with_profile_name(index, name))
+		return FALSE;
+	if (gametype_files_profile_saved(index, previous, &request->variant, &playlist_profile_write_options))
+		return TRUE;
+	if (ustrcmp(previous, name) && !synchronize_metadata_display_name_with_profile_name(index, previous))
+		error(_error_silent, "failed to restore playlist title after companion rejection");
+	return FALSE;
+}
+#endif
 
 static unsigned long __stdcall playlist_profile_write_thread_proc(
 	void *input)
 {
 	struct playlist_profile_write_request *request = input;
-	struct file_reference file;
+	boolean written = FALSE;
 	byte block[SAVED_GAME_FILE_BLOCK_SIZE];
 
 	match_assert(
@@ -934,55 +982,31 @@ static unsigned long __stdcall playlist_profile_write_thread_proc(
 	if (saved_game_files_take_mutex())
 	{
 		long playlist_profile_index = request->playlist_profile_index;
-		boolean failed = FALSE;
 		struct game_variant *variant = &request->variant;
 
-		if (saved_game_file_open(&file, playlist_profile_index))
-		{
-			/* port: the block cleared (the Xbox game wrote its stack's bytes
-			after the signature), and the PC options after it */
-			csmemset(block, 0, sizeof(block));
-			csmemcpy(
-				block,
-				variant,
-				sizeof(struct game_variant));
-			saved_game_file_generate_checksum(
-				block,
-				sizeof(struct game_variant),
-				(struct _XCALCSIG_SIGNATURE *)(block + sizeof(struct game_variant)));
-			playlist_profile_options_to_block(block, &playlist_profile_write_options);
+		/* port: the block cleared (the Xbox game wrote its stack's bytes
+		after the signature), and the PC options after it */
+		csmemset(block, 0, sizeof(block));
+		csmemcpy(
+			block,
+			variant,
+			sizeof(struct game_variant));
+		saved_game_file_generate_checksum(
+			block,
+			sizeof(struct game_variant),
+			(struct _XCALCSIG_SIGNATURE *)(block + sizeof(struct game_variant)));
+		playlist_profile_options_to_block(block, &playlist_profile_write_options);
 
-			if (!file_set_position(&file, 0) ||
-				!file_write(&file, sizeof(block), block))
-			{
-				error(
-					_error_silent,
-					"failed to write playlist profile to file");
-				failed = TRUE;
-			}
-
-			if (saved_game_file_close(&file, playlist_profile_index) &&
-				!synchronize_metadata_display_name_with_profile_name(
-					playlist_profile_index,
-					(wchar_t *)variant))
-			{
-				error(
-					_error_silent,
-					"metadata name may not match game display name");
-			}
-
-		}
-		else
-		{
-			error(
-				_error_silent,
-				"failed to open playlist profile file");
-		}
-
-		if (failed)
-		{
-			delete_enumerated_saved_game_file(playlist_profile_index);
-		}
+		boolean (*publish)(void *) = NULL;
+#ifdef HALO_GAME_BROWSER
+		publish = playlist_profile_publish;
+#endif
+		written = saved_game_file_write_playlist(playlist_profile_index, block, publish, request);
+		if (!written)
+			error(_error_silent, "failed to save playlist profile");
+		else if (!publish)
+			written = synchronize_metadata_display_name_with_profile_name(
+				playlist_profile_index, (wchar_t *)variant);
 
 		saved_game_files_release_mutex();
 	}
@@ -997,10 +1021,10 @@ static unsigned long __stdcall playlist_profile_write_thread_proc(
 		_error_silent,
 		"end playlist profile write");
 
-	return 0;
+	return written ? 0 : 1;
 }
 
-static void playlist_profile_write(
+static boolean playlist_profile_write(
 	long playlist_profile_index,
 	struct game_variant *variant)
 {
@@ -1027,13 +1051,17 @@ static void playlist_profile_write(
 		variant,
 		sizeof(struct game_variant));
 
-	create_thread(
+#ifdef HALO_GAME_BROWSER
+	/* The desktop UI and TOML importer need the actual save result before
+	 * publishing the companion or remembering this profile as selected. */
+	return playlist_profile_write_thread_proc(&playlist_profile_globals.thread_input) == 0;
+#else
+	return create_thread(
 		0,
 		playlist_profile_write_thread_proc,
 		&playlist_profile_globals.thread_input,
 		&playlist_profile_globals.thread);
-
-	return;
+#endif
 }
 
 /* port: a gametype file's block, read whole */

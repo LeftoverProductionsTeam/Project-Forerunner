@@ -101,7 +101,8 @@ def test_pc_rename_keeps_profile_and_gear_identity(tmp_path):
 #define ustrlen wcslen
 #define csstrcasecmp _stricmp
 typedef struct { WIN32_FIND_DATAA wfd; char szSaveGameDirectory[MAX_PATH]; WCHAR szSaveGameName[128]; } XGAME_FIND_DATA;
-struct enumerated_saved_game_file { char path[MAX_PATH]; WCHAR display_name[128]; };
+enum { _saved_game_file_type_game_variant=1 };
+struct enumerated_saved_game_file { char path[MAX_PATH]; WCHAR display_name[128]; int type; };
 static void platform_translate_path(char const *p, char *out, unsigned long size) { snprintf(out,size,"%s",p); }
 ''' + api[api.index('#define SAVE_DATA_DIRECTORY'):api.index('/* A PC profile')] + r'''
 /* Substitute only the Xbox enumeration handle around native Win32 directory reads. */
@@ -154,6 +155,267 @@ int main(void) {
     subprocess.run([cc, "-std=gnu99", "-I", str(ROOT / "port/linux/src"), str(source),
                     str(ROOT / "port/windows/src/win32_files.c"), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Win64 native playlist storage")
+def test_playlist_rename_rollback(tmp_path):
+    """Real block, metadata and publish callbacks with simulated menu and TOML outcomes."""
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("clang required")
+    files = (ROOT / "source/saved games/saved_game_files.c").read_text()
+    playlist = (ROOT / "source/saved games/playlist_profile.c").read_text()
+
+    def body(source, declaration):
+        start = source.index(declaration)
+        return source[start:source.index("\n}", start)+2] + "\n"
+
+    code = r'''
+#include <windows.h>
+#include <wchar.h>
+#include <stdio.h>
+#include <assert.h>
+#include "posix.h"
+#define NATIVE_ATOMIC_PLAYER_PROFILES
+#define MAX_GAMENAME 128
+#define MAXIMUM_FILENAME_LENGTH 259
+#define MAXIMUM_SAVED_GAME_NAME_LENGTH 128
+#define MEMORY_UNIT_ROOT_PATH_SIZE 16
+#define MAXIMUM_ENUMERATED_SAVED_GAME_FILES_ANY_TYPE_PER_MEMORY_UNIT 10
+#define SAVED_GAME_FILE_BLOCK_SIZE 4096
+#define SAVED_GAME_FILE_INDEX_TYPE(i) 1
+#define SAVED_GAME_FILE_INDEX_MEMORY_UNIT(i) 0
+#define SAVED_GAME_FILE_INDEX_FILE_INDEX(i) 0
+#define TEST_FLAG(i,b) (b)
+#define _saved_game_file_index_valid_bit 1
+#define _saved_game_file_index_read_only_bit 0
+#define _memory_unit_hard_drive 0
+#define _saved_game_file_type_game_variant 1
+#define _saved_game_file_type_player_profile 0
+#define match_assert(...)
+#define error(...)
+#define ustrlen wcslen
+#define ustrncpy wcsncpy
+#define ustrcmp wcscmp
+#define csstrcasecmp _stricmp
+#define csstrncpy strncpy
+#define csstrncat strncat
+#define wide_to_ascii(a,b,c) strcpy(b,".")
+#define XDeleteSaveGame(...) (abort(),1)
+#define mcc_progress_copy(...) FALSE
+#define game_state_get_persistent_storage_filename() "unused"
+struct enumerated_saved_game_file { int type,read_only; char path[260]; wchar_t display_name[128]; };
+static struct enumerated_saved_game_file entry={1,0,"blam.lst",L"Original"};
+static int refuse_index,refuse_export,exports,playlist_profile_write_options;
+static int get_nth_entry_in_mapfile(int a,int b,struct enumerated_saved_game_file *out){*out=entry;return 1;}
+static int set_nth_entry_in_mapfile(int a,int b,struct enumerated_saved_game_file *in){
+    if(refuse_index)return 0;entry=*in;return 1;
+}
+static void platform_translate_path(const char *p,char *out,unsigned long size){snprintf(out,size,"%s",p);}
+static int XCreateSaveGame(const char *root,const wchar_t *name,int mode,int flags,char *dir,size_t n){
+    wchar_t actual[128]={0};posix_ulong size;
+    assert(mode==OPEN_EXISTING);
+    if(!wcscmp(name,L"Taken")){strcpy(dir,"other/");return 0;}
+    assert(posix_gear_read("SaveMeta.xbx",actual,sizeof(actual),&size)==1);
+    dir[0]=0;return wcscmp(actual,name)!=0;
+}
+struct variant {wchar_t human_readable_game_description[32];};
+struct playlist_profile_write_request {long playlist_profile_index;struct variant variant;};
+static int playlist_profile_get_display_name(long i,wchar_t *out){wcscpy(out,entry.display_name);return 1;}
+static int gametype_files_profile_saved(long i,const wchar_t *previous,struct variant *v,int *opts){
+    assert(!wcscmp(previous,L"Original"));
+    assert(!wcscmp(entry.display_name,v->human_readable_game_description));exports++;return !refuse_export;
+}
+''' + body(files,"static boolean saved_game_file_write_profile_block(") + \
+        body(files,"static boolean saved_game_rename_profile(") + \
+        body(files,"boolean synchronize_metadata_display_name_with_profile_name(") + \
+        body(playlist,"static boolean playlist_profile_publish(") + r'''
+int main(void){
+    unsigned char original[4096]={41},next[4096]={42},readback[4096];
+    struct playlist_profile_write_request request={0,{L"Taken"}};
+    assert(posix_gear_replace("blam.lst",original,sizeof(original)));
+    assert(posix_gear_replace("SaveMeta.xbx",L"Original",8*sizeof(wchar_t)));
+    for(int i=0;i<4;i++){
+        wchar_t title[128]={0};posix_ulong n;
+        if(i)wcscpy(request.variant.human_readable_game_description,L"Changed");
+        refuse_index=i==1;refuse_export=i==2;
+        assert(saved_game_file_write_profile_block(1,0,next,playlist_profile_publish,&request)==(i==3));
+        assert(exports==(i<2?0:i-1));
+        assert(posix_gear_read("blam.lst",readback,sizeof(readback),&n)==1 && n==4096);
+        assert(!memcmp(readback,i==3?next:original,n));
+        assert(posix_gear_read("SaveMeta.xbx",title,sizeof(title),&n)==1);
+        assert(!wcscmp(title,i==3?L"Changed":L"Original") && !wcscmp(entry.display_name,title));
+    }
+    return 0;
+}
+'''
+    source = tmp_path / "rename.c"
+    source.write_text(code)
+    exe = tmp_path / "rename.exe"
+    subprocess.run([cc, "-std=gnu99", "-I", str(ROOT / "port/linux/src"), str(source),
+                    str(ROOT / "port/windows/src/win32_files.c"), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native playlist storage")
+def test_bound_playlist_rename(tmp_path):
+    """Keep the assigned TOML stem when a native playlist changes title."""
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("clang required")
+    files = (ROOT / "port/linux/game/gametype_files.c").read_text()
+    code = r'''
+#include <assert.h>
+#include <stdio.h>
+#include <process.h>
+#include <string.h>
+#include <wchar.h>
+#include "server_config.h"
+#include "gametype_folder.h"
+typedef int boolean;
+#define TRUE 1
+#define FALSE 0
+#define NONE -1
+#define MAX_GAMENAME 128
+#define HALO_SERVER_BUILD 1
+#include "gametype_files.h"
+#define platform_log(...)
+#define platform_folder(x) "."
+struct game_variant {int score;};
+struct game_variant_options {int unused;};
+static int intervening_change;
+static int checked_read(const char *dir,const char *stem,char *text,int size,int *absent){
+    int change=intervening_change;
+    intervening_change=0;
+    if(change==1)
+        assert(gametype_folder_write(dir,stem,"name = \"Private 50\"\nbase = \"oddball\"\nscore_limit = 55\n"));
+    if(change==2)
+        assert(gametype_folder_remove(dir,stem));
+    int result=gametype_folder_read_checked(dir,stem,text,size,absent);
+    /* Another editor opens the same preset after the publisher reads it. */
+    if(change==3)
+        assert(_spawnl(_P_WAIT, ".\\bound.exe", "bound.exe", "compete", (char *)0)==42);
+    return result;
+}
+#define gametype_folder_read_checked checked_read
+static const wchar_t *current;
+static int deleted;
+static boolean delete_enumerated_saved_game_file(long i){assert(i==0);deleted++;return TRUE;}
+static boolean playlist_profile_get_display_name(long i,wchar_t *title){wcscpy(title,current);return TRUE;}
+static void server_gametype_variant_capture(const struct game_variant *variant,
+    const struct game_variant_options *options,const char *title,struct server_gametype *game){
+    char text[256],error[256];
+    snprintf(text,sizeof(text),"name = \"%s\"\nbase = \"oddball\"\nscore_limit = %d\n",title,variant->score);
+    assert(server_gametype_parse(text,strlen(text),game,error,sizeof(error)));
+}
+''' + files[files.index('/* ---------- constants'):files.index('static void gametype_title(')] + \
+        files[files.index('void gametype_files_name('):files.index('long gametype_files_profile_find(')] + \
+        files[files.index('boolean gametype_files_profile_saved('):files.index('/* Legacy game type files adapted')] + r'''
+static int imported,existing;
+#define server_gametype_opence_text(...) 0
+#define gametype_title(...) ((void)0)
+#define blam_import() ((void)0)
+long gametype_files_profile_find(const char *name) {
+    assert(!strcmp(name,"Revised"));
+    return existing?0:NONE;
+}
+static int playlist_profile_get_with_options(long id,struct game_variant *v,struct game_variant_options *o){
+    v->score=70;return 1;
+}
+static void gametype_build(const struct server_gametype *game,const char *name,struct game_variant *v,
+                           struct game_variant_options *o){v->score=game->values[SERVER_GAMETYPE_SCORE_LIMIT];}
+static long profile_write(const struct server_gametype *game,const char *name){
+    if(!strcmp(name,"Private 50")){assert(game->values[SERVER_GAMETYPE_SCORE_LIMIT]==60);return 0;}
+    assert(!strcmp(name,"Revised") && game->values[SERVER_GAMETYPE_SCORE_LIMIT]==70);
+    imported++;return 0;
+}
+''' + files[files.index('enum gametype_save_result gametype_files_save('):files.index('boolean gametype_files_profile_writable(')] + r'''
+''' + files[files.index('void gametype_files_import('):files.index('long gametype_files_opence_count(')] + r'''
+static void reload(const char *title,int score){
+    char text[GAMETYPE_FOLDER_TEXT_SIZE],error[256],names[4][GAMETYPE_FOLDER_NAME_SIZE];
+    struct server_gametype parsed;
+    assert(gametype_folder_list(".",names,4)==1 && !strcmp(names[0],"custom_slot"));
+    int n=gametype_folder_read(".",names[0],text,sizeof(text));
+    assert(n>0 && profile_rules_parse(text,n,&parsed,error,sizeof(error)));
+    assert(!strcmp(parsed.title,title) && parsed.values[SERVER_GAMETYPE_SCORE_LIMIT]==score);
+    memset(gametype_sources,0,sizeof(gametype_sources));
+    source_remember(parsed.title,names[0],text,n);
+}
+int main(int argc,char **argv){
+    struct game_variant mode={60};
+    const char *source="name = \"Private 50\"\nbase = \"oddball\"\nscore_limit = 50\n";
+    if(argc==2){
+        assert(!strcmp(argv[1],"compete"));
+        struct server_gametype other;
+        current=L"Private 50";
+        mode.score=85;
+        reload("Private 50",50);
+        server_gametype_variant_capture(&mode,NULL,"Private 50",&other);
+        assert(gametype_files_save(&other,"Private 50")==GAMETYPE_SAVE_CONFLICT);
+        assert(!gametype_files_profile_delete(0) && !deleted);
+        reload("Private 50",50);
+        return 42;
+    }
+    if(!gametype_folder_create(".","custom_slot",source)){
+        gametype_files_import();
+        assert(imported==1);
+        existing=1;
+        gametype_files_import();
+        assert(imported==1);
+        reload("Revised",70);
+        current=L"Revised";
+        int busy=gametype_folder_lock(".");
+        assert(busy>=0 && !gametype_files_profile_delete(0) && !deleted);
+        gametype_folder_unlock(busy);
+        reload("Revised",70);
+        assert(gametype_files_profile_delete(0) && deleted==1);
+        assert(!fopen("custom_slot.toml","rb"));
+        return 0;
+    }
+    assert(!rename("custom_slot.toml","CUSTOM_SLOT.toml"));
+    assert(!gametype_folder_create(".","custom_slot","cannot overwrite"));
+    assert(!rename("CUSTOM_SLOT.toml","custom_slot.toml"));
+    reload("Private 50",50);
+    struct server_gametype edit;
+    server_gametype_variant_capture(&mode,NULL,"Private 50",&edit);
+    intervening_change=1;
+    assert(gametype_files_save(&edit,"Private 50")==GAMETYPE_SAVE_CONFLICT);
+    reload("Private 50",55);
+    intervening_change=2;
+    assert(gametype_files_save(&edit,"Private 50")==GAMETYPE_SAVE_CONFLICT);
+    assert(gametype_folder_create(".","custom_slot",source));
+    reload("Private 50",50);
+    intervening_change=3;
+    assert(gametype_files_save(&edit,"Private 50")==GAMETYPE_SAVE_OK);
+    assert(!intervening_change);
+    reload("Private 50",60);
+    current=L"Private 60";
+    source_remember("Private 60","reserved",source,strlen(source));
+    assert(!gametype_files_profile_saved(0,L"Private 50",&mode,NULL));
+    reload("Private 50",60);
+    assert(gametype_files_profile_saved(0,L"Private 50",&mode,NULL));
+    assert(!gametype_sources[source_slot("Private 50")].stem[0]);
+    current=L"Revised";mode.score=70;
+    assert(gametype_files_profile_saved(0,L"Private 60",&mode,NULL));
+    reload("Revised",70);
+    assert(gametype_folder_write(".","custom_slot",source));
+    current=L"Conflict";
+    assert(!gametype_files_profile_saved(0,L"Revised",&mode,NULL));
+    reload("Private 50",50);
+    current=L"Revised";
+    assert(gametype_files_profile_saved(0,L"Private 50",&mode,NULL));
+    return 0;
+}
+'''
+    source = tmp_path / "bound.c"
+    source.write_text(code)
+    exe = tmp_path / "bound.exe"
+    subprocess.run([cc, "-std=gnu99", "-O1", "-Iport/linux/game", "-Iport/linux/src",
+                    "-Iserver/src", str(source), "server/src/server_config.c", "server/src/command_line.c",
+                    "port/linux/src/gametype_folder.c", "port/windows/src/win32_files.c", "-o", str(exe)],
+                   cwd=ROOT, check=True, timeout=30)
+    for _ in range(2):
+        subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows native save locks")

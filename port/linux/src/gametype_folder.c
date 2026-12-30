@@ -25,6 +25,23 @@ static int file_path(const char *folder, const char *name, const char *suffix, c
 	return length > 0 && (size_t)length < size;
 }
 
+#ifdef _WIN32
+int gametype_folder_lock(const char *folder)
+{
+	char path[1024];
+	int length;
+	if (!folder || !*folder)
+		return -1;
+	length = snprintf(path, sizeof(path), "%s/.presets.lock", folder);
+	return length > 0 && (size_t)length < sizeof(path) ? posix_gear_lock(path) : -1;
+}
+
+void gametype_folder_unlock(int lock)
+{
+	posix_gear_unlock(lock);
+}
+#endif
+
 static int compare_names(const void *a, const void *b)
 {
 	return strcmp((const char *)a, (const char *)b);
@@ -339,12 +356,17 @@ int gametype_folder_blam_mark(const char *folder, const char *line)
 int gametype_folder_create(const char *folder, const char *name, const char *text)
 {
 	char path[1024];
-	FILE *file;
 	size_t length = strlen(text);
-	int ok;
 
 	if (!file_path(folder, name, "", path, sizeof(path)))
 		return 0;
+#ifdef _WIN32
+	/* Use the same narrow path as reads and edits. Publish only after
+	 * flushing the entire preset, without replacing a concurrent save. */
+	return length <= 0xffffffffUL && posix_cache_create(path, text, (posix_ulong)length);
+#else
+	FILE *file;
+	int ok;
 	/* C11 exclusive creation keeps the narrow path used by folder reads. */
 	file = fopen(path, "wbx");
 	if (!file)
@@ -356,4 +378,5 @@ int gametype_folder_create(const char *folder, const char *name, const char *tex
 		return 0;
 	}
 	return 1;
+#endif
 }
