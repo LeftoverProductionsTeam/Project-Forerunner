@@ -2150,6 +2150,11 @@ void network_test_scenery_impact(long projectile_index, struct collision_result 
 		game_time_get(), (unsigned long)collision->object_index, (unsigned long)projectile_index,
 		collision->point.x, collision->point.y, collision->point.z, collision->surface_index,
 		collision->material_type, material, response, (unsigned long)effect, path);
+	/* Surface numbers are local to a model BSP. Preserve the original
+	 * impact line for existing Spark readers. */
+	platform_log("network test: scenery-partition %ld %08lx projectile=%08lx node=%d bsp=%d surface=%ld material_index=%d",
+		game_time_get(), (unsigned long)collision->object_index, (unsigned long)projectile_index,
+		collision->node_index, collision->bsp_index, collision->surface_index, collision->material_index);
 }
 
 /* Keep scenery separate from the pickup stream. A blocked or missed

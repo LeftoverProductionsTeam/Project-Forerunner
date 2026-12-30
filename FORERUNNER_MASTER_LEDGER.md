@@ -3,6 +3,10 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## C-001 projectile surface identity
+
+The companion scenery-partition trace identifies collision node, model BSP and material slot without changing scenery-impact. Win64 module compiled. Native fixture passed repeated surface numbers, damage override logging and disabled, wrong-path and stale-object filters. Pending private link and actual two-material shots. No change to acceptance totals.
+
 ## Firefight wipe recovery after failed placement
 
 Death and checkpoint recovery now count only connected players with live owned units in Firefight. The Win64 player module compiled. Native faction and placement checks passed with forced allocation failure, quit, dead, recycled owner and stale unit cases, followed by successful retry. Classic keeps its unit-presence rule. Live wipe and retry remain unverified.

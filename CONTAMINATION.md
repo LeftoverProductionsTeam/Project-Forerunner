@@ -77,6 +77,14 @@ projectile behavior and effect is the selected local effect tag ID. Do not
 compare local IDs across peers or infer visible effects from selection.
 Require real impacts on each material group.
 
+Pair each scenery-impact with the following scenery-partition in event order
+within one process. Check tick, scenery ID, projectile ID and surface together.
+Use node, bsp and zero-based surface to look up the compiled collision face.
+material_index selects a model material, whereas material and resolved are
+material types. Preserve NONE values as unavailable. The native fixture
+distinguished equal surface numbers on different partitions. Real impacts
+remain pending.
+
 The Win64 object compiled and native simulated rays passed target, occluded,
 clear, full collision stack and mismatched path cases. Peak job commit
 59.3 MiB. No runtime installation or converted-map acceptance claimed.

@@ -275,3 +275,61 @@ int main(void) {
 }
 ''')
     subprocess.run([str(compile_tool(tmp_path, [source]))], check=True)
+
+
+def test_scenery_impact_partition(tmp_path):
+    text = (ROOT / "port/linux/game/network_test.c").read_text()
+    source = tmp_path / "impact.c"
+    source.write_text(r'''
+#include <assert.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+struct collision_result {
+    long object_index, surface_index;
+    short node_index, bsp_index, material_type, material_index;
+    struct { float x,y,z; } point;
+};
+static struct object_datum { long definition_index; } sign = { 42 };
+static struct { float items_interval; } network_test;
+enum { _object_mask_scenery = 4 };
+static char const *target;
+static char lines[4][512];
+static int count;
+static long game_time_get(void) { return 301; }
+static char const *config_string(char const *name) {
+    assert(!strcmp(name,"debug.network_test_scenery"));return target;
+}
+static char const *tag_get_name(long index) { assert(index==42);return "sign"; }
+static struct object_datum *object_try_and_get_and_verify_type(long index,int mask) {
+    assert(mask==4);return index==0x12345 ? &sign : NULL;
+}
+static void platform_log(char const *fmt,...) {
+    va_list args;
+    assert(count<4);
+    va_start(args,fmt);
+    vsnprintf(lines[count++],512,fmt,args);
+    va_end(args);
+}
+''' + function(text, "network_test_scenery_impact") + r'''
+int main(void) {
+    struct collision_result c={0x12345,3,2,0,5,1,{1,2,3}};
+    target="sign";
+    network_test_scenery_impact(8,&c,7,1,9);
+    network_test.items_interval=1;target="other";
+    network_test_scenery_impact(8,&c,7,1,9);
+    target="sign";c.object_index=0x22345;
+    network_test_scenery_impact(8,&c,7,1,9);
+    assert(!count);
+    c.object_index=0x12345;
+    network_test_scenery_impact(8,&c,7,1,9);
+    c.node_index=4;c.bsp_index=1;c.material_index=2;
+    network_test_scenery_impact(8,&c,7,1,9);
+    assert(count==4 && !strcmp(lines[0],lines[2]));
+    assert(strstr(lines[0],"surface=3 material=5 resolved=7 response=1 effect=00000009 sign"));
+    assert(!strcmp(lines[1],"network test: scenery-partition 301 00012345 projectile=00000008 node=2 bsp=0 surface=3 material_index=1"));
+    assert(strstr(lines[3],"node=4 bsp=1 surface=3 material_index=2"));
+    return 0;
+}
+''')
+    subprocess.run([str(compile_tool(tmp_path, [source]))], check=True)
