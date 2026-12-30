@@ -142,7 +142,8 @@ struct extraction_run
 	long booked_ship;
 	unsigned long booked_fare;
 	short booked_faction;
-	boolean ride_boarded;
+	boolean ride_boarded, fare_retry;
+	unsigned long fare_failed_at;
 	short report_page, gear_page, start_kills, start_deaths, npc_kills;
 	short overshields, camouflage;
 	long overshield_body;
@@ -4512,6 +4513,7 @@ static char const *extraction_apply_field_action(struct extraction_run *run, str
 			!extraction_transport_at_return(faction, ship) || extraction_transport_at_field(faction, ship) ||
 			!extraction_transport_arrival_ready(faction, ship)) return "Wait for your aircraft at HQ. No charge.";
 		if (!gear_can_spend_credits(&run->gear, fare)) return "Insufficient available credits. Travel on foot or by vehicle.";
+		run->fare_retry = FALSE;
 		run->booked_fare = fare;
 		run->booked_ship = ship;
 		run->booked_faction = faction;
@@ -5454,14 +5456,29 @@ static void extraction_ride_arrived(struct extraction_run *run, short faction, l
 	if (!passenger || passenger->unit.player_index != run->player || player->unit_index != run->unit ||
 		!(passenger->object.body_vitality > 0.0f) || TEST_FLAG(passenger->object.damage_flags, _object_dead_bit) ||
 		extraction_unit_pending_death(passenger) || extraction_player_dropship(passenger) != ship) return;
-	run->booked_fare = 0;
-	run->ride_boarded = FALSE;
+	/* Retry one unpublished debit only while the same rider is still aboard.
+	 * A published, unconfirmed record uses the normal gear flush instead. */
+	if (run->fare_retry && (unsigned long)game_time_get() - run->fare_failed_at < TICKS_PER_SECOND)
+		return;
 	if (!gear_spend_credits(&run->gear, fare))
 	{
+		if (!run->fare_retry && passenger->unit.animation.state != _unit_state_exiting_seat)
+		{
+			run->fare_retry = TRUE;
+			run->fare_failed_at = (unsigned long)game_time_get();
+			extraction_tell(run, "Fare save failed. Retrying once if still aboard.");
+			return;
+		}
+		run->booked_fare = 0;
+		run->ride_boarded = FALSE;
 		extraction_tell(run, "Fare could not be saved. No charge.");
 		return;
 	}
-	snprintf(message, sizeof(message), "ARRIVED | %s | Paid %lu cr. Balance %lu cr.",
+	run->booked_fare = 0;
+	run->ride_boarded = FALSE;
+	snprintf(message, sizeof(message), run->gear.pending ?
+		"ARRIVED | %s | %lu cr deducted. Balance %lu cr. Save pending." :
+		"ARRIVED | %s | Paid %lu cr. Balance %lu cr.",
 		extraction.pools.destinations[faction], fare, run->gear.record.credits);
 	extraction_tell(run, message);
 }

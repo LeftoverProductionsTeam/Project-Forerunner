@@ -3112,6 +3112,9 @@ int main(int argc,char **argv)
   if(!strncmp(case_name,"transport-hover-",16)) {
    boolean paid=strstr(case_name,"-fare-")!=NULL;
    boolean delayed=strstr(case_name,"-pending-")!=NULL;
+   boolean retry_fare=strstr(case_name,"-retry-")!=NULL;
+   boolean failed_fare=strstr(case_name,"-failed-")!=NULL;
+   boolean exit_fare=strstr(case_name,"-exit-")!=NULL;
    boolean hover_home=!strncmp(case_name,"transport-hover-home-",21);
    short faction=strstr(case_name,"spirit")!=NULL;
    long craft=dropship_handles[faction];
@@ -3255,7 +3258,33 @@ int main(int argc,char **argv)
     units[faction].object.damage_flags&=~FLAG(_object_dead_bit);
    }
    publish_failure=delayed;
+   fail_write=retry_fare||failed_fare||exit_fare;
    advance(1);
+   if(fail_write) {
+    struct extraction_run *r=run(faction);
+    unsigned long generation=r->gear.record.generation;
+    fail_write=failed_fare;
+    if(exit_fare) {
+     CHECK(r->booked_fare==37&&extraction_transport_can_disembark(&units[faction]),"pending fare blocked exit");
+     unit_exit_seat_end(unit_handles[faction]);
+     units[faction].unit.animation.state=_unit_state_idle;
+     units[faction].object.position.x=20.f;advance(TICKS_PER_SECOND+1);
+     CHECK(!r->booked_fare&&r->gear.record.generation==generation&&r->gear.record.credits==50,
+           "detached passenger retained fare or was charged later");
+     return 0;
+    }
+    advance(TICKS_PER_SECOND-1);
+    CHECK(r->booked_fare==37&&r->gear.record.credits==50&&r->gear.record.generation==generation,
+          "fare hold lost or retried early");
+    advance(1);fail_write=FALSE;
+    if(failed_fare) {
+     CHECK(!r->booked_fare&&extraction_transport_can_disembark(&units[faction]),"failed debit trapped rider");
+     advance(TICKS_PER_SECOND+1);
+     CHECK(r->gear.record.credits==50&&r->gear.record.generation==generation,"late debit after release");
+     return 0;
+    }
+    CHECK(!r->booked_fare&&r->gear.record.generation==generation+1,"fare retry did not settle once");
+   }
    if(delayed) {
     struct extraction_run *r=run(faction);
     unsigned long generation=r->gear.record.generation;
