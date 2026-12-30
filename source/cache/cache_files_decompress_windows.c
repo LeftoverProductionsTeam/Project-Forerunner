@@ -457,10 +457,6 @@ static void cache_copy_initialize_read_buffers(
 	struct simple_decompressor_definition *self);
 static void cache_copy_initialize_file_data(
 	struct simple_decompressor_definition *self);
-static void cache_copy_block_on_raw_read(
-	struct simple_decompressor_definition *self);
-static void cache_copy_block_on_raw_write(
-	struct simple_decompressor_definition *self);
 static void cache_copy_wait_for_async_io(
 	struct simple_decompressor_definition *self);
 static void cache_copy_issue_read(
@@ -793,51 +789,6 @@ static void cache_copy_initialize_file_data(
 	return;
 }
 
-static void cache_copy_block_on_raw_read(
-	struct simple_decompressor_definition *self)
-{
-	unsigned long wait_result = WaitForSingleObjectEx(self->copy_stop_event, 5000, TRUE);
-
-	match_assert(
-		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
-		1482,
-		!BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, _raw_read_offset));
-	match_assert(
-		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
-		1483,
-		wait_result==WAIT_IO_COMPLETION);
-
-	BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, _raw_read_offset, FALSE);
-
-	return;
-}
-
-static void cache_copy_block_on_raw_write(
-	struct simple_decompressor_definition *self)
-{
-	unsigned long wait_result;
-
-	match_assert(
-		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
-		1494,
-		BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, _raw_write_offset));
-
-	wait_result = WaitForSingleObjectEx(self->copy_stop_event, 5000, TRUE);
-
-	match_assert(
-		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
-		1498,
-		!BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, _raw_write_offset));
-	match_assert(
-		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
-		1499,
-		wait_result==WAIT_IO_COMPLETION);
-
-	BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, _raw_write_offset, FALSE);
-
-	return;
-}
-
 struct cache_copy_read_request *acquire_read_request(
 	struct simple_decompressor_definition *self,
 	short read_sequence_index)
@@ -1024,7 +975,8 @@ static void cache_copy_yield(
 short cache_copy_get_status(
 	real *progress)
 {
-	unsigned long flags = cache_copy_get_flags();
+	unsigned long flags;
+	boolean complete;
 	short status = 0;
 
 	match_assert(
@@ -1035,12 +987,23 @@ short cache_copy_get_status(
 	if (global_self->blocking)
 		Sleep(16);
 
+	/* A worker can fail during the blocking sleep or the final drain.
+	 * Sample the event once, then read terminal flags. The caller closes
+	 * a failed slot immediately, so never return failure while I/O owns it. */
+	complete = cache_copy_compressed_file_complete();
+	flags = complete ? cache_copy_get_flags() : 0;
+	/* Cancellation can beat the first header read. A drained worker
+	 * with no usable header must not leave the next map queued forever. */
+	if (complete && !flags && (cache_copy_stop_requested() || global_self->header.size <= 0))
+	{
+		*progress = 0.0f;
+		return _cache_copy_bad_file_failure;
+	}
 	if (!flags && global_self->copy_thread)
 	{
 		if (global_self->header.size > 0)
 		{
-			status = (short)((WaitForSingleObject(global_self->copy_complete_event, 0) == 0) +
-				_cache_copy_in_progress);
+			status = complete ? _cache_copy_finished : _cache_copy_in_progress;
 			if (WaitForSingleObject(global_self->progress_update_event, 0) == 0)
 			{
 				real read_progress;
@@ -1101,6 +1064,18 @@ void cache_copy_end(
 	return;
 }
 
+static unsigned long cache_copy_payload_size(
+	const struct simple_decompressor_definition *self,
+	unsigned long offset)
+{
+	unsigned long remaining;
+
+	if (offset >= (unsigned long)self->read_file_size)
+		return 0;
+	remaining = self->read_file_size - offset;
+	return remaining < FILE_BLOCK_SIZE ? remaining : FILE_BLOCK_SIZE;
+}
+
 void CALLBACK cache_copy_FileIOCompletionRoutine(
 	unsigned long error_code,
 	unsigned long bytes_transferred,
@@ -1110,6 +1085,22 @@ void CALLBACK cache_copy_FileIOCompletionRoutine(
 	long *completed_flags = global_self->overlapped_completed_flags;
 	long overlapped_index = overlapped - global_self->overlapped;
 
+	/* Failed requests have completed too. Do not wait for a second
+	 * callback or hand failed buffers to the decompressor. */
+	if (overlapped_index >= 0 && overlapped_index < NUMBER_OF_OVERLAPPED_STRUCTURES)
+		BIT_VECTOR_SET_FLAG(in_use_flags, overlapped_index, FALSE);
+	if (!error_code && overlapped_index >= _read_buffer_base && overlapped_index < _raw_read_offset &&
+		(!bytes_transferred || bytes_transferred != cache_copy_payload_size(global_self, overlapped->Offset)))
+	{
+		cache_copy_set_flag(_copy_read_failed_bit);
+		return;
+	}
+	if (!error_code && (overlapped_index == _raw_read_offset || overlapped_index == _raw_write_offset) &&
+		bytes_transferred != sizeof(global_self->header))
+	{
+		cache_copy_set_flag(overlapped_index == _raw_write_offset ? _copy_write_failed_bit : _copy_read_failed_bit);
+		return;
+	}
 	if (!error_code)
 	{
 		if (overlapped_index >= 0 && overlapped_index < NUMBER_OF_OVERLAPPED_STRUCTURES)
@@ -1117,7 +1108,6 @@ void CALLBACK cache_copy_FileIOCompletionRoutine(
 			LARGE_INTEGER now;
 
 			QueryPerformanceCounter(&now);
-			BIT_VECTOR_SET_FLAG(in_use_flags, overlapped_index, FALSE);
 			BIT_VECTOR_SET_FLAG(completed_flags, overlapped_index, TRUE);
 		}
 
@@ -1159,8 +1149,7 @@ void CALLBACK cache_copy_FileIOCompletionRoutine(
 				"async i/o finished with error code %d",
 				error_code));
 
-		if (overlapped_index >= _write_buffer_base &&
-			overlapped_index <= _write_buffer_base + NUMBER_OF_WRITE_BUFFERS - 1)
+		if (overlapped_index >= _write_buffer_base && overlapped_index <= _raw_write_offset)
 			cache_copy_set_flag(_copy_write_failed_bit);
 		else
 			cache_copy_set_flag(_copy_read_failed_bit);
@@ -1232,6 +1221,7 @@ static void cache_copy_issue_read(
 			1369,
 			FALSE,
 			"couldn't issue an asynchronous read");
+		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);
 		cache_copy_set_flag(_copy_read_failed_bit);
 	}
 
@@ -1305,6 +1295,7 @@ static void cache_copy_issue_write(
 			1441,
 			FALSE,
 			"couldn't issue an asynchronous write");
+		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, FALSE);
 		cache_copy_set_flag(_copy_write_failed_bit);
 	}
 
@@ -1341,7 +1332,10 @@ static void cache_copy_issue_read_internal(
 	short read_buffer_index)
 {
 	void *buffer = cache_copy_get_read_buffer(self, request);
-	long size = self->read_bytes_left < FILE_BLOCK_SIZE ? self->read_bytes_left : FILE_BLOCK_SIZE;
+	long size = cache_copy_payload_size(self, self->current_read_offset);
+
+	if (!size)
+		return;
 
 	match_assert(
 		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
@@ -1460,7 +1454,15 @@ static void cache_copy_initialize_read_data(
 	csmemset(&self->header, 0, sizeof(self->header));
 
 	cache_copy_issue_write_raw(self, &self->header, sizeof(self->header), 0);
-	cache_copy_block_on_raw_write(self);
+	if (self->flags & ALL_COPY_FAILURE_FLAGS) return;
+	/* A stop signal does not release the header buffer. Drain its callback first. */
+	cache_copy_wait_for_async_io(self);
+	if (cache_copy_stop_requested() || (self->flags & ALL_COPY_FAILURE_FLAGS)) return;
+	if (BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, _raw_write_offset))
+	{
+		cache_copy_set_flag(_copy_write_failed_bit);
+		return;
+	}
 
 	match_assert(
 		"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
@@ -1468,8 +1470,14 @@ static void cache_copy_initialize_read_data(
 		global_self->async_write_bytes_left==0);
 
 	cache_copy_issue_read_raw(self, &self->header, sizeof(self->header), 0);
-	cache_copy_block_on_raw_read(self);
-	cache_file_header_verify(&self->header, "blah", TRUE);
+	if (self->flags & ALL_COPY_FAILURE_FLAGS) return;
+	cache_copy_wait_for_async_io(self);
+	if (cache_copy_stop_requested() || (self->flags & ALL_COPY_FAILURE_FLAGS)) return;
+	if (BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, _raw_read_offset))
+	{
+		cache_copy_set_flag(_copy_read_failed_bit);
+		return;
+	}
 
 	self->read_bytes_left -= sizeof(self->header);
 	self->current_read_offset = sizeof(self->header);
@@ -1495,8 +1503,8 @@ static void cache_copy_issue_initial_reads(
 			!BIT_VECTOR_TEST_FLAG(self->overlapped_in_use_flags, overlapped_index));
 
 		cache_copy_issue_read_by_index(self, overlapped_index);
-
-		BIT_VECTOR_SET_FLAG(self->overlapped_in_use_flags, overlapped_index, TRUE);
+		if (self->flags & ALL_COPY_FAILURE_FLAGS)
+			break;
 	}
 
 	return;
@@ -1615,16 +1623,22 @@ static void cache_copy_run_decompression(
 			self->current_request = acquire_read_request(self, self->current_read_sequence_index);
 			if (self->current_request)
 			{
-				zlib_stream->avail_in = FILE_BLOCK_SIZE;
+				/* The final buffer may contain bytes belonging to an earlier map. */
+				zlib_stream->avail_in = cache_copy_payload_size(self,
+					self->overlapped[self->current_request - self->read_requests].Offset);
 				zlib_stream->next_in = cache_copy_get_read_buffer(self, self->current_request);
 				self->current_read_sequence_count = 1;
 				match_assert(
 					"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
 					1163,
-					zlib_stream->avail_in==FILE_BLOCK_SIZE);
+					zlib_stream->avail_in && zlib_stream->avail_in <= FILE_BLOCK_SIZE);
 			}
 			else
 			{
+				/* No further callback can supply input after the last block. */
+				if (self->current_read_sequence_index == self->next_read_sequence_index &&
+					zlib_stream->total_out < (uLong)(self->header.size - sizeof(self->header)))
+					cache_copy_set_flag(_copy_bad_file_bit);
 				break;
 			}
 		}
@@ -1728,6 +1742,22 @@ static void cache_copy_run_decompression(
 	return;
 }
 
+/* Queued bytes are not proof of a successful copy. Publish the
+ * identifying header only after all payload writes have completed. */
+static void cache_copy_publish_header(struct simple_decompressor_definition *self)
+{
+	cache_copy_wait_for_async_io(self);
+	if (self->flags & ALL_COPY_FAILURE_FLAGS || cache_copy_stop_requested())
+		return;
+	if (self->async_write_bytes_left ||
+		any_bit_vector_flag_set(self->overlapped_in_use_flags, BIT_VECTOR_SIZE_IN_LONGS(NUMBER_OF_OVERLAPPED_STRUCTURES)))
+	{
+		cache_copy_set_flag(_copy_write_failed_bit);
+		return;
+	}
+	cache_copy_issue_write_raw(self, &self->header, sizeof(self->header), 0);
+}
+
 static unsigned long __stdcall simple_cache_copy_thread(
 	void *parameter)
 {
@@ -1754,7 +1784,11 @@ static unsigned long __stdcall simple_cache_copy_thread(
 			/* port: a header that is not a map's is a bad file, so the copy
 			fails (it ended as if it had worked, and the map was precached
 			again, or, of no size, seemed never to end) */
-			if (!cache_file_header_verify(&self->header, "cache decompressed", TRUE))
+			if (cache_copy_stop_requested() || (self->flags & ALL_COPY_FAILURE_FLAGS))
+			{
+				/* Keep the original I/O status. No payload may follow a failed header. */
+			}
+			else if (!cache_file_header_verify(&self->header, "cache decompressed", TRUE))
 			{
 				cache_copy_set_flag(_copy_bad_file_bit);
 			}
@@ -1767,7 +1801,7 @@ static unsigned long __stdcall simple_cache_copy_thread(
 
 				cache_copy_issue_initial_reads(self);
 
-				while (!cache_copy_stop_requested() && self->write_bytes_left > 0 && keep_going)
+				while (!(self->flags & ALL_COPY_FAILURE_FLAGS) && !cache_copy_stop_requested() && self->write_bytes_left > 0 && keep_going)
 				{
 					unsigned long wait_result;
 
@@ -1813,6 +1847,7 @@ static unsigned long __stdcall simple_cache_copy_thread(
 							break;
 
 						case WAIT_IO_COMPLETION:
+							if (self->flags & ALL_COPY_FAILURE_FLAGS) break;
 							match_assert(
 								"c:\\halo\\SOURCE\\cache\\cache_files_decompress_windows.c",
 								849,
@@ -1843,10 +1878,7 @@ static unsigned long __stdcall simple_cache_copy_thread(
 				}
 
 				if (!self->write_bytes_left)
-				{
-					cache_copy_wait_for_async_io(self);
-					cache_copy_issue_write_raw(self, &self->header, sizeof(self->header), 0);
-				}
+					cache_copy_publish_header(self);
 			}
 
 			cache_copy_dispose_zlib(self);

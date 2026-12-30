@@ -34,6 +34,10 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Windows map queue recovery
+
+Win64 main and both cache units compiled. Eight native mocked copy cases passed, including releasing a failed Chill Out preload and starting the queued Blood Gulch copy, deferred allocation, completion ordering and failed final writes. The CE revision verdict fixture also passed. Installed map switching and disk timing remain unverified.
+
 ## Windows core replacement and co-op scaling
 
 Win64 core storage compiled. Real Windows file contention preserved every

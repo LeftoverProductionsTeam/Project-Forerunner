@@ -1349,8 +1349,14 @@ static void main_queue_map_private(
 	void)
 {
 	real progress;
-	if (cache_files_precache_in_progress() && cache_files_precache_map_status(&progress) == 1)
-		cache_files_precache_map_end();
+	if (cache_files_precache_in_progress())
+	{
+		short status = cache_files_precache_map_status(&progress);
+		if (status == _cached_map_file_failed)
+			cache_files_precache_map_abandon();
+		else if (status == _cached_map_file_success)
+			cache_files_precache_map_end();
+	}
 	if (!cache_files_precache_in_progress())
 	{
 		cache_files_precache_map_begin(main_globals.queued_map_name, FALSE);

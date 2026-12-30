@@ -1395,10 +1395,15 @@ void cache_files_precache_map_end(
 	}
 	cache_copy_end();
 	texture_cache_return_memory();
-	cached_map_file_set_modification_date(cache_file_globals.copying_to_map_file_index);
-	cached_map_file_read_header(cache_file_globals.copying_to_map_file_index);
-	cached_map_file_name_family(cache_file_globals.copying_to_map_file_index,
-		cache_file_globals.copying_to_map_file_name);
+	/* A reported write failure already closed this slot. */
+	if (cached_map_file_get_handle(cache_file_globals.copying_to_map_file_index) != INVALID_HANDLE_VALUE)
+	{
+		cached_map_file_set_modification_date(cache_file_globals.copying_to_map_file_index);
+		cached_map_file_read_header(cache_file_globals.copying_to_map_file_index);
+		if (cached_map_file_get_handle(cache_file_globals.copying_to_map_file_index) != INVALID_HANDLE_VALUE)
+			cached_map_file_name_family(cache_file_globals.copying_to_map_file_index,
+				cache_file_globals.copying_to_map_file_name);
+	}
 	cache_file_globals.copy_in_progress = FALSE;
 	cache_file_globals.copying_to_map_file_index = NONE;
 
@@ -1770,7 +1775,7 @@ static boolean cached_map_file_current(
 static void cache_files_open_cache_files(
 	void)
 {
-	struct cache_file_header blank_header;
+	struct cache_file_header blank_header = {0};
 	struct cache_file_header dvd_header;
 	char path[256];
 	OVERLAPPED overlapped;
@@ -1810,10 +1815,32 @@ static void cache_files_open_cache_files(
 			NULL);
 		if (file != INVALID_HANDLE_VALUE)
 		{
+#if defined(_WIN32) && defined(HALO_64BIT)
+			/* GetFileSize clears the port's last error. Capture OPEN_ALWAYS
+			 * first so inspecting empty slots never invalidates warm maps. */
+			boolean existed = GetLastError() == ERROR_ALREADY_EXISTS;
+			unsigned long actual = GetFileSize(file, NULL);
+			if (actual == INVALID_FILE_SIZE)
+			{
+				CloseHandle(file);
+				map_file->file = INVALID_HANDLE_VALUE;
+				memset(&map_file->header, 0, sizeof(map_file->header));
+				continue;
+			}
+			if (!actual)
+			{
+				map_file->file = file;
+				memset(&map_file->header, 0, sizeof(map_file->header));
+				memset(&map_file->last_modification_date, 0, sizeof(FILETIME));
+				continue;
+			}
+			if (existed && actual == (unsigned long)size)
+#else
 			CACHE_FILE_TRACE("cache file %d: created or opened, length %lu, wanted %ld", map_file_index,
 				GetFileSize(file, NULL), size);
 			if (GetLastError() == ERROR_ALREADY_EXISTS &&
 				GetFileSize(file, NULL) == (unsigned long)size)
+#endif
 			{
 				valid = TRUE;
 			}
@@ -2557,6 +2584,18 @@ static boolean cached_map_file_write_blank_header(
 	memset(&map_file->header, 0, sizeof(struct cache_file_header));
 	if (map_file->file == INVALID_HANDLE_VALUE || map_file->file == NULL)
 		return FALSE;
+#if defined(_WIN32) && defined(HALO_64BIT)
+	/* Reserve only the selected slot, before borrowing texture memory.
+	 * The copy still receives its full native capacity and writes header last. */
+	unsigned long actual = GetFileSize(map_file->file, NULL);
+	if (actual == INVALID_FILE_SIZE || (!actual &&
+		(SetFilePointer(map_file->file, cached_map_file_get_size(map_file_index), NULL, FILE_BEGIN) == INVALID_SET_FILE_POINTER ||
+		 !SetEndOfFile(map_file->file))))
+	{
+		cached_map_file_invalidate(map_file_index);
+		return FALSE;
+	}
+#endif
 	completion_flag = FALSE;
 	if (!cached_map_block_on_async_request(
 		cached_map_issue_async_write(

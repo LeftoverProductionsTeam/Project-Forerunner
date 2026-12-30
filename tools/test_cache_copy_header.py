@@ -32,6 +32,7 @@ FUNCTIONS = (
     "cached_map_files_find_free_map",
     "cache_files_precache_map_begin",
     "cache_files_precache_map_end",
+    "cache_files_open_cache_files",
 )
 # (new with the fix: a tree without it builds the test without it, and fails)
 OPTIONAL = ("cached_map_file_write_blank_header",)
@@ -44,17 +45,27 @@ def function(source, name):
     return source[match.start():source.index("\n}\n", match.end()) + 3]
 
 
+def publication_code():
+    worker = (ROOT / "source/cache/cache_files_decompress_windows.c").read_text(encoding="utf-8")
+    return "\n".join(function(worker, name) for name in (
+        "cache_copy_payload_size", "cache_copy_FileIOCompletionRoutine", "cache_copy_publish_header", "cache_copy_get_status"))
+
+
 HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <strings.h>
+#define _stricmp strcasecmp
+#define _WIN32 1
+#endif
 #include <stdarg.h>
 typedef int boolean;
 #define TRUE 1
 #define FALSE 0
 #define NONE -1
-#define _stricmp strcasecmp
+#define HALO_64BIT 1
 #define match_assert(file, line, x) ((void)0)
 #define match_vassert(file, line, x, message) ((void)0)
 #define csprintf(buffer, ...) (snprintf(buffer, sizeof(buffer), __VA_ARGS__), buffer)
@@ -70,7 +81,8 @@ typedef struct { unsigned long Internal, Offset, OffsetHigh; HANDLE hEvent; } OV
 typedef void (*LPOVERLAPPED_COMPLETION_ROUTINE)(void);
 #define WAIT_IO_COMPLETION 0xC0
 static unsigned long SleepEx(unsigned long ms, boolean alertable) { (void)ms; (void)alertable; return 0; }
-static unsigned long GetLastError(void) { return 0; }
+static unsigned long last_error;
+static unsigned long GetLastError(void) { return last_error; }
 static long CompareFileTime(FILETIME const *a, FILETIME const *b)
 {
 	return a->low < b->low ? -1 : a->low > b->low ? 1 : 0;
@@ -84,7 +96,8 @@ struct cache_file_header
 	long file_length;
 	short scenario_type;
 	char name[32];
-	char pad[2048 - 44];
+	unsigned long checksum;
+	char pad[2048 - 48];
 };
 struct cached_map_file
 {
@@ -109,10 +122,40 @@ enum { SLOT_BYTES = 8192 };
 struct slot
 {
 	unsigned char bytes[SLOT_BYTES];
+	unsigned long length;
+	boolean stat_fail, resize_fail;
 	boolean writes_fail;
 	boolean closed;
 };
 static struct slot slots[NUMBER_OF_CACHED_MAP_FILES];
+#define CACHE_FILE_TRACE(...) ((void)0)
+#define ERROR_ALREADY_EXISTS 183
+#define FILE_BEGIN 0
+#define INVALID_SET_FILE_POINTER (~0UL)
+#define INVALID_FILE_SIZE (~0UL)
+#define CreateFileA(path,...) open_slot(path)
+static HANDLE open_slot(const char *path) {
+	int i = atoi(path + strlen("z:\\cache"));
+	last_error = slots[i].length ? ERROR_ALREADY_EXISTS : 0;
+	return &slots[i];
+}
+static unsigned long GetFileSize(HANDLE f, void *unused) {
+	last_error = 0;
+	return ((struct slot *)f)->stat_fail ? INVALID_FILE_SIZE : ((struct slot *)f)->length;
+}
+static unsigned long SetFilePointer(HANDLE f, long size, void *unused, int origin) {
+	return size == SLOT_BYTES ? size : INVALID_SET_FILE_POINTER;
+}
+static boolean SetEndOfFile(HANDLE f) {
+	struct slot *s = f;
+	if (s->resize_fail) return FALSE;
+	s->length = SLOT_BYTES;
+	return TRUE;
+}
+static void cached_map_files_delete(short i) {
+	while (++i < NUMBER_OF_CACHED_MAP_FILES) slots[i].length = 0;
+}
+
 
 static boolean CloseHandle(HANDLE file) { ((struct slot *)file)->closed = TRUE; return TRUE; }
 static void GetFileTime(HANDLE file, FILETIME *date, void *a, void *b) { (void)file; (void)date; (void)a; (void)b; }
@@ -200,6 +243,7 @@ static boolean cache_file_read_header_from_dvd(char const *name, struct cache_fi
 		if (!_stricmp(name, maps[index]))
 		{
 			memset(header, 0, sizeof(*header));
+			header->checksum = 42;
 			header->head = HEADER_SIGNATURE;
 			header->file_length = 4096;
 			header->scenario_type = _scenario_type_multiplayer;
@@ -222,6 +266,47 @@ boolean cache_files_precache_map_loaded(const char *map_name)
 	return cached_map_files_find_map(tag_name_strip_path(map_name)) != NONE;
 }
 
+/* Final payload I/O completes inside the drain, after the last block was queued. */
+#define CALLBACK
+#define BIT_VECTOR_SET_FLAG(v,i,b) ((v)[0] = (b) ? (v)[0] | (1L<<(i)) : (v)[0] & ~(1L<<(i)))
+#define BIT_VECTOR_SIZE_IN_LONGS(n) 1
+#define any_bit_vector_flag_set(v,n) ((v)[0]!=0)
+#define QueryPerformanceCounter(p) ((void)0)
+#define ResetEvent(p) ((void)0)
+#define SetEvent(p) ((void)0)
+typedef long LARGE_INTEGER;
+typedef float real;
+enum { FILE_BLOCK_SIZE=0x20000, NUMBER_OF_READ_BUFFERS=8, NUMBER_OF_WRITE_BUFFERS=1, _read_buffer_base=0, _raw_read_offset=8,
+       _write_buffer_base=9, _raw_write_offset=10, NUMBER_OF_OVERLAPPED_STRUCTURES=11,
+       _copy_write_failed_bit=0, _copy_read_failed_bit=1, ALL_COPY_FAILURE_FLAGS=7 };
+static struct simple_decompressor_definition {
+    long overlapped_in_use_flags[1], overlapped_completed_flags[1];
+    OVERLAPPED overlapped[11];
+    long flags, async_write_bytes_left, async_read_bytes_left, read_file_size;
+    real read_progress;
+    int blocking, copy_thread, progress_update_event;
+    struct { long size; } header;
+} worker, *global_self=&worker;
+static int stopped, published, failure, transferred;
+static void cache_copy_set_flag(int bit) { worker.flags |= 1<<bit; }
+static int cache_copy_stop_requested(void) { return stopped; }
+static void cache_copy_wait_for_async_io(struct simple_decompressor_definition *self);
+static void cache_copy_issue_write_raw(struct simple_decompressor_definition *self, void *header, long size, long offset) {
+    published++;
+}
+enum { _copy_bad_file_bit=2, _cache_copy_bad_file_failure=0, _cache_copy_read_failure,
+       _cache_copy_write_failure, _cache_copy_in_progress, _cache_copy_finished };
+#define TEST_FLAG(flags,bit) ((flags)&(1L<<(bit)))
+static int signaled;
+static void Sleep(int ms) { worker.flags=1; signaled=1; }
+static int WaitForSingleObject(int event,int ms) { return 1; }
+static int cache_copy_compressed_file_complete(void) { return signaled; }
+static unsigned long cache_copy_get_flags(void) { return worker.flags; }
+@PUBLICATION@
+static void cache_copy_wait_for_async_io(struct simple_decompressor_definition *self) {
+    cache_copy_FileIOCompletionRoutine(failure, transferred, &self->overlapped[_write_buffer_base]);
+}
+
 @FUNCTIONS@
 
 static HANDLE cached_map_file_get_handle(short index) { return cached_map_file_get(index)->file; }
@@ -237,6 +322,7 @@ static void slot_holds(short index, char const *name, unsigned long day)
 	cache_file_read_header_from_dvd(name, &header);
 	memset(slots[index].bytes, 'A' + index, SLOT_BYTES);
 	memcpy(slots[index].bytes, &header, sizeof(header));
+	slots[index].length = SLOT_BYTES;
 	map_file->header = header;
 	map_file->last_modification_date.low = day;
 }
@@ -336,6 +422,124 @@ static int already_cached(void)
 	return 0;
 }
 
+enum { _cached_map_file_in_progress, _cached_map_file_success, _cached_map_file_failed };
+static struct { int queue_map; char queued_map_name[64]; } main_globals;
+static int queue_status;
+static boolean cache_files_precache_in_progress(void) { return cache_file_globals.copy_in_progress; }
+static short cache_files_precache_map_status(real *progress) { return queue_status; }
+""" + function(CACHE, "cache_files_precache_map_abandon") + function(
+    (ROOT / "source/main/main.c").read_text(encoding="utf-8"), "main_queue_map_private") + r"""
+static int queued_map(void)
+{
+    disc_reset();
+    CHECK(cache_files_precache_map_begin("chillout",TRUE));
+    main_globals.queue_map=1;
+    strcpy(main_globals.queued_map_name,"bloodgulch");
+    queue_status=_cached_map_file_in_progress;
+    main_queue_map_private();
+    CHECK(main_globals.queue_map && header_writes==1);
+    queue_status=_cached_map_file_failed;
+    main_queue_map_private();
+    CHECK(!main_globals.queue_map && cache_files_precache_in_progress());
+    CHECK(!strcmp(cache_file_globals.copying_to_map_file_name,"bloodgulch"));
+    CHECK(header_writes==2);
+    return 0;
+}
+
+static int completion_order(void)
+{
+    real progress=0;
+    disc_reset();
+    memset(&worker,0,sizeof(worker));
+    stopped=0;
+    worker.header.size=4096;
+    worker.copy_thread=1;
+    worker.flags=1;
+    signaled=0;
+    CHECK(cache_copy_get_status(&progress)==_cache_copy_in_progress);
+    worker.flags=0;
+    worker.blocking=1;
+    CHECK(cache_copy_get_status(&progress)==_cache_copy_write_failure);
+    worker.blocking=0;
+    worker.flags=0;
+    CHECK(cache_copy_get_status(&progress)==_cache_copy_finished);
+    stopped=1;
+    CHECK(cache_copy_get_status(&progress)==_cache_copy_bad_file_failure);
+    stopped=0;
+    worker.header.size=0;
+    CHECK(cache_copy_get_status(&progress)==_cache_copy_bad_file_failure);
+    CHECK(progress==0);
+    CHECK(cache_files_precache_map_begin("chillout",TRUE));
+    cached_map_file_invalidate(cache_file_globals.copying_to_map_file_index);
+    cache_files_precache_map_end();
+    CHECK(!cache_file_globals.copy_in_progress && cached_map_files_find_map("chillout")==NONE);
+    return 0;
+}
+
+static int final_write(void)
+{
+    for (int mode=0;mode<5;mode++) {
+        memset(&worker,0,sizeof(worker));
+        worker.async_write_bytes_left=4096;
+        BIT_VECTOR_SET_FLAG(worker.overlapped_in_use_flags,_write_buffer_base,TRUE);
+        stopped=mode==3; failure=mode==1; transferred=mode==2 ? 2048 : 4096;
+        if(mode==4) worker.flags=2;
+        published=0;
+        cache_copy_publish_header(&worker);
+        CHECK(!worker.overlapped_in_use_flags[0]);
+        CHECK(published==(mode==0));
+        if (mode==1 || mode==2) CHECK(worker.flags==1);
+        if (failure) CHECK(!worker.overlapped_completed_flags[0]);
+    }
+    for (int count=16; count<=18; ++count) {
+        memset(&worker,0,sizeof(worker));
+        worker.header.size=500000;
+        worker.read_file_size=2048+FILE_BLOCK_SIZE+17;
+        worker.async_read_bytes_left=17;
+        worker.overlapped[0].Offset=2048+FILE_BLOCK_SIZE;
+        BIT_VECTOR_SET_FLAG(worker.overlapped_in_use_flags,0,TRUE);
+        cache_copy_FileIOCompletionRoutine(0,count,&worker.overlapped[0]);
+        CHECK(!worker.overlapped_in_use_flags[0]);
+        CHECK(worker.flags==(count==17 ? 0 : 2));
+        CHECK(worker.overlapped_completed_flags[0]==(count==17));
+        CHECK(worker.async_read_bytes_left==(count==17 ? 0 : 17));
+    }
+    for (int i=_raw_read_offset; i<=_raw_write_offset; i+=2) {
+        memset(&worker,0,sizeof(worker));
+        BIT_VECTOR_SET_FLAG(worker.overlapped_in_use_flags,i,TRUE);
+        cache_copy_FileIOCompletionRoutine(0,sizeof(worker.header)-1,&worker.overlapped[i]);
+        CHECK(worker.flags==(i==_raw_read_offset ? 2 : 1));
+        CHECK(!worker.overlapped_in_use_flags[0] && !worker.overlapped_completed_flags[0]);
+    }
+    return 0;
+}
+
+static int deferred_slots(void)
+{
+	disc_reset();
+	cache_files_open_cache_files();
+	for (int i=0; i<6; i++) CHECK(!slots[i].length);
+	CHECK(header_writes == 0);
+	slots[3].resize_fail = TRUE;
+	CHECK(!cache_files_precache_map_begin("chillout", TRUE));
+	CHECK(slots[3].closed && !copying_to && !header_writes);
+	CHECK(cache_files_precache_map_begin("chillout", TRUE));
+	CHECK(copying_to == &slots[4] && slots[4].length == SLOT_BYTES);
+	copy_writes("chillout", TRUE);
+	cache_files_precache_map_end();
+	/* Empty slots before slot 4 must not discard the warm copy. */
+	slots[3].closed = FALSE;
+	cache_files_open_cache_files();
+	CHECK(cached_map_files_find_map("chillout") == 4);
+	CHECK(header_writes == 1);
+	slots[4].stat_fail = TRUE;
+	cache_files_open_cache_files();
+	CHECK(slots[4].closed && cached_map_files_find_map("chillout") == NONE);
+	CHECK(header_writes == 1 && slots[4].length == SLOT_BYTES);
+	for (int i=0; i<6; i++) if (i!=4) CHECK(!slots[i].length);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	static struct { char const *name; int (*run)(void); } const cases[] = {
@@ -343,6 +547,10 @@ int main(int argc, char **argv)
 		{ "finished_copy", finished_copy },
 		{ "header_write_fails", header_write_fails },
 		{ "already_cached", already_cached },
+		{ "deferred_slots", deferred_slots },
+		{ "final_write", final_write },
+		{ "completion_order", completion_order },
+		{ "queued_map", queued_map },
 	};
 	unsigned index;
 
@@ -377,17 +585,17 @@ def harness(tmp_path_factory):
         bodies.append(body or "static boolean %s(short index) { (void)index; return TRUE; }\n" % name)
     folder = tmp_path_factory.mktemp("cache_copy_header")
     source = folder / "cache_copy_header.c"
-    source.write_text(HARNESS.replace("@FUNCTIONS@", "\n".join(bodies)), encoding="utf-8")
+    text = HARNESS.replace("@PUBLICATION@", publication_code()).replace("@FUNCTIONS@", "\n".join(bodies))
+    source.write_text(text, encoding="utf-8")
     binary = folder / "cache_copy_header"
     subprocess.run([cc, "-std=c99", "-O1", "-Wno-unused-function", "-o", str(binary), str(source)], check=True)
     return binary
 
 
-@pytest.mark.parametrize("case", ["stopped_copy", "finished_copy", "header_write_fails", "already_cached"])
+@pytest.mark.parametrize("case", ["stopped_copy", "finished_copy", "header_write_fails", "already_cached", "deferred_slots", "final_write", "completion_order", "queued_map"])
 def test_cache_copy_header(harness, case):
     result = subprocess.run([str(harness), case], capture_output=True, text=True)
     assert result.returncode == 0 and result.stdout.strip() == "ok", result.stdout
-
 
 def test_server_ce_revision_verdict(tmp_path):
     from test_hud_button_style import run_c
