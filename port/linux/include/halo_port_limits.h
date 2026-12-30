@@ -231,7 +231,7 @@ Hosts of Delta's old layout set 0x04 for Delta (delta.h's
 DELTA_ADVERTISED_FLAG) */
 #define HALO_PORT_ADVERTISED_DEDICATED_FLAG 0x04
 #define HALO_PORT_ADVERTISED_DEDICATED_VERSION 39
-/* OpenCE c21647a797 (chestahh). Read, never issue, these host flags. */
+/* OpenCE c21647a797 (chestahh). Only explicit OpenCE 45 issues capabilities. Preview is read-only. */
 #define HALO_PORT_ADVERTISED_CAPABILITIES_FLAG 0x08
 #define HALO_PORT_ADVERTISED_PREVIEW_FLAG 0x10
 #define HALO_PORT_JOIN_ENEMY_ENTRY 0x8000

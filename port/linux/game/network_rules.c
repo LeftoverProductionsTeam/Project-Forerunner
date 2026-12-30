@@ -1174,7 +1174,10 @@ unsigned network_rules_join_retry_version(unsigned joined, int hosting, unsigned
 int network_rules_enemy_entry_join(unsigned version, unsigned word)
 {
 	return HALO_PORT_NETWORK_VERSION == 45 && (version == 44 || version == 45) &&
-		word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY);
+		/* ChupathingyCE d24985453c offers UTF-8 (0x4000) alongside entry.
+		 * It is optional on 45. Do not enable chat or infer lobby support. */
+		(word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY) ||
+		 (version == 45 && word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY | 0x4000u)));
 }
 
 int network_rules_join_request_refused(unsigned version, uint8_t const *tail, int tail_size)
@@ -1191,9 +1194,16 @@ int network_rules_join_request_refused(unsigned version, uint8_t const *tail, in
 	if (tail_size != layout.join_request_extra || layout.join_request_version_at + 2 > tail_size)
 		return 1;
 	if (tail_size == NETWORK_RULES_JOIN_REQUEST_EXTRA + NETWORK_RULES_JOIN_REQUEST_VERSION_SIZE &&
-		layout.join_request_version_at == NETWORK_RULES_JOIN_REQUEST_EXTRA &&
-		network_rules_enemy_entry_join(version, rules_codec_word(tail + layout.join_request_version_at)))
-		return 0;
+		layout.join_request_version_at == NETWORK_RULES_JOIN_REQUEST_EXTRA)
+	{
+		unsigned word = rules_codec_word(tail + layout.join_request_version_at);
+		/* Mirror the decoded host gate. Asking the native 44 layout to
+		 * validate a rejected 45 tail would accept anything: it has no
+		 * version field of its own. Only accept the exact legacy word. */
+		if (HALO_PORT_NETWORK_VERSION == 45 && version == 45 && word == 44)
+			return 0;
+		return word != version && !network_rules_enemy_entry_join(version, word);
+	}
 	return rules_codec_word(tail + layout.join_request_version_at) != version;
 }
 

@@ -11,6 +11,7 @@ def test_enemy_vehicle_entry():
     client = read("source/networking/network_client_manager.c")
     enums = "\n".join((
         macro(limits, "HALO_PORT_NETWORK_VERSION"),
+        macro(limits, "HALO_PORT_ADVERTISED_VERSION_OFFSET"),
         macro(limits, "HALO_PORT_ADVERTISED_FLAGS_OFFSET"),
         macro(limits, "HALO_PORT_ADVERTISED_KIND_OFFSET"),
         macro(limits, "HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET"),
@@ -30,6 +31,9 @@ def test_enemy_vehicle_entry():
         "network_game_client_enemy_entry_offer", "network_game_client_initiate_join_game",
         "network_game_client_enemy_vehicle_entry"))
     code += "\n" + function(read("source/units/units.c"), "unit_can_enter_seat")
+    peer = read("port/linux/src/delta_peer_game.c")
+    assert "delta_peer_opence_offer(reserved, delta_peer_protocol());" in function(peer, "delta_peer_advertised_wire")
+    code += "\n" + function(peer, "delta_peer_opence_offer")
     server = read("source/networking/network_server_message_handler.c")
     advertise = function(server, "network_game_server_handle_message_client_broadcast_game_search")
     marker = advertise[advertise.index("/* Offer only the feature"):advertise.index("/* (open to joins:")]

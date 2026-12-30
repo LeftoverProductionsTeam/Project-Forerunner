@@ -1293,6 +1293,19 @@ unsigned char delta_peer_advertised_flags(void)
 typedef char delta_dedicated_flag_is_old_flag[HALO_PORT_ADVERTISED_DEDICATED_FLAG == DELTA_ADVERTISED_FLAG &&
 	HALO_PORT_ADVERTISED_FLAGS_OFFSET == DELTA_ADVERTISED_FLAGS_OFFSET ? 1 : -1];
 
+/* Milenko, ChupathingyCE d24985453c. Only explicit OpenCE 45 has
+ * unambiguous capability flags. Auto and Delta retain the FR marker. */
+static void delta_peer_opence_offer(unsigned char *reserved, int protocol)
+{
+	if (protocol == _delta_peer_protocol_opence && HALO_PORT_NETWORK_VERSION == 45 &&
+		reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET] == 45 &&
+		!reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] &&
+		(reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] &
+			~(HALO_PORT_ADVERTISED_DEDICATED_FLAG | HALO_PORT_ADVERTISED_IN_PROGRESS_FLAG)) ==
+			HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG)
+		reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] |= HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
+}
+
 void delta_peer_advertised_wire(unsigned char *reserved, int size, int engine)
 {
 	if (size < DELTA_ADVERTISED_RESERVED_SIZE)
@@ -1303,7 +1316,10 @@ void delta_peer_advertised_wire(unsigned char *reserved, int size, int engine)
 		DELTA_ADVERTISED_TAG_OFFSET - HALO_PORT_ADVERTISED_KIND_OFFSET);
 	memset(reserved + DELTA_ADVERTISED_TAG_OFFSET, 0, DELTA_ADVERTISED_TAG_SIZE);
 	if (!delta_peer_hosting_delta())
+	{
+		delta_peer_opence_offer(reserved, delta_peer_protocol());
 		return;
+	}
 	delta_compat_advertise(reserved, size, DELTA_MAJOR, DELTA_WIRE);
 	/* (and for released clients, the old layout where it clashes with none
 	of OpenCE's meanings: with the flag, a dedicated server's, and in a game

@@ -2589,6 +2589,7 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 			/* Offer only the feature we accept. Delta's old reader stops at
 			 * the preceding zero and its modern tag begins at byte 17. */
 			if (HALO_PORT_NETWORK_VERSION == 45 &&
+				!(advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] & HALO_PORT_ADVERTISED_CAPABILITIES_FLAG) &&
 				(delta_legacy_announce() == 44 || delta_legacy_announce() == 45))
 			{
 				byte *marker = advertisement.reserved + HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET;
@@ -2776,12 +2777,7 @@ static boolean network_game_server_handle_message_client_join_game_request(
 		the number it announces: network_game_client_initiate_join_game) */
 		else if (message_size >= 2 + 0x70 &&
 			network_rules_join_request_refused((unsigned)delta_legacy_announce(), (unsigned char const *)encoded + 1 + 0x70,
-				message_size - 2 - 0x70) &&
-			/* port: the same bounded 44/45 native agreement as the decoded
-			   gate below; retain the existing bounds-checked tail reader. */
-			!(HALO_PORT_NETWORK_VERSION == 45 && delta_legacy_announce() == 45 &&
-				!network_rules_join_request_refused(44, (unsigned char const *)encoded + 1 + 0x70,
-					message_size - 2 - 0x70)))
+				message_size - 2 - 0x70))
 		{
 			network_event("ignoring a join request of another network version than this host's");
 		}

@@ -71,6 +71,7 @@ static boolean game_engine_object_parked_for_unit(long index, short type, long u
 static boolean extraction_transport_can_board(long unit, long target, short seat) { return !reserved; }
 static boolean extraction_transport_allows_inactive_attachment(long target, struct unit_datum *child) { return FALSE; }
 
+enum { _delta_peer_protocol_opence = 2 };
 #include "under_test.inc"
 
 static void mark(byte *raw)
@@ -102,6 +103,21 @@ int main(void)
 	long seated = NONE;
 	game->valid = TRUE;
 	game->update_time = 8999;
+	for (int extra = 0; extra < 8; extra += 2) {
+		raw[0] = 45;
+		raw[2] = 1 | extra;
+		delta_peer_opence_offer(raw, 0);
+		CHECK(raw[2] == (1 | extra), "auto advertised OpenCE");
+		delta_peer_opence_offer(raw, _delta_peer_protocol_opence);
+		mark(raw);
+		CHECK(raw[2] == (9 | extra) && !raw[14], "mixed OpenCE and private flags");
+		CHECK(join_word(game, 45, raw[2]) == 0x802d, "OpenCE host round trip");
+	}
+	raw[0] = 44;
+	raw[2] = 1;
+	delta_peer_opence_offer(raw, _delta_peer_protocol_opence);
+	CHECK(raw[2] == 1, "44 MCC collision");
+	raw[0] = 0;
 	CHECK(join_word(game, 44, 1) == 44, "legacy 44 changed");
 	CHECK(join_word(game, 45, 7) == 45, "dedicated or in progress is not enough");
 	CHECK(join_word(game, 45, 0x18) == 45, "lockstep got the capability");
@@ -137,6 +153,7 @@ int main(void)
 	CHECK(join_word(&invite, 0, 0) == 0x802d, "the hosting process must be able to join");
 	hosting = FALSE;
 	CHECK(join_word(&invite, 45, offered) == 45, "loopback without an active host");
+	raw[2] = 1;
 	raw[13] = 'x';
 	mark(raw);
 	CHECK(raw[14] == 0 && raw[13] == 'x', "unterminated old wire was overwritten");
@@ -156,6 +173,7 @@ int main(void)
 	raw[14] = raw[15] = 0;
 	delta = TRUE;
 	CHECK(join_word(game, 45, offered) == 45, "Delta features changed");
+	raw[2] = 7;
 	memcpy(raw + 4, "chupa-32a", 10);
 	memcpy(raw + 17, "DL1234567", 9);
 	mark(raw);

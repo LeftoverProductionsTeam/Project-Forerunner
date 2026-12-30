@@ -52,8 +52,12 @@ int main(void)
 	const boolean offer = network_rules_enemy_entry_join(45, 0x802d);
 	const boolean plain = network_rules_enemy_entry_join(45, 45);
 	int i;
-	CHECK(offer && !plain && !network_rules_enemy_entry_join(45, 0xc02d) &&
-		!network_rules_enemy_entry_join(45, 0x802e), "must offer exactly the implemented feature");
+	CHECK(offer && !plain && network_rules_enemy_entry_join(45, 0xc02d) &&
+		!network_rules_enemy_entry_join(44, 0xc02d) &&
+		!network_rules_enemy_entry_join(45, 0x402d) &&
+		!network_rules_enemy_entry_join(45, 0xe02e) &&
+		!network_rules_enemy_entry_join(45, 0x902d) &&
+		!network_rules_enemy_entry_join(45, 0x802e), "invalid enemy entry capability combination");
 	for (i = 0; i < 4; ++i) {
 		m[i].machine_index = i;
 		m[i].connection = connections + i;

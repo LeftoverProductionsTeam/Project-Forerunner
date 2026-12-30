@@ -1225,11 +1225,32 @@ static void test_layouts_43(void)
 	CHECK(network_rules_join_request_tail(45, tail, 235) == -1);
 	CHECK(network_rules_join_request_tail(41, tail, sizeof(tail)) == 234);
 	CHECK(network_rules_join_request_tail(NETWORK_RULES_VERSION_UNKNOWN, tail, sizeof(tail)) == 0);
-	/* (a host of 45: its own number taken, another refused; a request
-	without the word refused) */
+	/* The complete version 45 offer space. Only the two known entry
+	   offers grant a seat, and plain legacy 44 grants no features. */
+	for (unsigned word = 0; word <= 0xffffu; ++word)
+	{
+		int entry = word == 0x802d || word == 0xc02d;
+		int accepted = entry || word == 44 || word == 45;
+		tail[234] = (uint8_t)(word >> 8);
+		tail[235] = (uint8_t)word;
+		if (network_rules_join_request_refused(45, tail, 236) != !accepted ||
+			network_rules_enemy_entry_join(45, word) != entry ||
+			network_rules_enemy_entry_join(44, word) != (word == 0x802d))
+		{
+			fprintf(stderr, "unexpected join policy for word 0x%04x\n", word);
+			++failures;
+			break;
+		}
+	}
 	network_rules_join_request_tail(45, tail, sizeof(tail));
 	CHECK(!network_rules_join_request_refused(45, tail, 236));
-	/* One optional 45 feature. Preserve the complete word and packet bounds. */
+	tail[235] = 44;
+	CHECK(!network_rules_join_request_refused(45, tail, 236));
+	CHECK(network_rules_join_request_refused(45, tail, 235));
+	CHECK(network_rules_join_request_refused(45, tail, 237));
+	tail[234] = 0x80;
+	CHECK(network_rules_join_request_refused(45, tail, 236));
+	tail[235] = 45;
 	tail[234] = 0x80;
 	CHECK(!network_rules_join_request_refused(45, tail, 236));
 	CHECK(network_rules_join_request_refused(45, tail, 235));
@@ -1240,6 +1261,14 @@ static void test_layouts_43(void)
 	CHECK(!network_rules_enemy_entry_join(45, 0x802c));
 	CHECK(!network_rules_enemy_entry_join(45, 0x802e));
 	tail[234] = 0xc0;
+	CHECK(!network_rules_join_request_refused(45, tail, 236));
+	CHECK(network_rules_join_request_refused(45, tail, 235));
+	CHECK(network_rules_join_request_refused(45, tail, 237));
+	/* Native 44 has no version field. Never grant the combined offer there. */
+	network_rules_layout(44, &layout);
+	CHECK(layout.join_request_version_at == -1);
+	CHECK(!network_rules_enemy_entry_join(44, 0xc02d));
+	tail[234] = 0xd0;
 	CHECK(network_rules_join_request_refused(45, tail, 236));
 	tail[234] = 0xa0;
 	CHECK(network_rules_join_request_refused(45, tail, 236));
