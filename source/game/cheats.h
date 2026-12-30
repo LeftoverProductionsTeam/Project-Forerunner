@@ -129,7 +129,8 @@ enum forge_layout_failure
 	_forge_layout_rules = -4,
 	_forge_layout_timer = -5,
 	_forge_layout_physics = -6,
-	_forge_layout_object = -7
+	_forge_layout_object = -7,
+	_forge_layout_credit = -8
 };
 boolean cheat_forge_sidecar(boolean saving, short *missing);
 enum forge_hmv_action

@@ -1,5 +1,6 @@
 /* Exercise the production HMV reader and writer with Spark output. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include "forge_files.c"
@@ -44,6 +45,33 @@ static float distance_squared3d(const real_vector3d *a,const real_vector3d *b) {
 #include "pose.inc"
 typedef struct { float n[3]; } real_point3d;
 struct forge_sidecar_placement { int object; float scale; unsigned char physics; };
+#ifndef _WIN32
+#include <strings.h>
+#define _strnicmp strncasecmp
+#endif
+#define FORGE_SIDECAR_OBJECTS 3
+#define forge_copy_scale_supported(x) 1
+#define forge_sidecar_object(a,b) 0
+#define forge_sidecar_base_matches(a,b) (!strcmp(a,b))
+#include "credit.inc"
+static int credit_test(const char *name)
+{
+    const char *author;
+    short count;
+    char text[256];
+    char duplicate[]="[OpenCE Forge Map]\nBase Map: beavercreek\nAuthor: A\nauthor: B\n[ForgeState]\n";
+    snprintf(text,sizeof text,"[OpenCE Forge Map]\r\nBase Map: beavercreek\r\nAuthor: %s\r\n[ForgeState]\r\n",name);
+    if (!forge_sidecar_parse(text,"beavercreek",NULL,&count,&author) || !author ||
+        strcmp(name,author) || forge_sidecar_credit_matches(author)) return 0;
+    forge_sidecar_credit_load(author);
+    forge_sidecar_version=forge_slot_fingerprint("abc",3);
+    if (!forge_sidecar_credit_matches(name) || forge_sidecar_credit_matches("Other") ||
+        forge_sidecar_parse(duplicate,"beavercreek",NULL,&count,&author)) return 0;
+    forge_sidecar_credit_load("");
+    if (*forge_layout_author()) return 0;
+    forge_sidecar_credit_load("1234567890123456789012345678901234567890");
+    return forge_hmv_metadata.credit_unavailable;
+}
 static unsigned int base_crc;
 static int physics_ready, allow_tag;
 #define FORGE_SIDECAR_OBJECTS 3
@@ -145,7 +173,8 @@ int main(int argc, char **argv)
             strcmp(layout.description, "Spark Live 13") ||
             fabsf(layout.records[0].position[0] - 29.490856f) > .00001f) return 9;
     }
-    else if (layout.record_count != 2 || layout.path_count != 1 ||
+    else if (strcmp(layout.author,"Ren\xc3\xa9") || strcmp(layout.description,"Outdoor") ||
+        !credit_test(layout.author) || layout.record_count != 2 || layout.path_count != 1 ||
         strcmp(layout.paths[0].path, "powerups\\over shield") ||
         !(layout.records[0].flags & 0x10) || !(layout.records[1].flags & 0x20) ||
         fabsf(layout.records[1].angles[0] - .78539816f) > .00001f ||

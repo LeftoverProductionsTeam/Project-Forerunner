@@ -15185,6 +15185,8 @@ boolean pc_menu_forge_action(char const *action)
 	terminal_command_running = was_terminal_command;
 	if (missing == _forge_layout_changed)
 		hud_print_notice(0, "Save stopped. Layout changed on disk. Reload before editing.");
+	else if (missing == _forge_layout_credit)
+		hud_print_notice(0, "Save stopped. Check the layout author and reload the original.");
 	else if (missing == _forge_layout_base)
 		hud_print_notice(0, "HMV requires the exact map revision used in Spark.");
 	else if (missing == _forge_layout_pack)

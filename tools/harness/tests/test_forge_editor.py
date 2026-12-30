@@ -29,6 +29,9 @@ def test_spark_hmv_round_trip(tmp_path, campaign):
         ('placement.inc', 'enum forge_layout_failure' + read('source/game/cheats.h').split('enum forge_layout_failure', 1)[1].split('};', 1)[0] + '};\n' +
                           function(source, 'forge_hmv_placement_error')),
         ('pose.inc', '\n'.join(function(source, f) for f in ('forge_layout_axes', 'forge_layout_angles', 'forge_live_changed', 'forge_hmv_object_record'))),
+        ('credit.inc', source[source.index('static struct\n{\n\tchar title[FORGE_FILE_TITLE_SIZE]'):source.index('} forge_hmv_metadata;')+len('} forge_hmv_metadata;')] +
+                       source[source.index('static char const forge_header[]'):source.index('struct forge_sidecar_placement\n')] +
+                       source[source.index('static boolean forge_sidecar_parse('):source.index('static boolean forge_layout_pose(')]),
         ('version.inc', source[source.index('struct forge_slot_version'):source.index('#endif', source.index('struct forge_slot_version'))]),
         ('search.inc', '\n'.join(function(source, f) for f in ('forge_search_character', 'forge_search_matches',
                                                   'cheats_forge_catalog_search', 'cheats_forge_grid', 'forge_catalog_snap'))),
@@ -69,7 +72,7 @@ if (campaign && process.argv[2] === 'write') {
   writeFileSync('spawn.hmv',load(both).appendSpawn([7,16,0],0))
   props.respawnSeconds = 0
   const fixed = load(timed).writeProperties(0,{...props,physics:'fixed'})
-  writeFileSync('editor.hmv',load(fixed).writeProperties(1,{...props,physics:'phased'}))
+  writeFileSync('editor.hmv',load(load(fixed).writeDetails({title:'Arena',author:'Ren\u00e9',description:'Outdoor'})).writeProperties(1,{...props,physics:'phased'}))
 } else {
   assert.deepEqual(load(readFileSync('returned.hmv')).objectRecords,load(readFileSync('editor.hmv')).objectRecords)
 }

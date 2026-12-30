@@ -189,7 +189,7 @@ static struct
 	char author[FORGE_FILE_AUTHOR_SIZE];
 	char description[FORGE_FILE_DESCRIPTION_SIZE];
 	char date[FORGE_FILE_DATE_SIZE];
-	boolean owns_save;
+	boolean owns_save, credit_unavailable, author_present;
 } forge_hmv_metadata;
 
 /* Track the last successful read or write independently for each slot.
@@ -1848,7 +1848,7 @@ boolean cheat_forge_remove_selected(void)
 /* Base-map OBJECT rows from OpenCE-Forge (SutlabSol, 91099ce3,
  * forge_runtime_tags.c and forge_3d_mode.c). AGPL-3.0-or-later. */
 static char const forge_header[] = "[OpenCE Forge Map]";
-static char const forge_author[] = "Author: Forerunner";
+static char const forge_author[] = "Forerunner";
 static char const forge_object_scale[] = "OBJECT_SCALE|";
 
 struct forge_sidecar_placement
@@ -1999,9 +1999,10 @@ static boolean forge_sidecar_base_matches(char const *name, char const *referenc
 }
 
 static boolean forge_sidecar_parse(char *text, char const *reference, struct forge_sidecar_placement *placements,
-	short *count, boolean own)
+	short *count, char const **author)
 {
-	boolean header = FALSE, base_found = FALSE, author_found = FALSE, state = FALSE;
+	boolean header = FALSE, base_found = FALSE, state = FALSE;
+	*author = NULL;
 	*count = 0;
 	while (*text)
 	{
@@ -2050,10 +2051,42 @@ static boolean forge_sidecar_parse(char *text, char const *reference, struct for
 				return FALSE;
 			base_found = TRUE;
 		}
-		else if (!strcmp(line, forge_author))
-			author_found = TRUE;
+		else if (!_strnicmp(line, "Author:", 7))
+		{
+			if (*author) return FALSE;
+			*author = line + 7;
+			if (**author == ' ') (*author)++;
+		}
 	}
-	return state && base_found && (!own || author_found);
+	return state && base_found;
+}
+
+static void forge_sidecar_credit_load(char const *author)
+{
+	memset(&forge_hmv_metadata, 0, sizeof(forge_hmv_metadata));
+	forge_hmv_metadata.author_present = author != NULL;
+	if (author)
+	{
+		if (strlen(author) >= sizeof(forge_hmv_metadata.author) ||
+			!forge_file_text_valid(author, sizeof(forge_hmv_metadata.author)))
+			forge_hmv_metadata.credit_unavailable = TRUE;
+		else
+			strcpy(forge_hmv_metadata.author, author);
+	}
+}
+
+static char const *forge_layout_author(void)
+{
+	if (forge_hmv_metadata.title[0] || forge_hmv_metadata.author_present)
+		return forge_hmv_metadata.author;
+	return forge_author;
+}
+
+static boolean forge_sidecar_credit_matches(char const *author)
+{
+	/* Never claim an unobserved creator's slot, even for a same-name import. */
+	return author && (!strcmp(author, forge_author) ||
+		(forge_sidecar_version.size && !strcmp(author, forge_layout_author())));
 }
 
 static boolean forge_layout_pose(long handle, struct object_datum const *object, boolean campaign,
@@ -2092,8 +2125,8 @@ static boolean forge_sidecar_capture(char *text, char const *base, char const *r
 	boolean had_copies = FALSE;
 	short count = 0;
 	long slot;
-	int written = snprintf(text, FORGE_SIDECAR_BYTES, "%s\r\nForgeSource=UserCreated\r\nMap Name: %s\r\nBase Map: %s\r\n%s\r\n[ForgeState]\r\n",
-		forge_header, base, reference, forge_author);
+	int written = snprintf(text, FORGE_SIDECAR_BYTES, "%s\r\nForgeSource=UserCreated\r\nMap Name: %s\r\nBase Map: %s\r\nAuthor: %s\r\n[ForgeState]\r\n",
+		forge_header, base, reference, forge_layout_author());
 
 	if (written < 0 || written >= FORGE_SIDECAR_BYTES)
 		return FALSE;
@@ -2189,7 +2222,7 @@ static boolean forge_sidecar_restore(struct forge_sidecar_placement const *place
 boolean cheat_forge_sidecar(boolean saving, short *missing)
 {
 #ifdef NATIVE_FORGE_SIDECARS
-	char const *base;
+	char const *base, *author = NULL;
 	char reference[144], path[1100], lock_path[1105];
 	struct forge_slot_version current;
 	struct forge_sidecar_placement *placements;
@@ -2223,10 +2256,15 @@ boolean cheat_forge_sidecar(boolean saving, short *missing)
 		goto done;
 	}
 	text[size] = 0;
-	if (read && !forge_sidecar_parse(text, reference, placements, &count, saving))
+	if (read && !forge_sidecar_parse(text, reference, placements, &count, &author))
 		goto done;
 	if (saving)
 	{
+		if (forge_hmv_metadata.credit_unavailable || (read && !forge_sidecar_credit_matches(author)))
+		{
+			*missing = _forge_layout_credit;
+			goto done;
+		}
 		success = forge_sidecar_capture(text, base, reference, &size) && posix_gear_replace(path, text, size);
 		if (success)
 			forge_sidecar_version = forge_slot_fingerprint(text, (int)size);
@@ -2237,7 +2275,7 @@ boolean cheat_forge_sidecar(boolean saving, short *missing)
 		if (success)
 		{
 			forge_sidecar_version = current;
-			memset(&forge_hmv_metadata, 0, sizeof(forge_hmv_metadata));
+			forge_sidecar_credit_load(author);
 		}
 	}
 done:
@@ -2253,7 +2291,6 @@ done:
 
 #ifdef NATIVE_FORGE_SIDECARS
 static char const forge_hmv_title[] = "Forerunner placements";
-static char const forge_hmv_author[] = "Forerunner";
 
 static boolean forge_hmv_folder(char map[FORGE_FILE_MAP_NAME_SIZE], char folder[1060], boolean saving, boolean live)
 {
@@ -2296,6 +2333,7 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 
 	memset(layout, 0, sizeof(*layout));
 	strcpy(layout->map_name, map);
+	if (forge_hmv_metadata.credit_unavailable) return FALSE;
 	if (forge_hmv_metadata.title[0])
 	{
 		strcpy(layout->title, forge_hmv_metadata.title);
@@ -2306,7 +2344,7 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 	else
 	{
 		strcpy(layout->title, forge_hmv_title);
-		strcpy(layout->author, forge_hmv_author);
+		strcpy(layout->author, forge_layout_author());
 	}
 	layout->map_hash = (unsigned int)cache_files_get_checksum();
 	for (slot = 0; slot < (campaign_handle != NONE ? 1 : NUMBEROF(forge_copies)); slot++)
@@ -2757,11 +2795,16 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 	}
 	if (saving)
 	{
+		if (forge_hmv_metadata.credit_unavailable)
+		{
+			*missing = _forge_layout_credit;
+			goto done;
+		}
 		/* An edited import owns the save slot only after it has written it
 		 * or explicitly loaded it. Keep existing legacy saves writable. */
 		if (read && !forge_hmv_metadata.owns_save &&
 			(forge_hmv_metadata.title[0] || strcmp(layout->title, forge_hmv_title) ||
-			strcmp(layout->author, forge_hmv_author) || layout->description[0] || layout->date[0]))
+			strcmp(layout->author, forge_author) || layout->description[0] || layout->date[0]))
 			goto done;
 		if (forge_hmv_capture(layout, map, NONE))
 		{
@@ -2780,6 +2823,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 		strcpy(forge_hmv_metadata.author, layout->author);
 		strcpy(forge_hmv_metadata.description, layout->description);
 		strcpy(forge_hmv_metadata.date, layout->date);
+		forge_hmv_metadata.credit_unavailable = FALSE;
 		forge_hmv_metadata.owns_save = saved_file;
 		if (saved_file)
 			forge_hmv_version = current;
