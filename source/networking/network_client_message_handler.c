@@ -1920,7 +1920,8 @@ static boolean network_game_client_handle_message_server_game_over(
 				network_event("failed to decode a message_server_game_over message");
 				return FALSE;
 			}
-			main_coop_campaign_complete(game_over.campaign_completion);
+			if (!main_coop_campaign_complete(game_over.campaign_completion))
+				return FALSE;
 			network_game_client_switch_to_postgame(client);
 		}
 		else

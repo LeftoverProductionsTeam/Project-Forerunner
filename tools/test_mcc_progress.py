@@ -328,7 +328,9 @@ int main(void) {
 #define finish(n) network_game_client_handle_message_server_game_over(&c,msg,n,&addr)
     assert(!finish(1));
     decoded=0;assert(!finish(sizeof(msg)));assert(!deliver());decoded=1;
-    ++session.number_of_games_played;assert(!deliver());--session.number_of_games_played;
+    ++session.number_of_games_played;
+    assert(!finish(sizeof(msg)) && c.state==1 && !deliver());
+    --session.number_of_games_played;
     assert(!transitions && c.state==1 && !mcc_progress_flags(0,test_loaded));
     assert(deliver() && transitions==1 && mcc_progress_flags(0,test_loaded)==4);
     deliver();assert(transitions==1);
@@ -345,11 +347,19 @@ int main(void) {
     assert(!stock_wins && transitions==2 && c.state==1);
     assert(deliver() && stock_wins==1 && transitions==3);
     deliver();assert(stock_wins==1 && transitions==3);
-    c.state=1;wire=0x46524303L;
+    c.state=1;wire=0x46524313L;
+    assert(!finish(sizeof(msg)) && c.state==1 && stock_wins==1);
+    wire=0x46524302L;
+    assert(!finish(sizeof(msg)) && c.state==1 && stock_wins==1);
+    wire=0x46524303L;
     decoded=0;assert(!finish(sizeof(msg)) && c.state==1);decoded=1;
     assert(finish(sizeof(msg)) && stock_wins==2 && c.state==_network_game_client_state_postgame);
     wire=0x43000203L;
     assert(deliver() && stock_wins==2 && transitions==4);
+    c.state=1;wire=0;
+    assert(finish(sizeof(msg)) && c.state==2 && stock_wins==2);
+    c.state=1;wire=123;
+    assert(finish(sizeof(msg)) && c.state==2 && stock_wins==2);
     return 0;
 }
 ''',journal=True)

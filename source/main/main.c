@@ -2987,25 +2987,39 @@ long main_coop_recover_credit(long marker)
 	return marker == main_coop_switch_marker(credit, game->number_of_games_played) ? credit : 0;
 }
 
-void main_coop_campaign_complete(long campaign_completion)
+/* FALSE means a recognized win from a different mission, round or
+ * difficulty. Never let it consume this round's game-over transition.
+ * Ordinary resets and legacy fields still transition without awarding. */
+boolean main_coop_campaign_complete(long campaign_completion)
 {
 	struct network_game const *game;
 	short level;
+	long expected;
 
 	if (!campaign_completion || game_connection() != _game_connection_network_client)
-		return;
+		return TRUE;
+	if ((campaign_completion & 0xff000000UL) != 0x4d000000UL &&
+		(campaign_completion & 0xffffff00UL) != 0x46524300UL)
+		return TRUE;
 	game = network_game_get_game();
 #if !defined(HALO_MCC) || HALO_MCC
 	if (game && mcc_level_name(game->map.name))
 	{
-		if (campaign_completion == main_mcc_coop_completion_code())
+		expected = main_mcc_coop_completion_code();
+		if (expected && campaign_completion != expected)
+			return FALSE;
+		if (expected)
 			mcc_progress_complete(mcc_cache_loaded_level(), game_difficulty_level_get());
-		return;
+		return TRUE;
 	}
 #endif
 	level = game ? main_get_solo_level_from_name(game->map.name) : NONE;
-	if (campaign_completion == main_coop_campaign_completion_code(level))
+	expected = main_coop_campaign_completion_code(level);
+	if (expected && campaign_completion != expected)
+		return FALSE;
+	if (expected)
 		main_credit_coop_campaign_players(level);
+	return TRUE;
 }
 
 static void main_won_map_private(
