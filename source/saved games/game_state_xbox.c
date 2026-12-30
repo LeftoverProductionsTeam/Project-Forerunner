@@ -103,6 +103,10 @@ symbols in this file:
 #include "saved games/game_state.h"
 #include "sound/sound_manager.h"
 #include <xtl.h>
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+#include "../../port/linux/src/posix.h"
+void platform_translate_path(char const *xbox_path, char *host_path, unsigned long host_path_size);
+#endif
 
 /* ---------- constants */
 
@@ -439,6 +443,20 @@ boolean game_state_write_core(
 	long buffer_size)
 {
 	char path[1024];
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+	char host[1024];
+	int length;
+	if (!name || !*name || !buffer || buffer_size != GAME_STATE_SIZE)
+		return FALSE;
+	length = _snprintf(path, sizeof(path), "d:\\core\\%s", name);
+	if (length < 0 || (size_t)length >= sizeof(path))
+		return FALSE;
+	CreateDirectoryA("d:\\core", NULL);
+	platform_translate_path(path, host, sizeof(host));
+	/* Publish only a complete flushed image. A failed save retains the last core. */
+	return host[0] && strlen(host) < sizeof(host) - 1 &&
+		posix_cache_publish(host, buffer, buffer_size);
+#else
 	HANDLE file;
 	unsigned long bytes_written;
 	boolean result = FALSE;
@@ -458,6 +476,7 @@ boolean game_state_write_core(
 	CloseHandle(file);
 
 	return result;
+#endif
 }
 
 boolean game_state_read_core_header(
@@ -470,29 +489,46 @@ boolean game_state_read_core_header(
 	unsigned long bytes_read;
 	boolean result = FALSE;
 
+#ifndef HALO_XBOX_CONSOLE
+	if (!name || !*name || strlen(name) > sizeof(path) - sizeof("d:\\core\\"))
+		return FALSE;
+#endif
 	sprintf(path, "d:\\core\\%s", name);
 	file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
 		NULL);
 	if (file != INVALID_HANDLE_VALUE)
 	{
+#ifndef HALO_XBOX_CONSOLE
+		/* The PC writer emits exactly one raw game image. Reject incomplete
+		   or foreign layouts before any load callbacks run. */
+		unsigned long high = 0;
+		if (GetFileSize(file, &high) != GAME_STATE_SIZE || high)
+		{
+			CloseHandle(file);
+			error(_error_silent, "Saved core refused: unexpected game image size.");
+			return FALSE;
+		}
+#endif
 		if (ReadFile(file, header, header_size, &bytes_read, NULL) &&
 			bytes_read == header_size)
 		{
+#ifdef HALO_XBOX_CONSOLE
 			game_state_header_terminate(header, header_size);
+#endif
 			result = TRUE;
 		}
+		CloseHandle(file);
 	}
-	CloseHandle(file);
 
 	return result;
 }
 
+#ifdef HALO_XBOX_CONSOLE
 void game_state_read_core(
 	const char *name,
 	void *buffer,
 	long buffer_size)
 {
-#ifdef HALO_XBOX_CONSOLE
 	HANDLE file;
 	char path[1024];
 
@@ -509,31 +545,15 @@ void game_state_read_core(
 		CloseHandle(file);
 
 	return;
-#else
-	char path[1024];
-	HANDLE file;
-	unsigned long bytes_read;
-	void *image = malloc(buffer_size);
-
-	sprintf(path, "d:\\core\\%s", name);
-	file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-		NULL);
-	/* port: read beside the game state, and taken once checked */
-	match_vassert(
-		"c:\\halo\\SOURCE\\saved games\\game_state_xbox.c",
-		226,
-		image && file != INVALID_HANDLE_VALUE &&
-			ReadFile(file, image, buffer_size, &bytes_read, NULL) &&
-			bytes_read == buffer_size &&
-			game_state_image_accept(image, buffer_size),
-		"game state has been corrupted (thank you, come again)");
-	(void)buffer;
-	CloseHandle(file);
-	free(image);
-
-	return;
-#endif
 }
+#else
+boolean game_state_read_core(const char *name, void *buffer, long buffer_size)
+{
+	/* Use the same exact-size check on the second open. Only the caller
+	   can compare this image with the header admitted for the current map. */
+	return buffer_size == GAME_STATE_SIZE && game_state_read_core_header(name, buffer, buffer_size);
+}
+#endif
 
 const char *game_state_get_persistent_storage_filename(
 	void)

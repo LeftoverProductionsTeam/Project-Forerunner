@@ -126,7 +126,11 @@ boolean game_state_read_core_header(
 	const char *name,
 	void *header,
 	long header_size);
+#ifdef HALO_XBOX_CONSOLE
 void game_state_read_core(
+#else
+boolean game_state_read_core(
+#endif
 	const char *name,
 	void *buffer,
 	long buffer_size);

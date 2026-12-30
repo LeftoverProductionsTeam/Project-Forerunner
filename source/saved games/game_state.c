@@ -95,6 +95,9 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#ifndef HALO_XBOX_CONSOLE
+#include <string.h>
+#endif
 #include "vehicle_hijack.h"
 #include "units/vehicles.h"
 #include "stubbs_regions.h"
@@ -614,6 +617,15 @@ static boolean game_state_header_valid(
 	boolean halt_on_error)
 {
 	boolean valid = FALSE;
+
+#ifndef HALO_XBOX_CONSOLE
+	/* A damaged disk header must not reach the comparison or the %s diagnostic. */
+	if (!memchr(header->map_name, 0, sizeof(header->map_name)))
+	{
+		error(_error_silent, "Saved game refused: unterminated map name in header.");
+		return FALSE;
+	}
+#endif
 
 #ifdef HALO_XBOX_CONSOLE
 	/* (the native builds take a game state whatever build wrote it; the map,
@@ -1181,6 +1193,7 @@ static boolean host_save_header_valid(struct host_save_header const *record, uns
 {
 	return (!memcmp(record->signature, "FRCOOP01", 8) || !memcmp(record->signature, "FRCOOP02", 8)) &&
 		record->header_crc == host_save_header_crc(record) &&
+		coop_enemies_host_checkpoint_valid(record->game.unused) &&
 		record->image_bytes == GAME_STATE_SIZE && record->home_bytes >= 0 && record->home_bytes <= HOST_HOME_BYTES &&
 		record->guidance_bytes == network_coop_guidance_size() &&
 		bytes == sizeof(*record) + GAME_STATE_SIZE + record->guidance_bytes + record->home_bytes &&
@@ -1241,6 +1254,11 @@ void game_state_port_coop_store(void const *guidance)
 	byte *extra;
 
 	game_state_port_coop_flush(TRUE);
+	if (!coop_enemies_host_checkpoint_valid(game_state_globals.header->unused))
+	{
+		error(_error_silent, "co-op: invalid campaign scaling. Previous profile checkpoint retained.");
+		return;
+	}
 	if (!host_save_path(host_write.path))
 		return;
 	record = malloc(sizeof(*record) + GAME_STATE_SIZE + hud_size + HOST_HOME_BYTES);
@@ -1547,6 +1565,7 @@ void game_state_load_core(
 	if (game_state_read_core_header(name, &header, sizeof(header))
 		&& game_state_header_valid(&header, TRUE))
 	{
+#ifdef HALO_XBOX_CONSOLE
 		game_state_note_event("core loaded");
 		game_state_call_before_load_procs();
 		game_state_read_core(
@@ -1555,6 +1574,25 @@ void game_state_load_core(
 			GAME_STATE_SIZE);
 		console_printf(FALSE, "loaded '%s'", name);
 		game_state_call_after_load_procs();
+#else
+		void *image = malloc(GAME_STATE_SIZE);
+		boolean loaded = FALSE;
+		if (image && game_state_read_core(name, image, GAME_STATE_SIZE) &&
+			!memcmp(image, &header, sizeof(header)))
+		{
+			game_state_call_before_load_procs();
+			loaded = game_state_image_accept(image, GAME_STATE_SIZE);
+			game_state_call_after_load_procs();
+		}
+		free(image);
+		if (loaded)
+		{
+			game_state_note_event("core loaded");
+			console_printf(FALSE, "loaded '%s'", name);
+		}
+		else
+			console_printf(FALSE, "couldn't restore '%s': unreadable, changed or incompatible core", name);
+#endif
 	}
 	else
 	{

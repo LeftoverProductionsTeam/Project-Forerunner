@@ -21,6 +21,7 @@ def core_header_tool(tmp_path_factory, request):
         pytest.skip("a C compiler is needed for core header tests")
     work = tmp_path_factory.mktemp("core-header")
     native = (ROOT / "source/saved games/game_state.c").read_text()
+    storage = (ROOT / "source/saved games/game_state_xbox.c").read_text()
     gate = function(native, "game_state_header_valid")
     if getattr(request, "param", None) == "assert-old-layout":
         gate = gate.replace("/* port: a different build's saved allocation layout",
@@ -34,7 +35,7 @@ def core_header_tool(tmp_path_factory, request):
 typedef unsigned char boolean;
 #define TRUE 1
 #define FALSE 0
-#define GAME_STATE_SIZE 64
+#define GAME_STATE_SIZE 512
 #define csstrcmp strcmp
 #define csprintf sprintf
 #define _error_silent 0
@@ -50,14 +51,34 @@ static char map_name[256],temporary[512];
 static char const *tag_get_name(long index) {(void)index;return map_name;}
 static uint32_t cache_files_get_checksum(void) {return 0x12345678;}
 static void error(int level,char const *format,...) {(void)level;(void)format;diagnostics++;}
-static int game_state_read_core_header(char const *name,void *out,long size)
-{(void)name;memcpy(out,&incoming,size);return 1;}
-static void game_state_read_core(char const *name,void *out,long size)
-{(void)name;reads++;memcpy(out,saved,size);}
-static void game_state_note_event(char const *name) {(void)name;}
+typedef int HANDLE;
+#define INVALID_HANDLE_VALUE -1
+#define CreateFileA(...) 1
+#define CloseHandle(file) ((void)(file))
+static unsigned long disk_size=GAME_STATE_SIZE,disk_high;
+static int partial,swapped,rejected,success,events;
+static unsigned long GetFileSize(HANDLE file,unsigned long *high)
+{(void)file;*high=disk_high;return disk_size;}
+static int ReadFile(HANDLE file,void *out,unsigned long size,unsigned long *got,void *unused)
+{
+    (void)file;(void)unused;*got=size;
+    if(size==GAME_STATE_SIZE) {
+        reads++;
+        memcpy(out,saved,size);
+        if(partial)(*got)--;
+        if(swapped)((unsigned char *)out)[0]^=1;
+    } else memcpy(out,&incoming,size);
+    return 1;
+}
+''' + function(storage, "game_state_read_core_header") + r'''
+
+''' + function(storage[storage.index("boolean game_state_read_core("):], "game_state_read_core") + r'''
+static boolean game_state_image_accept(void *image,long size)
+{if(rejected)return FALSE;memcpy(live,image,size);return TRUE;}
+static void game_state_note_event(char const *name) {(void)name;events++;}
 static void game_state_call_before_load_procs(void) {before++;}
 static void game_state_call_after_load_procs(void) {after++;}
-static void console_printf(int flag,char const *format,...) {(void)flag;(void)format;}
+static void console_printf(int flag,char const *format,...) {(void)flag;if(!strncmp(format,"loaded ",7))success++;}
 ''' + gate + "\n" + function(native, "game_state_load_core") + r'''
 int main(int argc,char **argv) {
     int valid,expected_assertions;
@@ -68,12 +89,26 @@ int main(int argc,char **argv) {
     game_state_globals.base_address=live;memset(saved,0xA5,sizeof(saved));
     valid=!strcmp(argv[2],"valid");expected_assertions=!valid&&strcmp(argv[2],"allocation");
     if(!strcmp(argv[2],"allocation"))incoming.allocation_size_checksum=0x67ec7664;
+    else if(!strcmp(argv[2],"short")) {disk_size--;expected_assertions=0;}
+    else if(!strcmp(argv[2],"long")) {disk_size++;expected_assertions=0;}
+    else if(!strcmp(argv[2],"high")) {disk_high=1;expected_assertions=0;}
+    else if(!strcmp(argv[2],"unterminated")) {
+        memset(incoming.map_name,'x',sizeof(incoming.map_name));
+        expected_assertions=0;
+    }
     else if(!strcmp(argv[2],"map"))strcpy(incoming.map_name,"another map");
     else if(!strcmp(argv[2],"players"))incoming.player_count++;
     else if(!strcmp(argv[2],"checksum"))incoming.cache_file_checksum++;
+    else if(!strcmp(argv[2],"partial"))partial=1;
+    else if(!strcmp(argv[2],"swapped"))swapped=1;
+    else if(!strcmp(argv[2],"rejected"))rejected=1;
     else if(!valid)return 2;
+    memcpy(saved,&incoming,sizeof(incoming));
     game_state_load_core("test");
-    if(assertions!=expected_assertions || diagnostics!=!valid || reads!=valid || before!=valid || after!=valid)return 1;
+    if(partial||swapped||rejected) {
+        if(assertions||diagnostics||reads!=1||before!=rejected||after!=rejected)return 1;
+    } else if(assertions!=expected_assertions || diagnostics!=!valid || reads!=valid || before!=valid || after!=valid)return 1;
+    if(success!=valid||events!=valid)return 1;
     if(valid ? memcmp(live,saved,sizeof(live))!=0 : memcmp(live,(unsigned char[GAME_STATE_SIZE]){0},sizeof(live))!=0)return 1;
     return 0;
 }
@@ -88,7 +123,7 @@ int main(int argc,char **argv) {
 
 
 @pytest.mark.parametrize("family", [r"levels\test\test", r"custom_maps\test", r"mcc_maps\package\test"])
-@pytest.mark.parametrize("header", ["valid", "allocation", "map", "players", "checksum"])
+@pytest.mark.parametrize("header", ["valid", "allocation", "map", "players", "checksum", "unterminated", "short", "long", "high", "partial", "swapped", "rejected"])
 def test_core_header_admission(core_header_tool, family, header):
     result = subprocess.run([str(core_header_tool), family, header], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -625,3 +660,45 @@ def test_checkpoint_persisted_bytes(checkpoint_tool, tmp_path, case, payload_byt
         expected_names = struct.pack("<4s3I", b"MCCN", 1, name_bytes, zlib.crc32(names)) + names
         assert image[tail - len(expected_names):tail] == expected_names
     assert image[393216:] == b"\xa5" * (524288 - 393216)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows core publication")
+def test_core_replace_under_contention(tmp_path):
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    storage = (ROOT / "source/saved games/game_state_xbox.c").read_text()
+    source, binary = tmp_path / "atomic.c", tmp_path / "atomic.exe"
+    source.write_text(r"""
+#include <windows.h>
+#include <stdio.h>
+#include <assert.h>
+#include "posix.h"
+#define GAME_STATE_SIZE 512
+#undef CreateDirectoryA
+#define CreateDirectoryA(a,b) ((void)0)
+static void platform_translate_path(const char *in,char *out,unsigned long size){
+    assert(!strcmp(in,"d:\\core\\test")); strcpy(out,"test.core");
+}
+""" + function(storage, "game_state_write_core") + r"""
+int main(void){
+    unsigned char old[512]={3},next[512]={7},actual[512];
+    char long_name[1050];
+    posix_ulong size;
+    memset(long_name,'a',sizeof(long_name)-1);long_name[sizeof(long_name)-1]=0;
+    assert(game_state_write_core("test",old,sizeof(old)));
+    HANDLE lock=CreateFileA("test.core",GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+    assert(lock!=INVALID_HANDLE_VALUE);
+    assert(!game_state_write_core("test",next,sizeof(next)));
+    CloseHandle(lock);
+    assert(!game_state_write_core("test",next,sizeof(next)-1));
+    assert(!game_state_write_core(long_name,next,sizeof(next)));
+    assert(posix_gear_read("test.core",actual,sizeof(actual),&size)==1&&size==512&&!memcmp(old,actual,size));
+    assert(game_state_write_core("test",next,sizeof(next)));
+    assert(posix_gear_read("test.core",actual,sizeof(actual),&size)==1&&size==512&&!memcmp(next,actual,size));
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=gnu99", "-I", str(ROOT/"port/linux/src"), str(source),
+                    str(ROOT/"port/windows/src/win32_files.c"), "-o", str(binary)], check=True, timeout=30)
+    subprocess.run([str(binary)], cwd=tmp_path, check=True, timeout=10)

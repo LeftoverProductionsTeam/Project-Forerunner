@@ -423,6 +423,16 @@ def _check_spirit_drop(checkpoint, host, guest, tick, rewinds, initial, recovery
     return result
 
 
+def _host_rules_source():
+    source = (ROOT / "port/linux/game/coop_enemies.c").read_text()
+    return r'''
+enum { HOST_BATTLES_SIGNATURE=0x46434231 };
+enum { _coop_enemies_none, _coop_enemies_per_player, _coop_enemies_multiplier };
+enum { COOP_ENEMIES_MINIMUM_PERCENT=25, COOP_ENEMIES_MAXIMUM_PERCENT=200,
+       COOP_ENEMIES_MINIMUM_MULTIPLIER=2, COOP_ENEMIES_MAXIMUM_MULTIPLIER=32 };
+''' + function(source, "coop_enemies_host_checkpoint_valid") + "\n"
+
+
 def test_host_campaign_scaling_checkpoint(tmp_path):
     """Keep lobby preferences separate from restored campaign rules."""
     source = (ROOT / "port/linux/game/coop_enemies.c").read_text()
@@ -434,11 +444,8 @@ typedef int boolean;
 static int host=1;
 static boolean coop_enemies_host(void) { return host; }
 static struct { int enabled; } firefight;
-enum { _coop_enemies_none, _coop_enemies_per_player, _coop_enemies_multiplier };
-enum { COOP_ENEMIES_MINIMUM_PERCENT=25, COOP_ENEMIES_MAXIMUM_PERCENT=200,
-       COOP_ENEMIES_MINIMUM_MULTIPLIER=2, COOP_ENEMIES_MAXIMUM_MULTIPLIER=32 };
 static struct { short mode,percent,multiplier; } coop_enemies;
-""" + function(source, "coop_enemies_host_checkpoint") + r"""
+""" + _host_rules_source() + function(source, "coop_enemies_host_checkpoint") + r"""
 int main(void) {
     long h[7]={0,0,0,0,42,43,44};
     int mode;
@@ -452,6 +459,9 @@ int main(void) {
         assert(coop_enemies.mode==mode && coop_enemies.percent==125 && coop_enemies.multiplier==3);
         assert(h[4]==42 && h[5]==43 && h[6]==44);
     }
+    coop_enemies.percent=201;
+    assert(!coop_enemies_host_checkpoint(h,0));
+    assert(h[1]==2 && h[2]==125 && h[3]==3 && h[4]==42);
     host=0; coop_enemies.mode=0;
     assert(coop_enemies_host_checkpoint(h,1) && !coop_enemies.mode);
     host=1; firefight.enabled=1;
@@ -1592,14 +1602,26 @@ static long coop_enemies_profile_write(void *out,long n,long tick){
     if(game_state_globals.header->difficulty!=3)return 0;
     memcpy(out,"SHIP",4);return 4;
 }
-''' + writer + r'''
+''' + _host_rules_source() + writer + r'''
 int main(int argc,char **argv){
     char name[256];short difficulty;int lock=-1;
     assert(argc==2);
     strcpy(game_state_globals.header->map_name,"b30");
     game_state_globals.header->allocation_size_checksum=7;
     game_state_globals.header->difficulty=atoi(argv[1]);
-    if(!strcmp(argv[1],"2"))lock=posix_gear_lock("coop-host.bin.lock");
+    game_state_globals.header->unused[0]=HOST_BATTLES_SIGNATURE;
+    game_state_globals.header->unused[1]=2;
+    game_state_globals.header->unused[2]=125;
+    game_state_globals.header->unused[3]=3;
+    if(!strcmp(argv[1],"2")){
+        /* No lock contention yet. Invalid rules alone must preserve the first save. */
+        game_state_globals.header->unused[3]=33;
+        game_state_port_coop_store("GOAL");
+        assert(!host_write.thread&&!host_write.record);
+        assert(game_state_port_coop_saved_game(name,&difficulty)&&difficulty==1);
+        game_state_globals.header->unused[3]=3;
+        lock=posix_gear_lock("coop-host.bin.lock");
+    }
     if(!strcmp(argv[1],"3"))memset(&thread_globals,1,sizeof(thread_globals));
     if(argv[1][0]=='2'){
         for(failed_home=1;failed_home<=2;failed_home++){
@@ -1665,6 +1687,7 @@ typedef int boolean;
 enum { NONE=-1, TRUE=1, FALSE=0, GAME_STATE_SIZE=1024, HOST_HOME_BYTES=128,
        NUMBER_OF_GAME_DIFFICULTY_LEVELS=4 };
 ''' + structure(header, "game_state_header") + "\n" + structure(state, "host_save_header") + r'''
+''' + _host_rules_source() + r'''
 static struct { struct game_state_header *header; byte *base_address; unsigned long allocation_size_checksum; } game_state_globals;
 static struct { struct host_save_header h; byte payload[GAME_STATE_SIZE+16+8]; } disk;
 static long disk_bytes=sizeof(disk), before, after, restored, homes;
@@ -1722,6 +1745,14 @@ int main(void){
     r->image_bytes=GAME_STATE_SIZE;r->guidance_bytes=16;r->home_bytes=8;
     disk.payload[GAME_STATE_SIZE]=42;disk.payload[GAME_STATE_SIZE+16]=21;
     seal();assert(host_save_header_valid(r,disk_bytes));
+    /* Even a checksummed record must not publish invalid scaling rules. */
+    r->game.unused[0]=0x46434231;r->game.unused[1]=2;r->game.unused[2]=100;r->game.unused[3]=3;
+    seal();assert(host_save_header_valid(r,disk_bytes));
+    r->game.unused[3]=33;seal();assert(!game_state_port_coop_load());
+    r->game.unused[3]=3;r->game.unused[2]=0;seal();assert(!game_state_port_coop_load());
+    r->game.unused[2]=100;r->game.unused[1]=-1;seal();assert(!game_state_port_coop_load());
+    assert(!before&&!after&&!restored&&!homes&&!passengers);
+    memset(r->game.unused,0,sizeof(r->game.unused));seal();
     disk_bytes--;assert(!game_state_port_coop_load());disk_bytes++;
     disk.payload[820]++;assert(!game_state_port_coop_load());disk.payload[820]--;
     r->header_crc++;assert(!game_state_port_coop_load());seal();

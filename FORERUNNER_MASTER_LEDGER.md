@@ -34,6 +34,15 @@ advertises. A rejected listing leaves that retry intact. The fixture covered
 competing transfers, partial last-page focus and unavailable LAN rows with
 simulated buttons and transport. Live public download and rejoin remain open.
 
+## Windows core replacement and co-op scaling
+
+Win64 core storage compiled. Real Windows file contention preserved every
+byte of a 512-byte test core, then replacement succeeded after unlock.
+Wrong size and excessive path length were refused. All 36 Win32 core
+admission cases passed with simulated reads. Retained the native host
+scaling preflight checks in TEST_EVIDENCE.md. Installed Continue and
+full-world recovery across peers remain open.
+
 ## MCC campaign handoff
 
 Win64 test_campaign_route_states now connects catalog ordering to the
