@@ -114,7 +114,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     return tuple(files)
 
 
-@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'deploy-unarmed', 'deploy-one', 'deploy-one-reserve', 'deploy-two-reserves', 'gear-bank', 'gear-bank-ammo', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-unified-squad', 'gear-internal-hub-binding', 'gear-client-prompts',
+@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'deploy-unarmed', 'deploy-one', 'deploy-one-reserve', 'deploy-two-reserves', 'gear-bank', 'gear-bank-ammo', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-capacity', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-unified-squad', 'gear-internal-hub-binding', 'gear-client-prompts',
                                  'supply-release-deployed', 'supply-release-debit-failed', 'supply-release-store',
                                  'supply-release-switch-account', 'supply-release-proof-lost',
                                  'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',

@@ -5775,6 +5775,28 @@ int main(int argc,char **argv)
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   CHECK(run(1)->phase==_extraction_deployed&&run(1)->gear.record.count==1&&!run(1)->gear.record.reserved_count&&
    control_updates[0]==2,"unified deploy lost banked gear or bypassed the authored switch");
+ } else if(!strcmp(case_name,"gear-capacity")) {
+  struct extraction_run *r;
+  struct gear_record stocked;
+  int before;
+  touch(2,0);r=run(0);
+  units[0].object.maximum_shield_vitality=1.f;
+  stocked=r->gear.record;
+  stocked.camouflage=GEAR_OVERSHIELD_BANK;
+  stocked.overshields=GEAR_OVERSHIELD_BANK-1;
+  CHECK(gear_commit(&r->gear,&stocked),"bank setup failed");
+  CHECK(!extraction_camouflage_collect(player_handles[0])&&!r->camouflage,"full bank allowed camo pickup");
+  before=local_notices;
+  CHECK(!extraction_camouflage_collect(player_handles[0])&&local_notices==before,"duplicate full notice");
+  CHECK(extraction_overshield_collect(player_handles[0])&&!extraction_overshield_collect(player_handles[0])&&
+   r->overshields==1,"last shield slot was not reserved");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_withdraw_powerup,NONE,3),"withdrawn"),
+   "full bank prevented withdrawal");
+  CHECK(!extraction_camouflage_collect(player_handles[0])&&extraction_camouflage_use(player_handles[0],TRUE)&&
+   extraction_camouflage_collect(player_handles[0]),"used charge did not free its bank slot");
+  touch(0,0);escape(0);
+  CHECK(r->gear.record.camouflage==GEAR_OVERSHIELD_BANK&&r->gear.record.overshields==GEAR_OVERSHIELD_BANK&&
+   !r->camouflage&&!r->overshields&&r->gear.record.extractions==1,"full power-up banks blocked settlement");
  } else if(!strcmp(case_name,"gear-overshield")) {
   struct extraction_run *r;
   struct gear_record persisted;

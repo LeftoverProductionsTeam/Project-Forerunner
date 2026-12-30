@@ -146,6 +146,7 @@ struct extraction_run
 	unsigned long fare_failed_at;
 	short report_page, gear_page, start_kills, start_deaths, npc_kills;
 	short overshields, camouflage;
+	boolean bank_full_notice[2];
 	long overshield_body;
 	boolean overshield_active;
 	boolean gear_browser;
@@ -2579,10 +2580,32 @@ static struct extraction_run *extraction_overshield_run(long player_index, long 
 	if (run->overshield_body != unit_index)
 	{
 		run->overshield_body = unit_index;
+		run->bank_full_notice[0] = run->bank_full_notice[1] = FALSE;
 		run->overshields = run->camouflage = 0;
 		run->overshield_active = FALSE;
 	}
 	return run;
+}
+
+/* Returning passengers cannot use a charge from their seat. Keep room
+ * for every pickup in the same escrow that settles their weapons. */
+static boolean extraction_powerup_room(struct extraction_run *run, boolean camouflage)
+{
+	short carried = camouflage ? run->camouflage : run->overshields;
+	short banked = camouflage ? run->gear.record.camouflage : run->gear.record.overshields;
+	boolean *notified = &run->bank_full_notice[camouflage ? 1 : 0];
+
+	if (carried >= GEAR_OVERSHIELD_CARRY) return FALSE;
+	if (banked + carried >= GEAR_OVERSHIELD_BANK)
+	{
+		if (!*notified)
+			extraction_tell(run, camouflage ? "CAMO BANK FULL | Use a charge before picking up more." :
+				"OVERSHIELD BANK FULL | Use a charge before picking up more.");
+		*notified = TRUE;
+		return FALSE;
+	}
+	*notified = FALSE;
+	return TRUE;
 }
 
 boolean extraction_overshield_collect(long player_index)
@@ -2590,7 +2613,7 @@ boolean extraction_overshield_collect(long player_index)
 	struct player_datum const *player = player_try_and_get(player_index);
 	struct extraction_run *run = player ? extraction_overshield_run(player_index, player->unit_index) : NULL;
 	char text[64];
-	if (!run || run->overshields >= GEAR_OVERSHIELD_CARRY) return FALSE;
+	if (!run || !extraction_powerup_room(run, FALSE)) return FALSE;
 	run->overshields++;
 	snprintf(text, sizeof(text), "OVERSHIELD %d/3 | Press Use Equipment.", (int)run->overshields);
 	extraction_tell(run, text);
@@ -2603,7 +2626,7 @@ boolean extraction_camouflage_collect(long player_index)
 	struct extraction_run *run = player ? extraction_overshield_run(player_index, player->unit_index) : NULL;
 	char text[64];
 
-	if (!run || run->camouflage >= GEAR_OVERSHIELD_CARRY) return FALSE;
+	if (!run || !extraction_powerup_room(run, TRUE)) return FALSE;
 	run->camouflage++;
 	snprintf(text, sizeof(text), "CAMO %d/3 | Press Use Equipment.", (int)run->camouflage);
 	extraction_tell(run, text);
