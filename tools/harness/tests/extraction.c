@@ -3021,6 +3021,7 @@ int main(int argc,char **argv)
     filled.items[a].id[0]^=(byte)a;
    }
    filled.count=GEAR_CAPACITY;
+   filled.grenades[0]=filled.grenades[1]=SHORT_MAX;
    CHECK(gear_commit(&run(0)->gear,&filled),"could not seed near-capacity stash");
   }
   extraction_reset();scenario.object_names.count=5;
@@ -3948,6 +3949,14 @@ int main(int argc,char **argv)
    CHECK(r->gear.record.count==GEAR_CAPACITY-2,"hub discard did not make room");
    CHECK(!extraction_deploy(r,&players[0],FALSE,GEAR_LOADOUT_WEAPONS)&&r->gear.record.count==GEAR_CAPACITY-2,
     "safe-stash deployment counted saved weapons that were not chosen");
+   generation=r->gear.record.generation;
+   for(a=0;a<2;a++) {
+    units[0].unit.grenade_counts[a]=1;
+    CHECK(!extraction_deploy(r,&players[0],TRUE,GEAR_LOADOUT_WEAPONS)&&r->gear.record.generation==generation&&
+     r->gear.record.phase==_gear_idle&&units[0].unit.grenade_counts[a]==1,
+     "carried grenade overflow admitted a flight or consumed inventory");
+    units[0].unit.grenade_counts[a]=0;
+   }
    touch(0,0);
    CHECK(r->phase==_extraction_deployed&&r->gear.record.reserved_count==2&&
     r->gear.record.count+GAME_MODES_INVENTORY_WEAPONS==GEAR_CAPACITY,"legal reservation did not create exactly enough room");
@@ -3958,6 +3967,7 @@ int main(int argc,char **argv)
    CHECK(device_groups[10].actual_value==1.f,"capacity-safe boarded crew could not depart");
    dropships[0].object.position.x=0;advance(1);
    CHECK(r->phase==_extraction_returned&&r->gear.record.count==GEAR_CAPACITY&&
+    r->gear.record.grenades[0]==SHORT_MAX&&r->gear.record.grenades[1]==SHORT_MAX&&
     !r->gear.record.escrow_count,"largest native inventory did not safely fill the stash on return");
    return 0;
   }

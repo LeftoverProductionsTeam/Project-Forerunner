@@ -3817,6 +3817,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	 * Leave room for the largest native inventory while stash controls are reachable. */
 	if (managed_transport)
 	{
+		short type;
 		int shortfall = run->gear.record.count - weapons_to_reserve + GAME_MODES_INVENTORY_WEAPONS - GEAR_CAPACITY;
 		if (shortfall > 0)
 		{
@@ -3825,6 +3826,21 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 				shortfall, shortfall == 1 ? "" : "s");
 			extraction_tell(run, notice);
 			return FALSE;
+		}
+		/* The native grant adds grenades to what the player already has.
+		 * Only the amount actually reserved frees bank space for the return. */
+		for (type = 0; type < NUMBEROF(run->gear.grenade_room); ++type)
+		{
+			int banked = run->gear.record.grenades[type];
+			int room = run->gear.grenade_room[type];
+			int reserved = bring_stash && run->gear.record.phase == _gear_idle ? MIN(room, banked) : 0;
+			int maximum = unit_get(player->unit_index)->unit.grenade_counts[type] + room;
+			if (banked - reserved > SHORT_MAX - maximum)
+			{
+				extraction_tell(run, type ? "PLASMA BANK FULL | Use carried plasma grenades and deploy with banked gear." :
+					"FRAG BANK FULL | Use carried frag grenades and deploy with banked gear.");
+				return FALSE;
+			}
 		}
 	}
 	/* Physical insertion starts at the hub even when regional loot pools are enabled. */
