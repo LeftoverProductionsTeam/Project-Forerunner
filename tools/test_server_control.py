@@ -1050,6 +1050,21 @@ static void exercise_reservations(void) {
     ready = 1;
     server_matchmaking_update();
     assert(matchmaking.state == _state_waiting && !strcmp(matchmaking.invite,"private"));
+    /* Late arrivals may add seats but cannot renegotiate countdown rules. */
+    poll.match.player_count = 2;
+    poll.match.players[1].slot = 1;
+    poll.match.players[1].players = 1;
+    poll.match.players[1].team = -1;
+    poll.match.minimum_players = 2;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.match.player_count == 1 && feed.match_taken.player_count == 1);
+    assert(matchmaking.state == _state_waiting && matchmaking.invite[0]);
+    poll.match.minimum_players = 1;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.match.player_count == 2 && feed.match_taken.player_count == 2);
+    poll.match.player_count = 1;
     /* Two local seats share one transport. A third seat is independent. */
     host.game.players[0].valid = host.game.players[1].valid = host.game.players[2].valid = 1;
     host.game.players[2].machine_index = 2;

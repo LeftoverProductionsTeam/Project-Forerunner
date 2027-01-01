@@ -1812,6 +1812,7 @@ int control_match_use(struct control_match_feed *feed, const char *id, int growi
 		int same = !strcmp(taken->id, next->id) && !strcmp(taken->playlist, next->playlist) &&
 			!strcmp(taken->map, next->map) && !strcmp(taken->game_type, next->game_type) &&
 			!strcmp(taken->loadout, next->loadout) && taken->teams == next->teams &&
+			taken->minimum_players == next->minimum_players &&
 			!memcmp(taken->ticket_key, next->ticket_key, sizeof(taken->ticket_key));
 		for (i = 0; i < taken->player_count && i < next->player_count; i++)
 		{
