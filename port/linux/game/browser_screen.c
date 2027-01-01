@@ -1404,6 +1404,14 @@ static void rejoin(
 	browser_screen.connecting = TRUE;
 	browser_screen.connecting_map_checked = FALSE;
 #ifndef HALO_CONSOLE_NO_GUIDE
+	/* A reserved join needs the complete invite for the fresh grant
+	 * check after download. Never transfer a ticket by host prefix. */
+	if (browser_screen.connecting_match[0] && browser_screen.rejoin_invite[0] &&
+		!strcmp(browser_screen.connecting_invite, browser_screen.rejoin_invite))
+	{
+		browser_screen.connecting_time = system_milliseconds();
+		return;
+	}
 	browser_screen.connecting_match[0] = 0;
 #endif
 	csstrncpy(browser_screen.connecting_invite, browser_screen.rejoin_host, sizeof(browser_screen.connecting_invite) - 1);

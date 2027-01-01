@@ -255,6 +255,72 @@ int main(void) {
     subprocess.run([str(exe)], check=True, timeout=5)
 
 
+def test_reserved_map_rejoin(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    browser = read("port/linux/game/browser_screen.c")
+    dispatch = browser[browser.index("if (browser_screen.connecting_match[0])"):browser.index("if (joined > 0)", browser.index("if (browser_screen.connecting_match[0])"))]
+    path = tmp_path / "rejoin.c"
+    path.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define FALSE 0
+#define TRUE 1
+#define SOCIAL_MATCH_TICKET_BYTES 128
+#define platform_log(...) ((void)0)
+#define join_first_player() ((void)0)
+#define browser_join(i,o) 1
+#define set_status(s) (++errors)
+#define system_milliseconds() 1
+#define csstrncpy strncpy
+static struct {
+ int connecting, connecting_time, connecting_map_checked, rejoin_pending, offer_workshop;
+ char connecting_match[33], connecting_invite[65], rejoin_invite[65], rejoin_host[13];
+} browser_screen;
+static int errors, ordinary, reserved, valid;
+static const char original[]="0123456789abcdef0123456789abcdef0123456789ab";
+static int browser_match_grant(const char *id,const char *invite,unsigned char *grant){
+ assert(!strcmp(id,"match") && !strcmp(invite,original));
+ grant[0]=9;
+ return valid;
+}
+long network_game_client_join_match_host(const char *invite,const unsigned char *grant){
+ assert(grant[0]==9 && !strcmp(invite,original));return ++reserved;
+}
+static long network_game_client_join_invite_host(const char *invite){
+ assert(!strcmp(invite,browser_screen.rejoin_host));return ++ordinary;
+}
+""" + function(browser, "rejoin") + r"""
+static void dispatch(void){
+ long joined;
+#ifndef HALO_CONSOLE_NO_GUIDE
+""" + dispatch + r"""
+ assert(joined>0);
+}
+int main(void){
+ strcpy(browser_screen.rejoin_host,"0223456789ab");
+ strcpy(browser_screen.connecting_invite,original);
+ strcpy(browser_screen.rejoin_invite,original);
+ strcpy(browser_screen.connecting_match,"match");
+ valid=1; rejoin(); dispatch();
+ assert(reserved==1 && !ordinary && !errors);
+ valid=0; rejoin(); dispatch();
+ assert(errors==1 && reserved==1 && !ordinary && !browser_screen.connecting);
+ browser_screen.rejoin_invite[43]='c'; rejoin(); dispatch();
+ assert(ordinary==1 && !browser_screen.connecting_match[0]);
+ strcpy(browser_screen.connecting_match,"match");
+ browser_screen.rejoin_invite[0]=0; rejoin(); dispatch();
+ assert(ordinary==2 && reserved==1 && errors==1);
+ return 0;
+}
+""")
+    binary = tmp_path / "rejoin.exe"
+    subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(binary)], check=True, timeout=30)
+    subprocess.run([str(binary)], check=True, timeout=10)
+
+
 def test_ce_cancel_during_rejoin(tmp_path):
     cc = compiler()
     if not cc:
