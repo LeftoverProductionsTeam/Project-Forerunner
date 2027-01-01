@@ -1402,7 +1402,7 @@ static void action_obey_command_end(
 			if (complex_control)
 			{
 				complex_control->destination_valid = FALSE;
-				complex_control->destination_surface_recovered = FALSE;
+				complex_control->destination_ce_ground = FALSE;
 				complex_control->destination_facing = FALSE;
 			}
 			break;
@@ -1727,7 +1727,7 @@ static void action_obey_directmovement_update_facing(
 static long action_obey_ce_ground_surface(
 	struct actor_datum const *actor,
 	struct ai_command_list_definition const *list,
-	real_point3d const *point)
+	real_point3d const *point, long authored_surface)
 {
 	extern boolean cache_file_tags_are_ce(void);
 	short bsp;
@@ -1746,6 +1746,15 @@ static long action_obey_ce_ground_surface(
 	structure = scenario_structure_bsp_try_and_get(bsp);
 	if (!structure || structure->collision_bsp.count <= 0 || structure->pathfinding_surfaces.count <= 0)
 		return NONE;
+	/* Compiled patrols may already have a floor but no set_radius. Use
+	 * the same arrival rules without casting or replacing that surface. */
+	if (authored_surface != NONE)
+	{
+		if (!VALID_INDEX(authored_surface, structure->pathfinding_surfaces.count))
+			return NONE;
+		flags = *TAG_BLOCK_GET_ELEMENT(&structure->pathfinding_surfaces, authored_surface, byte);
+		return (flags & 0xc0) == 0x40 ? authored_surface : NONE;
+	}
 	origin.z += 0.0625f;
 	if (!collision_bsp_test_vector(FLAG(_collision_test_front_facing_surfaces_bit) |
 		FLAG(_collision_test_ignore_breakable_surfaces_bit),
@@ -1764,7 +1773,7 @@ static boolean action_obey_ground_route(
 	struct obey_individual_complex_control const *command)
 {
 	return actor->input.vehicle_index == NONE && !actor->state.flying &&
-		(command->destination_radius_valid || command->destination_surface_recovered) &&
+		(command->destination_radius_valid || command->destination_ce_ground) &&
 		command->destination_surface_index != NONE;
 }
 
@@ -1830,13 +1839,18 @@ static boolean action_obey_command_begin(
 				complex_control->destination_keep_moving = command->atom_modifier == _ai_atom_go_to_modifier_keep_moving;
 				complex_control->destination_point = destination_point->position;
 				complex_control->destination_surface_index = destination_point->surface_index;
-				complex_control->destination_surface_recovered = FALSE;
+				complex_control->destination_ce_ground = FALSE;
 #ifdef HALO_CUSTOM_EDITION
-				if (complex_control->destination_surface_index == NONE && unit_index == actor->meta.unit_index)
+				if (unit_index == actor->meta.unit_index &&
+					(destination_point->surface_index == NONE || !complex_control->destination_radius_valid))
 				{
-					complex_control->destination_surface_index = action_obey_ce_ground_surface(
-						actor, command_list, &destination_point->position);
-					complex_control->destination_surface_recovered = complex_control->destination_surface_index != NONE;
+					long floor_surface = action_obey_ce_ground_surface(actor, command_list,
+						&destination_point->position, destination_point->surface_index);
+					if (floor_surface != NONE)
+					{
+						complex_control->destination_surface_index = floor_surface;
+						complex_control->destination_ce_ground = TRUE;
+					}
 				}
 #endif
 				result = actor_move_to_point(

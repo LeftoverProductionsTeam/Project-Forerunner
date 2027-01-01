@@ -31,7 +31,7 @@ struct unit_datum
 struct obey_individual_simple_control {long last_route_tick;byte current_command_index,loop_counter,metadata_flags;short pause_timer;};
 struct obey_individual_complex_control {
  long destination_surface_index;
- boolean destination_valid,destination_keep_moving,destination_facing,destination_radius_valid,destination_surface_recovered;
+ boolean destination_valid,destination_keep_moving,destination_facing,destination_radius_valid,destination_ce_ground;
  real destination_radius;
  real_point3d destination_point,destination_facing_point;
 };
@@ -434,10 +434,12 @@ int main(int argc,char **argv)
 		pilot->unit.player_index = 1;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "player pilot acquired AI parking");
 	}
-	else CASE("ground-command-default-radius")
+	else if (!strcmp(case_name,"ground-command-default-radius") || !strcmp(case_name,"ground-command-authored-floor"))
 	{
 		struct ai_command_definition command={.atom_type=_ai_atom_go_to,.point1_index=0};
-		struct ai_command_point_definition point={{64,-125,.870f},NONE};
+		long authored=!strcmp(case_name,"ground-command-authored-floor")?1:NONE;
+		struct ai_command_point_definition point={{64,-125,.870f},authored};
+		if(authored!=NONE)floor_hit=NONE;
 		struct obey_individual_simple_control simple={.current_command_index=(byte)NONE};
 		struct obey_individual_complex_control *order=&native_actor.state.action_data.obey.complex_control;
 		pilot_list=(struct ai_command_list_definition){{1,&command},{1,&point}};
@@ -453,8 +455,8 @@ int main(int argc,char **argv)
 			action_obey_individual_update(0x56780000,native_actor.meta.unit_index,0,&simple,order,NULL);
 			action_obey_individual_perform(0x56780000,native_actor.meta.unit_index,0,&simple,order,&finished);
 			CHECK(finished==(tick==2),"wrong recovery at tick %d",tick);
-			CHECK(!order->destination_radius_valid && point.surface_index==NONE,"authored defaults changed");
-			CHECK(order->destination_surface_recovered==(tick<2),"recovery flag leaked or lost");
+			CHECK(!order->destination_radius_valid && point.surface_index==authored,"authored defaults changed");
+			CHECK(order->destination_ce_ground==(tick<2),"recovery flag leaked or lost");
 		}
 	}
 	else if (!strcmp(case_name,"ground-command-surface") || !strcmp(case_name,"ground-command-sequence") || !strcmp(case_name,"ground-command-passby"))
@@ -475,13 +477,15 @@ int main(int argc,char **argv)
 		int finish_tick=12;
 		if (!strcmp(case_name,"ground-command-surface")) {
 			points[0].surface_index=NONE;
-			CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position)==NONE,"wrong region");
+			CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position,NONE)==NONE,"wrong region");
 			pilot_list.runtime_structure_bsp_reference_index=2;
 			for(floor_hit=NONE;floor_hit<=3;floor_hit++){
-				if(floor_hit!=1)CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position)==NONE,"unsafe floor");
+				CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position,floor_hit)==
+				      (floor_hit==1?1:NONE),"bad authored floor acceptance");
+				if(floor_hit!=1)CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position,NONE)==NONE,"unsafe floor");
 			}
 			floor_hit=1;ce_cache=FALSE;
-			CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position)==NONE,"non CE");
+			CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position,NONE)==NONE,"non CE");
 			ce_cache=TRUE;
 		}
 		if (!strcmp(case_name,"ground-command-passby")) {

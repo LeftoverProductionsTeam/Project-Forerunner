@@ -523,7 +523,7 @@ boolean actor_path_at_destination(
 		 * Keep-moving orders also have a pass-by test in action_obey. */
 		if (command->destination_valid &&
 			((actor->input.vehicle_index == NONE && !actor->state.flying &&
-			  (command->destination_radius_valid || command->destination_surface_recovered) &&
+			  (command->destination_radius_valid || command->destination_ce_ground) &&
 			  command->destination_surface_index != NONE) ||
 			 (!command->destination_keep_moving && actor_move_plane_definition(actor))))
 		{

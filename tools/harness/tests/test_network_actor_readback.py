@@ -12,12 +12,14 @@ TEST = 'port/linux/game/network_test.c'
 CASES = ['motion-period', 'host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
-         'ground-command-default-radius', 'ground-command-surface', 'ground-command-sequence', 'ground-command-passby', 'ground-command-recovery', 'ground-command-arrival', 'ground-command-facing', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
+         'ground-command-authored-floor', 'ground-command-default-radius', 'ground-command-surface', 'ground-command-sequence', 'ground-command-passby', 'ground-command-recovery', 'ground-command-arrival', 'ground-command-facing', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
          'plane-parked-look', 'plane-parked-rest',
          'scripted-actor-team']
 CONTROLS = {
     'pitched-patrol': ('if (ground_stop || (!actor->state.flying && actor->input.vehicle_index == NONE))',
                        'if (ground_stop)', 'ground-command-facing'),
+    'skip-authored-floor': ('destination_point->surface_index == NONE || !complex_control->destination_radius_valid',
+                            'destination_point->surface_index == NONE', 'ground-command-authored-floor'),
     'stale-patrol': ('if (actor->control.path.path.valid && !actor->control.path.at_destination)',
                      'if (actor->control.path.path.valid)', 'ground-command-recovery'),
     'skip-rejected-patrol': ('if (!result && unit_index == actor->meta.unit_index && action_obey_ground_route(actor, complex_control))',
