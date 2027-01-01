@@ -1740,7 +1740,7 @@ int main(int argc,char **argv){
     if(!strcmp(argv[1],"2")){
         /* No lock contention yet. Invalid rules alone must preserve the first save. */
         game_state_globals.header->unused[3]=33;
-        game_state_port_coop_store("GOAL",NULL);
+        assert(!game_state_port_coop_store("GOAL",NULL));
         assert(!host_write.thread&&!host_write.record);
         assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&difficulty==1);
         game_state_globals.header->unused[3]=3;
@@ -1749,16 +1749,18 @@ int main(int argc,char **argv){
     if(!strcmp(argv[1],"3"))memset(&thread_globals,1,sizeof(thread_globals));
     if(argv[1][0]=='2'){
         for(failed_home=1;failed_home<=2;failed_home++){
-            game_state_port_coop_store("GOAL",NULL);
+            assert(!game_state_port_coop_store("GOAL",NULL));
             assert(!host_write.thread&&!host_write.record);
             assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&difficulty==1);
         }
         failed_home=0;
     }
     image[GAME_STATE_SIZE-1]=31;
-    game_state_port_coop_store("GOAL",NULL);
+    assert(game_state_port_coop_store("GOAL",NULL));
     assert((host_write.thread!=NULL)==(argv[1][0]!='3'));
     image[GAME_STATE_SIZE-1]=88;
+    assert(game_state_port_coop_flush(TRUE)==(argv[1][0]!='2'));
+    assert(game_state_port_coop_flush(FALSE)); /* no repeated warning */
     assert(game_state_port_coop_saved_game(name,&difficulty,NULL));
     assert(!host_write.thread&&!host_write.record&&!strcmp(name,"b30"));
     if(argv[1][0]=='2'){
@@ -1766,7 +1768,7 @@ int main(int argc,char **argv){
         posix_gear_unlock(lock);
     }else assert(host_write.written&&difficulty==atoi(argv[1]));
     strcpy(game_state_globals.header->map_name,"custom_scenario");
-    game_state_port_coop_store("GOAL","custom@ce");
+    assert(game_state_port_coop_store("GOAL","custom@ce"));
     assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce"));
     assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
     assert(!game_state_port_coop_saved_game(name,&difficulty,"other@ce"));

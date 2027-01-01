@@ -43,8 +43,10 @@ boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char 
 #if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(HALO_XBOX_CONSOLE) && \
 	!defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_BROWSER)
 #define HALO_HOST_CAMPAIGN_SAVE
-void game_state_port_coop_store(void const *guidance, char const *ce_map);
-void game_state_port_coop_flush(boolean wait);
+/* FALSE reports a failed capture or completed write. A queued or pending
+ * write is not proof of durable storage. */
+boolean game_state_port_coop_store(void const *guidance, char const *ce_map);
+boolean game_state_port_coop_flush(boolean wait);
 boolean game_state_port_coop_load(char const *ce_map);
 #endif
 boolean game_state_port_saved_game_valid(

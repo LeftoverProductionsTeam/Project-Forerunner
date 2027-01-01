@@ -2837,7 +2837,10 @@ void network_coop_checkpoint_saved(
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	if (coop_allow_profile_save && coop_profile_matches() &&
 		!extraction_owns_map() && !coop_enemies_firefight_active() && !coop_enemies_authored_round())
-		game_state_port_coop_store(&checkpoint_hud_state, coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
+	{
+		if (!game_state_port_coop_store(&checkpoint_hud_state, coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL))
+			hud_print_message(0, L"Profile save failed. Session checkpoint retained.");
+	}
 #endif
 	csmemset(checkpoint_players.players, NONE, sizeof(checkpoint_players.players));
 	data_iterator_new(&iterator, player_data);
@@ -4749,7 +4752,8 @@ void network_coop_host_tick(
 	}
 	host_resend_update();
 #ifdef HALO_HOST_CAMPAIGN_SAVE
-	game_state_port_coop_flush(FALSE);
+	if (!game_state_port_coop_flush(FALSE) && coop_profile_matches())
+		hud_print_message(0, L"Checkpoint save failed. Check profile access and disk space.");
 #endif
 	coop_finish_spawn_deaths(FALSE);
 	players_vitality_keep();

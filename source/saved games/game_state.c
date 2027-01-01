@@ -1251,16 +1251,16 @@ static unsigned long __stdcall host_save_write(void *input)
 	return 0;
 }
 
-void game_state_port_coop_flush(boolean wait)
+boolean game_state_port_coop_flush(boolean wait)
 {
 	if (!host_write.record)
-		return;
+		return TRUE;
 	if (host_write.thread)
 	{
 		while (!thread_has_exited(host_write.thread))
 		{
 			if (!wait)
-				return;
+				return TRUE;
 			Sleep(1);
 		}
 		dispose_thread(host_write.thread);
@@ -1271,9 +1271,10 @@ void game_state_port_coop_flush(boolean wait)
 		host_write.record->tick);
 	free(host_write.record);
 	host_write.record = NULL;
+	return host_write.written;
 }
 
-void game_state_port_coop_store(void const *guidance, char const *ce_map)
+boolean game_state_port_coop_store(void const *guidance, char const *ce_map)
 {
 	struct host_save_header *record;
 	byte *image;
@@ -1281,19 +1282,19 @@ void game_state_port_coop_store(void const *guidance, char const *ce_map)
 	long riders, homes;
 	byte *extra;
 
-	game_state_port_coop_flush(TRUE);
+	boolean previous_ok = game_state_port_coop_flush(TRUE);
 	if (!coop_enemies_host_checkpoint_valid(game_state_globals.header->unused))
 	{
 		error(_error_silent, "co-op: invalid campaign scaling. Previous profile checkpoint retained.");
-		return;
+		return FALSE;
 	}
 	if (!host_save_path(host_write.path, ce_map))
-		return;
+		return FALSE;
 	record = malloc(sizeof(*record) + GAME_STATE_SIZE + hud_size + HOST_HOME_BYTES);
 	if (!record)
 	{
 		error(_error_silent, "co-op: insufficient memory for a profile copy. Session checkpoint retained.");
-		return;
+		return FALSE;
 	}
 	csmemset(record, 0, sizeof(*record));
 	host_save_signature(record->signature, ce_map);
@@ -1310,7 +1311,7 @@ void game_state_port_coop_store(void const *guidance, char const *ce_map)
 	{
 		free(record);
 		error(_error_silent, "co-op: could not fit pending reinforcements. Previous host profile retained.");
-		return;
+		return FALSE;
 	}
 	if (riders)
 		record->signature[7] = '2';
@@ -1319,7 +1320,7 @@ void game_state_port_coop_store(void const *guidance, char const *ce_map)
 	{
 		free(record);
 		error(_error_silent, "co-op: invalid vehicle homes. Previous profile checkpoint retained.");
-		return;
+		return FALSE;
 	}
 	record->home_bytes = riders + homes;
 	host_write.record = record;
@@ -1327,8 +1328,9 @@ void game_state_port_coop_store(void const *guidance, char const *ce_map)
 	if (!create_thread(FLAG(1), host_save_write, record, &host_write.thread))
 	{
 		host_save_write(record);
-		game_state_port_coop_flush(TRUE);
+		return game_state_port_coop_flush(TRUE) && previous_ok;
 	}
+	return previous_ok;
 }
 
 /* Menu discovery reads only a fixed-size prefix. The full record, map
