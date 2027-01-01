@@ -1711,6 +1711,11 @@ static void build_rows(void)
 			if (!index)
 			{
 				int game;
+				row = row_add(_action_setting_key, "CE SPARTAN MOVEMENT");
+				snprintf(row->key, sizeof(row->key), "game.h2_spartan_motion");
+				snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "HALO 2" : "CLASSIC");
+				row->cycles = 1;
+				snprintf(row->help, sizeof(row->help), "Local CE only. Halo 2 uses jump and slope data from MCC Lockout. Missing data keeps Classic physics.");
 				if (launcher.ark_missing)
 				{
 					row = row_add(_action_none, launcher.ark_available ? "ARK COMPANION" : "ARK PACKAGE");

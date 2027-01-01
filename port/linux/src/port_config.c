@@ -1728,6 +1728,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Incapacitation seconds before actual native death, 5 to 180; fixed at map start." },
 	{ "game.vehicle_emp", _config_boolean, "false", "HALO_VEHICLE_EMP", _environment_value, _platform_desktop,
 		"Local CE campaign only. EMP damage to a vehicle or rider cuts drive power for four seconds. Mounted guns still work." },
+#ifdef _WIN64
+	{ "game.h2_spartan_motion", _config_boolean, "false", "HALO_H2_SPARTAN_MOTION", _environment_value, _platform_windows,
+		"Use the MCC Halo 2 Lockout Spartan jump and slope response in local CE games. Takes effect next map. Requires Halo 2 installed." },
+#endif
 	{ "game.vehicle_hijack", _config_boolean, "false", "HALO_VEHICLE_HIJACK", _environment_value, _platform_desktop,
 		"Local CE campaign only. Hold Action beside a hostile driver or Warthog gunner to board. Melee the tank hatch or jump off." },
 	{ "game.ragdolls", _config_boolean, "false", "HALO_RAGDOLLS", _environment_value, _platform_desktop,

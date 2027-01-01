@@ -267,6 +267,55 @@ def run_tricks(binary, maps, work, names, game_map=DEFAULT_MAP, trace=False):
     return problems, results
 
 
+def test_ark_spartan_motion(tmp_path):
+    """Same local Blood Gulch inputs, host executable and spawn with and without the Lockout tag."""
+    import pytest
+    import net_compare
+    import forerunner_build
+
+    binary = os.environ.get("HALO_DETERMINISM_BINARY")
+    maps = os.environ.get("HALO_DETERMINISM_MAPS")
+    h2 = os.environ.get("FORERUNNER_H2_MOVEMENT_MAPS")
+    if os.name != "nt" or not binary or not maps or not h2:
+        pytest.skip("needs Win64 Forerunner, CE maps and the MCC Halo 2 maps directory")
+    idle = tmp_path / "idle"
+    inputs = tmp_path / "jump"
+
+    def run(name, recording=False, enabled=False, host=False):
+        path = tmp_path / name / "positions"
+        env = {"HALO_NETWORK_TEST": ("host:" if host else "local:") + DEFAULT_MAP + ":slayer",
+               "HALO_DETERMINISM_POSITIONS": str(path)}
+        if enabled:
+            env["FORERUNNER_H2_MOVEMENT_MAPS"] = h2
+            env["HALO_H2_SPARTAN_MOTION"] = "true"
+        test_determinism.play(binary, maps, str(tmp_path), name, "record" if recording else "replay",
+                              str(idle if recording else inputs), DEFAULT_MAP, 210, SEED,
+                              bot=False, extra_env=env)
+        positions = read_positions(path)
+        assert set(range(69, 180)).issubset(positions)
+        return positions
+
+    def jump(tick, action):
+        action[0] = JUMP if tick in (0, 1) else 0
+        return action
+
+    from pathlib import Path
+    with net_compare.qa_batch(tmp_path, "headless multiplayer"), \
+            forerunner_build.scratch_admission(Path(ROOT), 700 * 1024**2):
+        run("idle_run", recording=True)
+        script_recording(read_recording(idle), inputs, jump, 70)
+        classic = run("classic")
+        spartan = run("spartan", enabled=True)
+        server = run("server", enabled=True, host=True)
+    for label, track in (("classic", classic), ("spartan", spartan), ("server", server)):
+        rise, alive = peak_rise(track, 69)
+        print(label, rise, track[69][:3], track[179][:3])
+        assert alive and abs(track[179][2] - track[69][2]) < 0.001
+        assert abs(rise - (1.086 if label == "spartan" else 0.653)) < 0.01
+    assert classic[69][:3] == spartan[69][:3]
+    assert "H2 movement: Lockout bipd" in (tmp_path / "spartan/out.log").read_text(errors="replace")
+
+
 def test_tricks(tmp_path):
     """pytest: every trick, when a build and maps are named (CI has no maps)."""
     import pytest

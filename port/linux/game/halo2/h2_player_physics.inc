@@ -1,10 +1,13 @@
 /* GPL-3.0-or-later. Adapted from https://github.com/ChupathingyCE/chupathingyce
  * Milenko 86ae9ae7d540e492dc6249059a7207026ff2d6fe (#3052), h2_player_physics.c
- * BirchWoodGod f8265a563fad02f6bc78d92fd7433265883630d0, h2_biped.c
+ * BirchWoodGod f8265a563fad02f6bc78d92fd7433265883630d0 (#3017), h2_biped.c
  * Source snapshot 245c9bff3cee5126653f16de5f2b6330d070bbf7.
  * Forerunner binds the retail tag values to a local human's movement only.
  * Never change the global CE gravity, AI, vehicles or network simulation. */
 #include "h2_cache.h"
+#include "../../src/port_config.h"
+#include "../../src/steam_workshop.h"
+#include "networking/network_game_globals.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +23,14 @@ static real h2_motion_read(const byte *tag, int offset)
 	return value;
 }
 
+static boolean h2_motion_local(void)
+{
+	/* Split screen runs an in-process server with remote admission disabled. */
+	return game_connection() == _game_connection_local ||
+		(game_connection() == _game_connection_network_server && network_game_is_splitscreen_local() &&
+		 network_game_port_hosting_local());
+}
+
 static void h2_motion_load(void)
 {
 	const char *maps = getenv("FORERUNNER_H2_MOVEMENT_MAPS");
@@ -31,9 +42,26 @@ static void h2_motion_load(void)
 	extern void platform_log(const char *, ...);
 
 	h2_motion.jump = 0;
-	if (!maps || !*maps || game_connection() != _game_connection_local)
+	if (!h2_motion_local() || game_time_menu_scene() || !config_boolean("game.h2_spartan_motion"))
 		return;
-	cache = h2_cache_open_own(maps, "lockout", reason, sizeof(reason));
+	char directory[H2_CACHE_NAME_SIZE], installed[H2_CACHE_NAME_SIZE];
+	if (!maps || !*maps)
+	{
+		if (!steam_workshop_mcc_folder("halo2/h2_maps_win64_dx11", installed, sizeof(installed)))
+		{
+			platform_log("H2 movement: install MCC Halo 2 to use the Spartan biped");
+			return;
+		}
+		maps = installed;
+	}
+	size_t length = strlen(maps);
+	if (length + sizeof("/single_player_shared.map") > sizeof(directory))
+		return;
+	memcpy(directory, maps, length);
+	if (directory[length - 1] != '/' && directory[length - 1] != '\\')
+		directory[length++] = '/';
+	directory[length] = 0;
+	cache = h2_cache_open_own(directory, "lockout", reason, sizeof(reason));
 	if (!cache)
 	{
 		platform_log("H2 movement: cannot open Lockout (%s)", reason);
@@ -66,7 +94,7 @@ static void h2_motion_load(void)
 
 static boolean h2_motion_active(long index)
 {
-	return h2_motion.jump > 0 && index != NONE && game_connection() == _game_connection_local &&
+	return h2_motion.jump > 0 && index != NONE && h2_motion_local() &&
 		unit_get(index)->unit.player_index != NONE;
 }
 
