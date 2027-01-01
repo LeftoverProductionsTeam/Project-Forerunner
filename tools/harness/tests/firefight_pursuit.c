@@ -650,7 +650,15 @@ int main(int argc,char **argv) {
  }
  if(argc==2&&!strcmp(argv[1],"flight-capacity")){
   struct firefight_drop blocked={.ship=0x20000,.phase=ff_loading,.deadline=30,.inbound=3};
+  short available[16];
+  ship_missing=TRUE;
+  CHECK(firefight_drop_seats(&blocked,1,available)==-2&&!deleted,"lost craft offered seats");
+  ship_missing=FALSE;
+  self.object.damage_flags=1UL<<_object_dead_bit;
+  CHECK(firefight_drop_seats(&blocked,1,available)==-2&&!deleted,"wreck offered seats");
+  self.object.damage_flags=0;
   hover=riders=playing=1;
+  CHECK(!firefight_drop_seats(&blocked,1,available)&&!deleted,"boarded during foreign flight");
   CHECK(firefight_drop_tick(&blocked,0)&&playing&&!attempts,"took over another recording");
   playing=0;full_threads=1;
   CHECK(firefight_drop_tick(&blocked,1)&&firefight_drop_tick(&blocked,16)&&attempts==2,"lost bounded retries");
@@ -1131,6 +1139,14 @@ int main(int argc,char **argv) {
   CHECK(firefight.units[3]==103&&firefight.dispatched==4,"spawn sequence");
   firefight.queued=1;
   firefight.drop[0].phase=ff_loading;firefight.drop[1].phase=ff_inbound;
+  firefight.drop[0].ship=0x20000;
+  ship_missing=TRUE;
+  CHECK(!firefight_dispatch(122,0)&&!deleted,"deleted missing craft");
+  ship_missing=FALSE;playing=1;
+  CHECK(!firefight_dispatch(122,0)&&!deleted,"deleted scripted craft");
+  playing=0;self.object.damage_flags=1UL<<_object_dead_bit;
+  CHECK(!firefight_dispatch(122,0)&&!deleted,"deleted wreck");
+  self.object.damage_flags=0;
   CHECK(!firefight_dispatch(122,0)&&firefight.phase==4&&firefight.queued==1,"spawn failure counted");
   CHECK(deleted==1&&!firefight.drop[0].phase&&firefight.drop[1].phase==ff_inbound,"empty drop cleanup");
   return 0;

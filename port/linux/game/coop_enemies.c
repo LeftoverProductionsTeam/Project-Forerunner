@@ -1355,6 +1355,11 @@ static short firefight_drop_seats(struct firefight_drop *drop, short faction, sh
 		drop->phase = ff_loading;
 	}
 	if (drop->phase != ff_loading) return 0;
+	/* Dispatch runs before the flight tick. A recording-slot retry can
+	 * outlive the original aircraft or overlap a scripted flight. */
+	struct unit_datum *craft = object_try_and_get_and_verify_type(drop->ship, _object_mask_vehicle);
+	if (!craft || TEST_FLAG(craft->object.damage_flags, _object_dead_bit)) return -2;
+	if (recorded_animation_has_thread(drop->ship)) return 0;
 	short passengers = vehicle_scripting_find_available_seats(drop->ship, "", _vehicle_seat_desire_passenger, seats, 16);
 	if (!passengers && !firefight_drop_has_riders(drop->ship))
 	{
@@ -1834,7 +1839,11 @@ static boolean firefight_dispatch(long now, short active)
 			for (i = 0; i < NUMBEROF(firefight.drop); ++i)
 			{
 				struct firefight_drop *drop = &firefight.drop[i];
-				if (drop->phase == ff_loading && !firefight_drop_has_riders(drop->ship))
+				if (drop->phase != ff_loading) continue;
+				struct unit_datum *craft = object_try_and_get_and_verify_type(drop->ship, _object_mask_vehicle);
+				if (!craft || TEST_FLAG(craft->object.damage_flags, _object_dead_bit) ||
+					recorded_animation_has_thread(drop->ship)) continue;
+				if (!firefight_drop_has_riders(drop->ship))
 				{
 					object_delete(drop->ship);
 					drop->phase = 0;
