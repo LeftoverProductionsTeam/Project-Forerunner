@@ -412,7 +412,7 @@ int main(int argc,char **argv)
 		pilot->unit.player_index = 1;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "player pilot acquired AI parking");
 	}
-	else CASE("ground-command-sequence")
+	else if (!strcmp(case_name,"ground-command-sequence") || !strcmp(case_name,"ground-command-passby"))
 	{
 		struct ai_command_definition commands[]={
 			{.atom_type=_ai_atom_set_radius,.parameter1=.30f},
@@ -427,8 +427,16 @@ int main(int argc,char **argv)
 		native_actor.input.vehicle_index=NONE;
 		native_actor.meta.unit_index=add(0);
 		native_actor.input.position.body_position=(real_point3d){64,-126,.988f};
+		int finish_tick=12;
+		if (!strcmp(case_name,"ground-command-passby")) {
+			/* Momentum away from the next point while its route is rejected. */
+			commands[3].atom_modifier=_ai_atom_go_to_modifier_keep_moving;
+			points[1].position.y=-124.4f;
+			unit_get(native_actor.meta.unit_index)->object.translational_velocity.j=-.1f;
+			finish_tick=10;
+		}
 		patrol=TRUE;
-		for(int tick=0;tick<=12;tick++,now++){
+		for(int tick=0;tick<=finish_tick;tick++,now++){
 			boolean finished=TRUE;
 			if(tick==1 || tick==12){
 				native_actor.input.position.body_position=points[tick==1?0:1].position;
@@ -440,7 +448,7 @@ int main(int argc,char **argv)
 			}
 			action_obey_individual_update(0x56780000,native_actor.meta.unit_index,0,&simple,order,NULL);
 			action_obey_individual_perform(0x56780000,native_actor.meta.unit_index,0,&simple,order,&finished);
-			CHECK(finished==(tick==12),"incorrect completion at tick %d",tick);
+			CHECK(finished==(tick==finish_tick),"incorrect completion at tick %d",tick);
 			CHECK(simple.current_command_index==(tick==0?1:tick<8?2:3),"wrong command at tick %d",tick);
 			CHECK(patrol_requests==(tick<8?1:2),"patrol lost or repeated its destination");
 		}
