@@ -2186,6 +2186,11 @@ static void wait_for_host(
 
 		if (found == 0)
 		{
+#ifdef HALO_CUSTOM_EDITION
+			/* The open listing disappeared or became ambiguous. A replacement
+			 * can reuse its name and revision after the local file changed. */
+			browser_screen.connecting_map_checked = FALSE;
+#endif
 			if (system_milliseconds() - browser_screen.connecting_time > CONNECT_TIMEOUT)
 			{
 				browser_screen.connecting = FALSE;
@@ -2196,7 +2201,9 @@ static void wait_for_host(
 #ifdef HALO_CUSTOM_EDITION
 		/* Transport may still be waiting for an address. Re-read the
 		 * advertisement on retries, but probe disk only on a new revision. */
-		if (found > 0 && (!browser_screen.connecting_map_checked ||
+		/* Let the normal join path report its precise protocol refusal
+		 * before any resource scan or transfer for an incompatible host. */
+		if (found > 0 && advertisement.compatible && (!browser_screen.connecting_map_checked ||
 			advertisement.map_version != browser_screen.checked_version ||
 			strcmp(advertisement.map_name, browser_screen.checked_map)))
 		{
@@ -2246,6 +2253,22 @@ static void wait_for_host(
 				}
 			}
 			browser_screen.connecting_after_download = FALSE;
+#ifndef HALO_CONSOLE_NO_GUIDE
+			/* A rotation can request another map after the assignment expires.
+			 * Check before offering a transfer, then again at transport handoff. */
+			if (family == _map_family_custom_edition && !present && browser_screen.connecting_match[0])
+			{
+				unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+				boolean valid = browser_match_grant(browser_screen.connecting_match, browser_screen.connecting_invite, grant);
+				memset(grant, 0, sizeof(grant));
+				if (!valid)
+				{
+					browser_screen.connecting = FALSE;
+					set_status("Match unavailable. Search again.");
+					return;
+				}
+			}
+#endif
 			if (family == _map_family_custom_edition && !present &&
 				map_archive_stock_name(file) && !map_download_possible(file))
 			{

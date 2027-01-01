@@ -479,18 +479,29 @@ def test_ce_rotation_after_download(tmp_path):
 typedef int boolean;
 enum { FALSE, TRUE, NONE=-1, _offer_none=0, _map_family_custom_edition=1,
        CE_MAP_CHECK_INTERVAL=5, CONNECT_TIMEOUT=100, BROWSER_MAP_LENGTH=32 };
-struct network_invite_advertisement {const char *map_name; unsigned long map_version;};
-static struct network_invite_advertisement ad={"sneak",42};
+struct network_invite_advertisement {const char *map_name; unsigned long map_version; int compatible;};
+static struct network_invite_advertisement ad={"sneak",42,1};
 static int available, joins, offers, errors, probes, installed, listed, can_fetch=1, join_result=1;
 static unsigned long requested, probed;
 static struct {
  int connecting_map_checked,connecting_after_download,connecting,active,offer,rejoin_pending;
  unsigned long offer_version,ce_map_time,connecting_time,checked_version;
  char checked_map[128];
+ char connecting_match[33],connecting_invite[65];
  const char *offer_file,*offer_display;
 } browser_screen;
 #define network_game_client_invite_host_advertisement(i,a) (*(a)=ad,available)
 #define network_game_client_join_invite_host(i) (++joins,join_result)
+#define SOCIAL_MATCH_TICKET_BYTES 64
+static int granted,reserved;
+static int browser_match_grant(const char *id,const char *invite,unsigned char *ticket){
+ assert(!strcmp(id,"assigned")&&!strcmp(invite,"host"));
+ memset(ticket,granted,SOCIAL_MATCH_TICKET_BYTES);
+ return granted;
+}
+long network_game_client_join_match_host(const char *invite,const unsigned char *ticket){
+ assert(!strcmp(invite,"host")&&ticket[0]==1); ++reserved; return 1;
+}
 #define map_family_parse(m,f,n) (strcpy(f,m),1)
 #define map_family_is_xbox_format(f) 0
 #define map_family_resources_ready(a,b) 1
@@ -583,6 +594,26 @@ int main(void){
  assert(joins==11 && probes==19);
  ad.map_name="other"; installed=0; wait_for_host();
  assert(joins==11 && offers==7 && probes==20);
+ /* A restarted host can advertise the same revision after local removal.
+    Recheck once after a discovery gap, never on every address retry. */
+ installed=1; wait_for_host(); wait_for_host();
+ assert(joins==13 && probes==21);
+ available=0; wait_for_host(); wait_for_host();
+ assert(joins==13 && probes==21);
+ available=1; installed=0; wait_for_host();
+ assert(joins==13 && probes==22 && offers==8);
+ /* The transport supplies the protocol-specific reason before map work. */
+ ad.compatible=0; ad.map_version=44; join_result=-1; wait_for_host();
+ assert(joins==14 && !browser_screen.connecting && probes==22 && offers==8);
+ ad.compatible=1; browser_screen.connecting=1;
+ strcpy(browser_screen.connecting_match,"assigned");
+ strcpy(browser_screen.connecting_invite,"host");
+ wait_for_host();
+ assert(!browser_screen.connecting && !reserved && offers==8 && probes==23);
+ granted=1; browser_screen.connecting=1; wait_for_host();
+ assert(offers==9 && requested==44 && !reserved);
+ finished(); installed=1; wait_for_host();
+ assert(reserved==1 && joins==14 && !browser_screen.connecting);
  return 0;
 }
 """)
