@@ -6,20 +6,37 @@ I've been modding Halo 1 since the MacGamingMods days, and I've always had this 
 
 **I'm still working on this.** There's a lot happening in the code, but Forerunner isn't ready for a full release. Most of the newer features have been tested on Windows so far, and I've still got plenty more to do. You'll need your own Halo game files.
 
+## Playing the Windows build
+
+If you already have the managed playtest, launch **`Latest\forerunner.exe`**. Older shortcuts can still use `Latest\halo.exe`. Both names start the same runtime. The updater maintains a single installation in `Latest`.
+
+Use your own game data. Keep each map with the matching version of its resource files.
+
+| Map format | Folder under `Latest` |
+| --- | --- |
+| Halo PC | `maps` |
+| Halo Custom Edition | `maps_ce` |
+| Halo 1 from The Master Chief Collection | `mcc_maps` |
+
+Working from a checkout? See [Building from source](#building-from-source). The download links in the [upstream documentation](#original-upstream-readme-and-documentation) are for other projects.
+
 ## What's working so far
 
-If you're another Halo developer, here's what we've been working on.
+These results span several development builds. Two clients on one PC verify local multiplayer behavior. Public matchmaking and large online sessions still need separate testing.
 
-| System | What we've got |
+| System | What we've tested |
 | --- | --- |
+| **Graphics** | Classic rendering remains available. We've run native Spark lightmaps on Direct3D 11, Vulkan and OpenGL. Spark also launched a Custom Edition map with Vulkan direct rays and one-bounce path tracing. Full material parity with GoatH1 remains open. |
+| **PC VR** | We've played Halo 1 through OpenXR on Vulkan. Body alignment, physical reloads and controller-specific behavior still need headset checks. |
 | **Multiplayer Forge** | Guests can place, move, rotate and delete objects when the host allows it. We've tested this on Windows Delta clients, including late joins, Undo/Redo, saving, restarting and rejecting outdated edits. |
 | **Forge physics** | Normal, Fixed and Phased objects, synchronized host and guest changes, collision checks and HMV saving. Physics Undo/Redo is working in Windows native tests too. Still testing more multiplayer setups. |
 | **Chupathingy Forge layouts** | We're using Chupathingy's HMV format, not making another one. The same Spark-made Blood Gulch layout loads in Chupathingy and Forerunner, and Forerunner keeps the creator credit when saved again. |
 | **Switches, doors and machines** | We've tested switches that both host and guest can use, plus a moving door that opens on both clients and actually lets players through. Still working on the full create-it-in-Spark-and-play-it workflow. |
 | **Campaign co-op and Extraction** | The engine has 128 network player slots and networked campaign co-op systems, including synced cinematics, devices and checkpoints. We've also tested two-client Extraction objectives, gear, dropships, banking and redeployment. The full Black Echo mission and large campaign games still need more testing. |
-| **Firefight and Infection** | We have working native Firefight tests and two-client Infection games. I'm also bringing back my original Zombie Apocalypse mod, which has a lot more to it than ordinary Infection. |
+| **Firefight and Survival** | We've played two Spark-authored waves with a linked pickup. In a separate late-join test, both players saw the same pickup through wave five. |
+| **Zombie Apocalypse** | The original forest map has run in local multiplayer with native AI, red canopy explosions and airborne arrivals. Longer online sessions and reconnect scoring still need verification. |
 | **HaloScript, AI and engine fixes** | We're improving scripting, AI, physics and performance while keeping credit with the Chupathingy and other upstream developers whose fixes we use. |
-| **Guilty Spark integration** | [Guilty Spark](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark) can exchange Forge layouts and native map work with Forerunner. Existing workflows use native capability discovery and exact build validation. Full editor-to-runtime launch, loaded-map readback and live editing coverage remain unfinished. |
+| **Guilty Spark integration** | [Guilty Spark](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark) can exchange Forge layouts and native map work with Forerunner. Existing workflows use native capability discovery and exact build validation. On a private build, Spark launched two Blood Gulch players, changed the score limit from 50 to 60 and restarted both clients with the new rules. Live editing coverage is still partial. |
 
 The managed Windows **Latest** playtest contains the released MegaWorld ground
 preview. In a separate full-world LAN trial, the UNSC host completed a field call,
@@ -28,6 +45,11 @@ on foot at the repaired Ice Fields and Carousel seams. Covenant banking and
 compact vehicle travel remain open. Both candidates are private playtests.
 
 If you want to dig into the details, check the [development notes](FORERUNNER_MASTER_LEDGER.md), [test results](TEST_EVIDENCE.md), [Spark integration notes](SPARK_INTEGRATION_CONTRACT.md) and [compatibility matrix](COMPATIBILITY_MATRIX.md).
+
+### In development
+
+- **Matchmaking.** The Guide and dedicated server are being connected to Chupathingy’s matchmaking work. Local tests cover reserved seats and countdowns. A live service match is still pending.
+- **Project Ark.** Halo 2, Halo 3 and ODST use a separate experimental runtime. Finding MCC maps alone does not make them playable. The current managed playtest lacks the Ark executable.
 
 ## Where I'm taking it
 
@@ -235,7 +257,7 @@ reach them, on a host of either (`docs/delta.md`, Chat).
 
 ## Download
 
-**Upstream FractumSeraph builds for Windows, Mac, Linux and Android.** The downloads below belong to the upstream fork. The managed Forerunner Windows playtest uses its own Latest and Previous folders.
+**Upstream FractumSeraph builds for Windows, Mac, Linux and Android.** The downloads below belong to the upstream fork. The managed Forerunner Windows playtest uses only `Latest`.
 
 | Platform | Release | Debug |
 | --- | --- | --- |
