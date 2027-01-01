@@ -981,6 +981,54 @@ struct dedicated_status { int maximum_players; };
         director[director.index("static void forget_machines("):director.index("static unsigned long long mark_of(")] + \
         director[director.index("static void clear_game("):director.index("static boolean drop_machine(")] + \
         director[director.index("void server_matchmaking_update("):director.index("boolean server_matchmaking_pregame(")] + r"""
+""" + director[director.index("long server_matchmaking_status_json("):director.rindex("#endif")] + r"""
+static void exercise_settlement(void) {
+    static struct control_link_poll poll;
+    static char status[12 * 1024];
+    int before = selected;
+    strcpy(matchmaking.playlists, "ffa");
+    strcpy(poll.match.id, matchmaking.done_id);
+    strcpy(poll.match.playlist, "ffa");
+    strcpy(poll.match.map, "wizard");
+    strcpy(poll.match.game_type, "slayer");
+    poll.has_match = poll.match.player_count = poll.match.minimum_players = 1;
+    poll.match.players[0].players = 1;
+    poll.match.players[0].team = -1;
+    live_state = SERVER_STATE_PREGAME;
+    poll.unlinked = 1;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    poll.unlinked = 0;
+    strcpy(poll.match_done, "different");
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(server_matchmaking_status_json(status, sizeof(status)));
+    assert(strstr(status, "\"result\": {\"id\": \"round\"") && strstr(status, "\"kills\": 4"));
+    assert(matchmaking.state == _state_done && selected == before);
+    clock_ms += DONE_WAIT_MILLISECONDS;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && !matchmaking.result[0]);
+    /* A late poll still offering the finished round cannot start it again. */
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(selected == before && !feed.has_match_taken);
+    strcpy(poll.match.id, "fresh");
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(selected == before + 1 && feed.has_match_taken);
+    keep_result(FALSE, "no_players");
+    strcpy(poll.match_done, "fresh");
+    strcpy(poll.match.id, "replacement");
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(selected == before + 2 && !strcmp(matchmaking.match.id, "replacement"));
+    assert(server_matchmaking_status_json(status, sizeof(status)) && !strstr(status, "\"result\""));
+    assert(server_matchmaking_status_changed() && !server_matchmaking_status_changed());
+    poll.has_match = 0;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(!server_matchmaking_status_changed() && feed.has_match_taken);
+}
 static void exercise_reservations(void) {
     static struct control_link_poll poll;
     memset(&matchmaking, 0, sizeof(matchmaking));
@@ -1161,6 +1209,7 @@ int main(void) {
     matchmaking.machines[2].admitted = 0;
     keep_result(TRUE, NULL);
     assert(!strstr(matchmaking.result, "\"score\": 2"));
+    exercise_settlement();
     return 0;
 }
 """

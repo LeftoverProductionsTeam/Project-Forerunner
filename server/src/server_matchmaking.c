@@ -134,8 +134,8 @@ static struct
 	/* the match taken (state past idle) */
 	struct server_link_match match;
 	char invite[128];
-	/* the last match refused, and why; the last one finished, waiting for
-	the site to take its result */
+	/* the last match refused, and why; the last one finished, even after
+	acknowledgment or timeout, so a late offer cannot replay it */
 	char refused_id[SERVER_LINK_MATCH_ID_SIZE];
 	char refused_reason[96];
 	char done_id[SERVER_LINK_MATCH_ID_SIZE];
@@ -1112,9 +1112,8 @@ void server_matchmaking_update(
 		state = network_game_server_get_state(server, NULL);
 	/* the site's word */
 	news = server_link_take_match(&heard, cancel, done);
-	if (news & SERVER_LINK_MATCH_DONE && !strcmp(done, matchmaking.done_id))
+	if ((news & SERVER_LINK_MATCH_DONE) && matchmaking.result[0] && !strcmp(done, matchmaking.done_id))
 	{
-		matchmaking.done_id[0] = 0;
 		matchmaking.result[0] = 0;
 		matchmaking.changed = TRUE;
 		if (matchmaking.state == _state_done)
@@ -1202,7 +1201,6 @@ void server_matchmaking_update(
 		if (now - matchmaking.state_time >= DONE_WAIT_MILLISECONDS)
 		{
 			error(_error_silent, "matchmaking: the site never took the result; letting it go");
-			matchmaking.done_id[0] = 0;
 			matchmaking.result[0] = 0;
 			go_idle();
 		}
