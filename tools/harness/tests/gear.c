@@ -122,7 +122,7 @@ int main(int argc, char **argv)
  native_folder=argv[2];
 #endif
  gear_profile_owner("u:\\saved\\profile-one", owner);
- if(!strncmp(case_name,"native-redeploy-",16)||!strncmp(case_name,"native-paid-",12)) {
+ if(!strncmp(case_name,"native-redeploy-",16)||!strncmp(case_name,"native-paid-",12)||!strncmp(case_name,"native-full-",12)) {
   byte account[GEAR_ID_BYTES]={42};
   gear_account_owner(account, owner);
  }
@@ -330,6 +330,29 @@ int main(int argc, char **argv)
   CHECK(session.record.count==1&&session.record.items[0].equipment.rounds_loaded[0]==6&&
    session.record.grenades[0]==1&&session.record.grenades[1]==1,
    "restart restored withdrawn gear or lost another banked item");
+ } else if(!strcmp(case_name,"native-full-prepare")) {
+  struct gear_record bank;
+  short i;
+  earn(2);
+  bank=session.record;
+  for(i=2;i<GEAR_CAPACITY;i++){
+   bank.items[i]=bank.items[0];
+   bank.items[i].id[0]^=(byte)i;
+   if(!memcmp(bank.items[i].id,bank.items[1].id,GEAR_ID_BYTES))bank.items[i].id[1]^=1;
+  }
+  bank.count=GEAR_CAPACITY;
+  bank.grenades[0]=bank.grenades[1]=SHORT_MAX;
+  CHECK(gear_commit(&session,&bank),"full bank setup");
+  session.grenade_room[0]=2;session.grenade_room[1]=1;
+  CHECK(gear_reserve(&session,TRUE)&&session.record.reserved_count==2&&
+        session.record.reserved_grenades[0]==2&&session.record.reserved_grenades[1]==1,"full bank reservation");
+  puts("ready");fflush(stdout);getchar();
+ } else if(!strcmp(case_name,"native-full-refund")) {
+  CHECK(session.record.phase==_gear_idle&&session.record.count==GEAR_CAPACITY&&
+        !session.record.reserved_count&&session.record.grenades[0]==SHORT_MAX&&
+        session.record.grenades[1]==SHORT_MAX,"incomplete full bank refund");
+  CHECK(gear_loadout(&session,&loadout,TRUE)&&loadout.weapon_count==2&&
+        loadout.weapons[0].rounds_loaded[0]==5&&loadout.weapons[1].rounds_reserve[0]==51,"loadout changed");
  } else if (!strcmp(case_name,"native-prepared")||!strcmp(case_name,"native-issued")||
      !strcmp(case_name,"native-starter-prepared")||!strcmp(case_name,"native-starter-issued")) {
   earn(2);session.grenade_room[0]=session.grenade_room[1]=4;

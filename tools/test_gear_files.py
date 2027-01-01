@@ -46,6 +46,7 @@ def transactions(tmp_path_factory):
 
 
 @pytest.mark.parametrize('producer,recovery,phase', [('native-prepared', 'native-refund', 3),
+                                                   ('native-full-prepare', 'native-full-refund', 3),
                                                    ('native-issued', 'native-loss', 1),
                                                    ('native-starter-prepared', 'native-starter-recovery', 3),
                                                    ('native-starter-issued', 'native-starter-recovery', 1)])
@@ -62,8 +63,21 @@ def test_actual_record_process_death(transactions, tmp_path, producer, recovery,
         assert target.read_bytes() == prepared
         holder.kill()
         holder.communicate(timeout=10)
+        if os.name == 'nt' and producer == 'native-full-prepare':
+            # Recovery must survive a failed replacement after the writer dies.
+            with target.open('rb'):
+                denied = call(transactions, recovery, tmp_path)
+            assert denied.returncode != 0 and b'owner record did not open' in denied.stderr + denied.stdout
+            assert target.read_bytes() == prepared
+            assert not list(target.parent.glob(target.name + '.new*'))
         assert call(transactions, recovery, tmp_path).returncode == 0
+        recovered = target.read_bytes()
+        if producer == 'native-full-prepare':
+            # Version 1 stores the bank first and the reserved pair last.
+            pair = 2 * 546
+            assert recovered[80:-32] == prepared[-32-pair:-32] + prepared[80:-32-pair]
         assert call(transactions, recovery, tmp_path).returncode == 0
+        assert target.read_bytes() == recovered
     finally:
         if holder.poll() is None:
             holder.kill()
