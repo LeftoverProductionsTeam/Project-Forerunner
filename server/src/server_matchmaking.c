@@ -925,10 +925,21 @@ static void keep_player_slots(
 
 		if (index < 0 || index >= HALO_PORT_MAXIMUM_NETWORK_PLAYERS ||
 			matchmaking.player_slots[index].datum == iterator.datum_index || player->quit_out_of_game ||
-			machine < 0 || machine >= MAXIMUM_MACHINES || !matchmaking.machines[machine].admitted)
+			machine < 0 || machine >= MAXIMUM_MACHINES)
 		{
 			continue;
 		}
+		/* A rejected or departed transport can leave unbound players
+		 * behind. Remember their salted IDs without crediting a slot.
+		 * Pending tickets may still bind their existing players. */
+		if (matchmaking.machines[machine].told || !matchmaking.machines[machine].present)
+		{
+			matchmaking.player_slots[index].datum = iterator.datum_index;
+			matchmaking.player_slots[index].slot = 0;
+			continue;
+		}
+		if (!matchmaking.machines[machine].admitted)
+			continue;
 		/* Retain the previous score until the returning machine actually
 		 * fields a player. All split-screen players share one admission. */
 		int slot = matchmaking.machines[machine].slot;

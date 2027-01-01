@@ -1377,6 +1377,10 @@ int main(void) {
     rows[0].datum = 65537;
     rows[0].network_player_data.machine_index = 1;
     rows[0].statistics.kills[0] = 4;
+    /* A player waiting for proof can bind the same datum after admission. */
+    matchmaking.machines[1].present = 1;
+    keep_player_slots();
+    assert(!matchmaking.player_slots[1].slot && matchmaking.player_slots[1].datum != rows[0].datum);
     /* The host enters play before the director sees the last lobby poll. */
     struct control_link_poll late_cancel = {0};
     strcpy(late_cancel.match_cancel, matchmaking.match.id);
@@ -1506,6 +1510,18 @@ int main(void) {
     proof[2] = 9;
     admit(&game);
     assert(matchmaking.machines[2].admitted);
+    /* The rejected extra screen can still be in the simulation when the
+       transport index is reused. It must never become the new owner's score. */
+    row_count = 2;
+    keep_player_slots();
+    keep_result(TRUE, NULL);
+    assert(!strstr(matchmaking.result, "\"kills\": 99"));
+    assert(strstr(matchmaking.result, "\"kills\": 4, \"deaths\": 0, \"quit\": true"));
+    matchmaking.state = _state_playing;
+    rows[1].datum += 65536;
+    rows[1].statistics.kills[0] = 3;
+    keep_result(TRUE, NULL);
+    assert(strstr(matchmaking.result, "\"kills\": 3, \"deaths\": 0, \"quit\": false"));
     /* Full reservation feed: one split-screen machine, one departed
        machine and one absent. Results are per account, not per screen. */
     memset(&matchmaking, 0, sizeof(matchmaking));
