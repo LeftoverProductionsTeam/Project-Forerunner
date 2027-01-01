@@ -1,5 +1,14 @@
 # Contributors
 
+## Custom Edition vehicle placement
+
+Forerunner adapts the local placement logic from Milenko (MrMilenko),
+[ChupathingyCE PR #4658](https://github.com/ChupathingyCE/chupathingyce/pull/4658)
+at [d720e32db9f660387bcfa82f4a4b15c4544aae29](https://github.com/ChupathingyCE/chupathingyce/commit/d720e32db9f660387bcfa82f4a4b15c4544aae29)
+(GPL-3.0), based on Guven's [OpenCE PR #988](https://github.com/OpenCommunityEdition/OpenCE/pull/988)
+([merge 75b728dfe9bea136b55b33e6d9131d5d6dd2a578](https://github.com/OpenCommunityEdition/OpenCE/commit/75b728dfe9bea136b55b33e6d9131d5d6dd2a578)).
+Forerunner retains its existing multiplayer rules until negotiation is supported.
+
 ## CE playlist download choices
 
 Milenko's [ChupathingyCE PR 2504](https://github.com/ChupathingyCE/chupathingyce/pull/2504)

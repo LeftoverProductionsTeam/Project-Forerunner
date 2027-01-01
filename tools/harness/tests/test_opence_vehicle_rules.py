@@ -64,3 +64,75 @@ int main(void) {
     return 0;
 }
 """)
+
+
+def test_ce_placement_rules(tmp_path):
+    source = read("source/game/game_engine.c")
+    start = source.index("enum\n{", source.index("Forerunner: local games only"))
+    end = source.index("#endif", start)
+    header = read("source/game/game_engine.h")
+    types = header[header.index("enum\n{\n\t_variant_vehicle_warthog"):]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef unsigned char byte;
+typedef unsigned short word;
+typedef int boolean;
+#define csmemcpy memcpy
+#define TEST_FLAG(n,b) (((n) >> (b)) & 1)
+enum { NONE=-1,FALSE=0,TRUE=1,_game_connection_local=0,game_engine_slayer=1,
+ game_engine_ctf,game_engine_king,game_engine_oddball };
+enum { _game_engine_vehicles_default=0,_game_engine_vehicles_none,_game_engine_vehicles_warthog };
+""" + types[:types.index("};")+2] + r"""
+struct scenario_object_datum {short palette_entry_index; byte pad[86]; word team, flags; byte tail[28];};
+struct scenario_object_palette_entry {struct {long index;} reference;};
+struct tag_block {int count;void *data;};
+struct scenario {struct tag_block vehicle_palette,vehicles;};
+static struct scenario_object_datum rows[10];
+static struct scenario_object_palette_entry palette[7];
+static struct scenario map={{7,palette},{10,rows}};
+static struct scenario *global_scenario_get(void){return &map;}
+#define TAG_BLOCK_GET_ELEMENT(block,i,t) (((t*)(block)->data)+(i))
+#define tag_block_get_element_with_size(block,i,size) ((byte*)(block)->data+(i)*(size))
+static int game_engine=1,ce=1,connection;
+static struct {short game_engine_index;struct {int vehicle_set,teams;} universal_variant;} global_variant;
+struct game_variant_options {byte vehicle_set[2],vehicle_counts[2][6];};
+static struct game_variant_options opts;
+#define game_variant_options_get() (&opts)
+#define game_connection() connection
+boolean cache_file_tags_are_ce(void){return ce;}
+static long game_engine_multiplayer_vehicle(short i){return i+10;}
+""" + source[start:end] + r"""
+#define allowed(i) game_engine_ce_vehicle_placement_allowed(&rows[i])
+int main(void){
+ int i;
+ assert(sizeof(rows[0])==0x78);
+ for(i=0;i<7;i++)palette[i].reference.index=10+i;
+ for(i=0;i<10;i++){rows[i].flags=0x101;rows[i].team=i>=6;}
+ global_variant.game_engine_index=game_engine_slayer;
+ rows[0].flags=1;rows[1].flags=0x100;rows[2].palette_entry_index=6;
+ assert(!allowed(0)&&!allowed(1)&&!allowed(2)&&allowed(3));
+ connection=1;
+ assert(!game_engine_ce_vehicle_rules()&&allowed(0)&&!allowed(1)&&allowed(2));
+ connection=0;
+ opts.vehicle_set[0]=VARIANT_VEHICLE_SET_PC;
+ assert(allowed(0)&&!allowed(1)&&allowed(2));
+ opts.vehicle_set[0]=_game_engine_vehicles_warthog;
+ assert(allowed(1)&&allowed(3)&&!allowed(4)&&allowed(6)&&allowed(7)&&!allowed(8));
+ global_variant.universal_variant.teams=1;
+ opts.vehicle_set[1]=_game_engine_vehicles_none;
+ assert(allowed(5)&&!allowed(6));
+ opts.vehicle_set[1]=VARIANT_VEHICLE_SET_CUSTOM;
+ opts.vehicle_counts[1][_variant_vehicle_banshee]=1;
+ rows[6].palette_entry_index=rows[7].palette_entry_index=3;
+ assert(allowed(6)&&!allowed(7)&&!allowed(8));
+ for(i=0;i<4;i++){
+  global_variant.game_engine_index=game_engine_slayer+i;
+  rows[6].flags=0x100<<i;assert(allowed(6));
+  rows[6].flags=1<<i;assert(!allowed(6));
+ }
+ global_variant.game_engine_index=99;assert(!game_engine_ce_vehicles_by_placement());
+ global_variant.game_engine_index=game_engine_ctf;ce=0;assert(!game_engine_ce_vehicles_by_placement());
+ return 0;
+}
+""")
