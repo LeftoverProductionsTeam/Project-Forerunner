@@ -96,7 +96,15 @@ int posix_find_entry_case_insensitive(const char *directory, const char *name, c
 	return matched;
 }
 
+static int header_opens;
+static FILE *count_header_open(const char *path, const char *mode)
+{
+	header_opens++;
+	return fopen(path, mode);
+}
+#define fopen count_header_open
 #include "under_test.inc"
+#undef fopen
 
 static struct server_entry entry;
 static struct server_rotation rotation;
@@ -818,14 +826,18 @@ int main(int argc, char **argv)
 
 		make_root(argv[0], case_name);
 		write_maps();
+		header_opens = 0;
 		CHECK(resolved("bloodgulch:ctf"), "bloodgulch: %s", entry.rejected);
+		CHECK(header_opens == 1, "direct map lookup opened %d headers", header_opens);
 		CHECK(entry.map_kind == _server_map_name && !strcmp(entry.level, "levels\\test\\bloodgulch\\bloodgulch"),
 			"level %s", entry.level);
 		CHECK(resolved("BloodGulch"), "BloodGulch: %s", entry.rejected);
 		CHECK(resolved("hugeass:team_slayer"), "a Custom Edition map by its name: %s", entry.rejected);
 		CHECK(entry.map_kind == _server_map_custom && !strcmp(entry.level, "custom_maps\\hugeass"),
 			"kind %d, level %s", entry.map_kind, entry.level);
+		header_opens = 0;
 		CHECK(resolved("custom_maps\\hugeass"), "custom_maps\\hugeass: %s", entry.rejected);
+		CHECK(header_opens == 1, "direct map lookup opened %d headers", header_opens);
 		CHECK(!resolved("nowhere") && entry.map_missing && strstr(entry.rejected, "there is no map nowhere"),
 			"a missing map: %s", entry.rejected);
 		CHECK(!resolved("custom_maps\\bloodgulch") && entry.map_missing &&

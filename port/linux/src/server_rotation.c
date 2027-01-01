@@ -632,34 +632,34 @@ int server_map_header(const char *path, long *version, long *scenario_type)
 	return 1;
 }
 
-/* the map file of a name in a folder (d:\maps, an absolute folder): the
-first of its spellings found, into path */
-static int map_file(const char *folder, const char *name, char *path, int size)
+/* Use the same header for discovery and rotation eligibility. */
+static int map_file(const char *folder, const char *name, long *version, long *type)
 {
 	char xbox_path[512];
 	char file_name[300];
 	char on_disk[300];
-	long version, type;
+	char path[1024];
 
-	if (folder[0] == 'd' && folder[1] == ':')
+	if (!folder) /* Only the stock maps use the virtual drive. */
 	{
-		snprintf(xbox_path, sizeof(xbox_path), "%s\\%s.map", folder, name);
-		platform_translate_path(xbox_path, path, (unsigned long)size);
+		snprintf(xbox_path, sizeof(xbox_path), "d:\\maps\\%s.map", name);
+		platform_translate_path(xbox_path, path, (unsigned long)sizeof(path));
 	}
 	else
 	{
-		snprintf(path, (size_t)size, "%s/%s.map", folder, name);
+		snprintf(path, sizeof(path), "%s/%s.map", folder, name);
 		/* (a file named in other letters' case, cmt_Snow_Grove.map: the maps'
 		list names each in lower case, and the game finds it in any case, as
 		platform_translate_path does) */
+		if (server_map_header(path, version, type))
+			return 1;
 		snprintf(file_name, sizeof(file_name), "%s.map", name);
-		if (!server_map_header(path, &version, &type) &&
-			posix_find_entry_case_insensitive(folder, file_name, on_disk, sizeof(on_disk)))
-		{
-			snprintf(path, (size_t)size, "%s/%s", folder, on_disk);
-		}
+		if (!posix_find_entry_case_insensitive(folder, file_name, on_disk, sizeof(on_disk)) ||
+			!strcmp(file_name, on_disk))
+			return 0;
+		snprintf(path, sizeof(path), "%s/%s", folder, on_disk);
 	}
-	return server_map_header(path, &version, &type);
+	return server_map_header(path, version, type);
 }
 
 /* a campaign level plays only as co-op, a multiplayer map never so, and
@@ -695,7 +695,6 @@ static void custom_maps_folder(char *folder, int size)
 
 void server_rotation_resolve(struct server_entry *entry)
 {
-	char path[1024];
 	char folder[1024];
 	long version, type;
 
@@ -710,20 +709,18 @@ void server_rotation_resolve(struct server_entry *entry)
 	/* a name: the Xbox's map of it, else Custom Edition's */
 	if (entry->map_kind == _server_map_name)
 	{
-		if (map_file("d:\\maps", entry->map_name, path, sizeof(path)))
+		if (map_file(NULL, entry->map_name, &version, &type))
 		{
-			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
-		if (map_file(folder, entry->map_name, path, sizeof(path)) ||
+		if (map_file(folder, entry->map_name, &version, &type) ||
 			(platform_custom_edition_root()[0] &&
 				(snprintf(folder, sizeof(folder), "%s/maps", platform_custom_edition_root()),
-				map_file(folder, entry->map_name, path, sizeof(path)))))
+				map_file(folder, entry->map_name, &version, &type))))
 		{
 			entry->map_kind = _server_map_custom;
 			snprintf(entry->level, sizeof(entry->level), "custom_maps\\%s", entry->map_name);
-			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
@@ -734,12 +731,11 @@ void server_rotation_resolve(struct server_entry *entry)
 	}
 	if (entry->map_kind == _server_map_custom)
 	{
-		if (map_file(folder, entry->map_name, path, sizeof(path)) ||
+		if (map_file(folder, entry->map_name, &version, &type) ||
 			(platform_custom_edition_root()[0] &&
 				(snprintf(folder, sizeof(folder), "%s/maps", platform_custom_edition_root()),
-				map_file(folder, entry->map_name, path, sizeof(path)))))
+				map_file(folder, entry->map_name, &version, &type))))
 		{
-			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
@@ -749,14 +745,13 @@ void server_rotation_resolve(struct server_entry *entry)
 		return;
 	}
 	/* a path: the maps folder's file of its last part */
-	if (!map_file("d:\\maps", entry->map_name, path, sizeof(path)))
+	if (!map_file(NULL, entry->map_name, &version, &type))
 	{
 		snprintf(entry->rejected, sizeof(entry->rejected), "there is no map file maps/%s.map for %s", entry->map_name,
 			entry->level);
 		entry->map_missing = 1;
 		return;
 	}
-	server_map_header(path, &version, &type);
 	server_rotation_check_kind(entry, type, version);
 }
 
