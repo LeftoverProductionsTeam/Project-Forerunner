@@ -647,7 +647,7 @@ struct client_actor {
 static struct client_actor client_actors[1];
 static short client_actor_count;
 static int actor_controls_released, actor_snapshots_applied, vehicle_possession_released, vehicle_activation_released;
-#define _object_mask_unit 1
+#define _object_mask_unit (_object_mask_biped | _object_mask_vehicle)
 static void *object_try_and_get_and_verify_type(long object_index, unsigned long types)
 {
     if (types==_object_mask_vehicle)
@@ -1120,6 +1120,7 @@ static void distributed_tell_aim_assist(long machine){join_part(machine,1);}
 static void distributed_tell_player_policies(long machine){join_part(machine,64);}
 static void network_shield_effects_send(long machine){join_part(machine,2);}
 static void network_riding_map_send(long machine){join_part(machine,4);}
+static void network_actors_client_ready(long machine){join_part(machine,128);}
 static void distributed_send_game_state(long machine){join_part(machine,8);}
 static void network_coop_objective_ready(long machine){join_part(machine,16);}
 static void coop_enemies_firefight_send_status(long machine){join_part(machine,32);}
@@ -3794,7 +3795,7 @@ int main(int argc,char **argv)
               checked_sync[0]==1&&!checked_change_count[1]&&!checked_sync[1],
               "wrong initial region or object replication before acknowledgment");
 
-        CHECK(join_state[0]==127&&join_score[0]==42&&!join_state[1]&&!join_score[1],
+        CHECK(join_state[0]==255&&join_score[0]==42&&!join_state[1]&&!join_score[1],
               "stale BSP acknowledgment released the wrong match baseline");
         people[0].statistics=43;
         ack.handoff=41;
@@ -3802,7 +3803,7 @@ int main(int argc,char **argv)
         distributed_host_send_regional_objects();
         CHECK(checked_change_count[1]==1&&checked_changes[1][0].object_index==units[3]&&checked_sync[1]==1,
               "late client did not receive its regional snapshot after acknowledgment");
-        CHECK(join_state[1]==127&&join_score[1]==43&&join_score[0]==42,
+        CHECK(join_state[1]==255&&join_score[1]==43&&join_score[0]==42,
               "delayed guest lost current match state or replayed it to the first guest");
         distributed_machine_sent_bsp[7]=bsp_player_regions[0]=destination;
         distributed_machine_bsp_ack[7]=FALSE;
@@ -3958,7 +3959,7 @@ int main(int argc,char **argv)
         CHECK(ready_requests==1&&!distributed_machine_ready[7]&&!join_state[0],"partial baseline released scores");
         baseline_accepted=TRUE;
         distributed_handle_client_ready(7,FALSE);
-        CHECK(ready_requests==2&&distributed_machine_ready[7]&&join_state[0]==127&&join_score[0]==42&&
+        CHECK(ready_requests==2&&distributed_machine_ready[7]&&join_state[0]==255&&join_score[0]==42&&
               bsp_machine_announcements[0].structure_bsp_index==destination,"retry missed region or first-load state");
         return 0;
     }

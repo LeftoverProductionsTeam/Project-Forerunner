@@ -849,6 +849,15 @@ void network_actors_note_control(
 	actor->control = *control_data;
 }
 
+static void actor_idle_control(struct host_actor *actor, long unit_index)
+{
+	csmemset(&actor->control, 0, sizeof(actor->control));
+	actor->control.animation_state = _unit_state_idle;
+	unit_get_facing_vector(unit_index, &actor->control.facing_vector);
+	unit_get_aiming_vector(unit_index, &actor->control.aiming_vector);
+	unit_get_looking_vector(unit_index, &actor->control.looking_vector);
+}
+
 /* Register actors even when dormant. Preserve a control already supplied
  * this tick and retry the current state through the normal regional path. */
 void network_actors_note_state_change(long unit_index)
@@ -867,11 +876,7 @@ void network_actors_note_state_change(long unit_index)
 		return;
 	if (!actor->noted)
 	{
-		csmemset(&actor->control, 0, sizeof(actor->control));
-		actor->control.animation_state = _unit_state_idle;
-		unit_get_facing_vector(unit_index, &actor->control.facing_vector);
-		unit_get_aiming_vector(unit_index, &actor->control.aiming_vector);
-		unit_get_looking_vector(unit_index, &actor->control.looking_vector);
+		actor_idle_control(actor, unit_index);
 	}
 	actor->state_change_sends = IMPULSE_REPEAT_TICKS;
 }
@@ -879,6 +884,62 @@ void network_actors_note_state_change(long unit_index)
 void network_actors_note_seat_transition(long unit_index)
 {
 	network_actors_note_state_change(unit_index);
+}
+
+static void actor_send_batch(long machine, struct distributed_actor_state_message *message,
+	short count, boolean reliable)
+{
+	word size = (word)(sizeof(message->header) + count * sizeof(message->states[0]));
+	if (!reliable)
+		distributed_send_to_machine(machine, message, _distributed_message_actor_states, count, size);
+	else
+	{
+		/* Wire conversion can change the packet in place. Retain native IDs
+		 * for normal live retries if reliable queue admission fails. */
+		long units[MAXIMUM_ENTRIES_PER_MESSAGE];
+		short index;
+		for (index = 0; index < count; ++index)
+			units[index] = message->states[index].unit_index;
+		if (!distributed_send_to_machine_reliably(machine, message, _distributed_message_actor_states, count, size))
+			for (index = 0; index < count; ++index)
+				network_actors_note_state_change(units[index]);
+	}
+}
+
+/* Object creates omit AI health. Seed even sleeping actors behind the
+ * reliable object marker, without consuming a live control or event. */
+void network_actors_client_ready(long machine)
+{
+	struct distributed_actor_state_message message;
+	struct object_iterator iterator;
+	struct unit_datum *unit;
+	short count = 0;
+	boolean independent = network_regional_independent_bsp_ready();
+
+	object_iterator_new(&iterator, _object_mask_unit, 0);
+	while ((unit = (struct unit_datum *)object_iterator_next(&iterator)))
+	{
+		struct host_actor snapshot;
+		struct distributed_actor_state *state;
+		if ((unit->unit.actor_index == NONE && unit->unit.swarm_actor_index == NONE) ||
+			!actor_unit_valid(iterator.index) ||
+			(independent && !distributed_machine_replication_bsp_matches(machine, object_get_regional_bsp(iterator.index))))
+			continue;
+		csmemset(&snapshot, 0, sizeof(snapshot));
+		snapshot.unit_index = iterator.index;
+		actor_idle_control(&snapshot, iterator.index);
+		state = &message.states[count++];
+		actor_state_from_unit(&snapshot, state);
+		state->control_flags = 0;
+		state->primary_trigger = 0;
+		if (count == MAXIMUM_ENTRIES_PER_MESSAGE || count == DATAGRAM_ENTRIES(struct distributed_actor_state))
+		{
+			actor_send_batch(machine, &message, count, TRUE);
+			count = 0;
+		}
+	}
+	if (count)
+		actor_send_batch(machine, &message, count, TRUE);
 }
 
 /* Loading a checkpoint bypasses both seat entry and exit. Republish
@@ -1075,8 +1136,7 @@ void network_actors_host_tick(
 	short state_count = 0;
 	short index;
 	short machine_number;
-	void (*send_states)(long, void *, byte, short, word) = host_checkpoint_pending ?
-		distributed_send_to_machine_reliably : distributed_send_to_machine;
+	boolean reliable = host_checkpoint_pending;
 
 	host_checkpoint_pending = FALSE;
 	for (index = 0; index < host_actor_count; index++)
@@ -1141,15 +1201,13 @@ void network_actors_host_tick(
 			message.states[count++] = *state;
 			if (count == MAXIMUM_ENTRIES_PER_MESSAGE || count == DATAGRAM_ENTRIES(struct distributed_actor_state))
 			{
-				send_states(machine_index, &message, _distributed_message_actor_states, count,
-					(word)(sizeof(message.header) + count * sizeof(struct distributed_actor_state)));
+				actor_send_batch(machine_index, &message, count, reliable);
 				count = 0;
 			}
 		}
 		if (count)
 		{
-			send_states(machine_index, &message, _distributed_message_actor_states, count,
-				(word)(sizeof(message.header) + count * sizeof(struct distributed_actor_state)));
+			actor_send_batch(machine_index, &message, count, reliable);
 		}
 	}
 }

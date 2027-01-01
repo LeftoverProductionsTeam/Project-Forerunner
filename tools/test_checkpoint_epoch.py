@@ -329,7 +329,7 @@ static struct host_actor { long unit_index; int noted,state_change_sends,damage_
 static struct unit_datum { struct {long parent_object_index; int vitality;} object;
  struct {short parent_seat_index; long actor_index,swarm_actor_index;} unit; } body;
 #define unit_get(i) (&body)
-struct distributed_actor_state { long unit_index,impulse,speech_sound,user_animation_graph,control_flags,body_vitality; };
+struct distributed_actor_state { long unit_index,impulse,speech_sound,user_animation_graph,control_flags,body_vitality,primary_trigger; };
 struct distributed_actor_state_message { long header; struct distributed_actor_state states[2]; };
 static int host_actor_count, client_actor_count, logged_actor_count, received[2], dropped;
 static boolean host_checkpoint_pending;
@@ -348,18 +348,28 @@ static struct host_actor *host_actor_for(long id){
     host_actors[host_actor_count]=(struct host_actor){id};
     return &host_actors[host_actor_count++];
 }
+static int persistent_fire;
 static void actor_state_from_unit(struct host_actor *a,struct distributed_actor_state *s){
-    *s=(struct distributed_actor_state){a->unit_index,0,NONE,NONE,0,body.object.vitality};
+    *s=(struct distributed_actor_state){a->unit_index,0,NONE,NONE,persistent_fire,body.object.vitality,persistent_fire};
 }
 static int distributed_client_machines(long *ids,int cap){ids[0]=0;ids[1]=1;return 2;}
-static void distributed_send_to_machine_reliably(long m,void *ptr,byte type,short count,word size){
+static int reject_next, baseline_vitality;
+static boolean distributed_send_to_machine_reliably(long m,void *ptr,byte type,short count,word size){
     int i;
     struct distributed_actor_state_message *msg=ptr;
     assert(type==1 && count>0 && count<=2 && size==sizeof(msg->header)+count*sizeof(msg->states[0]));
+    if(reject_next){
+        reject_next=0;
+        msg->states[0].unit_index=NONE;
+        return FALSE;
+    }
     for(i=0;i<count;i++){
         int mask=1<<msg->states[i].unit_index;
+        baseline_vitality=msg->states[i].body_vitality;
+        assert(!msg->states[i].control_flags && !msg->states[i].primary_trigger);
         assert(!(received[m]&mask)); received[m]|=mask;
     }
+    return TRUE;
 }
 static int allow_datagrams,guest_vitality,delivered;
 static void distributed_send_to_machine(long m,void *ptr,byte type,short count,word size){
@@ -370,10 +380,37 @@ static void distributed_send_to_machine(long m,void *ptr,byte type,short count,w
     delivered++;
 }
 """
-    for name in ("host_send_damage", "network_actors_new_game", "network_actors_note_state_change",
+    for name in ("host_send_damage", "network_actors_new_game", "actor_idle_control", "network_actors_note_state_change",
+                 "actor_send_batch", "network_actors_client_ready",
                  "network_actors_note_seat_transition", "network_actors_host_reverted", "network_actors_host_tick"):
         code += "\n" + function(source, name)
     return code
+
+
+def test_ready_actor_baseline(tmp_path):
+    run_c(tmp_path, actor_delivery_source() + r"""
+int main(void){
+    body.object.parent_object_index=NONE;
+    body.object.vitality=7;
+    persistent_fire=1;
+    network_actors_client_ready(0);
+    assert(received[0]==14 && !received[1] && baseline_vitality==7 && !host_actor_count);
+    body.object.vitality=5;
+    network_actors_client_ready(1);
+    assert(received[1]==16 && baseline_vitality==5 && !host_actor_count);
+    received[0]=0;
+    body.unit.actor_index=body.unit.swarm_actor_index=NONE;
+    network_actors_client_ready(0);
+    assert(!received[0]);
+    body.unit.swarm_actor_index=0;
+    reject_next=1;
+    network_actors_client_ready(0);
+    assert(received[0]==8 && host_actor_count==2);
+    assert(host_actors[0].unit_index==1 && host_actors[1].unit_index==2);
+    assert(host_actors[0].state_change_sends==IMPULSE_REPEAT_TICKS);
+    return 0;
+}
+""")
 
 
 def test_sleeping_actor_damage_clear(tmp_path):

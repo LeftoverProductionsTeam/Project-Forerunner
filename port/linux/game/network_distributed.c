@@ -6633,6 +6633,7 @@ void distributed_finish_client_ready(long machine_index, boolean loaded)
 		distributed_send_game_state(machine_index);
 		network_coop_objective_ready(machine_index);
 		coop_enemies_firefight_send_status(machine_index);
+		network_actors_client_ready(machine_index);
 	}
 }
 
