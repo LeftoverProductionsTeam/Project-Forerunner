@@ -458,7 +458,7 @@ static struct
 
 static void modes_find(void);
 #ifdef _WIN64
-static const char *ark_package_check(const char *base, int companion, int verify);
+static const char *ark_package_check(const char *base, int companion, int verify, int *legacy);
 #endif
 
 /* ---------- small helpers */
@@ -1148,14 +1148,14 @@ static void modes_find(void)
 		const char *base = SDL_GetBasePath();
 		int installed = base && strlen(base) + 64 < sizeof(path) &&
 			snprintf(path, sizeof(path), "%sArk", base) > 0 && is_directory(path);
-		launcher.ark_missing = installed ? ark_package_check(base, 0, 0) : NULL;
+		launcher.ark_missing = installed ? ark_package_check(base, 0, 0, NULL) : NULL;
 		launcher.ark_available = installed && !launcher.ark_missing;
 		/* A wholly absent optional package permits Nightly. A partial companion
 		 * needs repair before ODST can use its separate profile. */
 		launcher.ark_odst_available = 0;
 		if (launcher.ark_available && ark_companion_present(base))
 		{
-			launcher.ark_missing = ark_package_check(base, 1, 0);
+			launcher.ark_missing = ark_package_check(base, 1, 0, NULL);
 			launcher.ark_odst_available = !launcher.ark_missing;
 		}
 	}
@@ -3269,7 +3269,7 @@ static int ark_file_matches(const char *path, const char *expected)
 
 /* Discovery and launch use the same pinned files. No user paths or game
  * assets are returned to the editor. Never hash on menu refresh. */
-static const char *ark_package_check(const char *base, int companion, int verify)
+static const char *ark_package_check(const char *base, int companion, int verify, int *legacy)
 {
 	struct ark_file { const char *path, *sha; };
 	static const struct ark_file nightly[] = {
@@ -3277,6 +3277,12 @@ static const char *ark_package_check(const char *base, int companion, int verify
 		{ "Ark/SDL3.dll", ARK_SDL_SHA256 },
 		{ "Ark/LICENSE.txt", ARK_LICENSE_SHA256 },
 		{ "Ark/THIRD-PARTY-NOTICES.txt", ARK_NOTICES_SHA256 }
+	};
+	static const struct ark_file previous_nightly[] = {
+		{ "Ark/chupathingy.exe", ARK_LEGACY_EXE_SHA256 },
+		{ "Ark/SDL3.dll", ARK_SDL_SHA256 },
+		{ "Ark/LICENSE.txt", ARK_LICENSE_SHA256 },
+		{ "Ark/THIRD-PARTY-NOTICES.txt", ARK_LEGACY_NOTICES_SHA256 }
 	};
 	static const struct ark_file preview[] = {
 		{ "Ark/" ARK_ODST_EXE, ARK_ODST_SHA256 },
@@ -3294,9 +3300,20 @@ static const char *ark_package_check(const char *base, int companion, int verify
 		if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || !info.size)
 			return files[i].path;
 		if (verify && !ark_file_matches(path, files[i].sha))
-			return files[i].path;
+		{
+			if (companion || i != 0 || !ark_file_matches(path, previous_nightly[0].sha))
+				return files[i].path;
+			files = previous_nightly;
+		}
 	}
+	if (legacy) *legacy = files == previous_nightly;
 	return NULL;
+}
+
+const char *ark_check_nightly(const char *base, int *legacy)
+{
+	*legacy = 0;
+	return ark_package_check(base, 0, 1, legacy);
 }
 
 int ark_companion_present(const char *base)
@@ -3313,7 +3330,7 @@ int ark_companion_present(const char *base)
 
 const char *ark_package_problem(const char *base, int companion)
 {
-	return ark_package_check(base, companion, 1);
+	return ark_package_check(base, companion, 1, NULL);
 }
 
 /* ChupathingyCE 0b53ca82180a content_map_header.h and halo2_files.c.
@@ -3941,7 +3958,8 @@ static void play_ark(int index, int action)
 		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL, arena))
 		return;
 	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
-	const char *package_error = ark_package_problem(base, 0);
+	int legacy;
+	const char *package_error = ark_check_nightly(base, &legacy);
 	if (package_error)
 	{
 		set_status(COLOR_AMBER, "Missing or changed %s. Restore the matching Ark package.", package_error);
@@ -4086,7 +4104,7 @@ done:
 	if (corrected)
 		platform_log("Select Game: started Ark %s with %s (Forerunner patch %d)", ARK_ODST_REVISION, argument, ARK_ODST_PATCH_LEVEL);
 	else
-		platform_log("Select Game: started Ark %s with %s", ARK_REVISION, argument);
+		platform_log("Select Game: started Ark %s with %s", legacy ? ARK_LEGACY_REVISION : ARK_REVISION, argument);
 	exit(EXIT_SUCCESS);
 }
 #endif

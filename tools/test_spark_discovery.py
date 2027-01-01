@@ -1031,6 +1031,15 @@ def test_ark_package_readback(tmp_path):
         mode.update(license_sha256=file_checksum(ark / "LICENSE.txt"),
                     notices_sha256=file_checksum(ark / "THIRD-PARTY-NOTICES.txt"))
     assert installed_ark(tmp_path, catalog)["documentationVerified"]
+    newer = [dict(c, legacy_revision=c["revision"], legacy_sha256=c["sha256"],
+                  legacy_notices_sha256=c["notices_sha256"], revision="new",
+                  sha256="a" * 64, notices_sha256="b" * 64) for c in catalog["compatibility_components"]]
+    candidate = {"compatibility_components": newer}
+    old = installed_ark(tmp_path, candidate)
+    assert old["status"] == "verified" and old["expectedRevision"] == "test"
+    for c in newer:
+        c["legacy_notices_sha256"] = "c" * 64
+    assert installed_ark(tmp_path, candidate)["status"] != "verified"
     incomplete = entry.pop("notices_sha256")
     with pytest.raises(ValueError, match="Incomplete Ark license"):
         installed_ark(tmp_path, catalog)

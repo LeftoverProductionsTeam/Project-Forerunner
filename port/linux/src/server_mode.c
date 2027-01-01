@@ -264,7 +264,8 @@ static void print_spark_capabilities(void)
 	server_json_array_end(&json);
 	/* A companion is not a native compiler or a CE network endpoint. */
 	const char *ark_base = SDL_GetBasePath();
-	const char *package_error = ark_package_problem(ark_base, 0);
+	int legacy;
+	const char *package_error = ark_check_nightly(ark_base, &legacy);
 	const char *companion_error = package_error ? package_error : ark_package_problem(ark_base, 1);
 	/* An incomplete companion blocks ODST. Only an absent executable
 	 * permits its Nightly fallback. Map assets are checked separately. */
@@ -653,11 +654,14 @@ static void print_spark_capabilities(void)
 		server_json_array_end(&json);
 		server_json_string(&json, "support", "experimental_external");
 		server_json_string(&json, "provider", "ChupathingyCE");
-		server_json_string(&json, "revision", ARK_REVISION);
+		server_json_string(&json, "revision", legacy ? ARK_LEGACY_REVISION : ARK_REVISION);
+		if (!legacy) server_json_string(&json, "legacy_revision", ARK_LEGACY_REVISION);
 		server_json_string(&json, "path", "Ark/chupathingy.exe");
-		server_json_string(&json, "sha256", ARK_EXE_SHA256);
+		server_json_string(&json, "sha256", legacy ? ARK_LEGACY_EXE_SHA256 : ARK_EXE_SHA256);
+		if (!legacy) server_json_string(&json, "legacy_sha256", ARK_LEGACY_EXE_SHA256);
 		server_json_string(&json, "license_sha256", ARK_LICENSE_SHA256);
-		server_json_string(&json, "notices_sha256", ARK_NOTICES_SHA256);
+		server_json_string(&json, "notices_sha256", legacy ? ARK_LEGACY_NOTICES_SHA256 : ARK_NOTICES_SHA256);
+		if (!legacy) server_json_string(&json, "legacy_notices_sha256", ARK_LEGACY_NOTICES_SHA256);
 		server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
 		server_json_boolean(&json, "live_edit", 0);
 		server_json_boolean(&json, "native_compile", 0);

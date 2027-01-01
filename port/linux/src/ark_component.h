@@ -1,17 +1,21 @@
 /* ChupathingyCE Windows x64 nightly, Project Ark compatibility.
- * https://github.com/ChupathingyCE/chupathingyce/tree/0b53ca82180a */
+ * https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7 */
 #ifndef FORERUNNER_ARK_COMPONENT_H
 #define FORERUNNER_ARK_COMPONENT_H
 #include <string.h>
 /* Returns the first missing or mismatched relative path, NULL on success. */
 #ifdef _WIN64
 const char *ark_package_problem(const char *base, int companion);
+const char *ark_check_nightly(const char *base, int *legacy);
 int ark_companion_present(const char *base);
 #endif
-#define ARK_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
-#define ARK_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
+#define ARK_REVISION "245c9bff3cee5126653f16de5f2b6330d070bbf7"
+#define ARK_LEGACY_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
+#define ARK_EXE_SHA256 "08797a0e33c3978993d28b1aa401026998ca6c014c05eb082882473497657b0e"
+#define ARK_LEGACY_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
 #define ARK_LICENSE_SHA256 "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
-#define ARK_NOTICES_SHA256 "aedf529b404ecb1c8b686aef247f9efb58e183c52eb0839e97f6cbc972de83c8"
+#define ARK_NOTICES_SHA256 "fbf98ef567a7e1aa791dd15db7631f5b69b90ff3424352cdcb0750797f0d6a0c"
+#define ARK_LEGACY_NOTICES_SHA256 "aedf529b404ecb1c8b686aef247f9efb58e183c52eb0839e97f6cbc972de83c8"
 /* Private Win64 build for offline ODST and optional Halo 2/3 Preview.
  * Keep the official Ark package for setup and default launches.
  * Build from this base plus tools/ark-patches in order. */

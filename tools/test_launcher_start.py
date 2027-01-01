@@ -427,7 +427,7 @@ def test_ark_halo3_reticle_control():
 def test_ark_odst_local_lobby_help_is_component_specific():
     find = body("static void modes_find(void)\n{")
     assert "launcher.ark_available = installed && !launcher.ark_missing" in find
-    assert "ark_package_check(base, 0, 0)" in find and "ark_package_check(base, 1, 0)" in find
+    assert "ark_package_check(base, 0, 0, NULL)" in find and "ark_package_check(base, 1, 0, NULL)" in find
     assert "launcher.ark_odst_available = !launcher.ark_missing" in find
     rows = body("static void build_rows(void)")
     title = rows[rows.index("row_add(_action_play_ark,"):rows.index("row_add(_action_ark_mission,")]
@@ -452,7 +452,7 @@ def test_ark_campaign_player_setting_is_direct_only():
     field = direct.split('"MCC CAMPAIGN PLAYERS"', 1)[1]
     assert '"launcher.ark_campaign_players"' in field and "row->cycles = 1" in field
     launch = body("static void play_ark(int index, int action)")
-    assert launch.index("ark_campaign_environment(NULL, mission,") < launch.index("ark_mcc_ready(") < launch.index("ark_package_problem(base, 0)")
+    assert launch.index("ark_campaign_environment(NULL, mission,") < launch.index("ark_mcc_ready(") < launch.index("ark_check_nightly(base, &legacy)")
     assert (launch.index("corrected = 1;") < launch.index("!ark_join_environment(") <
             launch.index("if (mission)") < launch.index('ark_campaign_environment(env, mission,') <
             launch.index("if (campaign_error)") < launch.index("else if (odst && !ark_odst_environment") <
@@ -917,8 +917,8 @@ def test_ark_preview_controls_and_isolation():
 
     launch = body("static void play_ark(int index, int action)")
     gate = launch[launch.index("preview = ark_preview_enabled(ark_games[index].mode, pick);"):launch.index("if (joining)")]
-    checks = body("static const char *ark_package_check(const char *base, int companion, int verify)\n{")
-    assert "return ark_package_check(base, companion, 1);" in body("const char *ark_package_problem(")
+    checks = body("static const char *ark_package_check(const char *base, int companion, int verify, int *legacy)\n{")
+    assert "return ark_package_check(base, companion, 1, NULL);" in body("const char *ark_package_problem(")
     assert "info.type != SDL_PATHTYPE_FILE || !info.size" in checks
     assert '"%s/" ARK_ODST_EXE' in gate and '"Ark/odst/THIRD-PARTY-NOTICES.txt"' in checks
     assert "ark_file_matches(path, files[i].sha)" in checks

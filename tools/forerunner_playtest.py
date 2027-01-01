@@ -638,6 +638,12 @@ def installed_ark(current, capabilities, *, odst_root=None):
             issues.append(f"Missing, empty or linked Ark/{name}")
         elif pinned_docs or key not in fields[-2:]:
             hashes[key] = file_checksum(path)
+            if key == "sha256" and pinned_docs and hashes[key] == component.get("legacy_sha256"):
+                alternate = {k: component.get("legacy_" + k) for k in ("revision", "sha256", "notices_sha256")}
+                if not all(alternate.values()) or any(
+                        c.get("legacy_" + k) != v for c in modes for k, v in alternate.items()):
+                    raise ValueError("Inconsistent legacy Ark identities in the runtime catalog")
+                component = dict(component, **alternate)
             if hashes[key] != component.get(key):
                 issues.append(f"Ark/{name} differs from the runtime pin")
     odst = next((mode for mode in modes if mode["mode"] == "halo3odst"), {})
@@ -1785,7 +1791,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                material_views=bool(receipt.get("materialViews")),
                                package=sources["map"].parent.name if campaign else None)
 
-ARK_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
+ARK_ARCHIVE_SHA256 = "7e0d92144abcdd606e48d37dbc95f5a6acfde0d6d8c88d02f93c9ff96ace467b"
+ARK_LEGACY_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
 
 
 def install_ark_odst(current, folder):
@@ -1849,10 +1856,10 @@ def install_ark(current, archive):
         if source.read(8) != b"daeh\x05\0\0\0":
             raise ValueError("Ark requires Xbox Blood Gulch, not a PC or Custom Edition map")
     with archive.open("rb") as source:
-        data = source.read(54387589)
+        data = source.read(57639901)
         trailing = source.read(1)
-    if trailing or hashlib.sha256(data).hexdigest() != ARK_ARCHIVE_SHA256:
-        raise ValueError("Wrong Ark build. Expected ChupathingyCE Win64 nightly 0b53ca82180a.")
+    if trailing or hashlib.sha256(data).hexdigest() not in (ARK_ARCHIVE_SHA256, ARK_LEGACY_ARCHIVE_SHA256):
+        raise ValueError("Wrong Ark build. Expected ChupathingyCE Win64 nightly 245c9bff3cee or 0b53ca82180a.")
     from spark_runtime import discover
     require_idle_playtest(current)
     runtime = current / GAME_EXE

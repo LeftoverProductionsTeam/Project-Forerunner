@@ -98,8 +98,7 @@ Patch 0014 contains no copied OpenH1 code.
 
 [Patch 0015](tools/openremix-patches/0015-filter-halo-normal-roughness.patch)
 implements Toksvig roughness filtering for repeated CE normal maps in
-the primary and ray-hit shaders. Credit to Paul Hontz for the variance
-model and finish limit in [OpenH1/goath1 Wave 46](https://github.com/OpenH1/goath1/commit/46132fec037061a2757b3c58b2182e9dac7a617a)
+the primary and ray-hit shaders. Credit to Paul Hontz for the variance model and finish limit in [OpenH1/goath1 Wave 46](https://github.com/OpenH1/goath1/commit/46132fec037061a2757b3c58b2182e9dac7a617a)
 ([AGPL-3.0](https://github.com/OpenH1/goath1/blob/46132fec037061a2757b3c58b2182e9dac7a617a/LICENSE)).
 Forerunner computes the correction at sampling time in OpenRemix.
 No architecture bake assets or shader files were imported.
