@@ -387,7 +387,7 @@ static struct
 	const char *ark_missing;
 	int ark_pick[ARK_GAME_COUNT];
 	int ark_join_pick[ARK_GAME_COUNT];
-	int ark_mission, ark_odst_mission, ark_arena;
+	int h2_level, ark_mission, ark_odst_mission, ark_arena;
 #endif
 	int installed_modes;
 	/* the mode PLAY starts (the last one picked, else the default) */
@@ -1612,6 +1612,31 @@ static void ark_halo2_graphics_row(const char *label, const char *key, const cha
 	snprintf(row->help, sizeof(row->help), "%s", tier ? help : "Use Ark's own graphics setting.");
 }
 
+/* ChupathingyCE/ChupathingyCE h2_menu_make.c, BirchWoodGod f8265a563fad02f6bc78d92fd7433265883630d0.
+   Target exact scenario IDs. Leave difficulty, saves and final admission to Halo 2. */
+static const struct { const char *title, *scenario; } h2_levels[] = {
+	{ "Options", NULL },
+	{ "The Heretic", "00a_introduction" }, { "The Armory", "01a_tutorial" },
+	{ "Cairo Station", "01b_spacestation" }, { "Outskirts", "03a_oldmombasa" },
+	{ "Metropolis", "03b_newmombasa" }, { "The Arbiter", "04a_gasgiant" },
+	{ "The Oracle", "04b_floodlab" }, { "Delta Halo", "05a_deltaapproach" },
+	{ "Regret", "05b_deltatowers" }, { "Sacred Icon", "06a_sentinelwalls" },
+	{ "Quarantine Zone", "06b_floodzone" }, { "Gravemind", "07a_highcharity" },
+	{ "Uprising", "08a_deltacliffs" }, { "High Charity", "07b_forerunnership" },
+	{ "The Great Journey", "08b_deltacontrol" }
+};
+
+static const char *h2_campaign_path(int resume, char *path, size_t size)
+{
+	const char *id = h2_levels[launcher.h2_level].scenario;
+	if (resume)
+		return "campaign,resume_solo_campaign";
+	if (!id || !config_boolean("launcher.halo2_all_levels"))
+		return "campaign";
+	snprintf(path, size, "campaign,restart_solo_campaign,scenarios\\solo\\%s\\%s", id, id);
+	return path;
+}
+
 static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)
 {
 	if (!mode || selection < 0)
@@ -1807,6 +1832,12 @@ static void build_rows(void)
 							snprintf(row->value, sizeof(row->value), "%s", config_boolean("launcher.ark_preview") ?
 								"Preview" : launcher.ark_stable_available && config_boolean("launcher.halo2_stable") ? "Stable" : "Nightly");
 							snprintf(row->help, sizeof(row->help), "Resume loads this build's checkpoint if available. Otherwise choose a mission in Campaign Options.");
+							if (config_boolean("launcher.halo2_all_levels"))
+							{
+								row->cycles = 1;
+								snprintf(row->value, sizeof(row->value), "%s", h2_levels[launcher.h2_level].title);
+								snprintf(row->help, sizeof(row->help), "Left/right selects a mission. Choose difficulty in Halo 2. Resume uses the saved checkpoint.");
+							}
 						}
 						int pick = launcher.ark_join_pick[game];
 						if (!ark_games[game].join_label)
@@ -3968,6 +3999,7 @@ static int ark_preview_environment(SDL_Environment *env, const char *mode)
 static void play_ark(int index, int action)
 {
 	int h2_resume = action == _action_h2_resume;
+	char campaign_path[160];
 	int h2_campaign = action == _action_h2_campaign || h2_resume;
 	int campaign = action == _action_ark_mission;
 	int arena = action == _action_ark_arena ? launcher.ark_arena : -1;
@@ -4170,7 +4202,7 @@ static void play_ark(int index, int action)
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true) ||
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_START_SCREEN", "0", true) ||
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_MENU_PATH",
-			h2_resume ? "campaign,resume_solo_campaign" : "campaign", true)))
+			h2_campaign_path(h2_resume, campaign_path, sizeof(campaign_path)), true)))
 		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3 && !ark_preference_environment(env))
 		goto done;
@@ -4437,6 +4469,13 @@ static void cycle(const struct row *row, int step)
 	int index;
 
 #ifdef _WIN64
+	if (row->action == _action_h2_campaign && row->cycles)
+	{
+		int count = (int)SDL_arraysize(h2_levels);
+		launcher.h2_level = (launcher.h2_level + step + count) % count;
+		launcher.status[0] = 0;
+		return;
+	}
 	if (row->action == _action_ark_mission || row->action == _action_ark_arena)
 	{
 		int arena = row->action == _action_ark_arena;
@@ -4774,7 +4813,7 @@ static void input(int button)
 		break;
 	case _button_a:
 		if (row && row->cycles && row->action != _action_play_ark && row->action != _action_ark_join &&
-			row->action != _action_ark_mission && row->action != _action_ark_arena)
+			row->action != _action_h2_campaign && row->action != _action_ark_mission && row->action != _action_ark_arena)
 			cycle(row, 1);
 		else
 			act(row);
@@ -4904,6 +4943,7 @@ static void point_at(float x, float y, int click)
 		}
 		if (click && (launcher.rows[target->index].action == _action_play_ark ||
 			launcher.rows[target->index].action == _action_ark_join ||
+			launcher.rows[target->index].action == _action_h2_campaign ||
 			launcher.rows[target->index].action == _action_ark_mission ||
 			launcher.rows[target->index].action == _action_ark_arena) &&
 			launcher.rows[target->index].cycles && layout_x >= target->x1 - 151.0f)
