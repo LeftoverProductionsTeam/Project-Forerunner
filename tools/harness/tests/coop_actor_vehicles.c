@@ -37,13 +37,13 @@ struct fake_unit
 	} unit;
 };
 #define unit_datum fake_unit
-static struct fake_unit units[4];
+static struct fake_unit units[256];
 static long now;
 static boolean has_grenade;
 
 static void *object_try_and_get_and_verify_type(long index, unsigned long mask)
 {
-	return index >= 0 && index < 4 ? &units[index] : NULL;
+	return index >= 0 && index < 256 ? &units[index] : NULL;
 }
 static struct fake_unit *unit_get(long index) { return &units[index]; }
 static struct fake_unit *object_get(long index) { return &units[index]; }
@@ -91,6 +91,7 @@ enum { VEHICLE = 1, BIPED = 2, DRIVER = 3 };
 static void reset(void)
 {
 	memset(units, 0, sizeof(units));
+	for (int i = 4; i < 256; ++i) units[i].unit.player_index = NONE;
 	memset(client_actors, 0, sizeof(client_actors));
 	units[VEHICLE].object.type = _object_type_vehicle;
 	units[BIPED].object.type = units[DRIVER].object.type = _object_type_biped;
@@ -151,6 +152,27 @@ int main(int argc, char **argv)
 		for (i = 0; i < 254; i++) network_actors_note_speech(DRIVER, i);
 		network_actors_note_user_animation(BIPED, 5, 7, TRUE);
 		CHECK(actor->user_animation_number && actor->user_animation_number != previous, "new animation suppressed");
+		return 0;
+	}
+	CASE("replacement-capacity")
+	{
+		reset();
+		host_actor_for(VEHICLE)->state_change_sends = 2;
+		received(VEHICLE, 0.75f);
+		for (int i = 1; i < MAXIMUM_NETWORK_ACTORS; ++i)
+		{
+			host_actor_for(100+i)->speech_sound = 27;
+			received(100+i, 0.25f);
+		}
+		network_actors_drive();
+		CHECK(!host_actor_for(DRIVER) && !client_actor_for(DRIVER), "live entry evicted");
+		units[VEHICLE].object.damage_flags = FLAG(_object_dead_bit);
+		struct host_actor *host = host_actor_for(DRIVER);
+		struct client_actor *guest = client_actor_for(DRIVER);
+		CHECK(host && !host->state_change_sends && host->impulse == NONE, "replacement lost host slot or inherited events");
+		CHECK(guest && !guest->driven && guest->throw_time == NONE, "replacement lost guest slot or inherited control");
+		CHECK(!units[VEHICLE].unit.possessed && !units[VEHICLE].object.kept_active, "dead vehicle still driven");
+		CHECK(host_actor_for(101)->speech_sound == 27 && client_actor_for(101)->driven, "lost surviving actor");
 		return 0;
 	}
 	CASE("handoff-capacity")

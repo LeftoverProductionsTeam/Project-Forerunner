@@ -57,7 +57,7 @@ def generated(fault=None):
             ('drive.inc', drive))
 
 
-@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'handoff-capacity', 'event-wrap',
+@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'handoff-capacity', 'event-wrap',
                                   'throw-host', 'throw', 'throw-late', 'throw-busy', 'throw-handoff'])
 def test_case(case):
     status, output = run(build('coop_actor_vehicles', generated()), case)

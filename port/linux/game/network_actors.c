@@ -294,6 +294,9 @@ static byte next_event_number(
 	return host_event_number;
 }
 
+static boolean actor_unit_valid(long unit_index);
+static void client_actor_release(struct client_actor *actor);
+
 /* the unit's entry, adding one if needed; NULL if the table is full */
 static struct host_actor *host_actor_for(
 	long unit_index)
@@ -305,14 +308,24 @@ static struct host_actor *host_actor_for(
 		if (host_actors[index].unit_index == unit_index)
 			return &host_actors[index];
 	}
-	if (host_actor_count >= MAXIMUM_NETWORK_ACTORS)
-		return NULL;
-	csmemset(&host_actors[host_actor_count], 0, sizeof(host_actors[0]));
-	host_actors[host_actor_count].unit_index = unit_index;
-	host_actors[host_actor_count].impulse = NONE;
-	host_actors[host_actor_count].speech_sound = NONE;
-	host_actors[host_actor_count].user_animation_graph = NONE;
-	return &host_actors[host_actor_count++];
+	if (host_actor_count < MAXIMUM_NETWORK_ACTORS)
+		index = host_actor_count++;
+	else
+	{
+		/* Respawns and damage callbacks can precede host tick cleanup.
+		 * Reuse only a slot that cleanup would already discard. */
+		for (index = 0; index < host_actor_count; ++index)
+			if (!actor_unit_valid(host_actors[index].unit_index))
+				break;
+		if (index == host_actor_count)
+			return NULL;
+	}
+	csmemset(&host_actors[index], 0, sizeof(host_actors[0]));
+	host_actors[index].unit_index = unit_index;
+	host_actors[index].impulse = NONE;
+	host_actors[index].speech_sound = NONE;
+	host_actors[index].user_animation_graph = NONE;
+	return &host_actors[index];
 }
 
 static struct client_actor *client_actor_for(
@@ -329,12 +342,20 @@ static struct client_actor *client_actor_for(
 		index = client_actor_count++;
 	else
 	{
-		/* A region switch releases source controls immediately but keeps
-		 * their event history for returning units. Reclaim only released
-		 * entries under pressure, after checking the full salted handle. */
+		/* Match drive cleanup before evicting any released region history.
+		 * Stop possession before reusing a recorded vehicle's entry. */
 		for (index = 0; index < client_actor_count; ++index)
-			if (client_actors[index].control_invalidated && !client_actors[index].driven)
+			if (!actor_unit_valid(client_actors[index].unit_index))
+			{
+				client_actor_release(&client_actors[index]);
 				break;
+			}
+		if (index == client_actor_count)
+		{
+			for (index = 0; index < client_actor_count; ++index)
+				if (client_actors[index].control_invalidated && !client_actors[index].driven)
+					break;
+		}
 		if (index == client_actor_count)
 			return NULL;
 	}
