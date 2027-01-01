@@ -295,7 +295,18 @@ typedef int boolean;
 #define party_act(a,b) ((void)0)
 #define p2p_invite_link_digits(x) ((x)+12)
 enum { _offer_none, _offer_downloading };
-static struct { int active, connecting, rejoin_pending, stock_pending, offer; char connecting_name[64]; } browser_screen;
+enum { _playlist_none, _playlist_downloading };
+#define SOCIAL_MATCH_TICKET_BYTES 128
+struct social_match { char join[80], match[32], map[64]; };
+static int browser_match_grant(const char *id, const char *invite, unsigned char *grant) {
+ grant[0]=1;
+ return !strcmp(id,"reserved") && strlen(invite)==44;
+}
+static struct {
+ int active, connecting, rejoin_pending, stock_pending, offer;
+ int playlist_offer, connect_open, password_open, password_keyboard;
+ char connecting_name[64], connecting_match[32];
+} browser_screen;
 static struct { int follow_active, open, party; char follow_party[2], follow_link[80]; } guide;
 struct social_party_member { const char *name; };
 static struct social_party_member leader_data={"Guest"};
@@ -310,6 +321,7 @@ static void join_invite(const char *code, void *name, int open) {
  browser_screen.connecting=accept;
 }
 """ + function(read("port/linux/game/browser_screen.c"), "browser_screen_join_link") +
+                    function(read("port/linux/game/browser_screen.c"), "browser_screen_join_match") +
                     function(read("port/linux/game/guide.c"), "follow_end") + r"""
 int main(void) {
  strcpy(guide.follow_link,"halo://join/0123456789abcdef0123456789abcdef0123456789ab");
@@ -319,12 +331,29 @@ int main(void) {
  browser_screen.stock_pending=1; follow_end(TRUE); browser_screen.stock_pending=0;
  browser_screen.connecting=1; follow_end(TRUE); browser_screen.connecting=0;
  assert(!attempts && !direct && !browser_screen.active);
+ struct social_match match={"","reserved","Gulch"};
+ strcpy(match.join,guide.follow_link);
+ int *dialogs[]={&browser_screen.playlist_offer,&browser_screen.connect_open,
+                 &browser_screen.password_open,&browser_screen.password_keyboard};
+ browser_screen.active=accept=1;
+ strcpy(browser_screen.connecting_match,"previous");
+ for(unsigned i=0;i<sizeof(dialogs)/sizeof(*dialogs);++i){
+  *dialogs[i]=1;
+  follow_end(TRUE);
+  assert(!browser_screen_join_match(&match));
+  assert(!attempts && !direct && !browser_screen.connecting);
+  assert(!strcmp(browser_screen.connecting_match,"previous")&&!strcmp(browser_screen.connecting_name,"Original"));
+  *dialogs[i]=0;
+ }
+ browser_screen.active=accept=0;
  follow_end(TRUE);
  assert(attempts==1 && !direct && !strcmp(browser_screen.connecting_name,"Original"));
  accept=1; follow_end(TRUE);
  assert(attempts==2 && !direct && !strcmp(browser_screen.connecting_name,"Guest's game"));
  menus=0; follow_end(TRUE);
  assert(direct==1 && attempts==2);
+ menus=1;browser_screen.connecting=0;
+ assert(browser_screen_join_match(&match)&&attempts==3&&!strcmp(browser_screen.connecting_match,"reserved"));
  return 0;
 }
 """)

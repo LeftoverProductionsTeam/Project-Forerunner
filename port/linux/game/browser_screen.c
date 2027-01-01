@@ -3098,10 +3098,13 @@ boolean browser_screen_join_link(
 
 	if (!link || !main_menu_is_active())
 		return FALSE;
-	/* A Guide countdown can expire while a map offer owns the tunnel.
-	 * Keep its target and any reservation until completion or cancellation. */
+	/* A Guide countdown can expire during another join. A playlist can
+	 * still dispatch its original target, and connection dialogs retain
+	 * credentials for their own server. Let the active flow finish first. */
 	if (browser_screen.connecting || browser_screen.rejoin_pending || browser_screen.stock_pending ||
-		browser_screen.offer != _offer_none)
+		browser_screen.offer != _offer_none ||
+		(browser_screen.active && (browser_screen.playlist_offer != _playlist_none ||
+			browser_screen.connect_open || browser_screen.password_open || browser_screen.password_keyboard)))
 		return FALSE;
 	if (p2p_invite_link_digits(link))
 		start = p2p_invite_link_digits(link);
