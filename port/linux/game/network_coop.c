@@ -2781,12 +2781,17 @@ void network_coop_game_started(void)
 			coop_profile_claimed = TRUE;
 		error(_error_silent, "co-op: session checkpoints only (%s)",
 			profile == NONE ? "no active profile" : "unsupported campaign map");
+		if (resume)
+			hud_print_message(0, profile == NONE ?
+				L"Can't continue. Select the original host profile and retry." :
+				L"Can't continue. Select the saved campaign map and retry.");
 		return;
 	}
 	if (resume)
 	{
 		boolean loaded;
-		coop_reading_profile = coop_profile_matches();
+		boolean owner_matches = coop_profile_matches();
+		coop_reading_profile = owner_matches;
 		if (coop_reading_profile)
 		{
 			/* Guests start from the map. Capture that baseline before the
@@ -2802,7 +2807,9 @@ void network_coop_game_started(void)
 		if (!loaded)
 		{
 			error(_error_silent, "co-op: checkpoint unavailable or incompatible with this map, difficulty or profile. Saved copy retained.");
-			hud_print_message(0, L"Can't resume this checkpoint. Starting fresh. Saved copy retained.");
+			hud_print_message(0, owner_matches ?
+				L"Can't resume. Check the map version and difficulty. Save retained." :
+				L"Can't continue. Select the original host profile and retry.");
 			return;
 		}
 		coop_restore_failed = FALSE;

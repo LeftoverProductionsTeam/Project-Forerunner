@@ -2256,7 +2256,9 @@ static void game_state_save(void){
     assert(!coop_allow_profile_save&&notes==1);writes++;
     if(change_on_save)directory="profile-b";
 }
-static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);errors++;}
+#include <wchar.h>
+static wchar_t const *notice;
+static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);notice=text;errors++;}
 static void error(int kind,const char *format,...){}
 ''' + function(source,"coop_bind_profile") + "\n" + function(source,"coop_profile_matches") + "\n" + function(source,"network_coop_profile_can_credit") + "\n" + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_host_selected") + "\n" + function(source,"network_coop_game_started") + r'''
 int main(void){
@@ -2265,11 +2267,13 @@ int main(void){
     EXCLUDE(dedicated);EXCLUDE(stubbs);EXCLUDE(firefight);EXCLUDE(extraction);EXCLUDE(authored);
     EXCLUDE(forge);EXCLUDE(local);
     host=0;START();assert(!coop_allow_profile_save&&!loads);host=1;
-    profile=NONE;START();assert(!coop_allow_profile_save&&!loads);profile=1;
-    strcpy(game.map.name,"custom");START();assert(!coop_allow_profile_save&&!loads);
+    assert(!errors);
+    profile=NONE;START();assert(!coop_allow_profile_save&&!loads&&errors==1&&wcsstr(notice,L"host profile"));profile=1;
+    strcpy(game.map.name,"custom");START();assert(!coop_allow_profile_save&&!loads&&errors==2&&wcsstr(notice,L"campaign map"));
+    errors=0;
     strcpy(game.map.name,"b30");network_coop_continue_request(TRUE);profile=4;network_coop_game_started();
-    assert(errors==1&&!coop_allow_profile_save&&!loads);
-    reading=0;START();assert(errors==2&&loads==1&&!coop_allow_profile_save&&!writes);
+    assert(errors==1&&!coop_allow_profile_save&&!loads&&wcsstr(notice,L"host profile"));
+    reading=0;START();assert(errors==2&&loads==1&&!coop_allow_profile_save&&!writes&&wcsstr(notice,L"map version"));
     /* After a rejected image the fallback session can still advance.
        An automatic restart must not silently unlock the saved slot. */
     network_coop_game_started();assert(!coop_allow_profile_save&&loads==1&&!writes);
