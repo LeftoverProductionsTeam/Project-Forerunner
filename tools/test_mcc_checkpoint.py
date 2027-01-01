@@ -677,17 +677,36 @@ def test_core_replace_under_contention(tmp_path):
 #include <assert.h>
 #include "posix.h"
 #define GAME_STATE_SIZE 512
+#define TRUE 1
+#define FALSE 0
+#define game_state_get_persistent_storage_path(p) (strcpy(p,"profile/")!=NULL)
+#define crc_new(c) (*(c)=0)
+#define crc_checksum_buffer(c,b,n) (*(c)=((unsigned char *)(b))[511]+17)
 #undef CreateDirectoryA
 #define CreateDirectoryA(a,b) ((void)0)
 static void platform_translate_path(const char *in,char *out,unsigned long size){
+    if(!strcmp(in,"profile/savegame.bin")) {strcpy(out,"savegame.bin");return;}
     assert(!strcmp(in,"d:\\core\\test")); strcpy(out,"test.core");
 }
-""" + function(storage, "game_state_write_core") + r"""
+""" + function(storage, "game_state_write_core") + "\n" + function(storage, "game_state_write_to_persistent_storage") + r"""
 int main(void){
     unsigned char old[512]={3},next[512]={7},actual[512];
     char long_name[1050];
     posix_ulong size;
     memset(long_name,'a',sizeof(long_name)-1);long_name[sizeof(long_name)-1]=0;
+    unsigned long *sum=(unsigned long *)next;
+    next[511]=9;
+    assert(posix_cache_publish("savegame.bin",old,123));
+    HANDLE reader=CreateFileA("savegame.bin",GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+    assert(reader!=INVALID_HANDLE_VALUE);
+    assert(!game_state_write_to_persistent_storage(next,sum,4,sizeof(next)));
+    assert(*sum==7);
+    CloseHandle(reader);
+    assert(posix_gear_read("savegame.bin",actual,sizeof(actual),&size)==1&&size==123&&!memcmp(old,actual,size));
+    assert(!game_state_write_to_persistent_storage(next,sum,4,sizeof(next)-1));
+    assert(game_state_write_to_persistent_storage(next,sum,4,sizeof(next)));
+    assert(*sum==26);
+    assert(posix_gear_read("savegame.bin",actual,sizeof(actual),&size)==1&&size==512&&!memcmp(next,actual,size));
     assert(game_state_write_core("test",old,sizeof(old)));
     HANDLE lock=CreateFileA("test.core",GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     assert(lock!=INVALID_HANDLE_VALUE);

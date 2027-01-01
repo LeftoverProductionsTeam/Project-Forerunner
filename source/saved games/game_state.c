@@ -522,7 +522,7 @@ void game_state_revert(
 	return;
 }
 
-void game_state_save_to_persistent_storage(
+boolean game_state_save_to_persistent_storage(
 	void)
 {
 	if (player_spawn_count==1)
@@ -535,12 +535,12 @@ void game_state_save_to_persistent_storage(
 			!game_state_read_from_file())
 		{
 			error(_error_silent, "Save and Quit: checkpoint unavailable. Previous save retained.");
-			return;
+			return FALSE;
 		}
 #else
 		game_state_revert();
 #endif
-		game_state_write_to_persistent_storage(
+		return game_state_write_to_persistent_storage(
 			game_state_globals.base_address,
 			&game_state_globals.header->checksum,
 			sizeof(*game_state_globals.header),
@@ -552,7 +552,7 @@ void game_state_save_to_persistent_storage(
 #endif
 	}
 
-	return;
+	return FALSE;
 }
 
 boolean game_state_test_persistent_storage(

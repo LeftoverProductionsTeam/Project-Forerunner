@@ -2179,7 +2179,14 @@ static boolean pause_game_quit_to_main_menu(
 	/* port: a multiplayer map played alone (New Game's MULTIPLAYER maps) is
 	not saved, so it never takes the place of the campaign's saved game */
 	if (main_get_current_solo_level() != NONE)
+	{
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+		if (game_state_port_saved_game_valid() && !game_state_save_to_persistent_storage())
+			display_error_text_deferred(L"Profile save failed.\r\nCheck disk space or\r\nclose other game\r\nsessions.", NONE);
+#else
 		game_state_save_to_persistent_storage();
+#endif
+	}
 	main_goto_main_menu();
 	return TRUE;
 }

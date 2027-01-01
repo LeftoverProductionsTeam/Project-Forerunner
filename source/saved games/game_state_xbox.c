@@ -765,12 +765,39 @@ boolean game_state_read_header_from_persistent_storage(
 	return result;
 }
 
-void game_state_write_to_persistent_storage(
+boolean game_state_write_to_persistent_storage(
 	void *buffer,
 	unsigned long *header_checksum,
 	long header_size,
 	long buffer_size)
 {
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+	/* Use the same flushed replacement as core saves (Milenko,
+	 * ChupathingyCE #3931 and #3939, win32_files.c). Never open the
+	 * committed save for writing or truncate it to the new build's size. */
+	char path[256], host[1024];
+	unsigned long original, checksum;
+	boolean written;
+	if (!buffer || !header_checksum || buffer_size != GAME_STATE_SIZE ||
+		header_size <= 0 || header_size > buffer_size ||
+		!game_state_get_persistent_storage_path(path) || !path[0] ||
+		strlen(path) + sizeof("savegame.bin") > sizeof(path))
+		return FALSE;
+	strcat(path, "savegame.bin");
+	platform_translate_path(path, host, sizeof(host));
+	if (!host[0] || strlen(host) >= sizeof(host) - 1)
+		return FALSE;
+	original = *header_checksum;
+	*header_checksum = 0;
+	crc_new(&checksum);
+	crc_checksum_buffer(&checksum, buffer, buffer_size);
+	*header_checksum = checksum;
+	written = posix_cache_publish(host, buffer, buffer_size) != 0;
+	if (!written)
+		*header_checksum = original;
+	return written;
+#else
+	boolean written = FALSE;
 	byte saved_header[2048];
 	HANDLE file;
 	unsigned long checksum;
@@ -809,11 +836,14 @@ void game_state_write_to_persistent_storage(
 			delete_persistent_storage();
 		}
 
+		else
+			written = TRUE;
 		memcpy(buffer, saved_header, header_size);
 		CloseHandle(file);
 	}
 
-	return;
+	return written;
+#endif
 }
 
 void game_state_read_from_persistent_storage(

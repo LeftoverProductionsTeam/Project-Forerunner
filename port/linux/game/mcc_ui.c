@@ -326,8 +326,9 @@ boolean mcc_ui_event_function(struct widget_instance *widget,
             short i;
             for (i = 0; i < 4; i++) network_game_client_local_player_quit(i);
         } else {
-            if (mcc_ui_scenario_type(0) && game_state_port_saved_game_valid())
-                game_state_save_to_persistent_storage();
+            if (mcc_ui_scenario_type(0) && game_state_port_saved_game_valid() &&
+                !game_state_save_to_persistent_storage())
+                mcc_ui_failure(controller, L"Profile save failed. Check disk space or close other game sessions.");
             main_goto_main_menu();
         }
         break;
@@ -379,8 +380,8 @@ boolean mcc_ui_event_function(struct widget_instance *widget,
             *result = mcc_ui_failure(controller, L"The checkpoint could not be saved.");
             break;
         }
-        if (!network_coop_active() && mcc_ui_scenario_type(0))
-            game_state_save_to_persistent_storage();
+        if (!network_coop_active() && mcc_ui_scenario_type(0) && !game_state_save_to_persistent_storage())
+            *result = mcc_ui_failure(controller, L"Profile save failed. Session checkpoint retained.");
         break;
     default:
         /* Native-compatible IDs still pass through the original dispatcher

@@ -74,6 +74,10 @@ static boolean game_state_restore_checkpoint(void *,long,boolean);
 static boolean game_state_read_from_file(void){
  return game_state_restore_checkpoint(&live,GAME_STATE_SIZE,FALSE);
 }
+#ifdef _WIN32
+#define platform_translate_path(src,dst,size) strcpy(dst,src)
+#define posix_cache_publish(path,data,n) (++changes,length=(n),1)
+#endif
 #include "storage.inc"
 
 static void check_read(unsigned long size, unsigned long high, int expected)
@@ -95,7 +99,7 @@ static void check_read(unsigned long size, unsigned long high, int expected)
 int main(void)
 {
 	static byte image[GAME_STATE_SIZE];
-	unsigned long checksum;
+	unsigned long checksum=0;
 
 	check_read(GAME_STATE_SIZE-1, 0, FALSE);
 	check_read(GAME_STATE_SIZE+1, 0, FALSE);
@@ -125,7 +129,7 @@ int main(void)
 	game_state_try_and_load_from_persistent_storage();
 	CHECK(opens==1&&!handles&&before==1&&after==1&&published==1&&saves==1,"continue was not atomic");
 	game_state_globals.saved_game_valid=TRUE;
-	game_state_save_to_persistent_storage();
+	CHECK(game_state_save_to_persistent_storage(),"save result lost");
 	CHECK(before==2&&after==2&&published==2&&changes&&!handles,"valid save and quit failed");
 	changes=0;
 	length = GAME_STATE_SIZE-1;
