@@ -925,6 +925,7 @@ def test_ark_preview_controls_and_isolation():
     for pin in ("ARK_EXE_SHA256", "ARK_SDL_SHA256", "ARK_LICENSE_SHA256", "ARK_NOTICES_SHA256",
                 "ARK_ODST_SHA256", "ARK_ODST_NOTICES_SHA256"):
         assert pin in checks
+    assert "int companion_present = ark_companion_present(base);" in gate
     changed = gate.index("if (companion_present != launcher.ark_odst_available)")
     verified = gate.index("ark_package_problem(base, 1)")
     assert "return;" in gate[changed:verified] and "Restart Forerunner" in gate[changed:verified]

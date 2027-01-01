@@ -2266,6 +2266,8 @@ def test_native_campaign_route_matrix(compiler, tmp_path):
     src = Path(__file__).resolve().parents[1] / "port/linux/src"
     code = (src / "server_mode.c").read_text(encoding="utf-8")
     block = code[code.index("const char *ark_base = SDL_GetBasePath();"):code.index('#endif\n\tserver_json_array_begin(&json, "process_entrypoints")')]
+    launcher = (src / "launcher.c").read_text(encoding="utf-8")
+    present = launcher[launcher.index("int ark_companion_present("):launcher.index("const char *ark_package_problem(")]
     source, exe = tmp_path / "route_matrix.c", tmp_path / "route_matrix.exe"
     source.write_text(r"""
 #include <stdio.h>
@@ -2284,7 +2286,13 @@ static int state;
 const char *ark_package_problem(const char *base,int companion){
     return (state & (companion ? 2 : 1)) ? NULL : "missing";
 }
-int ark_companion_present(const char *base){return !!(state & 6);}
+#define PATH_SIZE 512
+static int SDL_GetPathInfo(const char *path, void *info){
+    if(!strcmp(path,"fixture/Ark/" ARK_ODST_EXE))return !!(state & 2);
+    if(!strcmp(path,"fixture/Ark/odst/THIRD-PARTY-NOTICES.txt"))return !!(state & 6);
+    return 0;
+}
+""" + present + r"""
 const char *ark_shadowrun_marker(const char *base){return NULL;}
 const char *ark_halo2_steam_problem(void){return "missing";}
 void ark_mcc_inventory_read(const char *base,int odst,struct ark_mcc_inventory *i){

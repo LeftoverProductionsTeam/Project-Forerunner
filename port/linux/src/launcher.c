@@ -1150,7 +1150,7 @@ static void modes_find(void)
 			snprintf(path, sizeof(path), "%sArk", base) > 0 && is_directory(path);
 		launcher.ark_missing = installed ? ark_package_check(base, 0, 0) : NULL;
 		launcher.ark_available = installed && !launcher.ark_missing;
-		/* A missing optional executable permits Nightly. A partial companion
+		/* A wholly absent optional package permits Nightly. A partial companion
 		 * needs repair before ODST can use its separate profile. */
 		launcher.ark_odst_available = 0;
 		if (launcher.ark_available && ark_companion_present(base))
@@ -3302,8 +3302,13 @@ static const char *ark_package_check(const char *base, int companion, int verify
 int ark_companion_present(const char *base)
 {
 	char path[PATH_SIZE];
-	return base && *base && strlen(base) + 64 < sizeof(path) &&
-		snprintf(path, sizeof(path), "%sArk/" ARK_ODST_EXE, base) > 0 && SDL_GetPathInfo(path, NULL);
+	if (!base || !*base || strlen(base) + 64 >= sizeof(path)) return 0;
+	snprintf(path, sizeof(path), "%sArk/" ARK_ODST_EXE, base);
+	if (SDL_GetPathInfo(path, NULL)) return 1;
+	/* An orphaned companion notice indicates an incomplete installation.
+	 * Never silently route its ODST profile to Nightly. */
+	snprintf(path, sizeof(path), "%sArk/odst/THIRD-PARTY-NOTICES.txt", base);
+	return SDL_GetPathInfo(path, NULL) != 0;
 }
 
 const char *ark_package_problem(const char *base, int companion)
@@ -3949,7 +3954,7 @@ static void play_ark(int index, int action)
 		snprintf(path, sizeof(path), "%s/" ARK_ODST_EXE, root);
 		/* Keep the profile shown in Select Game. Installing or removing
 		 * the companion must not silently switch ODST save roots. */
-		int companion_present = SDL_GetPathInfo(path, NULL) != 0;
+		int companion_present = ark_companion_present(base);
 		if (companion_present != launcher.ark_odst_available)
 		{
 			if (companion_present && launcher.ark_missing)
