@@ -1221,6 +1221,7 @@ static struct
 	boolean edited;
 	real_point3d position;
 	real_vector3d forward;
+	real_vector3d up;
 } host_sent_transforms[MAXIMUM_OBJECTS_PER_MAP];
 
 /* Live Link edits can be smaller than the motion tolerance, or precede
@@ -1262,17 +1263,20 @@ static void host_send_object_transforms(
 			host_sent_transforms[absolute_index].edited = FALSE;
 			host_sent_transforms[absolute_index].position = object->object.position;
 			host_sent_transforms[absolute_index].forward = object->object.forward;
+			host_sent_transforms[absolute_index].up = object->object.up;
 			continue;
 		}
 		moving = host_sent_transforms[absolute_index].edited ||
 			distance_squared3d(&host_sent_transforms[absolute_index].position, &object->object.position) >= 0.0001f ||
-			dot_product3d(&host_sent_transforms[absolute_index].forward, &object->object.forward) <= 0.9999f;
+			dot_product3d(&host_sent_transforms[absolute_index].forward, &object->object.forward) <= 0.9999f ||
+			dot_product3d(&host_sent_transforms[absolute_index].up, &object->object.up) <= 0.9999f;
 		if (!moving && !((host_resend.refresh || host_resend.scene_refresh) && host_sent_transforms[absolute_index].moved))
 			continue;
 		host_sent_transforms[absolute_index].edited = FALSE;
 		host_sent_transforms[absolute_index].moved = TRUE;
 		host_sent_transforms[absolute_index].position = object->object.position;
 		host_sent_transforms[absolute_index].forward = object->object.forward;
+		host_sent_transforms[absolute_index].up = object->object.up;
 		transform = &message.transforms[count++];
 		transform->name_index = object->object.name_index;
 		transform->pad = 0;

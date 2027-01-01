@@ -3966,6 +3966,20 @@ int main(int argc,char **argv)
         host_send_object_transforms();
         host_send_object_transforms();
         CHECK(edit_sends==3,"replacement inherited edit");
+        host_resend.scene_refresh=FALSE;
+        prop->object.up.k=0;
+        prop->object.up.j=1;
+        host_send_object_transforms();
+        host_send_object_transforms();
+        CHECK(edit_sends==4&&last_edit.up.j==1&&last_edit.up.k==0,"roll missed or duplicated");
+        host_resend.scene_refresh=TRUE;
+        host_send_object_transforms();
+        CHECK(edit_sends==5&&last_edit.up.j==1,"late join missed roll");
+        host_resend.scene_refresh=FALSE;
+        prop->object.up.j=0;
+        prop->object.up.k=1;
+        host_send_object_transforms();
+        CHECK(edit_sends==6&&last_edit.up.k==1,"return to initial orientation missed");
         return 0;
     }
     if(!strcmp(name,"regional-inventory-boundary"))
