@@ -2187,6 +2187,19 @@ int main(int argc,char **argv)
         object_transfer_regional_projectile(units[2],round,old,destination,&destination_location);
         CHECK(game_engine_object_recorded_bsp(units[2],_object_type_projectile)==destination,
               "a projectile in the native continuous seam lost its destination ownership");
+        regional_test_other_root=units[1];
+        regional_test_other_root_bsp=destination;
+        global_structure_bsp_index=old;
+        CHECK(!projectile_target_in_region(old,units[1]),"foreground round chased a separate region");
+        CHECK(projectile_target_in_region(game_engine_object_recorded_bsp(units[2],_object_type_projectile),
+                                          units[1]),"crossing failed to restore guidance");
+        global_structure_bsp_index=destination;
+        CHECK(!projectile_target_in_region(old,units[1])&&projectile_target_in_region(destination,units[1]),
+              "host view changed guidance");
+        regional_test_other_root_bsp=NONE;
+        CHECK(!projectile_target_in_region(destination,units[1])&&projectile_target_in_region(NONE,units[1]),
+              "disconnected target or classic guidance rule changed");
+        regional_test_other_root=NONE;
 
         object_transfer_regional_projectile(units[3],parked,old,destination,&destination_location);
         parked->object.flags|=FLAG(_object_outside_of_map_bit)|FLAG(_object_deleted_when_deactivated_bit);

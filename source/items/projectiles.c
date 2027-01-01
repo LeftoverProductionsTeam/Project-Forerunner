@@ -693,6 +693,14 @@ void projectile_accelerate(
 	return;
 }
 
+/* Guidance follows simulation ownership, not which BSP the host draws.
+ * Keep the target handle through a separation so a seam crossing can
+ * resume guidance. Classic projectiles have no recorded region. */
+static boolean projectile_target_in_region(short bsp, long target)
+{
+	return bsp == NONE || object_get_regional_bsp(target) == bsp;
+}
+
 boolean projectile_update(
 	long projectile_index)
 {
@@ -799,8 +807,7 @@ boolean projectile_update(
 
 		if (projectile->projectile.target_object_index != NONE &&
 			definition->projectile.guided_angular_velocity > 0.0f &&
-			(bsp == NONE || bsp == global_structure_bsp_index_get() ||
-			 object_get_regional_bsp(projectile->projectile.target_object_index) == bsp))
+			projectile_target_in_region(bsp, projectile->projectile.target_object_index))
 		{
 			struct object_datum *target = object_get(projectile->projectile.target_object_index);
 			real angular_velocity = definition->projectile.guided_angular_velocity * (1.0f / TICKS_PER_SECOND);

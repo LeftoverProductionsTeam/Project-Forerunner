@@ -152,6 +152,7 @@ def generated(fault=None):
         ('projectile_seam.inc',
          function(read('source/math/real_math.c'), 'vector_clip_to_rectangle3d') + '\n' +
          function(read('source/scenario/scenario.c'), 'scenario_trigger_volume_clip_segment') + '\n' +
+         function(read('source/items/projectiles.c'), 'projectile_target_in_region') + '\n' +
          function(read('source/items/projectiles.c'), 'projectile_trace_resident_seam')),
         ('device_touch.inc', function(read('source/devices/devices.c'), 'device_touched')),
         ('netgame_flags.inc', enum_with(read('source/scenario/scenario_definitions.h'),
