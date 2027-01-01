@@ -1198,6 +1198,21 @@ def test_packaged_install(program, directory, defaults, kind):
 			check(own.exists() and not case.path.exists(), "read-only folder: config.toml not in the save root's place")
 
 
+def test_rotation_restart(program, directory, defaults, kind):
+	if kind != "server":
+		return
+	case = Case(program, directory / "rotation-restart")
+	# Match the native rotation-full-text case, including the final score override.
+	last = "wizard:slayer+score=50"
+	rotation = ("arena".ljust(248) + ":slayer,") * 15 + "arena".ljust(248 - len(last)) + ":slayer," + last
+	check(len(rotation) == 4096, "wrong rotation fixture length")
+	key = "server.rotation"
+	values, output = case.run("write", key, rotation)
+	check("write failed" not in output and values.get(key) == rotation, "full rotation write failed")
+	values, _ = case.get(key)
+	check(values.get(key) == rotation, "full rotation changed after restart")
+
+
 def test_server_file(program, directory, defaults, kind):
 	"""The dedicated server's file: only the settings it reads, in the
 	game's layout (its own top block, each section's note, commented-out
@@ -1332,7 +1347,7 @@ def main():
 				test_start_alone, test_answered_earlier, test_chosen_port_kept, test_file_without_the_settings,
 				test_readded_by_older_version, test_before_config_version, test_resampler_setting, test_renamed_setting,
 				test_retired_setting, test_delta_renamed, test_interrupted_write, test_layout, test_old_browser_address, test_packaged_install,
-				test_server_file, test_follow_file):
+				test_rotation_restart, test_server_file, test_follow_file):
 				try:
 					test(program, directory / kind / "cases", DEFAULTS[kind], kind)
 					print(f"ok   {kind}: {test.__name__}")

@@ -167,7 +167,7 @@ char **test_argv;
 int main(int argc, char **argv)
 {
 	int index = 2;
-	char text[600];
+	char text[4097]; /* Full server.rotation and terminator. */
 	test_argc = argc;
 	test_argv = argv;
 
