@@ -309,6 +309,21 @@ static int rotation_map_name(const char *name, int custom)
 		: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.[]()") == n;
 }
 
+/* The web Play command quotes the entire entry. Only the explicit CE
+ * filename may contain spaces, never its mode or rule arguments. */
+int server_rotation_custom_entry(const char *entry)
+{
+	char level[SERVER_MAP_SIZE];
+	size_t length = strcspn(entry, ":");
+	if (length <= 12 || length >= sizeof(level) || (entry[11] != '/' && entry[11] != '\\'))
+		return 0;
+	memcpy(level, entry, length);
+	level[length] = 0;
+	level[11] = 0;
+	return text_equal_case(level, "custom_maps") && rotation_map_name(level + 12, 1) &&
+		!strpbrk(entry + length, " \t\r\n,;\\");
+}
+
 /* a level's path: letters, digits, "_", "-", "." and backslashes, no part
 of it only dots (nothing leaves the maps folder) */
 static int level_path(const char *text)

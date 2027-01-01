@@ -265,7 +265,7 @@ function parseEntryText(text) {
   const match = /^([^:]+?)(?::([^+\s]+)((?:\+[^+\s]+)*))?$/.exec(entryText(text));
   if (!match) return null;
   const map = match[1].trim();
-  if (!map || (/[\s+]/.test(map) && !/^mcc_maps[\\/]/i.test(map))) return null;
+  if (!map || (/[\s+]/.test(map) && !/^(?:mcc|custom)_maps[\\/]/i.test(map))) return null;
   const rules = {};
   for (const rule of (match[3] || '').split('+').filter(Boolean)) {
     const [key, value = ''] = rule.split('=');
@@ -287,7 +287,7 @@ function mapToken(map) {
   if (!map) return '';
   if (map.kind === 'mcc') return map.level ||
     (/^mcc_maps[\\/]/i.test(map.name) ? map.name : 'mcc_maps\\' + map.name);
-  return map.kind === 'custom' && !/^custom_maps\\/.test(map.name) ? 'custom_maps\\' + map.name : map.name;
+  return map.kind === 'custom' && !/^custom_maps[\\/]/i.test(map.name) ? 'custom_maps\\' + map.name : map.name;
 }
 
 // a map of /api/maps as people know it: its title, else its name (a
@@ -299,7 +299,7 @@ const titleOf = (map) => String((map && (map.title || map.name)) || '');
 // map:gametype+rule=value, as its map)
 function playBody(entry) {
   const text = entryText(entry.text);
-  if (entry.gametype && (text.includes('+') || Object.keys(entry.rules || {}).length)) return { map: text };
+  if (entry.gametype && (/:[^+]*\+/.test(text) || Object.keys(entry.rules || {}).length)) return { map: text };
   const map = (parseEntryText(text) || entry).map;
   return entry.gametype ? { map, gametype: entry.gametype } : { map };
 }

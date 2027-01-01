@@ -131,6 +131,7 @@ struct server_rotation
 
 /* one entry's text read: 1 if it says something (its rejected says
 whether it can be played) */
+int server_rotation_custom_entry(const char *entry);
 int server_rotation_parse_entry(const char *text, int length, struct server_entry *entry);
 /* A co-op entry's +difficulty (0 easy to 3 impossible), otherwise server.coop_difficulty. */
 short server_rotation_coop_difficulty(const struct server_entry *entry, const char *setting);

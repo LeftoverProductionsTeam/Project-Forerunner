@@ -227,6 +227,10 @@ def generated(fault=None, faulty_function=None):
     json = mutated(read("port/linux/src/server_json.c"), '#include "../../third_party/jsmn/jsmn.h"', '#include "jsmn.h"')
     text = function(read("port/linux/game/mcc_package.c"), "mcc_package_name") + "\n"
     text += function(read("port/linux/game/mcc_server.c"), "mcc_server_play_line") + "\n"
+    rotation = read("port/linux/src/server_rotation.c")
+    text += f"enum {{ SERVER_MAP_SIZE = {constant(read('port/linux/src/server_rotation.h'), 'SERVER_MAP_SIZE')} }};\n"
+    for helper in ("text_equal_case", "rotation_map_name", "server_rotation_custom_entry"):
+        text += function(rotation, helper).replace("text_equal_case", "rotation_text_equal_case") + "\n"
     for name in FUNCTIONS:
         code = function(source, name)
         if fault and name == faulty_function:

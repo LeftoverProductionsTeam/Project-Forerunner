@@ -255,6 +255,23 @@ test('MCC picker entries retain their namespace when saved or played', () => {
 });
 
 
+test('custom Play preserves the selected cache and distinguishes filename plus from rules', () => {
+  const name = '[H2] Arena (v2+)';
+  const level = 'custom_maps\\' + name;
+  const maps = app.rotationMaps({ maps: [{ name, kind: 'custom' }] }, 'slayer');
+  assert.strictEqual(maps[0].token, level);
+  assert.strictEqual(app.mapToken({ name: 'CUSTOM_MAPS/' + name, kind: 'custom' }), 'CUSTOM_MAPS/' + name);
+  for (const rules of ['', 'score=50']) {
+    const entry = app.makeEntry(level, 'slayer', rules);
+    assert.deepStrictEqual(entry.rules, rules ? { score: 50 } : {});
+    assert.deepStrictEqual(app.playBody({ ...entry, map: name }), rules ?
+      { map: level + ':slayer+score=50' } : { map: level, gametype: 'slayer' });
+  }
+  const coop = app.makeCoopEntry(level, 'hard', 'true');
+  assert.strictEqual(coop.map, level);
+  assert.strictEqual(app.coopRules(coop).level, level);
+});
+
 test('MCC paths keep spaces through new and saved rotation entries', () => {
   for (const gametype of ['', 'slayer', 'coop']) {
     for (const rules of ['', 'time=15']) {

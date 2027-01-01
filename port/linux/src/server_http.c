@@ -1914,21 +1914,28 @@ else why it cannot be played */
 static const char *rotation_play_line(const char *body, int length, char *line, int size)
 {
 	char map[SERVER_ENTRY_TEXT_SIZE], gametype[64] = "";
-	int mcc;
+	int mcc, written;
 
 	if (!body_string(body, length, "map", map, sizeof(map)) || !map[0] || strchr(map, '"'))
-		return "map is needed: a map or a rotation entry, 255 characters at most, with no spaces";
+		return "map is needed: a map or a rotation entry, 255 characters at most";
 	body_string(body, length, "gametype", gametype, sizeof(gametype));
 	if (strchr(gametype, ' ') || strchr(gametype, '"'))
 		return "a gametype holds no space";
-	/* MCC owns its path validation and quoting; legacy request rules stay intact. */
+	/* MCC owns its path validation and quoting. */
 	mcc = mcc_server_play_line(map, gametype, line, size);
 	if (mcc)
 		return mcc > 0 ? NULL : "invalid MCC map or rotation entry";
+	if (size <= 0 || strpbrk(map, "\t\r\n") || strpbrk(gametype, "\t\r\n"))
+		return "invalid map or gametype";
 	if (strchr(map, ' '))
-		return "map is needed: a map or a rotation entry, 255 characters at most, with no spaces";
-	snprintf(line, (size_t)size, "sv_map %s %s", map, gametype);
-	return NULL;
+	{
+		if (!server_rotation_custom_entry(map))
+			return "use a custom_maps or mcc_maps path for map names with spaces";
+		written = snprintf(line, (size_t)size, "sv_map \"%s\" %s", map, gametype);
+	}
+	else
+		written = snprintf(line, (size_t)size, "sv_map %s %s", map, gametype);
+	return written < 0 || written >= size ? "map command too long" : NULL;
 }
 
 static void serve_asset(struct connection *connection)

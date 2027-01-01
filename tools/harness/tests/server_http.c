@@ -1917,6 +1917,15 @@ int main(int argc, char **argv)
 		refused = rotation_play_line(body, (int)strlen(body), line, sizeof(line));
 		CHECK(!refused && !strcmp(line, "sv_map \"mcc_maps/My Pack/mission:coop+difficulty=heroic\" "), "MCC entry lost its rules");
 		CHECK(rotation_play_line(body, (int)strlen(body), line, 12), "truncated MCC command accepted");
+		strcpy(body, "{\"map\":\"custom_maps/[H2] Arena (v2+)\",\"gametype\":\"slayer\"}");
+		CHECK(!rotation_play_line(body, (int)strlen(body), line, sizeof(line)) &&
+			!strcmp(line, "sv_map \"custom_maps/[H2] Arena (v2+)\" slayer"), "custom map lost spaces");
+		CHECK(rotation_play_line(body, (int)strlen(body), line, 12), "truncated custom command accepted");
+		strcpy(body, "{\"map\":\"custom_maps\\\\My Arena:slayer+score=50\"}");
+		CHECK(!rotation_play_line(body, (int)strlen(body), line, sizeof(line)) &&
+			!strcmp(line, "sv_map \"custom_maps\\My Arena:slayer+score=50\" "), "custom map lost rules");
+		strcpy(body, "{\"map\":\"custom_maps/../My Arena\"}");
+		CHECK(rotation_play_line(body, (int)strlen(body), line, sizeof(line)), "custom traversal accepted");
 		snprintf(body, sizeof(body), "{\"map\":\"mcc_maps/../arena\"}");
 		CHECK(rotation_play_line(body, (int)strlen(body), line, sizeof(line)), "MCC traversal accepted");
 		snprintf(body, sizeof(body), "{\"map\":\"mcc_maps/My Pack/arena:slayer\\nquit\"}");
