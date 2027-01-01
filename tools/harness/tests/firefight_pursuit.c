@@ -118,7 +118,14 @@ static struct player_datum *player_try_and_get(long player) {
 }
 static void object_set_garbage(long unit,boolean value) {garbage_unit=unit;garbage_value=value;if(value)garbage_releases++;}
 static boolean block_spawn;
-static long firefight_spawn(short n) {if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
+static int placement_case;
+static boolean firefight_place_biped(long unit,real_point3d const *spot,real_point3d const *players,short count);
+static long firefight_spawn(short n) {
+ if(placement_case){
+  real_point3d players[2]={{0,0,0},{10,0,0}},spot={5,0,0};
+  return firefight_place_biped(0x20000,&spot,players,2)?0x20000:NONE;
+ }
+ if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
 static int riders,hover,playing,departed,unloaded,deleted;
 static short missing_leg;
 enum {_unit_seat_driver_bit=2, _unit_seat_gunner_bit=3,
@@ -191,6 +198,14 @@ static void unit_exit_seat_end(long rider){
 }
 static void unit_scripting_exit_vehicle(long rider){if(rider==handles[0])unloaded++;}
 static void object_delete(long ship){deleted++;}
+static boolean biped_fix_position(long unit,long ignored,real_point3d const *spot,real_point3d *final,
+ real radius,boolean below,boolean stationary,boolean multiplier){
+ CHECK(unit==0x20000&&ignored==NONE&&!final&&radius==1&&below&&!stationary&&!multiplier,"placement flags");
+ if(placement_case==1)return FALSE;
+ self.object.position=*spot;
+ if(placement_case==2)self.object.position.x=7;
+ return TRUE;
+}
 #include "children.inc"
 
 static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
@@ -900,6 +915,21 @@ int main(int argc,char **argv) {
   firefight.sources[3].team=_game_team_flood;
   firefight.origin_mode=2;
   CHECK(!firefight_next_origin(1),"fixed far origin moved");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"flood-placement")){
+  real_point3d spot={5,0,0};
+  firefight.team=_game_team_flood;firefight.queued=1;firefight.active_limit=1;
+  placement_case=1;
+  CHECK(firefight_dispatch(0,0)&&deleted==1&&firefight.queued==1&&!firefight.unit_count,"blocked biped aborted wave");
+  CHECK(firefight_dispatch(29,0)&&deleted==1,"premature retry");
+  placement_case=2;
+  CHECK(firefight_dispatch(30,0)&&deleted==2&&firefight.queued==1&&!firefight.dispatched,"guest exclusion after placement");
+  placement_case=3;
+  CHECK(firefight_dispatch(60,0)&&deleted==2&&!firefight.queued&&firefight.dispatched==1&&
+        firefight.unit_count==1&&firefight.units[0]==0x20000,"safe placement lost quota");
+  placement_case=1;
+  CHECK(!firefight_place_biped(0x20000,&spot,NULL,0)&&!firefight.spawn_blocked&&deleted==3,"unrelated failure retried");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"flood-retry")){

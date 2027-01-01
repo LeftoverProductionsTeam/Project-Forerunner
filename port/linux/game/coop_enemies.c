@@ -1450,6 +1450,18 @@ static boolean firefight_drop_update(long now)
 	return TRUE;
 }
 
+/* A Flood body may still fail the native placement probe or be moved
+ * into a player's exclusion zone. Retry before consuming a wave slot. */
+static boolean firefight_place_biped(long unit, real_point3d const *spot, real_point3d const *players, short count)
+{
+	if (biped_fix_position(unit, NONE, spot, NULL, 1.0f, TRUE, FALSE, FALSE) &&
+		(!count || firefight_flood_clear(&unit_get(unit)->object.position, players, count)))
+		return TRUE;
+	object_delete(unit);
+	firefight.spawn_blocked = count > 0;
+	return FALSE;
+}
+
 static long firefight_spawn(short number)
 {
 	struct actor_variant_definition *variant;
@@ -1498,17 +1510,8 @@ static long firefight_spawn(short number)
 		object_delete(unit_index);
 		return NONE;
 	}
-	if (!biped_fix_position(unit_index, NONE, &position, NULL, 1.0f, TRUE, FALSE, FALSE))
-	{
-		object_delete(unit_index);
+	if (!firefight_place_biped(unit_index, &position, players, count))
 		return NONE;
-	}
-	if (count && !firefight_flood_clear(&object_get(unit_index)->object.position, players, count))
-	{
-		object_delete(unit_index);
-		firefight.spawn_blocked = TRUE;
-		return NONE;
-	}
 	actor_customize_unit(tag, unit_index);
 	/* Keep the native type/flag contract: Flood infection forms use real swarm
 	attachment, while combat forms remain individual actors. Never rewrite tags. */
