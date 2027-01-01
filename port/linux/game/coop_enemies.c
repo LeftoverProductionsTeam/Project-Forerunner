@@ -2914,13 +2914,29 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 		v->releasing = (boolean)words[n++];
 		v->released_count = (short)words[n++];
 		v->next_release_time = tick + words[n++];
-		v->seated_count = (short)words[n++];
-		for (j = 0; j < v->seated_count; ++j)
+		/* Legacy rosters could append a reboarding unit twice. Validate
+		 * every row, retaining the last seat for each salted unit handle.
+		 * Consume the original span so the next vehicle stays aligned. */
 		{
-			if (n + 2 > count || !coop_rider_handle_valid(words[n]) || words[n+1] < NONE || words[n+1] > 32767)
+			long end;
+			short seats = (short)words[n++];
+			end = n + 2 * seats;
+			if (end > count)
 				return NONE;
-			v->seated_unit_indices[j] = words[n++];
-			v->seat_indices[j] = (short)words[n++];
+			for (; n < end; n += 2)
+			{
+				long later;
+				if (!coop_rider_handle_valid(words[n]) || words[n+1] < NONE || words[n+1] > 32767)
+					return NONE;
+				for (later = n + 2; later < end; later += 2)
+					if (words[later] == words[n])
+						break;
+				if (later == end)
+				{
+					v->seated_unit_indices[v->seated_count] = words[n];
+					v->seat_indices[v->seated_count++] = (short)words[n+1];
+				}
+			}
 		}
 	}
 	if (n + 4 * queue.rider_count > count)

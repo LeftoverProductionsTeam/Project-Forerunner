@@ -514,6 +514,21 @@ static void rider_release(char const *name) {
   coop_enemies_restore_riders(NONE);
   CHECK(v->seated_count==2&&v->seated_unit_indices[0]==rider&&v->seat_indices[0]==3&&
         v->seated_unit_indices[1]==other&&v->seat_indices[1]==4,"wrong resumed seating");
+  /* Older saves appended the boarding event without removing the old seat. */
+  v->seated_count=3;v->seated_unit_indices[2]=rider;v->seat_indices[2]=5;
+  coop_enemies_checkpoint_saved();
+  len=coop_enemies_profile_write(buf,sizeof(buf),now);
+  CHECK(len>0&&coop_enemies_profile_read(buf,len,now,FALSE)==len,"legacy profile preview");
+  CHECK(v->seated_count==3,"preview altered live seats");
+  buf[9]=-2;
+  CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"invalid superseded seat accepted");
+  buf[9]=3;
+  CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==len,"legacy profile restore");
+  coop_enemies_restore_riders(NONE);
+  CHECK(v->seated_count==2&&v->seated_unit_indices[0]==other&&v->seat_indices[0]==4&&
+        v->seated_unit_indices[1]==rider&&v->seat_indices[1]==5,"stale seat survived legacy restore");
+  CHECK(coop_enemies.rider_count==2&&coop_enemies.riders[1].variant_definition_index==6,
+        "roster repair shifted queued passengers");
   return;
  }
  if(!strcmp(name,"riders-waiting")) {
