@@ -1676,9 +1676,10 @@ static int coop_vehicles_saved_homes_valid(void const *p,long n,void const *base
     return tick==400&&n==4&&!memcmp(p,"HOME",4);
 }
 static long coop_enemies_profile_write(void *out,long n,long tick){
-    assert(tick==400&&n>=4);
+    assert(tick==400&&n>=12);
     if(game_state_globals.header->difficulty!=3)return 0;
-    memcpy(out,"SHIP",4);return 4;
+    const long queue[3]={3,0,0};
+    memcpy(out,queue,sizeof(queue));return sizeof(queue);
 }
 static int stage,player_spawn_count=2,cache_checksum=17;
 static char const *scenario="custom_scenario";
@@ -1706,10 +1707,10 @@ static void coop_vehicles_saved_homes_load(void const *p,long n,void *base){
     assert(stage==3&&n==4&&!memcmp(p,"HOME",4));stage=4;
 }
 static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
-    assert(tick==400&&(n==4||(!apply&&n==8))&&!memcmp(p,"SHIP",4));
+    assert(tick==400&&(n==12||(!apply&&n==16))&&*(byte const *)p==3);
     if(failed_rider)return failed_rider==1?NONE:2;
     if(apply){assert(stage==4);stage=5;}
-    return 4;
+    return 12;
 }
 static void game_state_call_after_load_procs(void){assert(stage==5);stage=6;}
 ''' + _host_rules_source() + writer + reader + r'''
@@ -1824,9 +1825,9 @@ int main(int argc,char **argv){
         subprocess.run([str(exe), mode], cwd=tmp_path, timeout=10, check=True)
         data = (tmp_path / "coop-host.bin").read_bytes()
         assert data.startswith(b"FRCOOP02" if mode == "3" else b"FRCOOP01")
-        assert data.endswith(b"\x1fGOALSHIPHOME" if mode == "3" else b"\x1fGOALHOME")
+        assert data.endswith(b"\x1fGOAL\x03" + bytes(11) + b"HOME" if mode == "3" else b"\x1fGOALHOME")
         image = int.from_bytes(data[8:12], "little")
-        header = len(data) - image - (12 if mode == "3" else 8)
+        header = len(data) - image - (20 if mode == "3" else 8)
         assert crc.crc32(data[header:]) == int.from_bytes(data[header-8:header-4], "little")
         assert crc.crc32(data[:header-4]) == int.from_bytes(data[header-4:header], "little")
         digest = hashlib.sha256(data).hexdigest()
@@ -1863,7 +1864,7 @@ enum { NONE=-1, TRUE=1, FALSE=0, GAME_STATE_SIZE=1024, HOST_HOME_BYTES=128,
 ''' + structure(header, "game_state_header") + "\n" + structure(state, "host_save_header") + r'''
 ''' + _host_rules_source() + r'''
 static struct { struct game_state_header *header; byte *base_address; unsigned long allocation_size_checksum; } game_state_globals;
-static struct { struct host_save_header h; byte payload[GAME_STATE_SIZE+16+8]; } disk;
+static struct { struct host_save_header h; byte payload[GAME_STATE_SIZE+16+16]; } disk;
 static long disk_bytes=sizeof(disk), before, after, restored, homes;
 static int main_get_solo_level_from_name(const char *m){return strcmp(m,"b30")?NONE:0;}
 static int game_difficulty_level_get(void){return 1;}
@@ -1886,15 +1887,15 @@ static int passengers;
 #define error(...) assert(0)
 static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
     assert(tick==45);
-    if(n<4||memcmp(p,"SHIP",4))return NONE;
-    if(apply){assert(n==4&&homes==2+passengers);passengers++;}
-    return 4;
+    if(n<12||*(byte const *)p!=3)return NONE;
+    if(apply){assert(n==12&&homes==2+passengers);passengers++;}
+    return 12;
 }
 static int coop_vehicles_saved_homes_valid(void const *p,long n,void const *base,long tick){
-    return tick==45&&base==&disk&&(n==4||n==8)&&((byte const *)p)[0]==21;
+    return tick==45&&base==&disk&&(n==4||n==16)&&((byte const *)p)[0]==21;
 }
 static void coop_vehicles_saved_homes_load(void const *p,long n,void const *base){
-    assert(n==(homes?4:8)&&((byte const *)p)[0]==21&&base==&disk);homes++;
+    assert(n==(homes?4:16)&&((byte const *)p)[0]==21&&base==&disk);homes++;
 }
 /* The guard must check both checksums. This harness supplies a deterministic
    byte sum in place of zlib, which is exercised by the full Windows test. */
@@ -1917,7 +1918,7 @@ int main(void){
     memcpy(r->signature,"FRCOOP01",8);
     strcpy(r->game.map_name,"b30");
     r->game.difficulty=1;r->game.cache_file_checksum=17;r->tick=45;
-    r->image_bytes=GAME_STATE_SIZE;r->guidance_bytes=16;r->home_bytes=8;
+    r->image_bytes=GAME_STATE_SIZE;r->guidance_bytes=16;r->home_bytes=16;
     disk.payload[GAME_STATE_SIZE]=42;disk.payload[GAME_STATE_SIZE+16]=21;
     seal();assert(host_save_header_valid(r,disk_bytes,NULL));
     /* Even a checksummed record must not publish invalid scaling rules. */
@@ -1931,7 +1932,7 @@ int main(void){
     disk_bytes--;assert(!game_state_port_coop_load(NULL));disk_bytes++;
     disk.payload[820]++;assert(!game_state_port_coop_load(NULL));disk.payload[820]--;
     r->header_crc++;assert(!game_state_port_coop_load(NULL));seal();
-    r->home_bytes=-1;seal();assert(!game_state_port_coop_load(NULL));r->home_bytes=8;
+    r->home_bytes=-1;seal();assert(!game_state_port_coop_load(NULL));r->home_bytes=16;
     r->game.difficulty=2;seal();assert(!game_state_port_coop_load(NULL));r->game.difficulty=1;
     r->game.cache_file_checksum++;seal();assert(!game_state_port_coop_load(NULL));r->game.cache_file_checksum--;
     r->game.allocation_size_checksum++;seal();assert(!game_state_port_coop_load(NULL));r->game.allocation_size_checksum--;
@@ -1948,10 +1949,11 @@ int main(void){
     assert(before==1&&after==1&&restored==1&&homes==1&&!passengers);
     r->signature[7]='2';seal();assert(!game_state_port_coop_load(NULL));
     assert(before==1&&after==1&&!passengers);
-    memcpy(disk.payload+GAME_STATE_SIZE+16,"SHIP",4);
-    disk.payload[GAME_STATE_SIZE+20]=22;seal();assert(!game_state_port_coop_load(NULL));
+    r->home_bytes=8;seal();assert(!host_save_header_valid(r,disk_bytes-8,NULL));
+    r->home_bytes=16;disk.payload[GAME_STATE_SIZE+16]=3;
+    disk.payload[GAME_STATE_SIZE+28]=22;seal();assert(!game_state_port_coop_load(NULL));
     assert(before==1&&after==1&&restored==1&&homes==1&&!passengers);
-    disk.payload[GAME_STATE_SIZE+20]=21;seal();assert(game_state_port_coop_load(NULL));
+    disk.payload[GAME_STATE_SIZE+28]=21;seal();assert(game_state_port_coop_load(NULL));
     assert(before==2&&after==2&&restored==2&&homes==2&&passengers==1);
     strcpy(r->game.map_name,"custom");
     host_save_signature(r->signature,"custom.ce");r->signature[7]='2';seal();

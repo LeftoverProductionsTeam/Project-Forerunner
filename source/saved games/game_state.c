@@ -1265,7 +1265,10 @@ static boolean host_save_header_valid(struct host_save_header const *record, uns
 	char signature[8];
 	host_save_signature(signature, ce_map);
 	return !memcmp(record->signature, signature, 7) &&
-		(record->signature[7] == '1' || record->signature[7] == '2') &&
+		/* Version 2 starts with three native words (size, vehicles, riders).
+		 * Reject impossible records in the picker before admitting guests. */
+		(record->signature[7] == '1' ||
+		 (record->signature[7] == '2' && record->home_bytes >= (long)(3 * sizeof(long)))) &&
 		record->header_crc == host_save_header_crc(record) &&
 		coop_enemies_host_checkpoint_valid(record->game.unused) &&
 		record->image_bytes == GAME_STATE_SIZE && record->home_bytes >= 0 && record->home_bytes <= HOST_HOME_BYTES &&
