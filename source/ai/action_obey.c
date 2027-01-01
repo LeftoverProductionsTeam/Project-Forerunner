@@ -256,6 +256,12 @@ symbols in this file:
 #include "cseries/errors.h"
 #include "math/real_math.h"
 #include "scenario/scenario.h"
+#ifdef HALO_CUSTOM_EDITION
+#include "physics/collision_bsp.h"
+#include "physics/collision_bsp_definitions.h"
+#include "physics/collisions.h"
+#include "structures/structure_bsp_definitions.h"
+#endif
 #include "scenario/scenario_definitions.h"
 #include "units/bipeds.h"
 #include "units/dialogue_definitions.h"
@@ -1713,6 +1719,44 @@ static void action_obey_directmovement_update_facing(
 	return;
 }
 
+#ifdef HALO_CUSTOM_EDITION
+/* A CE authoring tool can leave the command point's ground surface unset.
+ * Only recover static floor within the minimum infantry arrival tolerance.
+ * Never rewrite the shared scenario point or use another region's BSP. */
+static long action_obey_ce_ground_surface(
+	struct actor_datum const *actor,
+	struct ai_command_list_definition const *list,
+	real_point3d const *point)
+{
+	extern boolean cache_file_tags_are_ce(void);
+	short bsp;
+	struct structure_bsp const *structure;
+	struct collision_bsp_test_vector_result hit;
+	real_point3d origin = *point;
+	real_vector3d down = { 0.f, 0.f, -0.25f };
+	byte flags;
+
+	if (actor->input.vehicle_index != NONE || actor->state.flying || !cache_file_tags_are_ce())
+		return NONE;
+	bsp = actor_get_navigation_bsp(actor);
+	if (bsp == NONE || (list->runtime_structure_bsp_reference_index != NONE &&
+		list->runtime_structure_bsp_reference_index != bsp))
+		return NONE;
+	structure = scenario_structure_bsp_try_and_get(bsp);
+	if (!structure || structure->collision_bsp.count <= 0 || structure->pathfinding_surfaces.count <= 0)
+		return NONE;
+	origin.z += 0.0625f;
+	if (!collision_bsp_test_vector(FLAG(_collision_test_front_facing_surfaces_bit),
+		TAG_BLOCK_GET_ELEMENT(&structure->collision_bsp, 0, struct collision_bsp),
+		0, NULL, &origin, &down, 1.f, &hit) ||
+		!VALID_INDEX(hit.surface_index, structure->pathfinding_surfaces.count))
+		return NONE;
+	/* path_structure_bsp.c: walkable, excluding breakable surfaces. */
+	flags = *TAG_BLOCK_GET_ELEMENT(&structure->pathfinding_surfaces, hit.surface_index, byte);
+	return (flags & 0xc0) == 0x40 ? hit.surface_index : NONE;
+}
+#endif
+
 static boolean action_obey_ground_route(
 	struct actor_datum const *actor,
 	struct obey_individual_complex_control const *command)
@@ -1783,6 +1827,11 @@ static boolean action_obey_command_begin(
 				complex_control->destination_keep_moving = command->atom_modifier == _ai_atom_go_to_modifier_keep_moving;
 				complex_control->destination_point = destination_point->position;
 				complex_control->destination_surface_index = destination_point->surface_index;
+#ifdef HALO_CUSTOM_EDITION
+				if (complex_control->destination_surface_index == NONE && unit_index == actor->meta.unit_index)
+					complex_control->destination_surface_index = action_obey_ce_ground_surface(
+						actor, command_list, &destination_point->position);
+#endif
 				result = actor_move_to_point(
 					actor_index,
 					&complex_control->destination_point,

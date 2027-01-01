@@ -44,7 +44,7 @@ struct obey_state_data {
 struct tag_block {int count;void *data;};
 struct ai_command_definition {short atom_type,atom_modifier,point1_index,point2_index;real parameter1;};
 struct ai_command_point_definition {real_point3d position;long surface_index;};
-struct ai_command_list_definition {struct tag_block commands,points;};
+struct ai_command_list_definition {struct tag_block commands,points;short runtime_structure_bsp_reference_index;};
 struct scenario {struct tag_block ai_command_lists;};
 static struct ai_command_definition pilot_order;
 static struct ai_command_list_definition pilot_list={{1,&pilot_order}};
@@ -209,6 +209,26 @@ static void network_test_log_device_offers(long now, long player_index, struct p
 #define MAXIMUM_TRACKED_OBJECTS 8
 static long objects_client_has[8];
 static struct {long object_index,tick;} client_body_motion[8];
+#define HALO_CUSTOM_EDITION 1
+#define _collision_test_front_facing_surfaces_bit 1
+struct collision_bsp {int id;};
+struct collision_bsp_test_vector_result {long surface_index;};
+struct structure_bsp {struct tag_block collision_bsp,pathfinding_surfaces;};
+static byte surfaces[]={0,0x40,0xc0};
+static struct collision_bsp floor_bsp={1};
+static struct structure_bsp room={{1,&floor_bsp},{3,surfaces}};
+static long floor_hit=1;
+static boolean ce_cache=TRUE;
+boolean cache_file_tags_are_ce(void){return ce_cache;}
+static short actor_get_navigation_bsp(struct actor_datum const *actor){(void)actor;return 2;}
+static struct structure_bsp const *scenario_structure_bsp_try_and_get(short bsp){return bsp==2?&room:NULL;}
+static boolean collision_bsp_test_vector(long flags,struct collision_bsp *bsp,int root,void *ignore,
+ real_point3d const *origin,real_vector3d const *vector,real limit,struct collision_bsp_test_vector_result *hit){
+ CHECK(flags==2 && bsp==&floor_bsp && !root && !ignore && limit==1,"wrong patrol BSP query");
+ CHECK(origin->x==64 && origin->y==-125 && origin->z>.87f && origin->z+vector->k<.87f,"probe missed point");
+ hit->surface_index=floor_hit;
+ return floor_hit!=NONE;
+}
 #include "under_test.inc"
 static long add(int slot)
 {
@@ -412,7 +432,7 @@ int main(int argc,char **argv)
 		pilot->unit.player_index = 1;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "player pilot acquired AI parking");
 	}
-	else if (!strcmp(case_name,"ground-command-sequence") || !strcmp(case_name,"ground-command-passby"))
+	else if (!strcmp(case_name,"ground-command-surface") || !strcmp(case_name,"ground-command-sequence") || !strcmp(case_name,"ground-command-passby"))
 	{
 		struct ai_command_definition commands[]={
 			{.atom_type=_ai_atom_set_radius,.parameter1=.30f},
@@ -428,6 +448,17 @@ int main(int argc,char **argv)
 		native_actor.meta.unit_index=add(0);
 		native_actor.input.position.body_position=(real_point3d){64,-126,.988f};
 		int finish_tick=12;
+		if (!strcmp(case_name,"ground-command-surface")) {
+			points[0].surface_index=NONE;
+			CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position)==NONE,"wrong region");
+			pilot_list.runtime_structure_bsp_reference_index=2;
+			for(floor_hit=NONE;floor_hit<=3;floor_hit++){
+				if(floor_hit!=1)CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position)==NONE,"unsafe floor");
+			}
+			floor_hit=1;ce_cache=FALSE;
+			CHECK(action_obey_ce_ground_surface(&native_actor,&pilot_list,&points[0].position)==NONE,"non CE");
+			ce_cache=TRUE;
+		}
 		if (!strcmp(case_name,"ground-command-passby")) {
 			/* Momentum away from the next point while its route is rejected. */
 			commands[3].atom_modifier=_ai_atom_go_to_modifier_keep_moving;
