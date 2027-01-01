@@ -118,9 +118,11 @@ static struct player_datum *player_try_and_get(long player) {
 }
 static void object_set_garbage(long unit,boolean value) {garbage_unit=unit;garbage_value=value;if(value)garbage_releases++;}
 static boolean block_spawn;
-static int placement_case;
+static int placement_case,shuttle,created;
+static long board_shuttle(short n);
 static boolean firefight_place_biped(long unit,real_point3d const *spot,real_point3d const *players,short count);
 static long firefight_spawn(short n) {
+ if(shuttle)return board_shuttle(n);
  if(placement_case){
   real_point3d players[2]={{0,0,0},{10,0,0}},spot={5,0,0};
   return firefight_place_biped(0x20000,&spot,players,2)?0x20000:NONE;
@@ -130,7 +132,7 @@ static int riders,hover,playing,departed,unloaded,deleted;
 static short missing_leg;
 enum {_unit_seat_driver_bit=2, _unit_seat_gunner_bit=3,
       _scenario_object_placement_not_automatic_bit=0, VEHICLE_DEFINITION_TAG=1};
-struct unit_seat {unsigned flags;};
+struct unit_seat {unsigned flags;char label[32];};
 struct scenario_object_name {short runtime_object_type, runtime_scenario_datum_index;};
 struct scenario_object_datum {short name_index, palette_entry_index, placement_flags;};
 struct scenario_object_palette_entry {struct {long index;} reference;};
@@ -183,8 +185,8 @@ static boolean recorded_animation_can_play(short index){return index!=NONE&&inde
 static boolean firefight_drop_has_riders(long ship){CHECK(!ship_missing,"checked seats on a lost ship");return riders;}
 static void vehicle_hover(long ship,boolean value){hover=value;}
 static boolean vehicle_is_hovering(long ship){return hover;}
-static boolean recorded_animation_play_and_hover(long ship,short path){return playing=(path==3);}
-static boolean recorded_animation_play(long ship,short path){return playing=departed=(path==4);}
+static boolean recorded_animation_play_and_hover(long ship,short path){return playing=(path==(shuttle==1?1:3));}
+static boolean recorded_animation_play(long ship,short path){return playing=departed=(path==(shuttle==1?2:4));}
 static long recorded_animation_get_time_left(long ship){return 120;}
 static boolean recorded_animation_has_thread(long ship){return playing;}
 static int released;
@@ -196,7 +198,14 @@ static void unit_exit_seat_end(long rider){
   riders--;released++;
  }
 }
-static void unit_scripting_exit_vehicle(long rider){if(rider==handles[0])unloaded++;}
+static void unit_scripting_exit_vehicle(long rider){
+ if(shuttle){
+  struct unit_datum *body=unit_get(rider);
+  CHECK(body->unit.parent_seat_index==2&&hover&&!playing,"unsafe shuttle exit");
+  body->object.parent_object_index=body->unit.parent_seat_index=NONE;
+  riders--;unloaded++;
+ }else if(rider==handles[0])unloaded++;
+}
 static void object_delete(long ship){deleted++;}
 static boolean biped_fix_position(long unit,long ignored,real_point3d const *spot,real_point3d *final,
  real radius,boolean below,boolean stationary,boolean multiplier){
@@ -206,7 +215,30 @@ static boolean biped_fix_position(long unit,long ignored,real_point3d const *spo
  if(placement_case==2)self.object.position.x=7;
  return TRUE;
 }
+static long object_new_by_name(short name){
+ CHECK(name==shuttle&&created==deleted&&!riders,"overlapping or wrong aircraft");
+ created++;return 0x20000;
+}
+static boolean vehicle_is_human_plane(long ship){return ship==0x20000;}
+enum {_vehicle_seat_desire_not_driver,_vehicle_seat_desire_driver,_vehicle_seat_desire_gunner,_vehicle_seat_desire_passenger,NUMBER_OF_VEHICLE_SEAT_DESIRE_TYPES};
+static boolean unit_seat_filled(long ship,short seat){return seat==2&&riders;}
+#define csstrlen strlen
+#define csstrcpy strcpy
+#define strlwr(s) ((void)0)
+#include "seats.inc"
+#undef strlwr
+#undef csstrcpy
+#undef csstrlen
 #include "children.inc"
+static long board_shuttle(short n){
+ short available[16],count=firefight_drop_seats(&firefight.drop[shuttle-1],shuttle-1,available);
+ if(!count){firefight.spawn_blocked=TRUE;return NONE;}
+ CHECK(n<2&&count==1&&available[0]==2&&!riders,"invalid passenger allocation");
+ units[n].unit.player_index=NONE;
+ units[n].unit.parent_seat_index=available[0];
+ units[n].object.parent_object_index=0x20000;
+ riders++;return handles[n];
+}
 
 static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
 static int multiplayer_ends, coop_ends;
@@ -633,6 +665,28 @@ int main(int argc,char **argv) {
    playing=0;
    CHECK(firefight_drop_update(243)&&!d->phase&&deleted==1,"cleanup missed");
   }
+  return 0;
+ }
+ if(argc==2&&(!strcmp(argv[1],"pelican-shuttle")||!strcmp(argv[1],"spirit-shuttle"))){
+  shuttle=argv[1][0]=='p'?1:2;
+  self.definition_index=1;self.object.up.k=1;
+  firefight.require_airlift=TRUE;
+  firefight.queued=firefight.active_limit=2;
+  firefight.spawn_interval=shuttle==1?0:2;
+  struct firefight_drop *d=&firefight.drop[shuttle-1];
+  for(int tick=0;tick<=511;tick++){
+   if(tick==120||tick==390){playing=0;hover=1;}
+   if(tick==241||tick==511)playing=0;
+   CHECK(firefight_dispatch(tick,firefight.unit_count),"dispatch failed at %d",tick);
+   CHECK(firefight_drop_update(tick),"flight failed at %d",tick);
+   CHECK(firefight.dispatched==(tick<270?1:2)&&firefight.queued+firefight.dispatched==2,
+         "wave quota changed at %d",tick);
+   CHECK(created==(tick<270?1:2)&&deleted==(tick<241?0:tick<511?1:2),"airframe lifetime at %d",tick);
+   CHECK(unloaded==(tick<120?0:tick<390?1:2),"wrong disembark tick %d",tick);
+   if(!tick)CHECK(firefight.next_spawn==(shuttle==1?30:60),"seat retry or configured interval lost");
+  }
+  CHECK(!d->phase&&!riders&&firefight.unit_count==2&&firefight.units[0]==handles[0]&&
+        firefight.units[1]==handles[1],"shuttle roster lost");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"flight")){

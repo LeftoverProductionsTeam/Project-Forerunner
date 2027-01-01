@@ -39,7 +39,7 @@ def generated(fault=None):
         'coop_enemies_firefight_track_spawned_unit', 'coop_enemies_firefight_enemy_damaged',
         'coop_enemies_firefight_enemy_died', 'coop_enemies_firefight_spawn_finished',
         'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_flight_faction', 'firefight_airframe',
-        'firefight_airlift_available', 'firefight_population', 'firefight_spawn_pick', 'firefight_next_origin', 'firefight_apply_source', 'firefight_missing_flight', 'firefight_player_positions', 'firefight_flood_clear', 'firefight_place_biped', 'firefight_drop_tick', 'firefight_drop_update', 'firefight_authored_origin', 'firefight_dispatch'))
+        'firefight_airlift_available', 'firefight_population', 'firefight_spawn_pick', 'firefight_next_origin', 'firefight_apply_source', 'firefight_missing_flight', 'firefight_player_positions', 'firefight_flood_clear', 'firefight_place_biped', 'firefight_drop_seats', 'firefight_drop_tick', 'firefight_drop_update', 'firefight_authored_origin', 'firefight_dispatch'))
     if fault:
         if fault[0] in code:
             code = mutated(code, *fault)
@@ -55,11 +55,12 @@ def generated(fault=None):
              function(read('source/units/units.c'), 'unit_credit_survival_kill')),
             ('director.inc', source[source.index('enum\n{\n\tff_generator_lost'):source.index('static void firefight_update(void)')] + function(source, 'firefight_update')),
             ('under_test.inc', code), ('children.inc', children),
+            ('seats.inc', function(read('source/units/units.c'), 'vehicle_scripting_find_available_seats')),
             ('extra_policy.inc', function(source, 'coop_enemies_on')),
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
 
 
-@pytest.mark.parametrize('case', ['drop', 'reused-final-slot', 'terminal-status', 'objective-round', 'scripted-scaling', 'selection', 'flight', 'flight-stability', 'flight-selection', 'flight-recovery', 'settlement-inbound', 'settlement-flight', 'settlement-rider', 'settlement-stalled', 'region-return', 'mounted', 'flood-placement', 'flood-retry', 'mixed-flood-retry', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
+@pytest.mark.parametrize('case', ['drop', 'reused-final-slot', 'terminal-status', 'objective-round', 'scripted-scaling', 'selection', 'flight', 'pelican-shuttle', 'spirit-shuttle', 'flight-stability', 'flight-selection', 'flight-recovery', 'settlement-inbound', 'settlement-flight', 'settlement-rider', 'settlement-stalled', 'region-return', 'mounted', 'flood-placement', 'flood-retry', 'mixed-flood-retry', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
                                  'stale', 'dead', 'missing', 'switch', 'swarm', 'inactive'])
 def test_pursuit(case):
     status, output = run(build('firefight_pursuit', generated()), case)
