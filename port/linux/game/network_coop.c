@@ -1126,6 +1126,7 @@ static struct
 {
 	long object_index;
 	boolean moved;
+	boolean moving;
 	real position;
 	real power;
 } host_sent_devices[MAXIMUM_OBJECTS_PER_MAP];
@@ -1186,11 +1187,15 @@ static void host_send_device_states(
 			/* (as the map placed it, on every machine) */
 			host_sent_devices[absolute_index].object_index = iterator.index;
 			host_sent_devices[absolute_index].moved = FALSE;
+			host_sent_devices[absolute_index].moving = device->device.position_velocity != 0.f;
 			host_sent_devices[absolute_index].position = device->device.position;
 			host_sent_devices[absolute_index].power = device->device.power;
 			continue;
 		}
-		changed = host_sent_devices[absolute_index].position != device->device.position ||
+		/* Clients tolerate small position errors during motion. Publish the
+		 * stop even when the last integration step already hit the endpoint. */
+		changed = host_sent_devices[absolute_index].moving != (device->device.position_velocity != 0.f) ||
+			host_sent_devices[absolute_index].position != device->device.position ||
 			host_sent_devices[absolute_index].power != device->device.power;
 		if (!changed && !((host_resend.refresh || host_resend.scene_refresh) && host_sent_devices[absolute_index].moved))
 			continue;
@@ -1200,6 +1205,7 @@ static void host_send_device_states(
 		state = &message.states[count++];
 		state->name_index = device->object.name_index;
 		state->moving = (byte)(device->device.position_velocity != 0.0f);
+		host_sent_devices[absolute_index].moving = state->moving;
 		state->pad = 0;
 		state->object_index = iterator.index;
 		state->definition_index = device->definition_index;
@@ -4862,7 +4868,10 @@ boolean network_coop_note_player_structure_bsp(
 	host_player_structure_bsps[player_index] = structure_bsp_index;
 	/* The first input acknowledging the loaded BSP can now receive changes
 	 * that finished while this player was loading. */
-	if (structure_bsp_index != NONE && structure_bsp_index == global_structure_bsp_index_get())
+	/* Independent guests can finish loading a retained BSP without
+	 * changing the host view. Their region was validated on input. */
+	if (structure_bsp_index != NONE &&
+		(structure_bsp_index == global_structure_bsp_index_get() || network_regional_independent_bsp_ready()))
 		host_resend.scene_refresh = TRUE;
 	return TRUE;
 }

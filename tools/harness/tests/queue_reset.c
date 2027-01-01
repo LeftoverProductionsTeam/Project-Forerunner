@@ -213,10 +213,16 @@ static void check_independent_bsp_inputs(void)
  update_server_add_player(first);
  update_server_add_player(second);
  update_server_handle_distributed_input(first,10,0,&held,buttons,2);
+ host_resend.scene_refresh=FALSE;
  update_server_handle_distributed_input(second,10,0,&held,buttons,2);
+ CHECK(!host_resend.scene_refresh,"rejected region triggered scene resend");
  CHECK(network_coop_player_has_structure_bsp(first),"first client lost foreground controls");
  CHECK(!network_coop_player_has_structure_bsp(second),"second client's claim overrode host region");
  update_server_handle_distributed_input(second,11,4,&held,buttons,2);
+ CHECK(host_resend.scene_refresh,"retained guest region missed first scene resend");
+ host_resend.scene_refresh=FALSE;
+ update_server_handle_distributed_input(second,11,4,&held,buttons,2);
+ CHECK(!host_resend.scene_refresh,"duplicate region input triggered a resend");
  CHECK(network_coop_player_has_structure_bsp(second),"client could not acknowledge its retained region");
  CHECK(!update_server_prediction_matches_structure_bsp(second,10),"old-region prediction survived acknowledgment");
  CHECK(network_coop_player_has_structure_bsp(first),"one acknowledgment changed the other client");

@@ -4015,6 +4015,16 @@ int main(int argc,char **argv)
         host_resend.scene_refresh=TRUE;
         host_send_device_states(TRUE,FALSE);
         CHECK(device_sends==2&&last_device.position==1.f,"restored door not refreshed");
+        host_resend.scene_refresh=FALSE;
+        door->device.position=.48f;
+        door->device.position_velocity=.02f;
+        host_send_device_states(FALSE,FALSE);
+        CHECK(device_sends==3&&last_device.moving,"motion not replicated");
+        door->device.position_velocity=0.f;
+        host_send_device_states(FALSE,FALSE);
+        host_send_device_states(FALSE,FALSE);
+        CHECK(device_sends==4&&!last_device.moving&&last_device.position==.48f,
+              "final stationary correction lost or repeated");
         return 0;
     }
     if(!strcmp(name,"campaign-scene-edit"))
