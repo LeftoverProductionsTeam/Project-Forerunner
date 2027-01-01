@@ -6846,13 +6846,16 @@ void extraction_medical_control(long player_index, struct player_action *action)
 	unsigned long combat = FLAG(_unit_control_weapon_primary_trigger_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit) |
 		FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_use_equipment_bit) | FLAG(_unit_control_weapon_reload_bit) |
 		FLAG(_unit_control_user_animation1_bit);
-	if (!player || !action || player->unit_index == NONE) return;
+	if (!player || player->quit_out_of_game || !action || player->unit_index == NONE) return;
+	if (!medical_enabled && !medical_received) return;
+	unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
+	if (!unit || unit->unit.player_index != player_index) return;
 	if (extraction_medical_incapacitated(player->unit_index))
 	{
 		action->control_flags = FLAG(_unit_control_crouch_modifier_bit);
 		action->throttle.i = action->throttle.j = action->primary_trigger = 0.f;
 		action->desired_zoom_level = NONE;
-		action->desired_weapon_index = unit_get(player->unit_index)->unit.current_weapon_index;
+		action->desired_weapon_index = unit->unit.current_weapon_index;
 		return;
 	}
 	/* The native queue latches Action to its first tick. Its unlatched
@@ -6862,7 +6865,6 @@ void extraction_medical_control(long player_index, struct player_action *action)
 		(action->control_flags & combat) || action->primary_trigger > 0.f) return;
 	slot = extraction_medical_slot(player->unit_index);
 	if (slot == NONE || now - medical_players[slot].last_damage < 2 * TICKS_PER_SECOND) return;
-	unit = unit_get(player->unit_index);
 	if (TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || extraction_unit_pending_death(unit) ||
 		!unit_controllable(player->unit_index) ||
 		unit_is_busy(player->unit_index) || (action->desired_weapon_index != NONE &&
@@ -6907,11 +6909,11 @@ void extraction_medical_control(long player_index, struct player_action *action)
 		medical_players[target].progress = 0;
 		platform_log("medical: player %ld begins biofoam for player %ld", slot, target);
 	}
-	if (medical_players[target].last_control == now) return;
-	medical_players[target].last_control = now;
 	/* Held Action also generates the native weapon-swap gesture. Consume
 	 * it with treatment; a separate weapon selection above still cancels. */
 	action->control_flags = 0; action->throttle.i = action->throttle.j = action->primary_trigger = 0.f;
+	if (medical_players[target].last_control == now) return;
+	medical_players[target].last_control = now;
 	medical_players[target].progress++;
 	if (medical_players[target].progress % TICKS_PER_SECOND == 0 &&
 		medical_players[target].progress < medical_seconds * TICKS_PER_SECOND)
@@ -6979,7 +6981,8 @@ static void extraction_medical_update(void)
 			long healer_slot = healer ? extraction_medical_slot(healer->unit_index) : NONE;
 			/* Resolve after damage/physics: a hit or displacement on the final
 			 * treatment tick must cancel, not heal first and hide the interruption. */
-			if (!healer || healer_slot == NONE || healer->unit_index != medical_players[index].healer_unit ||
+			if (!healer || healer_slot == NONE || medical_players[healer_slot].player != medical_players[index].healer ||
+				healer->unit_index != medical_players[index].healer_unit ||
 				medical_players[index].last_control != now ||
 				now - medical_players[index].last_damage < 2 * TICKS_PER_SECOND ||
 				now - medical_players[healer_slot].last_damage < 2 * TICKS_PER_SECOND ||

@@ -5252,6 +5252,20 @@ int main(int argc,char **argv)
     memset(&action,0,sizeof(action));action.control_flags=FLAG(_unit_control_swap_weapons_bit);
     extraction_medical_control(player_handles[0],&action);
     CHECK(medical_players[2].progress==1,"duplicate native control advanced treatment twice in one tick");
+    CHECK(!action.control_flags,"duplicate treatment input leaked a weapon swap");
+    tick++;
+    players[3].unit_index=unit_handles[0];
+    action.control_flags=FLAG(_unit_control_swap_weapons_bit);
+    extraction_medical_control(player_handles[3],&action);
+    CHECK(!medical_players[1].progress,"stale healer started treatment with someone else's body");
+    players[3].unit_index=unit_handles[3];
+    medical_players[2].progress=149;
+    action.control_flags=FLAG(_unit_control_swap_weapons_bit);
+    extraction_medical_control(player_handles[0],&action);
+    CHECK(medical_players[2].progress==150,"final tick not queued");
+    players[3].unit_index=unit_handles[0];units[0].unit.player_index=player_handles[3];
+    extraction_update();
+    CHECK(!medical_players[2].progress && medical_players[2].downed,"reassigned healer completed prior owner's rescue");
    }
   } else if(!strcmp(case_name,"medical-pending-lethal")) {
    short flags[]={_object_die_act_of_god_bit,_object_die_act_of_god_silent_bit,_object_die_act_of_god_no_statistics_bit};
