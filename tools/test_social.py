@@ -110,3 +110,128 @@ def test_guide_party_actions_are_sent():
         sent |= set(pair)
     assert sent, "no party_act calls found in guide.c"
     assert sent <= taken, f"guide.c sends party actions social.c refuses: {sorted(sent - taken)}"
+
+
+def matchmaking_fixture():
+    """Use the actual Guide actions against a deterministic browser and client."""
+    source = (ROOT / "port/linux/game/guide.c").read_text()
+
+    def section(first, last):
+        start = source.index(first)
+        return source[start:source.index(last, start)]
+
+    return r"""
+#include <assert.h>
+#include <string.h>
+#include "social.h"
+typedef int boolean;
+enum { TRUE = 1, FALSE = 0, BROWSER_SOCIAL_BUSY, BROWSER_SOCIAL_REFUSED };
+struct browser_social_result { int state; char message[80]; };
+static struct { int party_kept, row[32]; char name[48]; } guide;
+static int state, closed, reached, failed, response, requests;
+static unsigned long now;
+static const char *expected, *code;
+static struct social_match service;
+static int browser_match_get(struct social_match *m, int *serial) {
+    *m = service; *serial = state; return 1;
+}
+static void browser_match_result(struct browser_social_result *r) { r->state = response; }
+static void browser_match_set_has(const char *has) { assert(!strcmp(has,"xbox")); }
+static void browser_match_list_now(void) { requests++; }
+static void party_message_set(const char *text) { (void)text; }
+static unsigned long system_milliseconds(void) { return now; }
+static void guide_close(void) { closed++; }
+static int p2p_joined_invite(char *invite, int size) {
+    social_copy_text(invite, size, code); return 1;
+}
+static int browser_match_act(const char *action, const char *value, int n, const char *name) {
+    assert(expected && !strcmp(expected,action) && n == 1 && name == guide.name);
+    if (!strcmp(action,"search")) assert(!strcmp(value,"ffa"));
+    if (!strcmp(action,"joined") || !strcmp(action,"failed")) assert(!strcmp(value,"game"));
+    expected = NULL;
+    return 1;
+}
+""" + section("enum\n{\n\t_party_item_member", "struct guide_target") + section(
+        "static struct\n{\n\tstruct social_match data;", "static short party_actions("
+    ) + r"""
+boolean browser_screen_join_match(const struct social_match *m) { return m == &hopper.data; }
+boolean network_game_client_match_reached(void) { return reached; }
+int p2p_join_failure(void) { return failed; }
+static void activate(short action) {
+    struct party_item item = {_party_item_action, action};
+    switch (item.index) {
+""" + section("case _party_action_match:\n", "case _party_action_start:\n") + r"""
+    }
+}
+int main(void) {
+    match_update();
+    assert(!requests);
+    service.playlist_count = 3;
+    strcpy(service.playlists[0].id,"ceonly");
+    service.playlists[0].need_count = 1;
+    strcpy(service.playlists[0].needs[0],"ce");
+    strcpy(service.playlists[1].id,"team");
+    strcpy(service.playlists[2].id,"ffa");
+    activate(_party_action_match);
+    match_update();
+    assert(requests == 1 && !strcmp(hopper.selected,"team"));
+    activate(_party_action_next_playlist);
+    expected = "search";
+    activate(_party_action_search);
+    assert(!expected && hopper.busy);
+    activate(_party_action_search);
+    service.state = SOCIAL_MATCH_SEARCHING;
+    state++;
+    match_update();
+    expected = "cancel";
+    activate(_party_action_cancel_search);
+    assert(!expected);
+    service.state = SOCIAL_MATCH_IDLE;
+    state++;
+    match_update();
+    expected = "search";
+    activate(_party_action_search);
+    assert(!expected);
+    service.state = SOCIAL_MATCH_FOUND;
+    strcpy(service.match,"game");
+    strcpy(service.join,"halo://join/abc");
+    state++;
+    match_update();
+    activate(_party_action_join_match);
+    assert(closed == 1);
+    reached = 1;
+    code = "wrong";
+    match_update();
+    assert(hopper.joining[0]);
+    code = "abc";
+    expected = "joined";
+    match_update();
+    assert(!expected && !hopper.joining[0]);
+    match_update();
+    activate(_party_action_join_match);
+    reached = 0;
+    failed = 1;
+    now = SOCIAL_MATCH_JOIN_SETTLE - 1;
+    match_update();
+    assert(hopper.joining[0]);
+    now++;
+    expected = "failed";
+    match_update();
+    assert(!expected && !hopper.joining[0]);
+    return 0;
+}
+"""
+
+
+def test_guide_matchmaking(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    src = ROOT / "port/linux/src"
+    fixture = tmp_path / "guide_match.c"
+    fixture.write_text(matchmaking_fixture(), encoding="utf-8")
+    binary = tmp_path / "guide_match"
+    subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(src),
+                    str(fixture), str(src / "social.c"), str(src / "discord_activity.c"),
+                    str(src / "delta_profile.c"), "-DHALO_GAME_BROWSER", "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)

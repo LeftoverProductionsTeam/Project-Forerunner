@@ -4789,6 +4789,15 @@ long network_game_client_join_invite_host(char const *invite)
 }
 
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_GUIDE)
+boolean network_game_client_match_reached(void)
+{
+	struct network_game_client *client = global_network_game_client_get();
+	return client && !global_network_game_server_get() && client->connection &&
+		(client->state == _network_game_client_state_pregame ||
+		 client->state == _network_game_client_state_ingame ||
+		 client->state == _network_game_client_state_postgame);
+}
+
 long network_game_client_join_match_host(char const *invite, unsigned char const *ticket)
 {
 	return ticket ? join_resolved_invite(invite, ticket) : -1;

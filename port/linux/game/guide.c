@@ -118,6 +118,7 @@ DELTA counts what waits ("DELTA 2": invites and requests).
 #endif
 #include "halo_ui_pointer.h"
 #include "halo_join_reasons.h"
+#include "halo_map_families.h"
 #include "halo_profile_screen.h"
 #include "chat.h"
 #include "voice_game.h"
@@ -467,6 +468,13 @@ enum
 	_party_action_leave,
 	_party_action_start,
 	_party_action_join_code,
+	_party_action_match,
+	_party_action_next_playlist,
+	_party_action_search,
+	_party_action_cancel_search,
+	_party_action_join_match,
+	_party_action_refresh,
+	_party_action_back,
 	/* the leader's on a member */
 	_party_action_make_leader,
 	_party_action_kick,
@@ -690,6 +698,7 @@ static struct social_state friends_fresh;
 
 static boolean party_act(char const *action, char const *value);
 static void party_update(void);
+static void match_update(void);
 static void party_where(void);
 static boolean party_has_leader(void);
 static void party_link_offer(void);
@@ -1952,6 +1961,7 @@ static void friends_update(void)
 		party_link_offer();
 	}
 	party_update();
+	match_update();
 	if (debug_sample())
 	{
 		guide.friends_status = BROWSER_SOCIAL_LOADED;
@@ -2341,6 +2351,101 @@ static void party_invite_answer(struct browser_social_result const *result)
 }
 
 /* the party's own buttons, in the order they show */
+/* CE adaptation of Milenko and ChupathingyCE's Guide matchmaking,
+ * a2010d3263ce (GPL-3.0). Keep the party input and focus machinery. */
+static struct
+{
+	struct social_match data;
+	int serial, started, open, known, busy, reached;
+	char has[SOCIAL_MATCH_HAS_SIZE], selected[SOCIAL_MATCH_ID_SIZE];
+	char joining[SOCIAL_MATCH_ID_SIZE], invite[SOCIAL_PARTY_LINK_SIZE];
+	unsigned long since;
+} hopper;
+
+boolean browser_screen_join_match(const struct social_match *match);
+boolean network_game_client_match_reached(void);
+int p2p_join_failure(void);
+
+static void match_list_open(void)
+{
+#ifdef HALO_CUSTOM_EDITION
+	static const char *const maps[] = {
+		"dangercanyon", "deathisland", "gephyrophobia", "icefields", "infinity", "timberland"
+	};
+	char path[512];
+	int i;
+	boolean all = map_family_resources_ready(NULL, 0);
+	for (i = 0; all && i < (int)NUMBEROF(maps); i++)
+		all = map_family_find(_map_family_custom_edition, maps[i], path, sizeof(path));
+	social_copy_text(hopper.has, sizeof(hopper.has), all ? "xbox,ce" : "xbox");
+#else
+	social_copy_text(hopper.has, sizeof(hopper.has), "xbox");
+#endif
+	browser_match_set_has(hopper.has);
+	browser_match_list_now();
+	hopper.serial = -1;
+	hopper.started = hopper.open = TRUE;
+	guide.party_kept = FALSE;
+	guide.row[SOCIAL_SECTION_PARTY] = 0;
+}
+
+static void next_playlist(void)
+{
+	int i, start = -1, n = hopper.data.playlist_count;
+	for (i = 0; i < n; i++)
+		if (!strcmp(hopper.selected, hopper.data.playlists[i].id))
+			start = i;
+	hopper.selected[0] = 0;
+	for (i = 1; i <= n; i++)
+	{
+		const struct social_match_playlist *p = &hopper.data.playlists[(start + i) % n];
+		if (p->id[0] && social_match_playable(p, hopper.has))
+		{
+			social_copy_text(hopper.selected, sizeof(hopper.selected), p->id);
+			break;
+		}
+	}
+}
+
+static void match_update(void)
+{
+	struct browser_social_result result;
+	int old = hopper.serial;
+	if (!hopper.started)
+		return;
+	hopper.known = browser_match_get(&hopper.data, &hopper.serial);
+	if (old != hopper.serial)
+	{
+		const struct social_match_playlist *p = social_match_playlist(&hopper.data, hopper.selected);
+		if (!p || !social_match_playable(p, hopper.has))
+			next_playlist();
+		if (old != hopper.serial && hopper.data.state == SOCIAL_MATCH_NO_GAME)
+			party_message_set("No game available.");
+	}
+	if (hopper.busy)
+	{
+		browser_match_result(&result);
+		hopper.busy = result.state == BROWSER_SOCIAL_BUSY;
+		if (result.state == BROWSER_SOCIAL_REFUSED)
+			party_message_set(result.message);
+	}
+	if (hopper.joining[0])
+	{
+		char invite[160];
+		unsigned long elapsed = system_milliseconds() - hopper.since;
+		if (network_game_client_match_reached() && p2p_joined_invite(invite, sizeof(invite)) &&
+			!strcmp(hopper.invite, invite))
+			hopper.reached = TRUE;
+		if (hopper.reached || elapsed >= SOCIAL_MATCH_JOIN_TIME || (elapsed >= SOCIAL_MATCH_JOIN_SETTLE && p2p_join_failure()))
+		{
+			if (hopper.known && !browser_match_act(hopper.reached ? "joined" : "failed", hopper.joining, 1, guide.name))
+				return;
+			hopper.joining[0] = hopper.invite[0] = 0;
+			hopper.busy = hopper.known;
+		}
+	}
+}
+
 static short party_actions(short *actions)
 {
 	short count = 0;
@@ -2406,7 +2511,35 @@ static short party_items(struct party_item *items)
 
 	if (party_offline())
 		return 0;
+	if (hopper.open && main_menu_is_active())
+	{
+		action_count = 0;
+		if (hopper.data.state == SOCIAL_MATCH_FOUND || hopper.data.state == SOCIAL_MATCH_SEARCHING)
+		{
+			if (hopper.data.state == SOCIAL_MATCH_FOUND)
+				actions[action_count++] = _party_action_join_match;
+			actions[action_count++] = _party_action_cancel_search;
+		}
+		else
+		{
+			if (hopper.known && hopper.selected[0] && (!guide.party.has || guide.party.leader))
+			{
+				actions[action_count++] = _party_action_next_playlist;
+				actions[action_count++] = _party_action_search;
+			}
+			actions[action_count++] = _party_action_refresh;
+		}
+		actions[action_count++] = _party_action_back;
+		for (index = 0; index < action_count; index++)
+		{
+			items[index].kind = _party_item_action;
+			items[index].index = actions[index];
+		}
+		return action_count;
+	}
 	action_count = party_actions(actions);
+	if (main_menu_is_active() && (!guide.party.has || guide.party_member == NONE))
+		actions[action_count++] = _party_action_match;
 
 	if (guide.party.has)
 	{
@@ -2566,6 +2699,13 @@ static char const *party_action_label(short action)
 	case _party_action_new_code: return "NEW PARTY CODE";
 	case _party_action_follow: return "FOLLOW LEADER";
 	case _party_action_leave: return guide.party_armed == _party_action_leave ? "CONFIRM LEAVE" : "LEAVE PARTY";
+	case _party_action_match: return "MATCHMAKING";
+	case _party_action_next_playlist: return "NEXT PLAYLIST";
+	case _party_action_search: return "FIND GAME";
+	case _party_action_cancel_search: return "CANCEL SEARCH";
+	case _party_action_join_match: return "JOIN MATCH";
+	case _party_action_refresh: return "REFRESH PLAYLISTS";
+	case _party_action_back: return "BACK TO PARTY";
 	case _party_action_start: return "START A PARTY";
 	case _party_action_join_code: return "JOIN WITH A CODE";
 	case _party_action_make_leader: return party_has_leader() ? "MAKE LEADER" : "CHOOSE AS LEADER";
@@ -2716,6 +2856,40 @@ static void party_activate(void)
 			guide.party_armed = _party_action_leave;
 		else
 			party_act("leave", "");
+		break;
+	case _party_action_match:
+	case _party_action_refresh:
+		match_list_open();
+		break;
+	case _party_action_back:
+		hopper.open = FALSE;
+		guide.party_kept = FALSE;
+		guide.row[SOCIAL_SECTION_PARTY] = 0;
+		break;
+	case _party_action_next_playlist:
+		next_playlist();
+		break;
+	case _party_action_search:
+	case _party_action_cancel_search:
+		if (!hopper.busy && !hopper.joining[0])
+		{
+			boolean search = item.index == _party_action_search;
+			hopper.busy = browser_match_act(search ? "search" : "cancel", search ? hopper.selected : "", 1, guide.name);
+			if (!hopper.busy)
+				party_message_set("Matchmaking unavailable.");
+		}
+		break;
+	case _party_action_join_match:
+		if (!hopper.busy && !hopper.joining[0] && browser_screen_join_match(&hopper.data))
+		{
+			social_copy_text(hopper.joining, sizeof(hopper.joining), hopper.data.match);
+			social_copy_text(hopper.invite, sizeof(hopper.invite), hopper.data.join + 12);
+			hopper.reached = FALSE;
+			hopper.since = system_milliseconds();
+			guide_close();
+		}
+		else
+			party_message_set("Match unavailable.");
 		break;
 	case _party_action_start:
 		party_act("create", "");
@@ -3439,6 +3613,7 @@ static void section_go(short section)
 	guide.party_member = NONE;
 	guide.party_armed = NONE;
 	guide.code_entry = FALSE;
+	hopper.open = FALSE;
 	/* (a report left half-made is dropped) */
 	while (report_player_step() != _report_step_none)
 		report_player_back();
@@ -4500,7 +4675,29 @@ static void render_party(void)
 	if (chosen >= count)
 		chosen = guide.row[SOCIAL_SECTION_PARTY] = (short)MAX(0, count - 1);
 	/* (the list: the members, or the party invites) */
-	if (guide.party.has)
+	if (hopper.open)
+	{
+		const struct social_match_playlist *p = social_match_playlist(&hopper.data,
+			(hopper.data.state == SOCIAL_MATCH_SEARCHING || hopper.data.state == SOCIAL_MATCH_FOUND) &&
+			hopper.data.playlist[0] ? hopper.data.playlist : hopper.selected);
+		const char *status = hopper.busy ? "Sending..." : !hopper.known ?
+			(hopper.serial ? "Playlists unavailable" : "Loading playlists...") :
+			hopper.data.state == SOCIAL_MATCH_FOUND ? "Game found" :
+			hopper.data.state == SOCIAL_MATCH_SEARCHING ? "Searching..." :
+			guide.party.has && !guide.party.leader ? "Waiting for party leader" :
+			!p ? "No compatible playlists" : "Choose a playlist";
+		ui_style_text(UI_TEXT_HEADING, CONTENT_LEFT, y, UI_ALIGN_LEFT, "MATCHMAKING");
+		ui_style_text(UI_TEXT_LINE, CONTENT_LEFT, y + 24, UI_ALIGN_LEFT, status);
+		if (p)
+		{
+			party_row_line(CONTENT_LEFT, y + 48, CONTENT_LEFT + LIST_WIDTH, p->name[0] ? p->name : p->id, "");
+			snprintf(text, sizeof(text), "%d searching, %d playing", p->searching, p->playing);
+			ui_style_text(UI_TEXT_LABEL, CONTENT_LEFT, y + 80, UI_ALIGN_LEFT, text);
+		}
+		if (hopper.data.state == SOCIAL_MATCH_FOUND)
+			party_row_line(CONTENT_LEFT, y + 100, CONTENT_LEFT + LIST_WIDTH, hopper.data.map, "");
+	}
+	else if (guide.party.has)
 	{
 		snprintf(text, sizeof(text), "YOUR PARTY (%d OF %d)", guide.party.member_count, guide.party.largest);
 		ui_style_text(UI_TEXT_HEADING, CONTENT_LEFT, y, UI_ALIGN_LEFT, text);
@@ -4549,7 +4746,7 @@ static void render_party(void)
 		y += PARTY_ROW_HEIGHT + PARTY_ROW_GAP;
 	}
 	/* (the open slots, and the code that lets players in) */
-	if (guide.party.has && guide.party.member_count < guide.party.largest)
+	if (!hopper.open && guide.party.has && guide.party.member_count < guide.party.largest)
 	{
 		int open = guide.party.largest - guide.party.member_count;
 
@@ -4562,7 +4759,7 @@ static void render_party(void)
 		ui_style_text(UI_TEXT_LABEL, CONTENT_LEFT + 12, y + (PARTY_SLOTS_HEIGHT - ui_style_text_size(UI_TEXT_LABEL)) * 0.5f,
 			UI_ALIGN_LEFT, text);
 	}
-	else if (!any_list && !guide.party.has)
+	else if (!hopper.open && !any_list && !guide.party.has)
 	{
 		ui_style_text(UI_TEXT_LINE, CONTENT_LEFT + LIST_WIDTH * 0.5f, (BODY_Y + BODY_BOTTOM) * 0.5f - 6, UI_ALIGN_CENTER,
 			"Not in a party");
@@ -5224,6 +5421,7 @@ void guide_close(void)
 	if (!guide.open)
 		return;
 	guide.open = FALSE;
+	hopper.open = FALSE;
 	guide.about = FALSE;
 	guide.target_count = 0;
 	if (guide_logs_modal())
@@ -5603,6 +5801,12 @@ static void handle_pressed(unsigned int pressed)
 		{
 			guide.recent_options = FALSE;
 			guide.recent_armed = NONE;
+		}
+		else if (guide.section == SOCIAL_SECTION_PARTY && hopper.open)
+		{
+			hopper.open = FALSE;
+			guide.party_kept = FALSE;
+			guide.row[SOCIAL_SECTION_PARTY] = 0;
 		}
 		else if (guide.section == SOCIAL_SECTION_PARTY && (guide.party_member != NONE || guide.party_armed != NONE))
 		{
