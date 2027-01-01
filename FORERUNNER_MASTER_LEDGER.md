@@ -3,6 +3,12 @@
 [Project Contamination](CONTAMINATION.md) is supplementary. Its experimental
 results are excluded from the master completion counters.
 
+## Active checkpoint
+
+Base 6fc5d2b08e, installed CE 63b903a0. Survival full-stash regression reproduced before change. Capacity guard edited locally. Next run survival-full-bank, survival-full-grenades, survival-win and transport-stash-space after Spark releases its desktop-playtest lease (owner 4796 absent). Installed acceptance pending.
+
+Storage snapshot 9,938,976,677 / 10,000,000,000 bytes including 2,606,278,446 managed build bytes. Required incremental reserve 4,294,967,296 leaves a 4,233,943,973 byte shortfall. Even Latest and Previous alone exceed admission by 191,511,083 bytes with reserve. Ninja can regenerate hud_hires_assets.c (58,441,355 bytes) and its object (15,489,404). Matching large binary pairs were toolchain dependencies. Retain caches and sealed evidence. Reassess only on material change.
+
 ## Survival disconnect during storage failure
 
 Native survival-refund-disconnect and survival-issued-disconnect passed with writes unavailable through disconnect. Both released the account and lobby. On a fresh inventory after recovery the failed issue restored the same weapon once with seven rounds, while confirmed deployed gear stayed lost. Fixture storage and players only. Guarded compile 2.41 s, peak commit 131.7 MiB, temporary output removed. Live authenticated reconnect remains open.
