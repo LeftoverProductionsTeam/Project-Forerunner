@@ -1931,10 +1931,24 @@ static void distributed_note_sight(
 
 struct damage_bsp_visit
 {
-	long start;
+	long start, unit_index;
 	short index;
 };
 static struct damage_bsp_visit damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];
+
+static void distributed_note_damage_visit(short player_index, long unit_index, short bsp, long time)
+{
+	struct damage_bsp_visit *visit = &damage_bsp_visits[player_index];
+	/* Respawn and roster repair can replace a body between samples in
+	 * the same region. Never reuse the prior body's aim or muzzle. */
+	if (visit->index != bsp || visit->unit_index != unit_index)
+	{
+		visit->unit_index = unit_index;
+		visit->index = bsp;
+		visit->start = time;
+		damage_fire_origins[player_index].time = NONE;
+	}
+}
 
 static boolean distributed_player_damage_sample_matches_bsp(short player_index, short sample_bsp, long time)
 {
@@ -1964,12 +1978,8 @@ static void distributed_note_targets(
 		if (independent && unit_index == NONE)
 			bsp = NONE;
 		tick->player_bsps[player_index] = bsp;
-		if (independent && damage_bsp_visits[player_index].index != bsp)
-		{
-			damage_bsp_visits[player_index].index = bsp;
-			damage_bsp_visits[player_index].start = tick->time;
-			damage_fire_origins[player_index].time = NONE;
-		}
+		if (independent)
+			distributed_note_damage_visit(player_index, unit_index, bsp, tick->time);
 		tick->objects[player_index][0].object_index = unit_index;
 		tick->objects[player_index][1].object_index = unit_index != NONE ?
 			object_get(unit_index)->object.parent_object_index : NONE;
@@ -3850,6 +3860,8 @@ static void network_damage_clear_spatial_history(
 	{
 		damage_bsp_visits[player_index].index = NONE;
 		damage_bsp_visits[player_index].start = NONE;
+		damage_bsp_visits[player_index].unit_index = NONE;
+		damage_fire_origins[player_index].time = NONE;
 		for (index = 0; index < PLAYER_TRAIL_POINTS; index++)
 			damage_trails[player_index][index].time = NONE;
 	}

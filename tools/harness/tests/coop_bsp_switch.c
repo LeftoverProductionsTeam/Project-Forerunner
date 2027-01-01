@@ -3799,8 +3799,9 @@ int main(int argc,char **argv)
         previous->player_bsps[0]=current->player_bsps[0]=destination;
         previous->player_bsps[1]=current->player_bsps[1]=old;
         previous->sight[0].count=previous->sight[1].count=current->sight[0].count=1;
-        damage_bsp_visits[0]=(struct damage_bsp_visit){120,destination};
-        damage_bsp_visits[1]=(struct damage_bsp_visit){100,old};
+        damage_bsp_visits[0].index=damage_bsp_visits[1].index=NONE;
+        distributed_note_damage_visit(0,units[0],destination,120);
+        distributed_note_damage_visit(1,units[1],old,100);
         distributed_machine_sent_bsp[7]=bsp_player_regions[0]=destination;
         distributed_machine_sent_bsp[8]=bsp_player_regions[1]=old;
         distributed_machine_bsp_start[7]=120;
@@ -3813,6 +3814,18 @@ int main(int argc,char **argv)
               distributed_hit_report_matches_structure_bsp(7,0,121)&&
               distributed_hit_report_matches_structure_bsp(8,1,111),
               "combat report used the wrong region boundary");
+        /* A body replacement between host ticks need not pass through a
+         * dead sample. The same datum slot with a new salt is a new body. */
+        damage_fire_origins[0].time=damage_fire_origins[1].time=121;
+        distributed_note_damage_visit(0,units[0],destination,121);
+        CHECK(distributed_sight_at(0,121)&&damage_fire_origins[0].time==121,"stable body lost history");
+        ticks=122;
+        distributed_note_damage_visit(0,units[0]^0x10000,destination,122);
+        CHECK(!distributed_sight_at(0,121)&&damage_fire_origins[0].time==NONE,
+              "same-region replacement inherited sight or muzzle offset");
+        CHECK(distributed_sight_at(1,111)&&damage_fire_origins[1].time==121,"replacement reset another shooter");
+        CHECK(!distributed_player_damage_sample_matches_bsp(0,destination,122)&&
+              distributed_player_damage_sample_matches_bsp(0,destination,123),"wrong replacement boundary");
         bsp_acknowledged[0]=FALSE;
         CHECK(!distributed_hit_report_matches_structure_bsp(7,0,121),
               "combat report passed before the client acknowledged the handoff");

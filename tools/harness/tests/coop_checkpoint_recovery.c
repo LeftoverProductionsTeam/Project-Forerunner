@@ -404,7 +404,7 @@ static boolean distributed_machine_replication_bsp_matches(long machine,short bs
     (void)machine;(void)bsp;CHECK(0,"regional snapshot outside fixture");return FALSE;
 }
 static struct {long count;boolean refresh;long refresh_cursor;} objects_host_regional[2];
-static struct {long start;short index;} damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];
+static struct {long start,unit_index;short index;} damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];
 static void distributed_host_update_objects(boolean broadcast);
 static void distributed_change_from_object(long index,struct distributed_object_change *change) {
     struct object_datum *object=object_get(index);
@@ -1024,6 +1024,7 @@ static int exercise(char const *name) {
         object_get(projectile)->object.type=_object_type_projectile;attach_child(projectile,child);
         damage_report_count=damage_event_count=1;damage_reports[0].object_index=child;
         damage_history[0].time=now;damage_players[0].definition_indices[0]=weapon;
+        damage_bsp_visits[0].unit_index=index;damage_fire_origins[0].time=now;
         prediction_resets=checkpoint_prediction_resets;
         deleted_before=deleted;finish_snapshot();
         CHECK(!object_try_and_get(projectile)&&!object_try_and_get(child)&&deleted==deleted_before+2,
@@ -1035,6 +1036,7 @@ static int exercise(char const *name) {
             corpse->unit.grenade_counts[0]==2&&object_get(weapon)->weapon.magazines[0].rounds_loaded==11,
             "restored inventory is not reset by final producer cleanup");
         CHECK(!damage_report_count&&!damage_event_count&&!damage_dealing_report&&damage_history[0].time==NONE&&
+            damage_bsp_visits[0].unit_index==NONE&&damage_fire_origins[0].time==NONE&&
             damage_players[0].definition_indices[0]==NONE&&checkpoint_prediction_resets==prediction_resets+1,
             "first marker clears partial-world damage and prediction histories");
         network_damage_client_tick();CHECK(!hit_reports_sent,"partial-world queued hit is never sent after marker");

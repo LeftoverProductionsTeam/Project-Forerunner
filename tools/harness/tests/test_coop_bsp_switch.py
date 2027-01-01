@@ -227,6 +227,8 @@ def generated(fault=None):
          'static struct damage_history_tick damage_history[TARGET_HISTORY_TICKS];\n' +
          'static struct damage_trail_point damage_trails[MAXIMUM_TRACKED_PLAYERS][PLAYER_TRAIL_POINTS];\n' +
          'static struct damage_bsp_visit damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];\n' +
+         'static struct {long time;} damage_fire_origins[MAXIMUM_TRACKED_PLAYERS];\n' +
+         function(damage, 'distributed_note_damage_visit') + '\n' +
          function(damage, 'distributed_player_damage_sample_matches_bsp') + '\n' +
          function(damage, 'distributed_sight_at')),
         ('bsp_actor_controls.inc', '\n'.join(function(read('port/linux/game/network_actors.c'), name)
