@@ -208,7 +208,9 @@ def server_configure_inputs() -> List[Path]:
     """Files whose change must re-run configure.py."""
     if not PORT_CONFIG.is_file():
         return [Path(__file__)]
-    return [Path(__file__), SERVER_PLATFORM_DIR, SERVER_WEBUI_DIR, Path("tools/embed_webui.py"),
+    # Windows, LP64 and ILP32 discover the director units by glob. Refresh
+    # cached link inputs when a server source is added or removed.
+    return [Path(__file__), SERVER_DIR / "src", SERVER_PLATFORM_DIR, SERVER_WEBUI_DIR, Path("tools/embed_webui.py"),
             *lp64_configure_inputs(), *hud_configure_inputs()]
 
 

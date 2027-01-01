@@ -1381,6 +1381,15 @@ def test_full_server_link_status(tmp_path):
                                      "score": -2147483647, "moderator_key_verified": False}
 
 
+def test_incremental_director_discovery(monkeypatch):
+    """A new director unit must invalidate a cached Ninja graph before linking."""
+    from tools.server_build import server_configure_inputs
+
+    monkeypatch.chdir(ROOT)
+    inputs = {path.resolve() for path in server_configure_inputs()}
+    assert (ROOT / "server/src").resolve() in inputs
+
+
 def test_native_match_admission(tmp_path):
     cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
     if not cc:
