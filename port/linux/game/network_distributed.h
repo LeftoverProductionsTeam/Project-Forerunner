@@ -495,7 +495,7 @@ word network_chat_config_entry_size(void);
 
 void network_actors_new_game(void);
 void network_actors_host_reverted(void);
-void network_actors_client_ready(long machine);
+void network_actors_send_baseline(long machine, long const *arrivals, long arrival_count);
 void network_actors_note_state_change(long unit_index);
 /* Opt-in native test readback of actual tracked units and remembered corpses. */
 void network_actors_log_units(void);

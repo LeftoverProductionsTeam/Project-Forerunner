@@ -329,6 +329,7 @@ static struct host_actor { long unit_index; int noted,state_change_sends,damage_
 static struct unit_datum { struct {long parent_object_index; int vitality;} object;
  struct {short parent_seat_index; long actor_index,swarm_actor_index;} unit; } body;
 #define unit_get(i) (&body)
+#define unit_try_and_get(i) ((i)==NONE ? NULL : &body)
 struct distributed_actor_state { long unit_index,impulse,speech_sound,user_animation_graph,control_flags,body_vitality,primary_trigger; };
 struct distributed_actor_state_message { long header; struct distributed_actor_state states[2]; };
 static int host_actor_count, client_actor_count, logged_actor_count, received[2], dropped;
@@ -381,7 +382,7 @@ static void distributed_send_to_machine(long m,void *ptr,byte type,short count,w
 }
 """
     for name in ("host_send_damage", "network_actors_new_game", "actor_idle_control", "network_actors_note_state_change",
-                 "actor_send_batch", "network_actors_client_ready",
+                 "actor_send_batch", "network_actors_send_baseline",
                  "network_actors_note_seat_transition", "network_actors_host_reverted", "network_actors_host_tick"):
         code += "\n" + function(source, name)
     return code
@@ -393,18 +394,25 @@ int main(void){
     body.object.parent_object_index=NONE;
     body.object.vitality=7;
     persistent_fire=1;
-    network_actors_client_ready(0);
+    network_actors_send_baseline(0,NULL,0);
     assert(received[0]==14 && !received[1] && baseline_vitality==7 && !host_actor_count);
     body.object.vitality=5;
-    network_actors_client_ready(1);
+    network_actors_send_baseline(1,NULL,0);
     assert(received[1]==16 && baseline_vitality==5 && !host_actor_count);
     received[0]=0;
+    {
+        long arrivals[]={NONE,2,4};
+        body.object.vitality=3;
+        network_actors_send_baseline(0,arrivals,3);
+        assert(received[0]==4 && baseline_vitality==3 && !host_actor_count);
+        received[0]=0;
+    }
     body.unit.actor_index=body.unit.swarm_actor_index=NONE;
-    network_actors_client_ready(0);
+    network_actors_send_baseline(0,NULL,0);
     assert(!received[0]);
     body.unit.swarm_actor_index=0;
     reject_next=1;
-    network_actors_client_ready(0);
+    network_actors_send_baseline(0,NULL,0);
     assert(received[0]==8 && host_actor_count==2);
     assert(host_actors[0].unit_index==1 && host_actors[1].unit_index==2);
     assert(host_actors[0].state_change_sends==IMPULSE_REPEAT_TICKS);

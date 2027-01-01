@@ -1688,11 +1688,19 @@ static void distributed_host_send_regional_objects(void)
 		{
 			if (!distributed_host_send_inventories_to_machine(machine, NULL, 0))
 				continue;
+			/* Full refresh seeds AI after the synchronized marker instead. */
+			if (!refresh)
+				network_actors_send_baseline(machine, NULL, 0);
 		}
-		else if (arrival_count && !distributed_host_send_inventories_to_machine(machine, arrivals, arrival_count))
+		else if (arrival_count)
 		{
-			objects_host_regional[machine].structure_bsp_index = NONE;
-			continue;
+			if (!distributed_host_send_inventories_to_machine(machine, arrivals, arrival_count))
+			{
+				objects_host_regional[machine].structure_bsp_index = NONE;
+				continue;
+			}
+			/* A stationary peer also needs dormant arrivals' current health. */
+			network_actors_send_baseline(machine, arrivals, arrival_count);
 		}
 		objects_host_regional[machine].structure_bsp_index = structure_bsp_index;
 		if (refresh)

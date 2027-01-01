@@ -1120,7 +1120,16 @@ static void distributed_tell_aim_assist(long machine){join_part(machine,1);}
 static void distributed_tell_player_policies(long machine){join_part(machine,64);}
 static void network_shield_effects_send(long machine){join_part(machine,2);}
 static void network_riding_map_send(long machine){join_part(machine,4);}
-static void network_actors_client_ready(long machine){join_part(machine,128);}
+static int actor_baselines[2];
+static void network_actors_send_baseline(long machine,long const *subset,long count)
+{
+    int peer=machine-7;
+    if(!actor_baselines[peer])join_part(machine,128);
+    if(subset)
+        CHECK(machine==7&&count==1&&subset[0]==units[3]&&checked_inventories[0]==5,
+              "wrong AI arrival or sent before inventory");
+    actor_baselines[peer]++;
+}
 static void distributed_send_game_state(long machine){join_part(machine,8);}
 static void network_coop_objective_ready(long machine){join_part(machine,16);}
 static void coop_enemies_firefight_send_status(long machine){join_part(machine,32);}
@@ -3758,7 +3767,7 @@ int main(int argc,char **argv)
               "combat report passed against a superseded assignment");
         return 0;
     }
-    if(!strcmp(name,"independent-object-lifetimes"))
+    if(!strcmp(name,"independent-object-lifetimes")||!strcmp(name,"independent-arrival-retry"))
     {
         bsp_machine_players[0][0]=players[0];
         bsp_machine_players[1][0]=players[1];
@@ -3843,11 +3852,25 @@ int main(int argc,char **argv)
          * No change to either viewer's acknowledged BSP or the loadout. */
         objects_host_told[2]=0x80002;
         regional_test_other_root_bsp=old;
+        if(!strcmp(name,"independent-arrival-retry"))
+        {
+            fail_type=-2;
+            distributed_host_send_regional_objects();
+            CHECK(checked_change_count[0]==7&&checked_inventories[0]==4&&actor_baselines[0]==3,
+                  "failed inventory published the actor early");
+            fail_type=-1;
+            distributed_host_send_regional_objects();
+            distributed_host_send_regional_objects();
+            CHECK(checked_change_count[0]==7&&checked_inventories[0]==5&&actor_baselines[0]==4&&
+                  actor_baselines[1]==1,"failed arrival did not recover once on the correct peer");
+            return 0;
+        }
         distributed_host_send_regional_objects();
         CHECK(checked_change_count[0]==7&&checked_changes[0][5].object_index==units[3]&&
               checked_changes[0][6].object_index==0x80002&&checked_inventories[0]==5,
               "a stationary peer missed the returning carrier's unchanged inventory");
         distributed_host_send_regional_objects();
+        CHECK(actor_baselines[0]==4&&actor_baselines[1]==1,"missed or repeated regional AI baseline");
         CHECK(checked_inventories[0]==5&&checked_inventories[1]==1,
               "unchanged replicas repeated the inventory snapshot");
         return 0;

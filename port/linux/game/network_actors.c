@@ -908,7 +908,7 @@ static void actor_send_batch(long machine, struct distributed_actor_state_messag
 
 /* Object creates omit AI health. Seed even sleeping actors behind the
  * reliable object marker, without consuming a live control or event. */
-void network_actors_client_ready(long machine)
+void network_actors_send_baseline(long machine, long const *arrivals, long arrival_count)
 {
 	struct distributed_actor_state_message message;
 	struct object_iterator iterator;
@@ -916,18 +916,37 @@ void network_actors_client_ready(long machine)
 	short count = 0;
 	boolean independent = network_regional_independent_bsp_ready();
 
-	object_iterator_new(&iterator, _object_mask_unit, 0);
-	while ((unit = (struct unit_datum *)object_iterator_next(&iterator)))
+	if (!arrivals)
+		object_iterator_new(&iterator, _object_mask_unit, 0);
+	for (;;)
 	{
 		struct host_actor snapshot;
 		struct distributed_actor_state *state;
+		long index;
+		if (arrivals)
+		{
+			if (arrival_count <= 0)
+				break;
+			index = *arrivals++;
+			--arrival_count;
+			unit = unit_try_and_get(index);
+			if (!unit)
+				continue;
+		}
+		else
+		{
+			unit = (struct unit_datum *)object_iterator_next(&iterator);
+			if (!unit)
+				break;
+			index = iterator.index;
+		}
 		if ((unit->unit.actor_index == NONE && unit->unit.swarm_actor_index == NONE) ||
-			!actor_unit_valid(iterator.index) ||
-			(independent && !distributed_machine_replication_bsp_matches(machine, object_get_regional_bsp(iterator.index))))
+			!actor_unit_valid(index) ||
+			(independent && !distributed_machine_replication_bsp_matches(machine, object_get_regional_bsp(index))))
 			continue;
 		csmemset(&snapshot, 0, sizeof(snapshot));
-		snapshot.unit_index = iterator.index;
-		actor_idle_control(&snapshot, iterator.index);
+		snapshot.unit_index = index;
+		actor_idle_control(&snapshot, index);
 		state = &message.states[count++];
 		actor_state_from_unit(&snapshot, state);
 		state->control_flags = 0;
