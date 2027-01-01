@@ -213,7 +213,16 @@ int posix_gear_replace(const char *path, const void *buffer, posix_ulong size)
 	written = write_and_flush(file, buffer, size);
 	/* Reuse the native settings/key replacement policy, with explicit flush
 	 * and write-through. No in-place overwrite or delete-then-rename fallback. */
-	return written && MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+	if (written && MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		return 1;
+	/* The owner lock is still held. Only discard staging after we validated
+	 * and took over this regular file. The committed escrow remains retryable. */
+	{
+		DWORD error = GetLastError();
+		DeleteFileA(temporary);
+		SetLastError(error);
+	}
+	return 0;
 failed:
 	CloseHandle(file);
 	return 0;

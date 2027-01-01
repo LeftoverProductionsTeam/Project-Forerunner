@@ -135,6 +135,32 @@ def test_redeploy_recovery_preserves_settlement(transactions, tmp_path):
     assert restart('lost') == restart('lost')
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Windows reader denies file replacement')
+def test_paid_settlement_write_denied_across_restarts(transactions, tmp_path):
+    def restart(step):
+        result = call(transactions, 'native-paid-' + step, tmp_path)
+        assert result.returncode == 0, result.stderr + result.stdout
+        return result.stdout.strip()
+
+    restart('first')
+    target, = (tmp_path / 'gear').glob('*.gear')
+    for step in ('second', 'read'):
+        escrow = target.read_bytes()
+        with target.open('rb'):
+            denied = call(transactions, 'native-paid-' + step, tmp_path)
+        assert denied.returncode != 0 and b'owner record did not open' in denied.stderr + denied.stdout
+        assert target.read_bytes() == escrow
+        assert not list(target.parent.glob(target.name + '.new*'))
+        receipt = restart(step)
+        if step == 'second':
+            weapon = receipt
+            assert len(weapon) == 32 and int(weapon, 16)
+        else:
+            assert receipt == weapon
+    settled = target.read_bytes()
+    assert restart('read') == weapon and target.read_bytes() == settled
+
+
 def test_paid_redeployment_restart(transactions, tmp_path):
     def restart(step):
         result = call(transactions, 'native-paid-' + step, tmp_path)
