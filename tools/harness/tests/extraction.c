@@ -6248,6 +6248,22 @@ int main(int argc,char **argv)
   extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_deposit,NONE,NONE);
   CHECK(r->gear.record.count==1&&r->gear.record.grenades[0]==1,"test setup could not bank carried gear");
   memcpy(id,r->gear.record.items[0].id,sizeof(id));
+  for(int armed=0;armed<2;armed++){
+   unsigned long generation=r->gear.record.generation;
+   publish_failure=TRUE;
+   extraction_apply_gear_action(r,unit_handles[0],generation,
+    armed?_extraction_terminal_deploy_one:_extraction_terminal_deploy_unarmed,NONE,NONE);
+   CHECK(r->gear.record.phase==_gear_reserved&&r->gear.record.reserved_count==armed&&
+    !control_updates[0]&&units[0].unit.weapon_object_indices[0]==NONE,"unconfirmed terminal issued equipment");
+   advance(31);
+   CHECK(r->gear.record.phase==_gear_reserved&&!control_updates[0],"outage advanced terminal");
+   publish_failure=FALSE;advance(31);
+   CHECK(r->phase==_extraction_hub&&r->gear.record.phase==_gear_idle&&!r->gear.pending&&
+    r->gear.record.count==1&&r->gear.record.grenades[0]==1&&!memcmp(id,r->gear.record.items[0].id,sizeof(id)),
+    "unissued terminal reservation stranded gear");
+   CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],generation,
+    _extraction_terminal_deploy_one,NONE,NONE),"Stash changed")&&!control_updates[0],"stale terminal request replayed");
+  }
   CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,
    _extraction_terminal_deploy_unarmed,NONE,NONE),"Deployment started")&&
    r->phase==_extraction_deployed&&r->gear.record.count==1&&!r->gear.record.reserved_count&&

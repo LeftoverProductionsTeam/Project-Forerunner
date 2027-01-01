@@ -2855,7 +2855,20 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 		if (!game_modes_inventory_capture(run->player, &carried) || carried.weapon_count)
 			return "Deposit your carried weapons before issuing this loadout.";
 	}
-	if (!extraction_deploy(run, player, bring_stash, weapon_limit)) return "Deployment did not start. Check gear and squad.";
+	if (!extraction_deploy(run, player, bring_stash, weapon_limit))
+	{
+		/* Unlike a physical switch, the terminal requires an idle bank
+		 * before every request. A published but unconfirmed reservation
+		 * cannot be retried here. Refund it through the normal host tick. */
+		if (run->gear.record.phase == _gear_reserved)
+		{
+			run->phase = _extraction_cancelling;
+			run->retry_tick = game_time_get();
+		}
+		if (run->phase == _extraction_cancelling)
+			return "Deployment cancelled. Recovery pending. Wait for the loadout return.";
+		return "Deployment did not start. Check gear and squad.";
+	}
 	/* Every loadout choice uses the authored deployment switch effect. */
 	control_apply_touch_effect(control_index);
 	return "Deployment started.";
