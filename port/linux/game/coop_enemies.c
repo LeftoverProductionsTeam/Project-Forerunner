@@ -1367,7 +1367,7 @@ static short firefight_drop_seats(struct firefight_drop *drop, short faction, sh
 
 /* Native recordings share a finite thread pool with scripted events.
  * Keep the hover and passenger roster intact until playback owns the
- * aircraft. Never replace another recording or extend the phase deadline. */
+ * aircraft. Never replace another recording or renew a retry deadline. */
 static boolean firefight_begin_leg(struct firefight_drop *drop, long now, boolean inbound)
 {
 	long ship = drop->ship;
@@ -1376,6 +1376,11 @@ static boolean firefight_begin_leg(struct firefight_drop *drop, long now, boolea
 	if (!(inbound ? recorded_animation_play_and_hover(ship, drop->inbound) :
 		recorded_animation_play(ship, drop->outbound)))
 	{
+		/* The last seat may clear on the unload deadline. Give a valid
+		 * departure the same minimum playback window as boarding, once. */
+		if (!inbound && !drop->retry_flight && recorded_animation_can_play(drop->outbound) &&
+			drop->deadline < now + TICKS_PER_SECOND)
+			drop->deadline = now + TICKS_PER_SECOND;
 		drop->retry_flight = now + TICKS_PER_SECOND / 2;
 		return now < drop->deadline;
 	}

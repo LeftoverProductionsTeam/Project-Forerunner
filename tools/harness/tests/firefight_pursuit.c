@@ -314,7 +314,7 @@ static void game_engine_end_game(void) { multiplayer_ends++; }
 static void main_won_map(void) { coop_ends++; }
 #include "authored_finish.inc"
 enum { _coop_enemies_none = 0 };
-static struct {short mode;} coop_enemies;
+static struct {short mode, local_service_scale;} coop_enemies;
 static boolean coop_enemies_host(void) {return fixture_server;}
 static boolean coop_enemies_local_campaign(void) {return !fixture_multiplayer;}
 #include "extra_policy.inc"
@@ -675,6 +675,16 @@ int main(int argc,char **argv) {
    CHECK(firefight_drop_update(151)&&departed&&!hover,"departure did not resume");
    playing=0;
    CHECK(firefight_drop_update(271)&&deleted==1&&!d->phase&&firefight.dispatched==1&&!firefight.queued&&firefight.phase==2,"quota or cleanup changed");
+   /* Final exit just before the unload deadline, then one busy playback slot. */
+   *d=(struct firefight_drop){.phase=ff_unloading,.ship=0x20000,.outbound=shuttle==1?2:4,.deadline=301};
+   units[0].object.parent_object_index=d->ship;units[0].unit.parent_seat_index=2;
+   hover=riders=1;departed=attempts=0;full_threads=1;
+   CHECK(firefight_drop_update(300)&&!riders,"late passenger did not leave");
+   CHECK(firefight_drop_update(301)&&hover&&attempts==1,"late exit lost departure retry");
+   full_threads=0;
+   CHECK(firefight_drop_update(316)&&departed&&attempts==2,"late exit did not depart");
+   playing=0;
+   CHECK(firefight_drop_update(436)&&deleted==2&&!d->phase&&firefight.phase==2,"late exit stranded aircraft");
   }
   return 0;
  }
