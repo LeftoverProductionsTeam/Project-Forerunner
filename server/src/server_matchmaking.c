@@ -1108,6 +1108,13 @@ boolean server_matchmaking_active(
 	return matchmaking.active;
 }
 
+/* A named variant can be reconfigured while a reservation is waiting. */
+static boolean reserved_lobby_matches(struct network_game *game)
+{
+	return game && !!game->variant.universal_variant.teams == !!matchmaking.match.teams &&
+		dedicated_server_match_ready(matchmaking.match.map, matchmaking.match.game_type);
+}
+
 void server_matchmaking_update(
 	void)
 {
@@ -1160,8 +1167,7 @@ void server_matchmaking_update(
 		/* (its lobby up on the match's map, with the new invite: the site
 		gives the invite to the match's players) */
 		if (server && state == SERVER_STATE_PREGAME && network_game_server_lobby_is_open(server) &&
-			dedicated_server_match_ready(matchmaking.match.map, matchmaking.match.game_type) &&
-			game && !!game->variant.universal_variant.teams == !!matchmaking.match.teams &&
+			reserved_lobby_matches(game) &&
 			p2p_hosting_invite(matchmaking.invite, (int)sizeof(matchmaking.invite)))
 		{
 			set_state(_state_waiting);
@@ -1176,7 +1182,7 @@ void server_matchmaking_update(
 	case _state_waiting:
 	{
 		if (!server || (state == SERVER_STATE_PREGAME && !network_game_server_game_is_loading(server) &&
-			!dedicated_server_match_ready(matchmaking.match.map, matchmaking.match.game_type)))
+			!reserved_lobby_matches(game)))
 		{
 			refuse(&matchmaking.match, "lobby changed");
 			go_idle();

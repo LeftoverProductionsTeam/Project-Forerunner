@@ -980,7 +980,7 @@ struct dedicated_status { int maximum_players; };
 """ + director[director.index("static void set_state("):director.index("static void hex(")] + \
         director[director.index("static void forget_machines("):director.index("static unsigned long long mark_of(")] + \
         director[director.index("static void clear_game("):director.index("static boolean drop_machine(")] + \
-        director[director.index("void server_matchmaking_update("):director.index("boolean server_matchmaking_pregame(")] + r"""
+        director[director.index("static boolean reserved_lobby_matches("):director.index("boolean server_matchmaking_pregame(")] + r"""
 """ + director[director.index("long server_matchmaking_status_json("):director.rindex("#endif")] + r"""
 static void exercise_settlement(void) {
     static struct control_link_poll poll;
@@ -1071,6 +1071,22 @@ static void exercise_reservations(void) {
     control_match_receive(&feed, &poll, 1000);
     server_matchmaking_update();
     assert(matchmaking.state == _state_idle && selected == 2);
+    /* Same map and named variant, different team policy during countdown. */
+    poll.match_done[0] = 0;
+    for (int teams = 0; teams <= 1; ++teams) {
+        poll.match.id[0] = '4' + teams;
+        poll.match.teams = host.game.variant.universal_variant.teams = teams;
+        poll.match.players[0].team = teams ? 0 : -1;
+        control_match_receive(&feed, &poll, 1000);
+        server_matchmaking_update();
+        assert(matchmaking.state == _state_waiting && matchmaking.invite[0]);
+        matchmaking.started = 1;
+        holds = 0;
+        host.game.variant.universal_variant.teams = !teams;
+        server_matchmaking_update();
+        assert(matchmaking.state == _state_idle && !feed.has_match_taken);
+        assert(holds && !matchmaking.started && !matchmaking.invite[0]);
+    }
 }
 int main(void) {
     struct network_game game = {0};
