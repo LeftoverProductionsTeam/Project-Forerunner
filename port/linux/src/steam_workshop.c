@@ -1147,6 +1147,14 @@ static int mcc_find_entry(const char *relative, char *path, unsigned long size, 
 
 		result = mcc_install_folder(paths[library], install, sizeof(install)) &&
 			resolve(install, relative, path, (unsigned)size) && matches(path);
+		/* A SteamCMD force_install_dir can contain only the selected
+		 * title. Keep the ordinary install first and require MCC's own
+		 * manifest before accepting a direct root without CE maps. */
+		if (!result && join(install, sizeof(install), paths[library], "steamapps/appmanifest_" STEAM_APP ".acf") &&
+			is_file(install))
+		{
+			result = resolve(paths[library], relative, path, (unsigned)size) && matches(path);
+		}
 	}
 	free(paths);
 	return result;

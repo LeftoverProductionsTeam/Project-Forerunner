@@ -49,6 +49,13 @@ int main(int argc, char **argv)
 	int length, index;
 	char *text;
 
+#ifdef _WIN64
+	if (argc == 3 && !strcmp(argv[1], "ark-folder")) {
+		char path[STEAM_WORKSHOP_PATH_SIZE];
+		printf("folder=%s\n", steam_workshop_mcc_folder(argv[2], path, sizeof(path)) ? path : "");
+		return 0;
+	}
+#endif
 	if (argc == 3 && !strcmp(argv[1], "item"))
 	{
 		static struct steam_workshop_item_text item;
@@ -255,7 +262,7 @@ int steam_workshop_windows_roots(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int ma
 '''
 
 
-def build_tool(work, *, mock_registry=True):
+def build_tool(work, *, mock_registry=True, ark=False):
     compiler = os.environ.get("CC") or shutil.which("clang") or shutil.which("gcc")
     if not compiler:
         pytest.skip("a C compiler is needed")
@@ -290,7 +297,8 @@ static char save_drive_folder[32];
     (work / "driver.c").write_text(DRIVER.replace("int main(", translation + "\nint main("))
     exe = work / ("driver.exe" if sys.platform == "win32" else "driver")
     windows = sys.platform == "win32"
-    flags = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld", "-D_CRT_SECURE_NO_WARNINGS"] if windows else []
+    target = "x86_64" if ark else "i686"
+    flags = [f"--target={target}-pc-windows-msvc", "-fuse-ld=lld", "-D_CRT_SECURE_NO_WARNINGS"] if windows else []
     registry = ROOT / "port/windows/src/win32_steam_workshop.c"
     if windows and mock_registry:
         # Mock only the registry API: production discovery and filesystem code
@@ -476,6 +484,30 @@ def test_item_refuses_map_paths_with_odd_names(tool, tmp_path, bad):
     path = tmp_path / "ModInfo.json"
     path.write_text(item_json(GameModContents={"MultiplayerMaps": [bad]}))
     assert run(tool, "item", path)[0]["ok"] == "0"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Ark requires Windows x64")
+def test_ark_steamcmd_without_ce(tmp_path):
+    exe = build_tool(tmp_path, ark=True)
+    def find(relative):
+        fields, _ = run(exe, "ark-folder", relative, setting=str(tmp_path),
+                        hints={"TEST_ONLY_STEAM": str(tmp_path)})
+        return fields["folder"]
+
+    manifest = tmp_path / "steamapps/appmanifest_976730.acf"
+    manifest.parent.mkdir()
+    for relative in ("halo2/h2_maps_win64_dx11", "halo3/maps", "halo3odst/maps"):
+        folder = tmp_path / relative
+        folder.mkdir(parents=True)
+        assert not find(relative)
+        manifest.write_text('"installdir" "MCC"')
+        assert Path(find(relative)) == folder
+        manifest.unlink()
+    manifest.write_text('"installdir" "MCC"')
+    standard = tmp_path / "steamapps/common/MCC/halo3/maps"
+    standard.mkdir(parents=True)
+    assert Path(find("halo3/maps")) == standard
+    assert not find("halo1/maps")
 
 
 def test_library_list(tool, tmp_path):
