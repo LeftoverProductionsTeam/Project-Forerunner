@@ -178,6 +178,7 @@ static struct survival_credit survival_initial[_slayer_maximum_players];
 static struct survival_credit *survival_credits = survival_initial;
 static short survival_credit_count, survival_capacity = _slayer_maximum_players;
 static short survival_owner_row[_slayer_maximum_players];
+static long survival_probed_player[_slayer_maximum_players];
 
 static void survival_credit_reset(void)
 {
@@ -188,6 +189,7 @@ static void survival_credit_reset(void)
 	survival_credit_count = 0;
 	csmemset(survival_initial, 0, sizeof(survival_initial));
 	csmemset(survival_owner_row, 0, sizeof(survival_owner_row));
+	csmemset(survival_probed_player, 0xFF, sizeof(survival_probed_player));
 }
 
 static boolean survival_credit_grow(void)
@@ -218,17 +220,25 @@ static void survival_credit_update(long index, struct player_datum *player, bool
 	if (game_connection() != _game_connection_network_server || player->quit_out_of_game ||
 		player->local_player_index != NONE || !game_engine_can_score())
 		return;
-	/* Proof can arrive after the join. Stagger retries across slots. */
-	if (!earned && (!survival_credit_count || (game_time_get() + slot) % 30))
+	if (!VALID_INDEX(slot, _slayer_maximum_players))
 		return;
+	i = survival_owner_row[slot];
+	/* Probe each new salted player immediately. Only unresolved joins
+	 * need staggered retries. Every earned point still requires proof. */
+	if (!earned)
+	{
+		if (!survival_credit_count || (i < survival_credit_count && survival_credits[i].owner == index))
+			return;
+		if (survival_probed_player[slot] == index && (game_time_get() + slot) % 30)
+			return;
+		survival_probed_player[slot] = index;
+	}
 	machine = distributed_player_machine(slot);
 	if (machine == NONE || machine != player->network_player_data.machine_index ||
 		!delta_peer_game_player_identity((int)machine, player->network_player_data.controller_index, &identity) ||
 		!identity.bound)
 		return;
-	if (!VALID_INDEX(slot, _slayer_maximum_players))
-		return;
-	i = survival_owner_row[slot];
+
 	if (i < survival_credit_count && survival_credits[i].owner == index)
 	{
 		if (memcmp(survival_credits[i].account, identity.account, sizeof(identity.account)))

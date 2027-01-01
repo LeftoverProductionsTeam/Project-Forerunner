@@ -271,12 +271,13 @@ static void coop_enemies_direct_pursuer(long index,boolean wake) {
 #define csmemset memset
 struct delta_peer_identity {unsigned char account[16];boolean bound;};
 static struct delta_peer_identity proof;
+static int identity_reads;
 static boolean team_game;
 static boolean game_engine_has_teams(void){return team_game;}
 static long distributed_player_machine(short slot){return slot;}
 static int delta_peer_game_player_identity(int machine,int controller,struct delta_peer_identity *id){
  if(controller!=1||machine<0)return 0;
- *id=proof;return 1;
+ ++identity_reads;*id=proof;return 1;
 }
 static struct {long team_score[2],individual_score[2];} slayer_globals;
 static void slayer_engine_adjust_score(long player,long change) {
@@ -845,15 +846,26 @@ int main(int argc,char **argv) {
    CHECK(players[1].statistics.kills[0]==SHORT_MAX,"native kill counter wrapped");
    players[1].quit_out_of_game=TRUE;
    players[0].statistics.kills[0]=2;
+   clock_tick=31; /* first update after joining, just missed the staggered retry */
    survival_credit_update(owners[0],players,FALSE);
    CHECK(slayer_globals.individual_score[0]==SHORT_MAX+3L&&slayer_globals.team_score[0]==SHORT_MAX+3L,
     "late proof lost points past the kill display limit");
    CHECK(players[1].statistics.kills[0]==6&&slayer_globals.individual_score[1]==6&&slayer_globals.team_score[1]==6,
     "transfer debited unrelated kills");
    CHECK(players[0].statistics.kills[0]==SHORT_MAX,"rejoin wrapped kills");
+   identity_reads=0;
+   for(clock_tick=32;clock_tick<=332;clock_tick++)survival_credit_update(owners[0],players,FALSE);
+   CHECK(!identity_reads,"bound survivor repeatedly polled identity");
+   proof.account[0]=8;
+   unit_credit_survival_kill(&self,owners[0]);
+   CHECK(identity_reads==1&&survival_credit_count==1&&survival_credits[0].points==SHORT_MAX+3L,
+         "replacement proof gained transferable points");
+   proof.account[0]=5;
+   /* The unrelated kill remains on the current scoreboard only. */
+   CHECK(slayer_globals.individual_score[0]==SHORT_MAX+4L,"lost local kill");
    players[0].quit_out_of_game=TRUE;players[1].quit_out_of_game=FALSE;
    unit_credit_survival_kill(&self,owners[1]);
-   CHECK(players[0].statistics.kills[0]==2&&slayer_globals.individual_score[0]==0&&
+   CHECK(players[0].statistics.kills[0]==2&&slayer_globals.individual_score[0]==1&&
     slayer_globals.individual_score[1]==SHORT_MAX+10L,"second transfer lost or duplicated credit");
    return 0;
   }
