@@ -99,7 +99,9 @@ static struct network_game_server {byte cooperative_flags;};
 #define global_network_game_server_get() (&server_data)
 static struct network_game_server server_data;
 #define network_game_server_get_game(s) (s)
-static int game_engine=1,ce=1,connection,grant;
+static int game_engine=1,ce=1,connection,grant,local_server,forge;
+static boolean network_game_port_hosting_local(void){return local_server;}
+static boolean network_game_forge_hosting(void){return forge;}
 static boolean network_game_client_ce_vehicle_placement(void){return grant;}
 static struct {short game_engine_index;struct {int vehicle_set,teams;} universal_variant;} global_variant;
 struct game_variant_options {byte vehicle_set[2],vehicle_counts[2][6];};
@@ -124,6 +126,11 @@ int main(void){
  assert(!allowed(0)&&allowed(3));
  grant=0;
  connection=2;assert(allowed(0));
+ local_server=1;
+ assert(!allowed(0)&&!allowed(1)&&!allowed(2)&&allowed(3));
+ forge=1;assert(allowed(0));
+ forge=0;ce=0;assert(allowed(0));
+ ce=1;local_server=0;assert(allowed(0));
  server_data.cooperative_flags=0x20;assert(!allowed(0)&&allowed(3));
  connection=0;
  opts.vehicle_set[0]=VARIANT_VEHICLE_SET_PC;

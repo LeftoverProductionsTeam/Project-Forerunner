@@ -10455,6 +10455,11 @@ static boolean game_engine_ce_vehicle_rules(
 	if (game_connection() == _game_connection_network_server)
 	{
 		struct network_game_server *server = global_network_game_server_get();
+		/* Split-screen and offline bots use a server but have no remote
+		 * peers. Use the mode captured at creation, not a transient lobby
+		 * closure. Forge keeps its existing scenario placement policy. */
+		if (server && network_game_port_hosting_local() && !network_game_forge_hosting())
+			return TRUE;
 		return server && TEST_FLAG(network_game_server_get_game(server)->cooperative_flags,
 			_network_game_ce_vehicle_placement_bit);
 	}
