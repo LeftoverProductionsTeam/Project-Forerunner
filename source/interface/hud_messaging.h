@@ -55,6 +55,7 @@ void scripted_hud_set_flashing_state(
 	boolean flash);
 void scripted_hud_restart_flashing(
 	void);
+boolean scripted_hud_objective_valid(short index);
 void scripted_hud_clear_objective(void);
 void scripted_hud_set_objective(
 	short message_index);

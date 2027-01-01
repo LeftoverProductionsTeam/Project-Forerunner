@@ -2662,7 +2662,7 @@ boolean network_coop_guidance_valid(void const *bytes)
 	short i;
 
 	if (state->nav_point_count < 0 || state->nav_point_count > MAXIMUM_NAV_POINTS ||
-		(state->objective != NONE && (state->objective < 0 || state->objective >= hud_messaging_port_message_count())))
+		(state->objective != NONE && !scripted_hud_objective_valid(state->objective)))
 		return FALSE;
 	for (i = 0; i < state->nav_point_count; i++)
 	{

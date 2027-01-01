@@ -923,25 +923,61 @@ void hud_messaging_dispose(
 	return;
 }
 
+/* Check the same spans consumed by the HUD before retaining a message
+ * pointer or publishing an index to guests. Help can mix icons and text. */
+static struct hud_state_message_definition *scripted_hud_message(short index, boolean objective)
+{
+	struct scenario *scenario = global_scenario_get();
+	struct hud_message_text_definition *bank;
+	struct hud_state_message_definition *message;
+	long i, position;
+
+	if (!scenario || scenario->hud_messages.index == NONE)
+		return NULL;
+	bank = HUD_MESSAGE_TEXT_DEFINITION_GET(scenario->hud_messages.index);
+	if (index < 0 || index >= bank->messages.count)
+		return NULL;
+	message = TAG_BLOCK_GET_ELEMENT(&bank->messages, index, struct hud_state_message_definition);
+	if (!message->element_count || (objective && message->element_count != 1) ||
+		message->element_start_index + message->element_count > bank->elements.count)
+		return NULL;
+	position = message->text_start_index;
+	for (i = 0; i < message->element_count; i++)
+	{
+		struct hud_state_message_element *element = TAG_BLOCK_GET_ELEMENT(
+			&bank->elements, message->element_start_index + i, struct hud_state_message_element);
+		long offset, size;
+		wchar_t const *text;
+		if (!objective && element->type == _hud_message_type_icon)
+			continue;
+		if (element->type != _hud_message_type_text || !element->data || position > 65535)
+			return NULL;
+		offset = position * sizeof(wchar_t);
+		size = element->data * sizeof(wchar_t);
+		if (offset > bank->text_data.size || size > bank->text_data.size - offset)
+			return NULL;
+		text = tag_data_get_pointer(&bank->text_data, offset, size);
+		if (!text || text[element->data - 1])
+			return NULL;
+		position += element->data;
+	}
+	return message;
+}
+
+boolean scripted_hud_objective_valid(short index)
+{
+	return scripted_hud_message(index, TRUE) != NULL;
+}
+
 void scripted_hud_set_state_message(
 	short message_index)
 {
-	struct scenario *scenario = global_scenario_get();
-
+	struct hud_state_message_definition *message = scripted_hud_message(message_index, FALSE);
+	if (!message)
+		return;
 	network_coop_note_hud(_coop_hud_help_text, message_index);
-	if (hud_scripted_globals->show_hud_help_text &&
-		scenario->hud_messages.index != NONE)
-	{
-		struct hud_message_text_definition *hud_messages = HUD_MESSAGE_TEXT_DEFINITION_GET(
-			scenario->hud_messages.index);
-
-		hud_messaging_globals->help_message = TAG_BLOCK_GET_ELEMENT(
-			&hud_messages->messages,
-			message_index,
-			struct hud_state_message_definition);
-	}
-
-	return;
+	if (hud_scripted_globals->show_hud_help_text)
+		hud_messaging_globals->help_message = message;
 }
 
 void scripted_hud_set_flashing_state(
@@ -988,44 +1024,16 @@ void scripted_hud_clear_objective(void)
 void scripted_hud_set_objective(
 	short message_index)
 {
-	struct scenario *scenario = global_scenario_get();
-
-	if (scenario->hud_messages.index != NONE)
+	struct hud_state_message_definition *message = scripted_hud_message(message_index, TRUE);
+	if (message)
 	{
-		struct hud_message_text_definition *hud_messages =
-			HUD_MESSAGE_TEXT_DEFINITION_GET(scenario->hud_messages.index);
-		struct hud_state_message_definition *message;
-		struct hud_state_message_element *element;
-
-		/* Only a displayable objective may replace the checkpoint and
-		 * late-join copy. Validate both indices before tag access. */
-		if (message_index < 0 || message_index >= hud_messages->messages.count)
-			return;
-		message = TAG_BLOCK_GET_ELEMENT(&hud_messages->messages, message_index, struct hud_state_message_definition);
-		if (message->element_count != 1 || message->element_start_index < 0 ||
-			message->element_start_index >= hud_messages->elements.count)
-			return;
-		element = TAG_BLOCK_GET_ELEMENT(&hud_messages->elements, message->element_start_index, struct hud_state_message_element);
-
-		if (element->type == _hud_message_type_text)
-		{
-			struct hud_color_definition *objective_color = &hud_globals->messaging.objective_color;
-
-			network_coop_note_hud(_coop_hud_objective, message_index);
-			hud_messaging_globals->objective.message = message;
-			hud_messaging_globals->objective.uptime =
-				objective_color->custom.objective.up_ticks +
-				objective_color->custom.objective.fade_ticks;
-		}
-		else
-		{
-			error(
-				_error_silent,
-				"objective text MUST only be text, no icons");
-		}
+		struct hud_color_definition *objective_color = &hud_globals->messaging.objective_color;
+		network_coop_note_hud(_coop_hud_objective, message_index);
+		hud_messaging_globals->objective.message = message;
+		hud_messaging_globals->objective.uptime =
+			objective_color->custom.objective.up_ticks +
+			objective_color->custom.objective.fade_ticks;
 	}
-
-	return;
 }
 
 void scripted_hud_set_timer_time(

@@ -3261,7 +3261,9 @@ def test_current_objective_for_newly_loaded_coop_machine(tmp_path):
     source = (ROOT / "port/linux/game/network_coop.c").read_text()
     actual = "\n".join(function(source, name) for name in (
         "network_coop_note_hud", "network_coop_objective_ready"))
-    setter = function((ROOT / "source/interface/hud_messaging.c").read_text(), "scripted_hud_set_objective")
+    hud_source = (ROOT / "source/interface/hud_messaging.c").read_text()
+    setter = "\n".join(function(hud_source, name) for name in (
+        "scripted_hud_message", "scripted_hud_objective_valid", "scripted_hud_set_state_message", "scripted_hud_set_objective"))
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <stddef.h>
@@ -3287,19 +3289,26 @@ static struct distributed_coop_event *event_new(byte kind){
 }
 ''' + actual + r'''
 struct scenario {struct {long index;} hud_messages;} scenario;
-struct hud_state_message_definition { short element_count, element_start_index; };
-struct hud_state_message_element { short type; };
+typedef int boolean;
+#define TRUE 1
+#define FALSE 0
+#define _coop_hud_help_text 4
+#define _hud_message_type_icon 1
+struct hud_state_message_definition { unsigned short element_count, element_start_index, text_start_index; };
+struct hud_state_message_element { unsigned char type,data; };
 struct hud_message_text_definition {
  struct {int count;struct hud_state_message_definition data[4];} messages;
- struct {int count;struct hud_state_message_element data[2];} elements;
-} bank={{4,{{1,0},{1,1},{1,2},{0,-1}}},{2,{{0},{1}}}};
+ struct {int count;struct hud_state_message_element data[3];} elements;
+ struct {long size;wchar_t chars[4];} text_data;
+} bank={{4,{{1,0},{1,1},{1,3},{0,0}}},{3,{{0,2},{1,1},{0,2}}},{4*sizeof(wchar_t),{0x3bb,0,'X',0}}};
+#define tag_data_get_pointer(b,o,n) (assert((o)+(n)<=(b)->size), (b)->chars+(o)/sizeof(wchar_t))
 struct hud_color_definition {struct {struct {int up_ticks,fade_ticks;} objective;} custom;};
 static struct {struct {struct hud_color_definition objective_color;} messaging;} globals;
-static struct {struct {void *message;int uptime;} objective;} display;
+static struct {struct {void *message;int uptime;} objective;void *help_message;} display;
 #define hud_globals (&globals)
 #define hud_messaging_globals (&display)
 static struct scenario *global_scenario_get(void){return &scenario;}
-#define HUD_MESSAGE_TEXT_DEFINITION_GET(i) (&bank)
+static struct hud_message_text_definition *HUD_MESSAGE_TEXT_DEFINITION_GET(long i){assert(i==0);return &bank;}
 #define _hud_message_type_text 0
 #define TAG_BLOCK_GET_ELEMENT(b,i,t) (assert((i)>=0&&(i)<(b)->count),&(b)->data[i])
 ''' + setter + r'''
@@ -3314,6 +3323,21 @@ int main(void){
  scripted_hud_set_objective(1);
  scripted_hud_set_objective(2);
  scripted_hud_set_objective(3);
+ assert(scripted_hud_objective_valid(0)&&!scripted_hud_objective_valid(1));
+ bank.text_data.chars[1]='x';
+ assert(!scripted_hud_objective_valid(0));
+ scripted_hud_set_objective(0);
+ bank.text_data.chars[1]=0;
+ bank.messages.data[3].element_count=3;
+ hud.show_hud_help_text=1;
+ bank.text_data.size--;
+ scripted_hud_set_state_message(3);
+ assert(!display.help_message&&!coop_events.count);
+ bank.text_data.size++;
+ assert(!scripted_hud_objective_valid(3));
+ scripted_hud_set_state_message(3);
+ assert(display.help_message==&bank.messages.data[3]&&coop_events.count==1&&events[0].type==_coop_hud_help_text);
+ coop_events.count=0;
  scenario.hud_messages.index=NONE;
  scripted_hud_set_objective(0);
  assert(display.objective.message==&bank.messages.data[0]&&!coop_events.count);
