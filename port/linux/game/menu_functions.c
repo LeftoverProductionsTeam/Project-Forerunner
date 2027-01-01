@@ -6261,7 +6261,7 @@ static boolean map_coop_read_checkpoint(char *name, short *difficulty, char cons
 		map_list.saved_profile == NONE || player_ui_get_active_player_profile_index(0) != map_list.saved_profile ||
 		!player_ui_get_path_to_local_player_profile_directory(0, directory) || !directory[0] ||
 		(map_list.saved_directory[0] && strcmp(directory, map_list.saved_directory)) ||
-		!game_state_port_coop_saved_game(name, difficulty, ce_map) ||
+		!game_state_port_coop_saved_game(name, difficulty, ce_map, map_list.continuing) ||
 		*difficulty < 0 || *difficulty >= NUMBER_OF_GAME_DIFFICULTY_LEVELS)
 		return FALSE;
 	/* A recycled slot can have the same mission and difficulty. Keep the

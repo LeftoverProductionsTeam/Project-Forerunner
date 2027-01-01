@@ -3685,7 +3685,7 @@ void network_test_update(
 						if (selected && map_family_parse(selected->map.name, NULL, 0) == _map_family_custom_edition)
 							ce_map = selected->map.name;
 #endif
-						if (game_state_port_coop_saved_game(saved_map, &difficulty, ce_map))
+						if (game_state_port_coop_saved_game(saved_map, &difficulty, ce_map, TRUE))
 						{
 							platform_log("network test: host Continue on %s difficulty %d", saved_map, difficulty);
 							network_coop_continue_request(TRUE);

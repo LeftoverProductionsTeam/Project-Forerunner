@@ -39,7 +39,7 @@ void game_state_save(
 void game_state_revert(
 	void);
 /* port: network co-op's (game_state.c) */
-boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map);
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload);
 #if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(HALO_XBOX_CONSOLE) && \
 	!defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_BROWSER)
 #define HALO_HOST_CAMPAIGN_SAVE

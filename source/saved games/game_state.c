@@ -1381,7 +1381,7 @@ boolean game_state_port_coop_store(void const *guidance, char const *ce_map)
 
 /* Menu discovery reads only a fixed-size prefix. The full record, map
  * checksum and internal image are checked again on the loaded level. */
-boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map)
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload)
 {
 	struct host_save_header record;
 	char path[1024];
@@ -1402,10 +1402,28 @@ boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char 
 			record.game.allocation_size_checksum, (unsigned long)game_state_globals.allocation_size_checksum);
 		valid = FALSE;
 	}
+	/* The picker reads only metadata. Check the payload on the same handle
+	 * before admitting guests. The loader still validates the actual image. */
+	if (valid && verify_payload)
+	{
+		byte chunk[32 * 1024];
+		unsigned long checksum = 0;
+		long remaining = size - (long)sizeof(record);
+		valid = fseek(file, sizeof(record), SEEK_SET) == 0;
+		while (valid && remaining > 0)
+		{
+			long count = remaining < (long)sizeof(chunk) ? remaining : (long)sizeof(chunk);
+			valid = fread(chunk, 1, count, file) == (size_t)count;
+			if (valid)
+				checksum = crc32(checksum, chunk, count);
+			remaining -= count;
+		}
+		valid = valid && checksum == record.payload_crc;
+	}
 	fclose(file);
 	if (!valid)
 	{
-		error(_error_silent, "co-op: invalid host checkpoint header or incompatible save layout");
+		error(_error_silent, "co-op: damaged or incompatible host checkpoint");
 		return FALSE;
 	}
 	csmemcpy(map_name, record.game.map_name, sizeof(record.game.map_name));
@@ -1474,7 +1492,7 @@ boolean game_state_port_coop_load(char const *ce_map)
 	return loaded;
 }
 #else
-boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map)
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload)
 {
 	map_name[0] = 0;
 	return FALSE;

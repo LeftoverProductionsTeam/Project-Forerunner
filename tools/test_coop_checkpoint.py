@@ -1715,9 +1715,16 @@ static void game_state_call_after_load_procs(void){assert(stage==5);stage=6;}
 int main(int argc,char **argv){
     char name[256];short difficulty;int lock=-1;
     assert(argc==2);
+    if(!strcmp(argv[1],"damaged")){
+        assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",FALSE));
+        assert(!game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
+        assert(!name[0]&&!game_state_port_coop_load("custom@ce")&&!stage);
+        assert(game_state_port_coop_saved_game(name,&difficulty,NULL,TRUE));
+        return 0;
+    }
     if(!strcmp(argv[1],"reopen")){
         char const *wire="Custom@CE";
-        assert(game_state_port_coop_saved_game(name,&difficulty,wire));
+        assert(game_state_port_coop_saved_game(name,&difficulty,wire,TRUE));
         assert(!strcmp(name,scenario)&&difficulty==3);
         assert(!game_state_port_coop_load("other@ce"));
         assert(!game_state_port_coop_load(NULL));
@@ -1745,7 +1752,7 @@ int main(int argc,char **argv){
         game_state_globals.header->unused[3]=33;
         assert(!game_state_port_coop_store("GOAL",NULL));
         assert(!host_write.thread&&!host_write.record);
-        assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&difficulty==1);
+        assert(game_state_port_coop_saved_game(name,&difficulty,NULL,TRUE)&&difficulty==1);
         game_state_globals.header->unused[3]=3;
         lock=posix_gear_lock("coop-host.bin.lock");
     }
@@ -1754,7 +1761,7 @@ int main(int argc,char **argv){
         for(failed_home=1;failed_home<=2;failed_home++){
             assert(!game_state_port_coop_store("GOAL",NULL));
             assert(!host_write.thread&&!host_write.record);
-            assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&difficulty==1);
+            assert(game_state_port_coop_saved_game(name,&difficulty,NULL,TRUE)&&difficulty==1);
         }
         failed_home=0;
     }
@@ -1764,7 +1771,7 @@ int main(int argc,char **argv){
     image[GAME_STATE_SIZE-1]=88;
     assert(game_state_port_coop_flush(TRUE)==(argv[1][0]!='2'));
     assert(game_state_port_coop_flush(FALSE)); /* no repeated warning */
-    assert(game_state_port_coop_saved_game(name,&difficulty,NULL));
+    assert(game_state_port_coop_saved_game(name,&difficulty,NULL,TRUE));
     assert(!host_write.thread&&!host_write.record&&!strcmp(name,"b30"));
     if(argv[1][0]=='2'){
         assert(lock>=0&&!host_write.written&&difficulty==1);
@@ -1772,10 +1779,10 @@ int main(int argc,char **argv){
     }else assert(host_write.written&&difficulty==atoi(argv[1]));
     strcpy(game_state_globals.header->map_name,"custom_scenario");
     assert(game_state_port_coop_store("GOAL","custom@ce"));
-    assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce"));
+    assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
     assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
-    assert(!game_state_port_coop_saved_game(name,&difficulty,"other@ce"));
-    assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&!strcmp(name,"b30"));
+    assert(!game_state_port_coop_saved_game(name,&difficulty,"other@ce",TRUE));
+    assert(game_state_port_coop_saved_game(name,&difficulty,NULL,TRUE)&&!strcmp(name,"b30"));
     return 0;
 }
 '''
@@ -1806,6 +1813,13 @@ int main(int argc,char **argv){
         assert not (tmp_path / "coop-host.bin.new").exists()
         assert not (tmp_path / "coop-ce.bin.new").exists()
     subprocess.run([str(exe), "reopen"], cwd=tmp_path, timeout=10, check=True)
+    # Same length and valid header, but damage the final partial chunk.
+    with (tmp_path / "coop-ce.bin").open("r+b") as saved:
+        saved.seek(-1, 2)
+        assert saved.read(1) == b"E"
+        saved.seek(-1, 2)
+        saved.write(b"X")
+    subprocess.run([str(exe), "damaged"], cwd=tmp_path, timeout=10, check=True)
 
 
 def test_offline_host_checkpoint_record(tmp_path):
@@ -1984,7 +1998,7 @@ def test_campaign_continue_picker(tmp_path):
 #include <string.h>
 typedef int boolean;
 enum {NONE=-1, TRUE=1,FALSE=0,_ui_map_mode_unspecified=0, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
-static struct {int hosting,play_mode,saved_profile,saved_level;char saved_directory[256];} map_list;
+static struct {int hosting,play_mode,saved_profile,saved_level,continuing;char saved_directory[256];} map_list;
 static const char *directory="first";
 static int player_ui_get_path_to_local_player_profile_directory(int slot,char *out){
     if(!directory)return 0;
@@ -1997,7 +2011,7 @@ static int network_game_is_splitscreen_local(void){return split;}
 static int network_game_forge_hosting(void){return forge;}
 static int config_boolean(char const *key){return special;}
 static int player_ui_get_active_player_profile_index(int slot){return profile;}
-static int game_state_port_coop_saved_game(char *n,short *d,const char *ce){assert(!ce);
+static int game_state_port_coop_saved_game(char *n,short *d,const char *ce,int verify){assert(!ce&&verify==map_list.continuing);
     reads++;strcpy(n,"b30");*d=saved_difficulty;return found;
 }
 static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
