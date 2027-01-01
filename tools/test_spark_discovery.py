@@ -2415,7 +2415,8 @@ def test_ordered_campaign_native_admission(runtime):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows updater reservation lifetime")
-@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap", "late_target", "late_peer", "notice"])
+@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry", "relink", "foreign_link", "relink_swap", "restored", "peer_swap", "late_target", "late_peer", "notice",
+                                  "final_exe", "final_sdl", "final_license"])
 def test_interrupted_executable_pair(tmp_path, monkeypatch, case):
     import sys
     import forerunner_playtest as p
@@ -2462,14 +2463,33 @@ os.replace = interrupt
 p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")}, staged_notices=plan)
 """
     env = dict(os.environ, PYTHONPATH=str(Path(p.__file__).resolve().parent))
-    assert subprocess.run([sys.executable, "-B", "-c", script, case], env=env, cwd=tmp_path,
+    interruption = "notice" if case.startswith("final_") else case
+    assert subprocess.run([sys.executable, "-B", "-c", script, interruption], env=env, cwd=tmp_path,
                           timeout=15).returncode == 77
     assert not (tmp_path / ".forerunner-storage.lock").exists()
     (current / "config.toml").write_bytes(b"owner preferences")
     alias = current / "halo.exe"
-    if case == "notice":
+    if interruption == "notice":
         for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
             (stage / name).unlink()
+    if case.startswith("final_"):
+        changed = current / {"final_exe": p.GAME_EXE, "final_sdl": "SDL3.dll", "final_license": "LICENSE.txt"}[case]
+        publish = p._recover_notices
+
+        def swap_after_publication(*args):
+            publish(*args)
+            owner = tmp_path / "owner.tmp"
+            owner.write_bytes(changed.read_bytes())
+            os.replace(owner, changed)
+
+        monkeypatch.setattr(p, "_recover_notices", swap_after_publication)
+        monkeypatch.setattr(p, "require_idle_playtest", lambda path: None)
+        with pytest.raises(ValueError, match="interrupted installation"):
+            p.recover_executables(tmp_path)
+        assert (work / "executables.json").is_file()
+        p.check_rollback(work / "rollback")
+        assert (current / "config.toml").read_bytes() == b"owner preferences"
+        return
     if case == "owner":
         # Same bytes, different owner-controlled file.
         copy = tmp_path / "owner.exe"

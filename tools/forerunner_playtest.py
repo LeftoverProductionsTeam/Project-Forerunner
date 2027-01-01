@@ -340,6 +340,20 @@ def recover_executables(root):
         raise ValueError(refused)
     complete = _restore_executable_pair(current, rollback, replacement, record, refused)
     _recover_notices(current, replacement, entries, complete, refused)
+    # Notice publication can span several replacements. Recheck the installed
+    # set before releasing recovery files, including same-byte owner swaps.
+    expected = record["candidate" if complete else "original"]
+    for name in (*names, "SDL3.dll", *entries):
+        target = current / name
+        actual = recovery_identity(target) if os.path.lexists(target) else None
+        if name in entries:
+            wanted = entries[name][1 if complete else 0]
+        elif name == "SDL3.dll":
+            wanted = record["original"][name]
+        else:
+            wanted = expected[name]
+        if actual != wanted:
+            raise ValueError(refused)
     # The pair is now consistent. Only remove known staging files.
     for name in (*names, *entries):
         (replacement / name).unlink(missing_ok=True)
