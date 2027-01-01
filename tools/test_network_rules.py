@@ -30,6 +30,57 @@ def compiler():
     return None
 
 
+def test_visible_host_cadence(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    host = DISTRIBUTED_C.read_text()
+    start = host.index("else if (!own && viewer_count)")
+    decision = host[start:host.index("#ifdef HALO_OPENXR", start)]
+    constants = host[host.index("#define AIMED_AT_COSINE"):host.index("enum", host.index("#define SCOPED_AT_COSINE"))]
+    source = tmp_path / "cadence.c"
+    source.write_text(constants + r"""
+#include "network_rules.h"
+#include <assert.h>
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define BIT_VECTOR_TEST_FLAG(p,i) ((*(p)) & (1u<<(i)))
+enum { FALSE, TRUE, HIDDEN_PLAYER_PERIOD_TICKS=6, MAXIMUM_LOCAL_PLAYERS=2 };
+typedef int boolean;
+typedef float real;
+static struct {float x,y,z;} origins[1]={{30,0,0}}, viewers[2];
+static struct {float i,j,k;} viewer_aims[2]={{1,0,0},{1,0,0}};
+static float viewer_zoom[2]={1,4};
+static int viewer_scoped[2]={0,1},distributed_seen[1][1]={{1}},changed[1];
+static unsigned hidden=0,*viewer_pvs[2]={0,&hidden};
+static int due(int now) {
+    int own=0, viewer_count=2, index, player_index=0, machine_index=0;
+    int cluster_count=1,clusters[1]={0},period=1,send=0,seen=0;
+    if (own) return 1;
+""" + decision + r"""
+    return send;
+}
+int main(void) {
+    int t;
+    for(t=0;t<24;t++) assert(due(t)==(t%2==0));
+    viewer_pvs[1]=0;
+    for(t=0;t<24;t++) assert(due(t));
+    viewer_pvs[0]=viewer_pvs[1]=&hidden;
+    assert(!due(1) && due(6));
+    viewer_pvs[0]=0;
+    assert(due(7));
+    viewer_aims[0].i=-1;
+    for(t=8;t<24;t++) assert(due(t)==(t%3==0));
+    changed[0]=1;
+    assert(due(25));
+    return 0;
+}
+""")
+    binary = tmp_path / "cadence.exe"
+    subprocess.run([cc, "-std=c11", "-I", str(DISTRIBUTED_C.parent), str(source),
+                    str(DISTRIBUTED_C.with_name("network_rules.c")), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True, timeout=10)
+
+
 def test_rules(tmp_path):
     """the rules' C tests, warnings as errors"""
     cc = compiler()

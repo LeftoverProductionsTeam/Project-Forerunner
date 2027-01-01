@@ -5523,31 +5523,33 @@ static void distributed_host_plan_players(
 			/* (a client that has had no player alive watches anyone) */
 			else if (!own && viewer_count)
 			{
-				real distances_squared[MAXIMUM_LOCAL_PLAYERS];
-				boolean sees[MAXIMUM_LOCAL_PLAYERS];
 				short to = clusters[player_index];
-				real alongs[MAXIMUM_LOCAL_PLAYERS];
 				short visible_period = 4;
 				boolean visible = FALSE;
 
+				/* Choose one cadence before testing the tick. Combining independent
+				 * two- and three-tick schedules produces uneven 2,1,1,2 gaps. */
 				for (index = 0; index < viewer_count; index++)
 				{
-					real dx = origins[player_index].x - viewers[index].x;
-					real dy = origins[player_index].y - viewers[index].y;
-					real dz = origins[player_index].z - viewers[index].z;
-
-					distances_squared[index] = dx * dx + dy * dy + dz * dz;
-					alongs[index] = dx * viewer_aims[index].i + dy * viewer_aims[index].j + dz * viewer_aims[index].k;
-					/* (outside the map's clusters: in sight, to be safe) */
-					sees[index] = !viewer_pvs[index] || to < 0 || to >= cluster_count ||
-						BIT_VECTOR_TEST_FLAG(viewer_pvs[index], to);
-					if (sees[index])
-					{
-						short candidate = (short)network_rules_player_period(distances_squared[index],
-							alongs[index], viewer_zoom[index]);
-						visible_period = MIN(visible_period, candidate);
-						visible = TRUE;
-					}
+					real dx, dy, dz, distance_squared, along;
+					short candidate;
+					if (viewer_pvs[index] && to >= 0 && to < cluster_count &&
+						!BIT_VECTOR_TEST_FLAG(viewer_pvs[index], to))
+						continue;
+					visible = TRUE;
+					dx = origins[player_index].x - viewers[index].x;
+					dy = origins[player_index].y - viewers[index].y;
+					dz = origins[player_index].z - viewers[index].z;
+					distance_squared = dx * dx + dy * dy + dz * dz;
+					along = dx * viewer_aims[index].i + dy * viewer_aims[index].j + dz * viewer_aims[index].k;
+					candidate = (short)network_rules_player_period(distance_squared, along, viewer_zoom[index]);
+					if (along > 0.0f && viewer_scoped[index] &&
+						along * along >= SCOPED_AT_COSINE * SCOPED_AT_COSINE * distance_squared)
+						candidate = 1;
+					else if (along > 0.0f && along * along >= AIMED_AT_COSINE * AIMED_AT_COSINE * distance_squared)
+						candidate = MIN(candidate, 2);
+					visible_period = MIN(visible_period, candidate);
+					if (visible_period == 1) break;
 				}
 				period = visible ? visible_period : HIDDEN_PLAYER_PERIOD_TICKS;
 				/* (came into sight: at once) */
@@ -5555,32 +5557,6 @@ static void distributed_host_plan_players(
 					send = TRUE;
 				distributed_seen[machine_index][player_index] = visible;
 				seen = visible;
-				/* aimed near, when not sent this tick otherwise: the cosine of the
-				angle off the aim, compared squared (along / distance >= cosine) */
-				if (!send && !changed[player_index] && period > 1 && (now + player_index) % period != 0)
-				{
-					short aimed_period = HIDDEN_PLAYER_PERIOD_TICKS;
-
-					for (index = 0; index < viewer_count; index++)
-					{
-						real along;
-
-						if (!sees[index])
-							continue;
-						along = alongs[index];
-						if (along > 0.0f && viewer_scoped[index] &&
-							along * along >= SCOPED_AT_COSINE * SCOPED_AT_COSINE * distances_squared[index])
-						{
-							aimed_period = 1;
-						}
-						else if (along > 0.0f &&
-							along * along >= AIMED_AT_COSINE * AIMED_AT_COSINE * distances_squared[index])
-						{
-							aimed_period = MIN(aimed_period, 2);
-						}
-					}
-					period = MIN(period, aimed_period);
-				}
 			}
 			else
 			{
