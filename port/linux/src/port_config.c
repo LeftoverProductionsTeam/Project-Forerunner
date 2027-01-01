@@ -369,8 +369,8 @@ static const struct config_setting config_settings[] =
 	{ "display.menu_max_fps", _config_integer, "0", "HALO_MENU_MAX_FPS", _environment_value, _platform_desktop,
 		"Frame rate cap for the main menu and lobby. 0 follows the display's\n"
 		"refresh rate. -1 follows game settings. A lower game limit still applies." },
-	{ "display.gl_buffer_ring", _config_boolean, "true", "HALO_GL_BUFFER_RING", _environment_value, _platform_desktop,
-		"Reuse three OpenGL geometry buffer pairs with 1 to 3 frames in flight on non-Apple desktops. Disable to save 80 MiB." },
+	{ "display.gl_buffer_ring", _config_boolean, "false", "HALO_GL_BUFFER_RING", _environment_value, _platform_desktop,
+		"Reuse three OpenGL geometry buffer pairs with 1 to 3 frames in flight on non-Apple desktops. Uses 80 MiB extra and may slow some drivers." },
 	{ "display.frames_in_flight", _config_integer, "3", "HALO_FRAMES_IN_FLIGHT", _environment_value,
 		_platform_desktop,
 		"The most frames the GPU has queued (1 to 8): a frame waits for the GPU\n"

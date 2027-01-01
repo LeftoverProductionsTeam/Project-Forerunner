@@ -824,7 +824,7 @@ def test_desktop_menu_defaults(program, directory, defaults, kind):
 	if kind != "desktop":
 		return
 	case = Case(program, directory / "desktop_menu")
-	for key, initial, saved in (("display.gl_buffer_ring", "true", "false"),
+	for key, initial, saved in (("display.gl_buffer_ring", "false", "true"),
 	                            ("display.infection_forms", "classic", "elite"),
 	                            ("campaign.bigger_battles", "off", "2x")):
 		check(case.get(key)[0][key] == initial, f"{key} initial default")
