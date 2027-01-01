@@ -27,8 +27,19 @@ static int case_compare(char const *a, char const *b)
 
 struct network_game_map { long version; char name[128]; };
 struct network_game { struct network_game_map map; };
-enum { _server_map_custom = 1, _server_map_mcc, _server_log_warning };
-struct server_entry { char level[128], gametype[32], rejected[160], text[256], map_name[128]; int map_kind; };
+#define SERVER_ROTATION_NO_FILES
+#include "rotation.inc"
+enum { _server_log_warning };
+static boolean fallback_enabled, fallback_missing;
+static int fallback_checks;
+static boolean config_boolean(const char *key) { return !strcmp(key, "server.rotation_fallback") && fallback_enabled; }
+void server_rotation_resolve(struct server_entry *entry)
+{
+	fallback_checks++;
+	if (fallback_missing) strcpy(entry->rejected, "missing");
+}
+static void server_gametype_check_entry(struct server_entry *entry) {}
+static void server_entry_check_custom_edition(struct server_entry *entry) {}
 
 struct network_game_server
 {
@@ -41,7 +52,7 @@ struct network_game_server
 static struct
 {
 	struct server_entry current, interposed;
-	struct { long count; struct server_entry entries[2]; } rotation;
+	struct server_rotation rotation;
 	long index, current_index;
 	boolean current_set, current_is_interposed, has_interposed;
 	float lobby_seconds;
@@ -122,6 +133,36 @@ int main(int argc, char **argv)
 		server_remember_ce_map(&server.current, &game);
 		strcpy(game.map.name, "arena@ce");
 		CHECK(server_lobby_map_lost(&network_server, &game), "previous CE identity leaked");
+		return 0;
+	}
+	CASE("fallback-after-refusal")
+	{
+		long index;
+		struct server_entry const *entry;
+		server_rotation_parse(MCC_LEVEL ":coop", &server.rotation);
+		server.current = server.rotation.entries[0];
+		strcpy(mcc_refused_map, MCC_LEVEL);
+		CHECK(server_lobby_skip_refused(), "last MCC selection not retired");
+		CHECK(!server_lobby_entry(&index) && !fallback_checks, "fallback ignored disabled setting");
+		fallback_enabled = TRUE;
+		entry = server_lobby_entry(&index);
+		CHECK(entry && index == 1 && !strcmp(entry->map_name, "bloodgulch") && !strcmp(entry->gametype, "slayer"),
+			"no configured fallback after last refusal");
+		CHECK(fallback_checks == 1 && server.rotation.entries[0].rejected[0], "failed map retried or overwritten");
+		strcpy(server.rotation.entries[index].rejected, "setup failed");
+		CHECK(!server_lobby_entry(&index) && fallback_checks == 1, "failed fallback retried forever");
+		return 0;
+	}
+	CASE("fallback-missing")
+	{
+		long index;
+		fallback_enabled = fallback_missing = TRUE;
+		server_rotation_parse("wizard", &server.rotation);
+		CHECK(server_lobby_entry(&index) && !fallback_checks, "valid selection bypassed");
+		strcpy(server.rotation.entries[0].rejected, "setup failed");
+		CHECK(!server_lobby_entry(&index) && fallback_checks == 1 && server.rotation.count == 2,
+			"missing fallback selected");
+		CHECK(!server_lobby_entry(&index) && fallback_checks == 1, "missing fallback checked twice");
 		return 0;
 	}
 	CASE("mcc-refused")

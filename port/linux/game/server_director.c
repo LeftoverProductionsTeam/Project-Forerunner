@@ -453,6 +453,29 @@ static void server_entry_check_custom_edition(
 #endif
 }
 
+/* A package can fail after initial resolution. Apply the configured
+ * fallback once per exhausted rotation, without re-reading failed entries. */
+static boolean server_rotation_fallback(struct server_rotation *rotation)
+{
+	static const char fallback[] = "bloodgulch:slayer";
+	struct server_entry *entry;
+	long index;
+
+	if (!config_boolean("server.rotation_fallback") || rotation->count >= SERVER_ROTATION_MAXIMUM_ENTRIES)
+		return FALSE;
+	for (index = 0; index < rotation->count; index++)
+		if (!csstrcasecmp(rotation->entries[index].text, fallback))
+			return FALSE;
+	entry = &rotation->entries[rotation->count];
+	if (!server_rotation_parse_entry(fallback, sizeof(fallback) - 1, entry))
+		return FALSE;
+	server_rotation_resolve(entry);
+	server_gametype_check_entry(entry);
+	server_entry_check_custom_edition(entry);
+	rotation->count++;
+	return !entry->rejected[0];
+}
+
 /* the rotation from the settings, each entry checked; a fallback's if
 nothing can be played (server.rotation_fallback) */
 static void server_read_rotation(
@@ -468,19 +491,8 @@ static void server_read_rotation(
 		server_gametype_check_entry(&rotation->entries[index]);
 		server_entry_check_custom_edition(&rotation->entries[index]);
 	}
-	if (!server_rotation_playable(rotation) && config_boolean("server.rotation_fallback") &&
-		rotation->count < SERVER_ROTATION_MAXIMUM_ENTRIES)
-	{
-		struct server_entry *entry = &rotation->entries[rotation->count];
-
-		if (server_rotation_parse_entry("bloodgulch:slayer", 17, entry))
-		{
-			server_rotation_resolve(entry);
-			server_gametype_check_entry(entry);
-			server_entry_check_custom_edition(entry);
-			rotation->count++;
-		}
-	}
+	if (!server_rotation_playable(rotation))
+		server_rotation_fallback(rotation);
 }
 
 /* the entry after the one at index that can be played (index itself
@@ -692,9 +704,9 @@ static struct server_entry const *server_lobby_entry(
 	*index = NONE;
 	if (server.has_interposed)
 		return &server.interposed;
-	if (!server.rotation.count)
-		return NULL;
 	*index = server_rotation_after(server.index);
+	if (*index == NONE && server_rotation_fallback(&server.rotation))
+		*index = server.rotation.count - 1;
 	return *index != NONE ? &server.rotation.entries[*index] : NULL;
 }
 
