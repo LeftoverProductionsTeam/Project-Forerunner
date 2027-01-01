@@ -242,7 +242,8 @@ def generated(fault=None):
     'no-pending', 'negative-pending', 'past-end-pending', 'crossing-root-trigger',
     'activation-cluster', 'activation-object', 'activation-destination', 'item-rested-surface-bsp',
     'crowded-stranded', 'crowded-solid',
-    'crowded-inside', 'crowded-operation', 'crowded-enemy', 'rescue-crowded', 'rescue-solid',
+    'crowded-inside', 'crowded-operation', 'crowded-enemy', 'rescue-crowded', 'rescue-solid', 'rescue-replaced', 'rescue-owner', 'rescue-bsp',
+    'rescue-quit', 'rescue-dead', 'rescue-foreign',
     'vehicle-rescue', 'vehicle-gather', 'vehicle-rollback', 'vehicle-blocked', 'vehicle-exclusions',
 ])
 def test_bsp_reconnect(case):

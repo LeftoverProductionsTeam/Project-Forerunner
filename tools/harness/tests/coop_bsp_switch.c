@@ -123,7 +123,7 @@ static boolean crowded,solid,ignore_players,operations,opposed,connected,dedicat
 static int stacked_calls,beside_retries;
 static long ticks;
 static struct {
-    long stranded_since[2],bsp_switch_time;
+    long stranded_since[2],stranded_owner[2],stranded_body[2],stranded_bsp[2],bsp_switch_time;
     short bsp_crossing_from,bsp_crossing_to,bsp_crossing_count;
     long bsp_crossing_players[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
 } players_coop_state;
@@ -4053,7 +4053,24 @@ int main(int argc,char **argv)
         ticks=1;
         players_coop_rescue_stranded();
         CHECK(!teleports,"stranded grace period was skipped");
-        ticks+=2*TICKS_PER_SECOND;
+        if(strcmp(name,"rescue-solid")&&strcmp(name,"rescue-crowded")){
+            ticks+=2*TICKS_PER_SECOND;
+            if(!strcmp(name,"rescue-replaced"))people[1].unit_index=units[1]+=0x10000;
+            if(!strcmp(name,"rescue-owner"))objects[1].unit.player_index=players[1]+=0x10000;
+            if(!strcmp(name,"rescue-bsp"))global_structure_bsp_index++;
+            if(!strcmp(name,"rescue-quit"))people[1].quit_out_of_game=TRUE;
+            if(!strcmp(name,"rescue-dead"))objects[1].object.damage_flags=FLAG(_object_dead_bit);
+            if(!strcmp(name,"rescue-foreign"))objects[1].unit.player_index=players[0];
+            players_coop_rescue_stranded();
+            CHECK(!teleports,"inherited rescue or moved an invalid player");
+            people[1].quit_out_of_game=FALSE;objects[1].object.damage_flags=0;
+            objects[1].unit.player_index=players[1];
+            players_coop_rescue_stranded();
+            ticks+=2*TICKS_PER_SECOND-1;
+            players_coop_rescue_stranded();
+            CHECK(!teleports,"shortened replacement grace");
+            ticks++;
+        }else ticks+=2*TICKS_PER_SECOND;
         players_coop_rescue_stranded();
         CHECK(teleports==2&&stacked_calls==1&&!ignore_players,"timed rescue did not restore collision policy");
         CHECK(objects[1].object.position.x==(solid?250.f:objects[0].object.bounding_sphere_center.x),

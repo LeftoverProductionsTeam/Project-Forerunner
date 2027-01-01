@@ -499,6 +499,9 @@ static struct
 	long respawn_wait_since;
 	/* when each player's unit left the loaded structure BSP */
 	long stranded_since[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long stranded_owner[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long stranded_body[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long stranded_bsp[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
 	/* the structure BSP loaded, and when it last switched, by a trigger,
 	a script or a skipped cutscene (players_coop_bsp_switch_ready) */
 	short structure_bsp_index;
@@ -4114,17 +4117,28 @@ static void players_coop_rescue_stranded(
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
-		long *since = &players_coop_state.stranded_since[DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index)];
+		short index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
+		long *since = &players_coop_state.stranded_since[index];
 		long teammate_index;
 		boolean rescued;
 
-		if (player->unit_index == NONE || !player_input_enabled() || !players_coop_unit_stranded(player->unit_index))
+		if (!player_input_enabled() || !players_coop_live_body(iterator.datum_index, player) ||
+			!players_coop_unit_stranded(player->unit_index))
 		{
 			*since = 0;
 			continue;
 		}
-		if (*since == 0)
+		/* Only continuous time outside this BSP counts for this body. */
+		if (!*since || players_coop_state.stranded_owner[index] != iterator.datum_index ||
+			players_coop_state.stranded_body[index] != player->unit_index ||
+			players_coop_state.stranded_bsp[index] != global_structure_bsp_index_get() ||
+			game_time_get() + 1 < *since)
+		{
+			players_coop_state.stranded_owner[index] = iterator.datum_index;
+			players_coop_state.stranded_body[index] = player->unit_index;
+			players_coop_state.stranded_bsp[index] = global_structure_bsp_index_get();
 			*since = game_time_get() + 1;
+		}
 		if (game_time_get() + 1 - *since < COOP_STRANDED_TICKS)
 			continue;
 		teammate_index = players_coop_unit_where(iterator.datum_index, players_coop_unit_grounded);

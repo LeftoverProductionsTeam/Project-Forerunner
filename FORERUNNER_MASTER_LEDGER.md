@@ -87,7 +87,7 @@ Ordinary network first-spawn placement now checks the actual teammate's disembar
 
 ## Campaign checkpoint and late join anchor ownership
 
-Co-op now binds the disembark wait to the full player and unit handles and resets elapsed eligibility on a BSP change. Checkpoint and ground sampling reject quit, foreign, dead and pending-death bodies. Win64 player object compiled. Native fixture passed same-slot replacement, 119/120 tick boundary, replacement body, pending death, foreign ownership, faction placement and wipe recovery. Live campaign transitions and six-player acceptance remain pending.
+After 94e4b724a2, stranded rescue now requires continuous time for the live owner, body and BSP. All six replacement, region, quit, dead and foreign-body cases failed on the prior source and passed with the fix. Crowded, solid and vehicle controls passed. Win64 players compiled. Live recovery pending. Co-op now binds the disembark wait to the full player and unit handles and resets elapsed eligibility on a BSP change. Checkpoint and ground sampling reject quit, foreign, dead and pending-death bodies. Win64 player object compiled. Native fixture passed same-slot replacement, 119/120 tick boundary, replacement body, pending death, foreign ownership, faction placement and wipe recovery. Live campaign transitions and six-player acceptance remain pending.
 
 ## Survival reconnect score and kill counter
 
