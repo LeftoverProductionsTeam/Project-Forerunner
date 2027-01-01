@@ -2622,6 +2622,7 @@ void players_coop_continue_starts(boolean capture);
 static boolean coop_continue_requested;
 static boolean coop_reading_profile;
 static long coop_continue_profile = NONE;
+static char coop_profile_directory[256];
 static boolean coop_allow_profile_save;
 
 long network_coop_guidance_size(void)
@@ -2657,11 +2658,35 @@ void network_coop_restore_guidance(void const *bytes)
 }
 #endif
 
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+/* The profile list can reuse an index. Bind Continue and later writes to
+ * the same directory used by host_save_profile_path, outside saved state. */
+static boolean coop_bind_profile(long profile)
+{
+	coop_continue_profile = profile;
+	coop_profile_directory[0] = 0;
+	if (profile == NONE || !player_ui_get_path_to_local_player_profile_directory(0, coop_profile_directory) ||
+		!coop_profile_directory[0])
+	{
+		coop_continue_profile = NONE;
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static boolean coop_profile_matches(void)
+{
+	char directory[256];
+	return coop_continue_profile != NONE && coop_continue_profile == player_ui_get_active_player_profile_index(0) &&
+		player_ui_get_path_to_local_player_profile_directory(0, directory) && !strcmp(directory, coop_profile_directory);
+}
+#endif
+
 void network_coop_continue_request(boolean enable)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	coop_continue_requested = enable;
-	coop_continue_profile = enable ? player_ui_get_active_player_profile_index(0) : NONE;
+	coop_bind_profile(enable ? player_ui_get_active_player_profile_index(0) : NONE);
 	coop_allow_profile_save = FALSE;
 #endif
 }
@@ -2673,11 +2698,12 @@ void network_coop_game_started(void)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	boolean resume = coop_continue_requested;
-	long selected = coop_continue_profile;
 	long profile;
 	struct network_game const *game;
 
-	network_coop_continue_request(FALSE);
+	/* Consume the request without discarding the selected directory. */
+	coop_continue_requested = FALSE;
+	coop_allow_profile_save = FALSE;
 	if (!coop_host() || halo_server_mode() || network_game_is_splitscreen_local() || network_game_forge_hosting() ||
 		stubbs_mode_active() || extraction_owns_map() ||
 		coop_enemies_firefight_active() || coop_enemies_authored_round())
@@ -2695,7 +2721,7 @@ void network_coop_game_started(void)
 	if (resume)
 	{
 		boolean loaded;
-		coop_reading_profile = selected == profile;
+		coop_reading_profile = coop_profile_matches();
 		loaded = coop_reading_profile && game_state_port_coop_load();
 		coop_reading_profile = FALSE;
 		if (!loaded)
@@ -2711,7 +2737,9 @@ void network_coop_game_started(void)
 		game_state_save();
 		error(_error_silent, "co-op: continued host checkpoint at tick %ld", game_time_get());
 	}
-	coop_continue_profile = profile;
+	/* Resume must never rebind to a profile selected during restoration. */
+	if (resume ? !coop_profile_matches() : !coop_bind_profile(profile))
+		return;
 	coop_allow_profile_save = TRUE;
 	error(_error_silent, "co-op: host profile saves enabled for %s", game->map.name);
 #endif
@@ -2737,7 +2765,7 @@ void network_coop_checkpoint_saved(
 	coop_enemies_checkpoint_saved();
 	checkpoint_hud_state = host_hud_state;
 #ifdef HALO_HOST_CAMPAIGN_SAVE
-	if (coop_allow_profile_save && coop_continue_profile == player_ui_get_active_player_profile_index(0) &&
+	if (coop_allow_profile_save && coop_profile_matches() &&
 		!extraction_owns_map() && !coop_enemies_firefight_active() && !coop_enemies_authored_round())
 		game_state_port_coop_store(&checkpoint_hud_state);
 #endif

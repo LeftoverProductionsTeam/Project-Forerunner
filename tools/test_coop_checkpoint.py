@@ -2039,6 +2039,14 @@ typedef int boolean;
 enum {NONE=-1,TRUE=1,FALSE=0,_error_silent=2};
 static int coop_continue_requested,coop_allow_profile_save,coop_reading_profile;
 static long coop_continue_profile=NONE;
+static char coop_profile_directory[256];
+static const char *directory="profile-a";
+static boolean player_ui_get_path_to_local_player_profile_directory(short slot,char *out){
+    assert(!slot);
+    if(!directory)return FALSE;
+    strcpy(out,directory);
+    return TRUE;
+}
 static int profile=1,host=1,dedicated,stubbs,extraction,firefight,authored,forge,local;
 static int reading=1,loads,restores,notes,writes,errors;
 struct network_game {struct {char name[16];} map;};
@@ -2060,10 +2068,14 @@ static int game_time_get(void){return 132;}
 static void network_coop_reverted(long tick){assert(tick==132);restores++;}
 static void players_coop_restore_progress(boolean fresh){assert(fresh&&restores==1&&!notes);}
 static void players_note_checkpoint(void){assert(restores==1);notes++;}
-static void game_state_save(void){assert(!coop_allow_profile_save&&notes==1);writes++;}
+static int change_on_save;
+static void game_state_save(void){
+    assert(!coop_allow_profile_save&&notes==1);writes++;
+    if(change_on_save)directory="profile-b";
+}
 static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);errors++;}
 static void error(int kind,const char *format,...){}
-''' + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_game_started") + r'''
+''' + function(source,"coop_bind_profile") + "\n" + function(source,"coop_profile_matches") + "\n" + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_game_started") + r'''
 int main(void){
 #define START() network_coop_continue_request(TRUE); network_coop_game_started()
 #define EXCLUDE(x) x=1; START(); assert(!coop_allow_profile_save&&!coop_continue_requested&&!loads); x=0
@@ -2076,10 +2088,19 @@ int main(void){
     assert(errors==1&&!coop_allow_profile_save&&!loads);
     reading=0;START();assert(errors==2&&loads==1&&!coop_allow_profile_save&&!writes);
     reading=1;START();assert(loads==2&&restores==1&&writes==1&&coop_allow_profile_save);
-    assert(coop_continue_profile==4&&!coop_continue_requested);
+    assert(coop_continue_profile==4&&!coop_continue_requested&&coop_profile_matches());
+    directory="profile-b";assert(!coop_profile_matches());
+    directory=NULL;assert(!coop_profile_matches());
+    directory="profile-a";assert(coop_profile_matches());
+    network_coop_continue_request(TRUE);directory="profile-b";network_coop_game_started();
+    assert(errors==3&&!coop_allow_profile_save&&loads==2&&writes==1);
+    directory=NULL;network_coop_game_started();assert(!coop_allow_profile_save);
+    directory="profile-a";
     network_coop_game_started();assert(loads==2&&writes==1&&coop_allow_profile_save);
     network_coop_continue_request(TRUE);network_coop_continue_request(FALSE);
     network_coop_game_started();assert(loads==2&&writes==1);
+    notes=restores=0;change_on_save=1;START();
+    assert(loads==3&&writes==2&&!coop_allow_profile_save&&!coop_profile_matches());
     return 0;
 }
 ''')
