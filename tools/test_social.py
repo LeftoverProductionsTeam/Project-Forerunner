@@ -155,11 +155,13 @@ static unsigned long match_owner;
 enum { BROWSER_SOCIAL_DONE = 20 };
 static struct {
     struct social_match match;
-    int action_wanted, polling, serial, started, poll_time, known, absent;
+    int action_wanted, polling, serial, started, poll_time, known, absent, search_checks;
     char action[12], value[SOCIAL_MATCH_ID_SIZE], name[48];
     struct browser_social_result result;
 } matchmaking;
+#define elapsed(since,wait) ((now-(since)) >= (wait))
 """ + keep + r"""
+#undef elapsed
 static int unlocks;
 #define pthread_mutex_unlock(lock) (++unlocks)
 #define p2p_now() 42
@@ -355,6 +357,33 @@ int main(void) {
     matchmaking.absent=matchmaking.known=0;
     match_list_unavailable(503);
     assert(matchmaking.known==-1 && !matchmaking.absent);
+    matchmaking.polling=0;
+    matchmaking.poll_time=now=100;
+    match_search_reply(0,0,0);
+    for(int i=0;i<3;i++){
+        now+=SOCIAL_MATCH_POLL-1;
+        assert(!match_poll_due(0));
+        now++;
+        assert(match_poll_due(0) && !matchmaking.action_wanted);
+        matchmaking.poll_time=now;
+    }
+    now+=SOCIAL_MATCH_POLL_PARTY;
+    assert(!match_poll_due(0) && match_poll_due(1));
+    match_search_reply(0,429,0);
+    assert(!match_poll_due(0));
+    match_search_reply(0,0,1);
+    assert(!match_poll_due(0));
+    match_search_reply(0,502,0);
+    assert(match_poll_due(0));
+    service.state=SOCIAL_MATCH_FOUND;
+    match_keep(&service);
+    assert(!matchmaking.search_checks && matchmaking.polling);
+    service.state=SOCIAL_MATCH_IDLE;
+    match_keep(&service);
+    match_search_reply(0,408,0);
+    assert(matchmaking.search_checks);
+    match_owner_changed();
+    assert(!match_poll_due(0));
     return 0;
 }
 """

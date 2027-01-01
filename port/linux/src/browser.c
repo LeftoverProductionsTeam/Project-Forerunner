@@ -4102,6 +4102,7 @@ static struct
 	struct browser_social_result result;
 	/* polled while searching or found */
 	int polling;
+	int search_checks;
 	unsigned long poll_time;
 	int started;
 } matchmaking;
@@ -4162,6 +4163,7 @@ static void match_keep(struct social_match *read)
 			matchmaking.action_wanted = 0;
 			matchmaking.result.state = BROWSER_SOCIAL_DONE;
 		}
+		matchmaking.search_checks = 0;
 		matchmaking.match = *read;
 		matchmaking.polling = read->state == SOCIAL_MATCH_SEARCHING || read->state == SOCIAL_MATCH_FOUND;
 	}
@@ -4209,6 +4211,31 @@ static void match_list_unavailable(int status)
 	matchmaking.serial++;
 }
 
+/* A lost search reply can leave a solo player assigned on the service
+ * but idle in the Guide. Query state only, never resubmit the search. */
+static void match_search_reply(int parsed, int status, int no_key)
+{
+	matchmaking.search_checks = 0;
+	if (parsed)
+		matchmaking.polling = 1;
+	else if (!no_key && !matchmaking.polling &&
+		(status <= 0 || status == 200 || status == 408 || status >= 500))
+		matchmaking.search_checks = 3;
+}
+
+static int match_poll_due(int party)
+{
+	if (matchmaking.polling || matchmaking.search_checks)
+	{
+		if (!elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL))
+			return 0;
+		if (matchmaking.search_checks)
+			matchmaking.search_checks--;
+		return 1;
+	}
+	return party && elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL_PARTY);
+}
+
 static void update_match(void)
 {
 	static char *response;
@@ -4235,8 +4262,7 @@ static void update_match(void)
 	snprintf(has, sizeof(has), "%s", matchmaking.has);
 	/* (searching or matched; and a party's member now and then while the
 	site has matchmaking, so that it learns its leader searched) */
-	polling = !wanted && matchmaking.known == 1 && (matchmaking.polling ? elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL) :
-		browser.party.has && elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL_PARTY));
+	polling = !wanted && matchmaking.known == 1 && match_poll_due(browser.party.has);
 	listing = !wanted && !matchmaking.polling && !polling && !matchmaking.absent && matchmaking.list_wanted &&
 		(!matchmaking.known || elapsed(matchmaking.listed_time, matchmaking.list_wanted == 2 ? 2000 : 10000));
 	pthread_mutex_unlock(&browser_lock);
@@ -4300,6 +4326,8 @@ static void update_match(void)
 	if (social_match_fields(fields, sizeof(fields), action, value, players, name, local_platform_name(), has) < 0)
 	{
 		pthread_mutex_lock(&browser_lock);
+		if (polling && owner == match_owner)
+			matchmaking.poll_time = p2p_now();
 		if (wanted && owner == match_owner)
 		{
 			matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
@@ -4342,9 +4370,13 @@ static void update_match(void)
 		matchmaking.result.state = parsed ? BROWSER_SOCIAL_DONE : BROWSER_SOCIAL_REFUSED;
 		snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "%s",
 			parsed ? "" : no_key || !status ? SOCIAL_NOT_ANSWERING : match_refusal(reason, status));
-		/* (a search sent: polled from now, whatever the answer said) */
-		if (parsed && !strcmp(action, "search"))
-			matchmaking.polling = 1;
+		if (!strcmp(action, "search"))
+		{
+			match_search_reply(parsed, status, no_key);
+			if (matchmaking.search_checks)
+				snprintf(matchmaking.result.message, sizeof(matchmaking.result.message),
+					"Search unconfirmed. Checking match status.");
+		}
 	}
 	pthread_mutex_unlock(&browser_lock);
 	if (wanted)
