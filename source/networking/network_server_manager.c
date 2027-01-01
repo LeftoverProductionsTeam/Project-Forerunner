@@ -2728,6 +2728,7 @@ boolean network_game_server_start_network_game(
 		if (network_game_server_enemy_entry_waiting(server))
 			return TRUE;
 		network_game_port_vehicle_riding_start(&server->game);
+		network_game_server_ce_vehicles_start(server);
 		/* the settings record goes out in pieces */
 		/* port: once the settings are out, the start is sent once: a machine
 		that missed it (its connection failed, and is closed) is dropped, and

@@ -73,9 +73,10 @@ def test_enemy_entry_host_admission_and_rotation():
     assert (join.index("network_rules_enemy_entry_join(")
             < join.index("network_game_server_accepts_enemy_entry(")
             < join.index("network_game_server_accept_client_machine_into_game(server, server_client_machine)")
-            < join.index("network_game_server_settings_machine_joined(server, server_client_machine, enemy_entry)"))
+            < join.index("network_game_server_settings_machine_joined(server, server_client_machine, enemy_entry, ce_vehicles)"))
     enums = "\n".join((
         macro(limits, "HALO_PORT_NETWORK_VERSION"), macro(limits, "HALO_PORT_JOIN_ENEMY_ENTRY"),
+        macro(limits, "HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES"),
         enum_with(read("source/networking/network_game_manager.h"), "_network_game_enemy_vehicle_entry_bit"),
     ))
     code = handler[handler.index("static struct network_game_server_settings_machine\n"):
@@ -83,7 +84,8 @@ def test_enemy_entry_host_admission_and_rotation():
     code += "\n" + function(read("port/linux/game/network_rules.c"), "network_rules_enemy_entry_join")
     code += "\n" + "\n".join(function(handler, name) for name in (
         "network_game_server_settings_slot", "network_game_server_accepts_enemy_entry",
-        "network_game_server_machine_enemy_entry", "network_game_server_settings_machine_joined"))
+        "network_game_server_machine_enemy_entry", "network_game_server_ce_vehicles_start",
+        "network_game_server_accepts_ce_vehicles", "network_game_server_settings_machine_joined"))
     code += "\n" + "\n".join(function(manager, name) for name in (
         "network_game_server_drop_machine", "network_game_server_enemy_entry_waiting"))
     status, output = run(build("enemy_vehicle_host", (("enums.inc", enums), ("under_test.inc", code))), "")

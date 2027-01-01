@@ -977,6 +977,7 @@ static struct network_game_server_settings_machine
 	boolean refused;
 	boolean marked;
 	boolean enemy_entry;
+	boolean ce_vehicles;
 	/* port: the number this host announced when the size was decided, and
 	when the machine joined */
 	unsigned announce;
@@ -1056,10 +1057,54 @@ boolean network_game_server_machine_enemy_entry(
 }
 
 /* a machine has just been let into the game: its record is decided anew */
+/* ChupathingyCE #4658 (Milenko), adapted for our connection-bound
+ * settings records. Freeze once per round, never during a late join. */
+void network_game_server_ce_vehicles_start(struct network_game_server *server)
+{
+	struct network_game *game = network_game_server_get_game(server);
+	short engine = game->variant.game_engine_index;
+	long slot;
+	boolean enabled = FALSE;
+
+	if (delta_legacy_announce() == 45 &&
+		(engine == game_engine_slayer || engine == game_engine_ctf ||
+		 engine == game_engine_king || engine == game_engine_oddball) &&
+		map_family_parse(game->map.name, NULL, 0) == _map_family_custom_edition)
+	{
+		for (slot = 0; slot < MAXIMUM_NETWORK_MACHINE_COUNT; ++slot)
+		{
+			struct network_game_server_client_machine *machine = network_game_server_get_client_machine_at_index(server, slot);
+			if (!network_game_server_client_machine_is_joined_to_game(server, machine) ||
+				network_game_server_client_machine_is_local(server, machine))
+				continue;
+			/* Empty hosts stay open to legacy joins. A mixed lobby plays
+			 * legacy rules without dropping anyone. */
+			enabled = network_game_server_machine_enemy_entry(slot, machine) &&
+				network_game_server_settings_machines[slot].ce_vehicles;
+			if (!enabled)
+				break;
+		}
+	}
+	SET_FLAG(game->cooperative_flags, _network_game_ce_vehicle_placement_bit, enabled);
+}
+
+static boolean network_game_server_accepts_ce_vehicles(struct network_game_server *server,
+	struct network_game_server_client_machine *machine, boolean offered)
+{
+	if (offered || !TEST_FLAG(network_game_server_get_game(server)->cooperative_flags, _network_game_ce_vehicle_placement_bit) ||
+		network_game_server_client_machine_is_local(server, machine) ||
+		(network_game_server_get_state(server, NULL) == _network_game_server_state_pregame &&
+		 !network_game_server_game_is_loading(server)))
+		return TRUE;
+	network_game_server_refuse_with(_rejection_code_version_too_old);
+	return FALSE;
+}
+
 static void network_game_server_settings_machine_joined(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine,
-	boolean enemy_entry)
+	boolean enemy_entry,
+	boolean ce_vehicles)
 {
 	long slot = network_game_server_settings_slot(server, machine);
 
@@ -1069,6 +1114,7 @@ static void network_game_server_settings_machine_joined(
 		network_game_server_settings_machines[slot].connection = network_game_server_get_client_connection(machine);
 		network_game_server_settings_machines[slot].marked = network_game_server_join_marked;
 		network_game_server_settings_machines[slot].enemy_entry = enemy_entry;
+		network_game_server_settings_machines[slot].ce_vehicles = ce_vehicles;
 		network_game_server_settings_machines[slot].joined_number = (unsigned)delta_legacy_announce();
 	}
 }
@@ -2798,6 +2844,7 @@ static boolean network_game_server_handle_message_client_join_game_request(
 				!network_game_has_free_player_slot(network_game_server_get_game(server));
 			boolean enemy_entry = network_rules_enemy_entry_join((unsigned)delta_legacy_announce(),
 				join_game_request.network_version);
+			boolean ce_vehicles = enemy_entry && (join_game_request.network_version & HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES);
 
 			/* port: discovery is advisory; direct joins must prove the same
 			shared recovery agreement before ordinary admission. */
@@ -2884,6 +2931,7 @@ static boolean network_game_server_handle_message_client_join_game_request(
 					}
 					if (!name_refused &&
 						network_game_server_accepts_enemy_entry(server, server_client_machine, enemy_entry) &&
+						network_game_server_accepts_ce_vehicles(server, server_client_machine, ce_vehicles) &&
 						network_game_server_accept_client_machine_into_game(server, server_client_machine))
 					{
 						struct message_server_machine_accepted acceptance;
@@ -2892,7 +2940,7 @@ static boolean network_game_server_handle_message_client_join_game_request(
 						long machine_index = NONE;
 
 						/* Replace stale slot permission even when the reply write fails. */
-						network_game_server_settings_machine_joined(server, server_client_machine, enemy_entry);
+						network_game_server_settings_machine_joined(server, server_client_machine, enemy_entry, ce_vehicles);
 						client_machine = network_game_server_get_client_machine(
 							server,
 							server_client_machine,

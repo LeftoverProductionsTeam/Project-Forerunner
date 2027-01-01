@@ -1225,11 +1225,11 @@ static void test_layouts_43(void)
 	CHECK(network_rules_join_request_tail(45, tail, 235) == -1);
 	CHECK(network_rules_join_request_tail(41, tail, sizeof(tail)) == 234);
 	CHECK(network_rules_join_request_tail(NETWORK_RULES_VERSION_UNKNOWN, tail, sizeof(tail)) == 0);
-	/* The complete version 45 offer space. Only the two known entry
+	/* The complete version 45 offer space. Only the four known entry
 	   offers grant a seat, and plain legacy 44 grants no features. */
 	for (unsigned word = 0; word <= 0xffffu; ++word)
 	{
-		int entry = word == 0x802d || word == 0xc02d;
+		int entry = word == 0x802d || word == 0xc02d || word == 0x902d || word == 0xd02d;
 		int accepted = entry || word == 44 || word == 45;
 		tail[234] = (uint8_t)(word >> 8);
 		tail[235] = (uint8_t)word;
@@ -1268,7 +1268,11 @@ static void test_layouts_43(void)
 	network_rules_layout(44, &layout);
 	CHECK(layout.join_request_version_at == -1);
 	CHECK(!network_rules_enemy_entry_join(44, 0xc02d));
+	/* The CE bit is optional alongside entry on 45, never standalone. */
 	tail[234] = 0xd0;
+	CHECK(!network_rules_join_request_refused(45, tail, 236));
+	CHECK(!network_rules_enemy_entry_join(44, 0xd02d));
+	tail[234] = 0x10;
 	CHECK(network_rules_join_request_refused(45, tail, 236));
 	tail[234] = 0xa0;
 	CHECK(network_rules_join_request_refused(45, tail, 236));

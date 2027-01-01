@@ -11,7 +11,12 @@ enum { _kick_none, _kick_rejoinable, _kick_kept_out };
 enum { _network_game_server_state_pregame, _network_game_server_state_ingame };
 enum { _rejection_code_version_too_old = 7 };
 struct network_connection { int id; };
-struct network_game { boolean requested; byte cooperative_flags; };
+enum {game_engine_slayer=1,game_engine_ctf,game_engine_king,game_engine_oddball,_map_family_custom_edition=8};
+#define map_family_parse(n,a,b) (n[0])
+#ifndef SET_FLAG
+#define SET_FLAG(n,b,v) ((n)=(v)?(n)|(1<<(b)):(n)&~(1<<(b)))
+#endif
+struct network_game { boolean requested; byte cooperative_flags; struct {short game_engine_index;} variant; struct {char name[8];} map; };
 struct network_game_server_client_machine {
 	long machine_index;
 	struct network_connection *connection;
@@ -56,7 +61,7 @@ int main(void)
 		!network_rules_enemy_entry_join(44, 0xc02d) &&
 		!network_rules_enemy_entry_join(45, 0x402d) &&
 		!network_rules_enemy_entry_join(45, 0xe02e) &&
-		!network_rules_enemy_entry_join(45, 0x902d) &&
+		network_rules_enemy_entry_join(45, 0x902d) && !network_rules_enemy_entry_join(44, 0x902d) &&
 		!network_rules_enemy_entry_join(45, 0x802e), "invalid enemy entry capability combination");
 	for (i = 0; i < 4; ++i) {
 		m[i].machine_index = i;
@@ -82,7 +87,7 @@ int main(void)
 	host.state = _network_game_server_state_pregame;
 	for (i = 0; i < 3; ++i) {
 		m[i].joined = TRUE;
-		network_game_server_settings_machine_joined(&host, m + i, i == 2);
+		network_game_server_settings_machine_joined(&host, m + i, i == 2, FALSE);
 	}
 	CHECK(!network_game_server_enemy_entry_waiting(&host), "disabled rotation");
 	host.game.cooperative_flags = 0x10;
@@ -98,9 +103,33 @@ int main(void)
 	CHECK(!network_game_server_enemy_entry_waiting(&host), "held after unsupported client left");
 	m[2].connection = connections + 4;
 	CHECK(!network_game_server_machine_enemy_entry(2, m + 2), "connection inherited an old feature");
-	network_game_server_settings_machine_joined(&host, m + 2, TRUE);
+	network_game_server_settings_machine_joined(&host, m + 2, TRUE, FALSE);
 	CHECK(network_game_server_machine_enemy_entry(2, m + 2), "feature rejoin");
-	network_game_server_settings_machine_joined(&host, m + 2, FALSE);
+	network_game_server_settings_machine_joined(&host, m + 2, FALSE, FALSE);
 	CHECK(!network_game_server_machine_enemy_entry(2, m + 2), "reused connection kept permission");
+	host.game.variant.game_engine_index = game_engine_slayer;
+	host.game.map.name[0] = _map_family_custom_edition;
+	network_game_server_settings_machine_joined(&host,m+2,TRUE,TRUE);
+	network_game_server_ce_vehicles_start(&host);
+	CHECK(host.game.cooperative_flags==0x30,"compatible lobby");
+	host.loading=1;
+	CHECK(!network_game_server_accepts_ce_vehicles(&host,m+1,FALSE),"legacy during load");
+	host.state=_network_game_server_state_ingame;
+	host.loading=0;
+	CHECK(!network_game_server_accepts_ce_vehicles(&host,m+1,FALSE),"legacy late join");
+	CHECK(network_game_server_accepts_ce_vehicles(&host,m+1,TRUE),"compatible late join");
+	host.state=_network_game_server_state_pregame;
+	CHECK(network_game_server_accepts_ce_vehicles(&host,m+1,FALSE),"mixed next lobby");
+	m[1].joined=TRUE;
+	network_game_server_settings_machine_joined(&host,m+1,TRUE,FALSE);
+	network_game_server_ce_vehicles_start(&host);
+	CHECK(host.game.cooperative_flags==0x10,"mixed fallback");
+	m[1].joined=FALSE;
+	m[2].connection=connections+2;
+	network_game_server_ce_vehicles_start(&host);
+	CHECK(host.game.cooperative_flags==0x10,"recycled slot");
+	m[2].joined=FALSE;
+	network_game_server_ce_vehicles_start(&host);
+	CHECK(host.game.cooperative_flags==0x10,"empty lobby");
 	return 0;
 }

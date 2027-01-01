@@ -56,6 +56,7 @@ void network_game_server_settings_frame(
 	struct network_game_server *server);
 boolean network_game_server_settings_owed(
 	struct network_game_server *server);
+void network_game_server_ce_vehicles_start(struct network_game_server *server);
 boolean network_game_server_machine_enemy_entry(
 	long slot,
 	struct network_game_server_client_machine *machine);

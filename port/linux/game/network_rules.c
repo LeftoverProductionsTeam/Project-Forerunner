@@ -1170,14 +1170,16 @@ unsigned network_rules_join_retry_version(unsigned joined, int hosting, unsigned
 }
 
 /* ChupathingyCE opence_wire_join_word_read (Milenko), narrowed to our
- * one implemented feature. Never strip arbitrary version/feature bits. */
+ * supported features. Never strip arbitrary version/feature bits. */
 int network_rules_enemy_entry_join(unsigned version, unsigned word)
 {
 	return HALO_PORT_NETWORK_VERSION == 45 && (version == 44 || version == 45) &&
 		/* ChupathingyCE d24985453c offers UTF-8 (0x4000) alongside entry.
 		 * It is optional on 45. Do not enable chat or infer lobby support. */
 		(word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY) ||
-		 (version == 45 && word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY | 0x4000u)));
+		 (version == 45 && (word & ~HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES) ==
+			(45 | HALO_PORT_JOIN_ENEMY_ENTRY | 0x4000u)) ||
+		 (version == 45 && word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY | HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES)));
 }
 
 int network_rules_join_request_refused(unsigned version, uint8_t const *tail, int tail_size)

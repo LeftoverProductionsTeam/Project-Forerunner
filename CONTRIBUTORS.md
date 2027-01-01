@@ -7,7 +7,7 @@ Forerunner adapts the local placement logic from Milenko (MrMilenko),
 at [d720e32db9f660387bcfa82f4a4b15c4544aae29](https://github.com/ChupathingyCE/chupathingyce/commit/d720e32db9f660387bcfa82f4a4b15c4544aae29)
 (GPL-3.0), based on Guven's [OpenCE PR #988](https://github.com/OpenCommunityEdition/OpenCE/pull/988)
 ([merge 75b728dfe9bea136b55b33e6d9131d5d6dd2a578](https://github.com/OpenCommunityEdition/OpenCE/commit/75b728dfe9bea136b55b33e6d9131d5d6dd2a578)).
-Forerunner implements the client offer and per-round grant using the same PR’s flag assignments. Forerunner hosts still use legacy placement.
+Forerunner uses the same PR’s flag assignments for the client offer and host decision. The host checks the current connections and retains legacy placement for empty and mixed lobbies.
 
 ## CE playlist download choices
 

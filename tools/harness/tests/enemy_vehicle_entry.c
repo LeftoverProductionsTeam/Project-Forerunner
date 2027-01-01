@@ -111,8 +111,8 @@ int main(void)
 		CHECK(raw[2] == (1 | extra), "auto advertised OpenCE");
 		delta_peer_opence_offer(raw, _delta_peer_protocol_opence);
 		mark(raw);
-		CHECK(raw[2] == (9 | extra) && !raw[14], "mixed OpenCE and private flags");
-		CHECK(join_word(game, 45, raw[2]) == 0x802d, "OpenCE host round trip");
+		CHECK(raw[2] == (0x29 | extra) && !raw[14], "mixed OpenCE and private flags");
+		CHECK(join_word(game, 45, raw[2]) == 0x902d, "OpenCE host round trip");
 	}
 	raw[0] = 44;
 	raw[2] = 1;
