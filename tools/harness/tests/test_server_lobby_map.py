@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
-CASES = ["coop-selection", "ce-revision", "legacy-lost", "same-map", "no-game", "start-sent", "mcc-pending", "mcc-check-finishes"]
+CASES = ["mcc-refused", "coop-selection", "ce-revision", "legacy-lost", "same-map", "no-game", "start-sent", "mcc-pending", "mcc-check-finishes"]
 FUNCTION = "server_lobby_map_lost"
 
 # a fault in server_director.c's server_lobby_map_lost and the case that must catch it
@@ -32,6 +32,9 @@ def generated(fault=None):
     if fault:
         code = mutated(code, *fault)
     code = function(read("port/linux/game/server_director.c"), "server_remember_ce_map") + "\n" + code
+    code += "\n" + function(read("port/linux/game/mcc_ui_network.inl"), "mcc_ui_network_map_refused")
+    for helper in ("server_rotation_after", "server_lobby_entry", "server_lobby_selection_refused", "server_lobby_skip_refused"):
+        code += "\n" + function(director, helper)
     code += "\n" + function(director, "server_lobby_selection_ready")
     code += "\n" + function(director, "server_director_ok_to_countdown")
     return (("under_test.inc", code + "\n"),)

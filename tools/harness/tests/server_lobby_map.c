@@ -27,8 +27,8 @@ static int case_compare(char const *a, char const *b)
 
 struct network_game_map { long version; char name[128]; };
 struct network_game { struct network_game_map map; };
-enum { _server_map_custom = 1 };
-struct server_entry { char level[128], gametype[32]; int map_kind; };
+enum { _server_map_custom = 1, _server_map_mcc, _server_log_warning };
+struct server_entry { char level[128], gametype[32], rejected[160], text[256], map_name[128]; int map_kind; };
 
 struct network_game_server
 {
@@ -40,7 +40,11 @@ struct network_game_server
 
 static struct
 {
-	struct server_entry current;
+	struct server_entry current, interposed;
+	struct { long count; struct server_entry entries[2]; } rotation;
+	long index, current_index;
+	boolean current_set, current_is_interposed, has_interposed;
+	float lobby_seconds;
 	struct network_game_map ce_map;
 	boolean quitting, entry_applied;
 	short state;
@@ -63,6 +67,10 @@ static const char *config_string(const char *key) { return "one"; }
 static struct network_game_server *global_network_game_server_get(void);
 static struct network_game *server_game(void);
 static boolean server_cooperative(void) { return !strcmp(server.current.gametype, "coop"); }
+static char mcc_refused_map[64], mcc_refused_reason[320];
+static int notices;
+static void distributed_send_notice(const char *message) { notices++; }
+static void server_log(int severity, const char *category, const char *text, ...) {}
 #include "under_test.inc"
 
 #define STAND_IN "levels\\test\\bloodgulch\\bloodgulch"
@@ -114,6 +122,31 @@ int main(int argc, char **argv)
 		server_remember_ce_map(&server.current, &game);
 		strcpy(game.map.name, "arena@ce");
 		CHECK(server_lobby_map_lost(&network_server, &game), "previous CE identity leaked");
+		return 0;
+	}
+	CASE("mcc-refused")
+	{
+		long index;
+		server.current.map_kind = _server_map_mcc;
+		strcpy(server.current.gametype, "coop");
+		strcpy(server.current.level, MCC_LEVEL);
+		strcpy(server.current.text, MCC_LEVEL ":coop");
+		server.rotation.count = 2;
+		server.rotation.entries[0] = server.current;
+		strcpy(mcc_refused_map, "mcc_maps\\other");
+		CHECK(!server_lobby_skip_refused(), "stale refusal skipped another level");
+		strcpy(mcc_refused_map, MCC_LEVEL);
+		strcpy(mcc_refused_reason, "missing resources");
+		CHECK(!server_director_ok_to_countdown(1, FALSE), "refused co-op started");
+		CHECK(server_lobby_skip_refused() && !server.entry_applied && !server_lobby_skip_refused() &&
+			notices == 1 && !strcmp(server.rotation.entries[0].rejected, "missing resources"), "failed entry not retired once");
+		CHECK(server_lobby_entry(&index) == &server.rotation.entries[1] && index == 1, "rotation did not advance");
+		server.current = server.interposed = server.rotation.entries[0];
+		server.current.rejected[0] = 0;
+		server.current_is_interposed = server.has_interposed = server.entry_applied = TRUE;
+		strcpy(mcc_refused_map, MCC_LEVEL);
+		CHECK(server_lobby_skip_refused() && !server.has_interposed && notices == 2 &&
+			server_lobby_entry(&index) == &server.rotation.entries[1], "failed override displaced next rotation");
 		return 0;
 	}
 	CASE("coop-selection")

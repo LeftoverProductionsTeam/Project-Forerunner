@@ -1642,6 +1642,46 @@ static boolean server_lobby_map_mismatch(struct network_game const *game)
 		csstrcasecmp(game->map.name, server.current.level));
 }
 
+/* Adapted from Milenko, ChupathingyCE/chupathingyce issue #1132,
+ * e269e7b8704ceca1954ed938c8800b69aae6bbea, server/src/dedicated.c.
+ * Countdown and lobby updates can run in either order. Keep the one-shot
+ * failure on the selected copy until the lobby advances the rotation. */
+static boolean server_lobby_selection_refused(void)
+{
+	char map[64], reason[320];
+
+	if (server.current.map_kind != _server_map_mcc) return FALSE;
+	if (!server.current.rejected[0] &&
+		mcc_ui_network_map_refused(map, sizeof(map), reason, sizeof(reason)) &&
+		!csstrcasecmp(map, server.current.level))
+	{
+		snprintf(server.current.rejected, sizeof(server.current.rejected), "%s",
+			reason[0] ? reason : "MCC package validation failed");
+	}
+	return server.current.rejected[0] != 0;
+}
+
+static boolean server_lobby_skip_refused(void)
+{
+	long index = server.current_index;
+	char notice[128];
+
+	if (!server.entry_applied || !server_lobby_selection_refused()) return FALSE;
+	server_log(_server_log_warning, "lobby", "Skipping %s: %s", server.current.level, server.current.rejected);
+	snprintf(notice, sizeof(notice), "Skipping %.63s: MCC package validation failed", server.current.map_name);
+	distributed_send_notice(notice);
+	if (server.current_is_interposed)
+		server.has_interposed = FALSE;
+	else if (index >= 0 && index < server.rotation.count &&
+		!strcmp(server.rotation.entries[index].text, server.current.text))
+		snprintf(server.rotation.entries[index].rejected, sizeof(server.rotation.entries[index].rejected),
+			"%s", server.current.rejected);
+	server.current_is_interposed = server.current_set = server.entry_applied = FALSE;
+	server.current_index = NONE;
+	server.lobby_seconds = 0.0f;
+	return TRUE;
+}
+
 /* Countdown is evaluated between the director's periodic repair attempts.
  * Do not start on the stand-in or restart an in-flight package check.
  * Campaign selection uses the cooperative level chooser instead. */
@@ -1649,7 +1689,7 @@ static boolean server_lobby_selection_ready(void)
 {
 	struct network_game_server *network_server = global_network_game_server_get();
 	struct network_game const *game = server_game();
-	return network_server && game && !mcc_ui_network_map_pending(network_server) &&
+	return network_server && game && !server_lobby_selection_refused() && !mcc_ui_network_map_pending(network_server) &&
 		(server_cooperative() || !server_lobby_map_mismatch(game));
 }
 
@@ -1895,6 +1935,7 @@ static void server_lobby(
 	boolean skip_teams = !strcmp(config_string("server.team_start"), "skip");
 	long countdown;
 
+	if (server_lobby_skip_refused()) return;
 	server.lobby_seconds += seconds;
 	if (!server.entry_applied)
 	{
