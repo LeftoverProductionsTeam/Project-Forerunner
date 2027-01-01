@@ -11,11 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import ROOT, build, function, read
 
 
-@pytest.mark.parametrize('campaign', [False, True], ids=['palette', 'campaign-live'])
+@pytest.mark.parametrize('campaign', [False, True, 'codec'], ids=['palette', 'campaign-live', 'campaign-codec'])
 def test_spark_hmv_round_trip(tmp_path, campaign):
     spark = Path(os.environ.get('SPARK_ROOT', ROOT.parent / 'Project Guilty Spark'))
     stock = ROOT / 'Latest/maps' / ('b30.map' if campaign else 'beavercreek.map')
-    if campaign:
+    if campaign is True:
         snapshot = next((ROOT / 'build/latest-f3867a7c-smoke').glob('camp-spark-*-out.hmv'), None)
         if not snapshot:
             pytest.skip('Requires retained B30 Live Link revision 13')
@@ -25,6 +25,7 @@ def test_spark_hmv_round_trip(tmp_path, campaign):
     source = read('source/game/cheats.c')
     exe = build('forge_editor', (
         ('forge_files.h', read('port/linux/game/forge_files.h')),
+        ('campaign.inc', function(source, 'forge_live_campaign_position')),
         ('forge_files.c', read('port/linux/game/forge_files.c')),
         ('placement.inc', 'enum forge_layout_failure' + read('source/game/cheats.h').split('enum forge_layout_failure', 1)[1].split('};', 1)[0] + '};\n' +
                           function(source, 'forge_hmv_placement_error')),
@@ -80,6 +81,13 @@ if (campaign && process.argv[2] === 'write') {
     def editor(action):
         subprocess.run(['node', '--experimental-strip-types', '--input-type=module', '-e', script, str(stock), action],
                        cwd=tmp_path, check=True, timeout=15)
+    if campaign == 'codec':
+        # A generated record exercises the actual editor without claiming a live capture.
+        with stock.open('rb') as stream:
+            header = stream.read(104)
+        assert len(header) == 104 and header[32:36].lower() == b'b30\0'
+        crc = str(int.from_bytes(header[100:104], 'little'))
+        subprocess.run([exe, 'snapshot.hmv', 'seed', crc], cwd=tmp_path, check=True, timeout=10)
     editor('write')
-    subprocess.run([exe, 'editor.hmv'] + (['campaign'] if campaign else []), cwd=tmp_path, check=True, timeout=10)
+    subprocess.run([exe, 'editor.hmv'] + ([crc] if campaign == 'codec' else ['campaign'] if campaign else []), cwd=tmp_path, check=True, timeout=10)
     editor('read')

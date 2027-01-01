@@ -27,7 +27,7 @@ static char const *tag_get_name(long definition) { return definition >= 298 ? "w
 typedef struct { real i,j,k; } real_vector3d;
 typedef union { struct { real yaw,pitch,roll; }; real n[3]; } real_euler_angles3d;
 #define arctangent atan2f
-struct object_datum { struct { real_vector3d position,forward,up; } object; };
+struct object_datum { struct { real_vector3d position,forward,up; short owner_team_index; } object; };
 static real_vector3d forge_live_position, forge_live_forward={1,0,0}, forge_live_up={0,0,1};
 static long forge_live_handle=7;
 static unsigned int forge_live_edit_revision=4, edits=4;
@@ -77,8 +77,12 @@ static int physics_ready, allow_tag;
 #define FORGE_SIDECAR_OBJECTS 3
 #define cache_files_get_checksum() base_crc
 #define forge_physics_supported() physics_ready
-#define forge_layout_placement(...) allow_tag
+#define forge_layout_placement(group,path,...) (allow_tag && (group) == 'eqip' && *(path))
+static boolean valid_real_point3d(const real_point3d *p) {
+    return isfinite(p->n[0]) && isfinite(p->n[1]) && isfinite(p->n[2]);
+}
 #include "placement.inc"
+#include "campaign.inc"
 
 static int pose_round_trip(real_euler_angles3d input)
 {
@@ -109,6 +113,24 @@ int main(int argc, char **argv)
     if (forge_live_changed(7,&copy,FALSE)) return 26;
     copy.object.position.i+=.125f;
     if (!forge_live_changed(7,&copy,FALSE) || !forge_live_changed(7,&copy,TRUE)) return 27;
+    if (argc == 4 && !strcmp(argv[2], "seed")) {
+        strcpy(layout.map_name, "b30");
+        layout.map_hash = strtoul(argv[3], NULL, 10);
+        strcpy(layout.title, "Campaign");
+        strcpy(layout.description, "Spark Live 13");
+        layout.record_count = layout.path_count = 1;
+        layout.paths[0].group_tag = 'scen';
+        strcpy(layout.paths[0].path, "scenery\\c_storage\\c_storage");
+        layout.records[0].kind = _forge_record_object;
+        layout.records[0].flags = FORGE_RECORD_PLACE_AT_START | FORGE_RECORD_PHYSICS_FIXED;
+        layout.records[0].team = -1;
+        layout.records[0].count = 1;
+        layout.records[0].position[0] = 29.615856f;
+        size = forge_file_encode(&layout, bytes, sizeof(bytes), &status);
+        if (size <= 0 || status != _forge_file_ok) { fprintf(stderr, "seed status %d\n", status); return 38; }
+        file = fopen(argv[1], "wb");
+        return !file || fwrite(bytes, 1, size, file) != (size_t)size || fclose(file);
+    }
     if (argc != 2 && argc != 3) return 1;
     if (cheats_forge_catalog_search(1, catalog, 256, "") != 256 ||
         cheats_forge_catalog_search(1, catalog, 256, "assault rifle") != 1 || catalog[0] != 299) return 10;
@@ -172,6 +194,20 @@ int main(int argc, char **argv)
             strcmp(layout.paths[0].path, "scenery\\c_storage\\c_storage") ||
             strcmp(layout.description, "Spark Live 13") ||
             fabsf(layout.records[0].position[0] - 29.490856f) > .00001f) return 9;
+        if (strcmp(argv[2], "campaign")) {
+            real_point3d position;
+            copy.object.owner_team_index = -1;
+            base_crc = strtoul(argv[2], NULL, 10);
+            const char *path = "scenery\\c_storage\\c_storage";
+            if (!forge_live_campaign_position(&layout, &copy, path, &position) ||
+                position.n[0] != layout.records[0].position[0]) return 39;
+            base_crc ^= 1;
+            if (forge_live_campaign_position(&layout, &copy, path, &position)) return 40;
+            base_crc ^= 1;
+            layout.records[0].angles[0] = 1.f;
+            if (forge_live_campaign_position(&layout, &copy, path, &position)) return 41;
+            layout.records[0].angles[0] = 0.f;
+        }
     }
     else if (strcmp(layout.author,"Ren\xc3\xa9") || strcmp(layout.description,"Outdoor") ||
         !credit_test(layout.author) || layout.record_count != 2 || layout.path_count != 1 ||
