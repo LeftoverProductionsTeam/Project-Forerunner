@@ -84,7 +84,8 @@ static struct {
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  short initial_enemies,wave_growth;
  short team,leader,leader_every,mix,source_count,origin_mode,retry_origin;
- struct firefight_source sources[4];
+ struct firefight_source sources[4],flood_starts[4];
+ short flood_start_count;
  boolean require_airlift;
  boolean spawn_blocked;
  char spawn_encounter[32];
@@ -993,6 +994,30 @@ int main(int argc,char **argv) {
   firefight.sources[3].team=_game_team_flood;
   firefight.origin_mode=2;
   CHECK(!firefight_next_origin(1),"fixed far origin moved");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"duplicate-flood-start")){
+  real_point3d origin={0},alternate={12,0,0};
+  real facing=0;
+  short team=_game_team_flood;
+  long tag=19;
+  firefight.source_count=1;firefight.origin_mode=1;firefight.mix=1;
+  firefight.sources[0].variant=37;firefight.sources[0].team=firefight.team=team;
+  firefight_add_flood_start(&alternate,2);
+  firefight_add_flood_start(&alternate,3);
+  CHECK(firefight.flood_start_count==1&&firefight_spawn_pick(1,1)==0,"duplicate changed composition");
+  firefight.queued=1;firefight.active_limit=1;block_spawn=TRUE;
+  CHECK(firefight_dispatch(0,0)&&firefight.retry_origin==1&&firefight.queued==1,"missing duplicate retry");
+  firefight_apply_source(0,&tag,&team,&origin,&facing);
+  CHECK(tag==37&&team==_game_team_flood&&origin.x==12&&facing==2,"mixed retry transform");
+  CHECK(!firefight_next_origin(0),"mixed retry did not wrap");
+  firefight.mix=0;tag=19;origin.x=0;firefight.retry_origin=0;
+  CHECK(firefight_next_origin(NONE)==2,"default retried the same occupied start");
+  firefight.retry_origin=firefight_next_origin(NONE);
+  firefight_apply_source(NONE,&tag,&team,&origin,&facing);
+  CHECK(tag==19&&origin.x==12&&!firefight_next_origin(NONE),"default retry changed actor or failed to wrap");
+  firefight.retry_origin=0;firefight.spawn_encounter[0]='a';
+  CHECK(!firefight_next_origin(0)&&!firefight_next_origin(NONE),"authored override lost");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"flood-placement")){

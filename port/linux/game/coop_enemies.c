@@ -254,7 +254,8 @@ static struct
 	short active_limit, spawn_interval, points_per_kill;
 	short mix, origin_mode, leader_every, source_count, leader;
 	struct firefight_source sources[FIREFIGHT_MAX_TRACKED_ENEMIES];
-	short queued, dispatched, retry_origin;
+	struct firefight_source flood_starts[FIREFIGHT_MAX_TRACKED_ENEMIES];
+	short queued, dispatched, retry_origin, flood_start_count;
 	boolean spawn_blocked;
 	struct firefight_drop drop[2];
 	long next_spawn;
@@ -955,30 +956,71 @@ static short firefight_spawn_pick(short number, long wave)
 	return firefight.mix && firefight.source_count ? number % firefight.source_count : NONE;
 }
 
+/* Keep additional starts separate from the variant rotation so repeated
+ * instances of one Flood variant cannot bias the wave composition. */
+static void firefight_add_flood_start(real_point3d const *origin, real facing)
+{
+	short i;
+	if (firefight.flood_start_count >= NUMBEROF(firefight.flood_starts)) return;
+	for (i = 0; i < firefight.flood_start_count; ++i)
+		if (distance_squared3d(origin, &firefight.flood_starts[i].origin) < .01f) return;
+	i = firefight.flood_start_count++;
+	firefight.flood_starts[i].origin = *origin;
+	firefight.flood_starts[i].facing = facing;
+}
+
 /* Retry only the location of the queued actor. Other factions' origins
  * may be boarding points, and explicit encounter starts have their own cursor.
  * Zero selects the normal origin. Each retry still runs native placement and
  * the full player exclusion checks before and after biped correction. */
 static short firefight_next_origin(short pick)
 {
-	short step;
-	if (firefight.origin_mode != 1 || !VALID_INDEX(pick, firefight.source_count) ||
-		firefight.sources[pick].team != _game_team_flood) return 0;
-	for (step = firefight.retry_origin + 1; step < firefight.source_count; ++step)
-		if (firefight.sources[(pick + step) % firefight.source_count].team == _game_team_flood)
-			return step;
+	short offset;
+	if (firefight.origin_mode != 1 || !firefight.source_count || firefight.spawn_encounter[0]) return 0;
+	if (pick == NONE)
+	{
+		if (firefight.team != _game_team_flood) return 0;
+	}
+	else if (!VALID_INDEX(pick, firefight.source_count) || firefight.sources[pick].team != _game_team_flood)
+		return 0;
+	/* A mixed pick already used offset zero. The nearest default start
+	 * can be any instance, so skip its position instead. */
+	for (offset = firefight.retry_origin + (pick != NONE);
+		offset < firefight.source_count + firefight.flood_start_count; ++offset)
+	{
+		struct firefight_source const *start;
+		if (offset < firefight.source_count)
+		{
+			start = &firefight.sources[((pick == NONE ? 0 : pick) + offset) % firefight.source_count];
+			if (start->team != _game_team_flood) continue;
+		}
+		else start = &firefight.flood_starts[offset - firefight.source_count];
+		if (pick == NONE && distance_squared3d(&start->origin, &firefight.origin) < .01f) continue;
+		return offset + (pick == NONE);
+	}
 	return 0;
 }
 
 static void firefight_apply_source(short pick, long *tag, short *team, real_point3d *origin, real *facing)
 {
-	struct firefight_source const *source = &firefight.sources[pick];
-	*tag = source->variant;
-	*team = source->team;
+	struct firefight_source const *source = NULL;
+	if (pick != NONE)
+	{
+		source = &firefight.sources[pick];
+		*tag = source->variant;
+		*team = source->team;
+	}
 	if (firefight.origin_mode == 1)
 	{
 		if (firefight.retry_origin && *team == _game_team_flood)
-			source = &firefight.sources[(pick + firefight.retry_origin) % firefight.source_count];
+		{
+			short offset = firefight.retry_origin - (pick == NONE);
+			if (offset >= firefight.source_count)
+				source = &firefight.flood_starts[offset - firefight.source_count];
+			else
+				source = &firefight.sources[((pick == NONE ? 0 : pick) + offset) % firefight.source_count];
+		}
+		if (!source) return;
 		*origin = source->origin;
 		*facing = source->facing;
 	}
@@ -1031,6 +1073,7 @@ static boolean firefight_prepare(void)
 	}
 	firefight.variant = NONE;
 	firefight.source_count = 0;
+	firefight.flood_start_count = firefight.retry_origin = 0;
 	firefight.leader = NONE;
 	if (explicit_actor)
 	{
@@ -1109,6 +1152,8 @@ static boolean firefight_prepare(void)
 					firefight.leader = i;
 				firefight.source_count++;
 			}
+			else if (team == _game_team_flood && firefight.origin_mode == 1)
+				firefight_add_flood_start(&unit->object.position, (real)atan2(unit->object.forward.j, unit->object.forward.i));
 			if (distance > farthest)
 			{
 				farthest = distance;
@@ -1475,7 +1520,7 @@ static long firefight_spawn(short number)
 	long unit_index, actor_index;
 	boolean swarm;
 
-	if (pick != NONE)
+	if (pick != NONE || firefight.retry_origin)
 		firefight_apply_source(pick, &tag, &team, &origin, &facing);
 	variant = actor_variant_definition_get(tag);
 	real_point3d players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
