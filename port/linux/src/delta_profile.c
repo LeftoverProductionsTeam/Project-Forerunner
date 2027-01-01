@@ -1602,4 +1602,231 @@ int delta_profile_parse_join(const char *text, char *link, int size)
 	return 1;
 }
 
+/* Milenko and ChupathingyCE contributors, a2010d3263ce, GPL-3.0.
+ * See THIRD_PARTY_NOTICES.md. */
+/* ---------- matchmaking (/v1/match) */
+
+static void read_match_playlist(struct reader *reader, struct social_match_playlist *playlist)
+{
+	char key[32];
+	int first = 1;
+
+	memset(playlist, 0, sizeof(*playlist));
+	if (!take(reader, '{'))
+	{
+		skip_value(reader, 0);
+		return;
+	}
+	while (!reader->failed && member(reader, key, sizeof(key), &first))
+	{
+		if (!strcmp(key, "id"))
+			text_value(reader, playlist->id, sizeof(playlist->id));
+		else if (!strcmp(key, "name"))
+			text_value(reader, playlist->name, sizeof(playlist->name));
+		else if (!strcmp(key, "teams"))
+			playlist->teams = int_value(reader);
+		else if (!strcmp(key, "min_players"))
+			playlist->minimum = int_value(reader);
+		else if (!strcmp(key, "max_players"))
+			playlist->maximum = int_value(reader);
+		else if (!strcmp(key, "largest_party"))
+			playlist->largest_party = int_value(reader);
+		else if (!strcmp(key, "searching"))
+			playlist->searching = int_value(reader);
+		else if (!strcmp(key, "playing"))
+			playlist->playing = int_value(reader);
+		else if (!strcmp(key, "required_level"))
+			playlist->required_level = int_value(reader);
+		else if (!strcmp(key, "always_listed"))
+			playlist->always_listed = boolean_value(reader);
+		else if (!strcmp(key, "needs") && take(reader, '['))
+		{
+			int item_first = 1;
+
+			/* (the map sets one of which it needs: names alone, as many
+			as fit) */
+			while (!reader->failed && item(reader, &item_first))
+			{
+				char set[SOCIAL_MATCH_SET_SIZE];
+
+				text_value(reader, set, sizeof(set));
+				if (set[0] && playlist->need_count < SOCIAL_MATCH_SETS)
+					memcpy(playlist->needs[playlist->need_count++], set, sizeof(set));
+			}
+		}
+		else
+			skip_value(reader, 1);
+	}
+	if (playlist->searching < 0)
+		playlist->searching = 0;
+	if (playlist->playing < 0)
+		playlist->playing = 0;
+	/* (Halo 2's access levels 0 to 7, a higher requirement the highest) */
+	if (playlist->required_level < 0)
+		playlist->required_level = 0;
+	if (playlist->required_level > 7)
+		playlist->required_level = 7;
+}
+
+static void read_match_search(struct reader *reader, struct social_match *match)
+{
+	char key[32], server[16];
+	int first = 1;
+
+	if (!take(reader, '{'))
+	{
+		skip_value(reader, 0);
+		return;
+	}
+	while (!reader->failed && member(reader, key, sizeof(key), &first))
+	{
+		if (!strcmp(key, "playlist"))
+			text_value(reader, match->playlist, sizeof(match->playlist));
+		else if (!strcmp(key, "seconds"))
+			match->seconds = int_value(reader);
+		else if (!strcmp(key, "leader"))
+			match->leader = boolean_value(reader);
+		else if (!strcmp(key, "searching"))
+			match->searching = int_value(reader);
+		else if (!strcmp(key, "server"))
+		{
+			text_value(reader, server, sizeof(server));
+			match->looking = !strcmp(server, "looking");
+		}
+		else
+			skip_value(reader, 1);
+	}
+}
+
+static void read_match_found(struct reader *reader, struct social_match *match)
+{
+	char key[32];
+	int first = 1;
+
+	match->team = -1;
+	if (!take(reader, '{'))
+	{
+		skip_value(reader, 0);
+		return;
+	}
+	while (!reader->failed && member(reader, key, sizeof(key), &first))
+	{
+		if (!strcmp(key, "match"))
+			text_value(reader, match->match, sizeof(match->match));
+		else if (!strcmp(key, "playlist"))
+			text_value(reader, match->playlist, sizeof(match->playlist));
+		else if (!strcmp(key, "map"))
+			text_value(reader, match->map, sizeof(match->map));
+		else if (!strcmp(key, "game_type"))
+			text_value(reader, match->game_type, sizeof(match->game_type));
+		else if (!strcmp(key, "loadout"))
+			text_value(reader, match->loadout, sizeof(match->loadout));
+		else if (!strcmp(key, "team"))
+		{
+			space(reader);
+			if (literal(reader, "null"))
+				match->team = -1;
+			else
+				match->team = int_value(reader);
+		}
+		else if (!strcmp(key, "join"))
+			text_value(reader, match->join, sizeof(match->join));
+		else if (!strcmp(key, "ticket"))
+			{
+			/* One extra byte distinguishes a full ticket from a truncated one. */
+			char value[SOCIAL_MATCH_TICKET_SIZE + 1];
+			text_value(reader, value, sizeof(value));
+			if (strlen(value) == SOCIAL_MATCH_TICKET_SIZE - 1)
+				memcpy(match->ticket, value, sizeof(match->ticket));
+			else
+				match->ticket[0] = 0;
+		}
+		else if (!strcmp(key, "expires"))
+			match->expires = number_value(reader);
+		else
+			skip_value(reader, 1);
+	}
+}
+
+int delta_profile_parse_match(const char *text, struct social_match *match)
+{
+	struct reader reader;
+	char key[32], state[16];
+	int first = 1, found = 0;
+
+	memset(match, 0, sizeof(*match));
+	match->team = -1;
+	reader.at = text ? text : "";
+	reader.failed = 0;
+	if (!take(&reader, '{'))
+		return 0;
+	while (!reader.failed && member(&reader, key, sizeof(key), &first))
+	{
+		int item_first = 1;
+
+		if (!strcmp(key, "playlists") && take(&reader, '['))
+		{
+			struct social_match_playlist skipped;
+
+			found = 1;
+			while (!reader.failed && item(&reader, &item_first))
+			{
+				if (match->playlist_count < SOCIAL_MATCH_PLAYLISTS)
+				{
+					read_match_playlist(&reader, &match->playlists[match->playlist_count]);
+					if (match->playlists[match->playlist_count].id[0] && match->playlists[match->playlist_count].name[0])
+						match->playlist_count++;
+				}
+				else
+					read_match_playlist(&reader, &skipped);
+			}
+		}
+		else if (!strcmp(key, "state"))
+		{
+			text_value(&reader, state, sizeof(state));
+			match->has_state = 1;
+			match->state = !strcmp(state, "searching") ? SOCIAL_MATCH_SEARCHING : !strcmp(state, "found") ?
+				SOCIAL_MATCH_FOUND : !strcmp(state, "no_game") ? SOCIAL_MATCH_NO_GAME : SOCIAL_MATCH_IDLE;
+		}
+		else if (!strcmp(key, "search"))
+			read_match_search(&reader, match);
+		else if (!strcmp(key, "found"))
+			read_match_found(&reader, match);
+		else if (!strcmp(key, "poll_seconds"))
+			match->poll_seconds = int_value(&reader);
+		else
+			skip_value(&reader, 1);
+	}
+	space(&reader);
+	if (reader.failed || *reader.at || (!found && !match->has_state))
+	{
+		memset(match, 0, sizeof(*match));
+		return 0;
+	}
+	/* Never join a stale assignment from a different poll. Signature and
+	 * reservation checks still belong to the dedicated server. */
+	if (match->state == SOCIAL_MATCH_FOUND)
+	{
+		unsigned char ticket[SOCIAL_MATCH_TICKET_BYTES];
+		int i;
+		int valid = !strncmp(match->join, "halo://join/", 12) &&
+			social_presence_invite_valid(match->join + 12) && strlen(match->match) == 32 &&
+			social_match_ticket_bytes(match->ticket, ticket) && !memcmp(ticket, "CMTK", 4) && ticket[4] == 1;
+		for (i = 0; valid && i < 16; i++)
+		{
+			int hi = hex_digit(match->match[2*i]), lo = hex_digit(match->match[2*i+1]);
+			valid = hi >= 0 && lo >= 0 && ticket[16+i] == hi * 16 + lo;
+		}
+		memset(ticket, 0, sizeof(ticket));
+		if (!valid)
+			match->state = SOCIAL_MATCH_SEARCHING;
+	}
+	if (match->state != SOCIAL_MATCH_FOUND)
+	{
+		memset(match->ticket, 0, sizeof(match->ticket));
+		match->join[0] = 0;
+	}
+	return 1;
+}
+
 #endif

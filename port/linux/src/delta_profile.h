@@ -262,4 +262,8 @@ void delta_profile_parse_text(const char *answer, const char *name, char *text, 
 /* /v1/social/join's {"join": "halo://join/..."}: the link into link, 1 */
 int delta_profile_parse_join(const char *text, char *link, int size);
 
+/* Milenko and ChupathingyCE contributors, a2010d3263ce, GPL-3.0.
+ * See THIRD_PARTY_NOTICES.md. */
+int delta_profile_parse_match(const char *text, struct social_match *match);
+
 #endif

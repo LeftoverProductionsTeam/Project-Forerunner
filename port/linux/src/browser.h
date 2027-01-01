@@ -583,6 +583,20 @@ name for a copy with no profile; one at a time (0 if one is still out).
 Its result as browser_social_result's (its action is 0) */
 int browser_party_act(const char *action, const char *value, const char *name);
 void browser_party_result(struct browser_social_result *result);
+struct social_match;
+int browser_match_get(struct social_match *match, int *serial);
+/* the playlists asked for again soon (the Guide opened), or at once (a
+matchmaking screen opened with none this copy can play) */
+void browser_match_list(void);
+void browser_match_list_now(void);
+/* an action ("search" a playlist ID, "cancel", "joined" or "failed" a match
+ID), with the local players and a copy with no profile's game name; one at a
+time (0 if one is waiting to go). Its result as browser_social_result's */
+int browser_match_act(const char *action, const char *value, int players, const char *name);
+/* the map sets this copy has ("xbox,ce"), sent with every POST from now */
+void browser_match_set_has(const char *has);
+void browser_match_result(struct browser_social_result *result);
+
 /* the leader's game (its invite's code) told to the party, apart from the
 actions (the latest wins) */
 void browser_party_go(const char *invite);

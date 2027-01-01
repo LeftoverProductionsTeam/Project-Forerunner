@@ -4040,6 +4040,305 @@ static void update_party(void)
 	}
 }
 
+/* CE matchmaking adapted from Milenko and ChupathingyCE contributors,
+ * a2010d3263ce, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+static struct
+{
+	/* 0 not asked yet, 1 the site has matchmaking, -1 it hasn't (or didn't
+	answer) */
+	int known;
+	/* the site said it has no matchmaking (404): not asked again this
+	session */
+	int absent;
+	unsigned long listed_time;
+	int list_wanted;
+	struct social_match match;
+	int serial;
+	/* an action wanted (and its value, players, name) */
+	int action_wanted;
+	char action[12];
+	char value[SOCIAL_MATCH_ID_SIZE];
+	char name[48];
+	int players;
+	/* the map sets this copy has ("xbox,ce"), as the Guide found them */
+	char has[SOCIAL_MATCH_HAS_SIZE];
+	struct browser_social_result result;
+	/* polled while searching or found */
+	int polling;
+	unsigned long poll_time;
+	int started;
+} matchmaking;
+
+static const char *match_refusal(const char *reason, int status)
+{
+	if (!strcmp(reason, "leader"))
+		return "Only the party leader can search.";
+	if (!strcmp(reason, "party_size"))
+		return "Party too big";
+	if (!strcmp(reason, "needs_maps"))
+		return "Missing maps";
+	/* (Halo 2's required level: a member's access level under it) */
+	if (!strcmp(reason, "level"))
+		return "A party member can't play this playlist.";
+	/* (one profile on two machines: the other one is searching or in a
+	party; this one stays signed in) */
+	if (!strcmp(reason, "other_machine"))
+		return "You're playing on another machine.";
+	if (!strcmp(reason, "playlist"))
+		return "That playlist isn't on now.";
+	/* (the playlist's servers run another build of the game than this copy:
+	a newer one, or an older one still being updated) */
+	if (!strcmp(reason, "update"))
+		return "Update the game to play this.";
+	if (!strcmp(reason, "updating"))
+		return "Its servers are updating. Try again soon.";
+	/* (another title's playlist, or a party member in another game) */
+	if (!strcmp(reason, "title"))
+		return "Your party is in another game.";
+	if (!strcmp(reason, "busy") || status == 429)
+		return "Too many tries. Wait a minute.";
+	if (!strcmp(reason, "off") || status == 503 || status == 404)
+		return "Matchmaking is down.";
+	return "Couldn't do that. Try again.";
+}
+
+static void match_keep(struct social_match *read)
+{
+	if (!read->has_state)
+	{
+		matchmaking.match.playlist_count = read->playlist_count;
+		memcpy(matchmaking.match.playlists, read->playlists, sizeof(read->playlists));
+	}
+	else
+	{
+		if (!read->playlist_count)
+		{
+			read->playlist_count = matchmaking.match.playlist_count;
+			memcpy(read->playlists, matchmaking.match.playlists, sizeof(read->playlists));
+		}
+		matchmaking.match = *read;
+		matchmaking.polling = read->state == SOCIAL_MATCH_SEARCHING || read->state == SOCIAL_MATCH_FOUND;
+	}
+	matchmaking.serial++;
+}
+
+static void update_match(void)
+{
+	static char *response;
+	static struct social_match read;
+	char fields[384], error[256], action[12], value[SOCIAL_MATCH_ID_SIZE], name[48], reason[32], url[512];
+	char has[SOCIAL_MATCH_HAS_SIZE];
+	int wanted, polling, listing, players, status, no_key = 0, parsed, linked;
+
+	pthread_mutex_lock(&browser_lock);
+	if (!matchmaking.started)
+	{
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
+	wanted = matchmaking.action_wanted;
+	matchmaking.action_wanted = 0;
+	snprintf(action, sizeof(action), "%s", matchmaking.action);
+	snprintf(value, sizeof(value), "%s", matchmaking.value);
+	linked = browser.profile_linked || (browser.game_profile_has && browser.game_profile.linked);
+	snprintf(name, sizeof(name), "%s", linked ? "" : matchmaking.name);
+	players = matchmaking.players;
+	snprintf(has, sizeof(has), "%s", matchmaking.has);
+	/* (searching or matched; and a party's member now and then while the
+	site has matchmaking, so that it learns its leader searched) */
+	polling = !wanted && matchmaking.known == 1 && (matchmaking.polling ? elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL) :
+		browser.party.has && elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL_PARTY));
+	listing = !wanted && !matchmaking.polling && !polling && !matchmaking.absent && matchmaking.list_wanted &&
+		(!matchmaking.known || elapsed(matchmaking.listed_time, matchmaking.list_wanted == 2 ? 2000 : 10000));
+	pthread_mutex_unlock(&browser_lock);
+	if (!wanted && !polling && !listing)
+		return;
+	if (!response)
+		response = malloc(SOCIAL_RESPONSE);
+	if (!response)
+	{
+		pthread_mutex_lock(&browser_lock);
+		if (wanted)
+		{
+			matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
+			snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "Low memory. Try again later.");
+		}
+		if (listing)
+		{
+			matchmaking.list_wanted = 0;
+			matchmaking.known = -1;
+			matchmaking.serial++;
+		}
+		matchmaking.poll_time = matchmaking.listed_time = p2p_now();
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
+	response[0] = 0;
+	if (listing)
+	{
+		server_url("/v1/match", url, sizeof(url));
+		status = posix_browser_request(url, NULL, NULL, response, SOCIAL_RESPONSE, error, sizeof(error));
+		parsed = status == 200 && delta_profile_parse_match(response, &read);
+		pthread_mutex_lock(&browser_lock);
+		matchmaking.listed_time = p2p_now();
+		matchmaking.list_wanted = 0;
+		if (parsed && !read.has_state)
+		{
+			if (matchmaking.known != 1)
+				platform_log("Matchmaking: the site has %d playlist%s", read.playlist_count,
+					read.playlist_count == 1 ? "" : "s");
+			matchmaking.known = read.playlist_count ? 1 : -1;
+			match_keep(&read);
+		}
+		else
+		{
+			if (matchmaking.known != -1)
+				platform_log("Matchmaking: not on this site (%d)%s", status, status == 404 ? "; not asked again" : "");
+			matchmaking.known = -1;
+			/* (no matchmaking there: the site isn't asked again until the
+			game starts again) */
+			if (status == 404)
+				matchmaking.absent = 1;
+			matchmaking.serial++;
+		}
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
+	if (polling)
+		action[0] = value[0] = 0;
+	if (social_match_fields(fields, sizeof(fields), action, value, players, name, local_platform_name(), has) < 0)
+	{
+		pthread_mutex_lock(&browser_lock);
+		if (wanted)
+		{
+			matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
+			snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "Can't do that.");
+		}
+		pthread_mutex_unlock(&browser_lock);
+		platform_log("Matchmaking: %s not sent: the game can't send that", wanted ? action : "poll");
+		return;
+	}
+	status = game_request("/v1/match", fields, response, SOCIAL_RESPONSE, error, sizeof(error), &no_key);
+	parsed = status == 200 && delta_profile_parse_match(response, &read) && read.has_state;
+	reason[0] = 0;
+	if (status != 200)
+		delta_profile_parse_text(response, "reason", reason, sizeof(reason));
+	pthread_mutex_lock(&browser_lock);
+	matchmaking.poll_time = p2p_now();
+	if (parsed && read.has_state)
+		match_keep(&read);
+	else if (polling && status >= 400 && status < 500 && status != 408 && status != 429)
+	{
+		/* (the site forgot this search, or turned matchmaking off: a 404,
+		not asked again this session) */
+		if (status == 404)
+		{
+			matchmaking.absent = 1;
+			matchmaking.known = -1;
+		}
+		memset(&read, 0, sizeof(read));
+		read.has_state = 1;
+		read.state = SOCIAL_MATCH_IDLE;
+		match_keep(&read);
+	}
+	if (wanted)
+	{
+		matchmaking.result.state = parsed ? BROWSER_SOCIAL_DONE : BROWSER_SOCIAL_REFUSED;
+		snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "%s",
+			parsed ? "" : no_key || !status ? SOCIAL_NOT_ANSWERING : match_refusal(reason, status));
+		/* (a search sent: polled from now, whatever the answer said) */
+		if (parsed && !strcmp(action, "search"))
+			matchmaking.polling = 1;
+	}
+	pthread_mutex_unlock(&browser_lock);
+	if (wanted)
+	{
+		if (parsed)
+			platform_log("Matchmaking: %s done", action);
+		else if (status)
+			platform_log("Matchmaking: %s refused (%d %s)", action, status, reason[0] ? reason : "no reason");
+		else
+			platform_log("Matchmaking: %s no answer%s", action, no_key ? " (no player key)" : "");
+	}
+}
+
+int browser_match_get(struct social_match *match, int *serial)
+{
+	int known;
+
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	if (*serial != matchmaking.serial)
+	{
+		*match = matchmaking.match;
+		*serial = matchmaking.serial;
+	}
+	known = matchmaking.known == 1;
+	pthread_mutex_unlock(&browser_lock);
+	return known;
+}
+
+void browser_match_list(void)
+{
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	matchmaking.started = 1;
+	if (!matchmaking.list_wanted)
+		matchmaking.list_wanted = 1;
+	pthread_mutex_unlock(&browser_lock);
+}
+
+void browser_match_list_now(void)
+{
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	matchmaking.started = 1;
+	matchmaking.list_wanted = 2;
+	pthread_mutex_unlock(&browser_lock);
+}
+
+void browser_match_set_has(const char *has)
+{
+	pthread_mutex_lock(&browser_lock);
+	if (has && strcmp(has, matchmaking.has))
+	{
+		snprintf(matchmaking.has, sizeof(matchmaking.has), "%s", has);
+		platform_log("Matchmaking: map sets %s", matchmaking.has);
+	}
+	pthread_mutex_unlock(&browser_lock);
+}
+
+int browser_match_act(const char *action, const char *value, int players, const char *name)
+{
+	int taken = 0;
+
+	if (!action || strlen(action) >= sizeof(matchmaking.action) || (value && strlen(value) >= sizeof(matchmaking.value)))
+		return 0;
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	if (matchmaking.known == 1 && matchmaking.result.state != BROWSER_SOCIAL_BUSY)
+	{
+		matchmaking.result.serial++;
+		matchmaking.result.state = BROWSER_SOCIAL_BUSY;
+		matchmaking.result.message[0] = 0;
+		snprintf(matchmaking.action, sizeof(matchmaking.action), "%s", action);
+		snprintf(matchmaking.value, sizeof(matchmaking.value), "%s", value ? value : "");
+		snprintf(matchmaking.name, sizeof(matchmaking.name), "%s", name ? name : "");
+		matchmaking.players = players;
+		matchmaking.action_wanted = 1;
+		taken = 1;
+	}
+	pthread_mutex_unlock(&browser_lock);
+	return taken;
+}
+
+void browser_match_result(struct browser_social_result *result)
+{
+	pthread_mutex_lock(&browser_lock);
+	*result = matchmaking.result;
+	pthread_mutex_unlock(&browser_lock);
+}
+
 #endif /* HALO_CONSOLE_NO_GUIDE */
 
 /* ---------- a report's clip (docs/delta.md, Reports)
@@ -4295,6 +4594,7 @@ static void browser_poll(void)
 		update_presence();
 		update_social();
 		update_party();
+		update_match();
 #endif
 		update_cards();
 		update_list();

@@ -1024,8 +1024,43 @@ static void test_toast_queue(void)
 	CHECK(social_toast_pop(&queue, &toast) && !strcmp(toast.key, "k2"));
 }
 
+static void test_match_assignments(void)
+{
+	struct social_match match;
+	const struct social_match_playlist *list;
+	char fields[512], response[1024], ticket[258];
+	const char *found = "{\"state\":\"found\",\"found\":{\"match\":\"00112233445566778899aabbccddeeff\","
+		"\"join\":\"halo://join/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\","
+		"\"ticket\":\"%s\"}}";
+	CHECK(delta_profile_parse_match("{\"playlists\":[{\"id\":\"team\",\"name\":\"Team\","
+		"\"needs\":[\"ce\"],\"max_players\":8}]}", &match));
+	list = social_match_playlist(&match, "team");
+	CHECK(list && list->maximum == 8 && social_match_playable(list, "xbox,ce"));
+	CHECK(list && !social_match_playable(list, "xbox"));
+	CHECK(social_match_fields(fields, sizeof(fields), "search", "team", 2, "Pat", "windows", "ce") > 0);
+	CHECK(strstr(fields, "\"players\": 2") && strstr(fields, "\"playlist\": \"team\""));
+	CHECK(social_match_fields(fields, sizeof(fields), "search", "bad\"id", 2, "", "windows", "ce") < 0);
+	memset(ticket, '0', sizeof(ticket));
+	memcpy(ticket, "434d544b01010000", 16);
+	memcpy(ticket + 32, "00112233445566778899aabbccddeeff", 32);
+	ticket[256] = 0;
+	snprintf(response, sizeof(response), found, ticket);
+	CHECK(delta_profile_parse_match(response, &match) && match.state == SOCIAL_MATCH_FOUND);
+	CHECK(!strcmp(ticket, match.ticket) && match.join[0]);
+	CHECK(!delta_profile_parse_match(strcat(response, "junk"), &match) && !match.ticket[0]);
+	ticket[32] = '1';
+	snprintf(response, sizeof(response), found, ticket);
+	CHECK(delta_profile_parse_match(response, &match) && match.state == SOCIAL_MATCH_SEARCHING && !match.join[0]);
+	ticket[32] = '0';
+	ticket[256] = 'f';
+	ticket[257] = 0;
+	snprintf(response, sizeof(response), found, ticket);
+	CHECK(delta_profile_parse_match(response, &match) && match.state == SOCIAL_MATCH_SEARCHING && !match.ticket[0]);
+}
+
 int main(void)
 {
+	test_match_assignments();
 	test_party_actions();
 	test_toast_queue();
 	test_sent();
