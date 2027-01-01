@@ -129,7 +129,7 @@ static long firefight_spawn(short n) {
   return firefight_place_biped(0x20000,&spot,players,2)?0x20000:NONE;
  }
  if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
-static int riders,hover,playing,departed,unloaded,deleted;
+static int riders,hover,playing,departed,unloaded,deleted,full_threads,attempts;
 static short missing_leg;
 enum {_unit_seat_driver_bit=2, _unit_seat_gunner_bit=3,
       _scenario_object_placement_not_automatic_bit=0, VEHICLE_DEFINITION_TAG=1};
@@ -186,8 +186,8 @@ static boolean recorded_animation_can_play(short index){return index!=NONE&&inde
 static boolean firefight_drop_has_riders(long ship){CHECK(!ship_missing,"checked seats on a lost ship");return riders;}
 static void vehicle_hover(long ship,boolean value){hover=value;}
 static boolean vehicle_is_hovering(long ship){return hover;}
-static boolean recorded_animation_play_and_hover(long ship,short path){return playing=(path==(shuttle==1?1:3));}
-static boolean recorded_animation_play(long ship,short path){return playing=departed=(path==(shuttle==1?2:4));}
+static boolean recorded_animation_play_and_hover(long ship,short path){attempts++;if(full_threads)return FALSE;return playing=(path==(shuttle==1?1:3));}
+static boolean recorded_animation_play(long ship,short path){attempts++;if(full_threads)return FALSE;return playing=departed=(path==(shuttle==1?2:4));}
 static long recorded_animation_get_time_left(long ship){return 120;}
 static boolean recorded_animation_has_thread(long ship){return playing;}
 static int released;
@@ -645,6 +645,37 @@ int main(int argc,char **argv) {
   CHECK(firefight_missing_flight()==0,"crew-only ship accepted");
   definitions[1].unit.seats.count=3;
   CHECK(firefight_missing_flight()==NONE,"valid aircraft rejected");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"flight-capacity")){
+  struct firefight_drop blocked={.ship=0x20000,.phase=ff_loading,.deadline=30,.inbound=3};
+  hover=riders=playing=1;
+  CHECK(firefight_drop_tick(&blocked,0)&&playing&&!attempts,"took over another recording");
+  playing=0;full_threads=1;
+  CHECK(firefight_drop_tick(&blocked,1)&&firefight_drop_tick(&blocked,16)&&attempts==2,"lost bounded retries");
+  CHECK(!firefight_drop_tick(&blocked,30)&&hover&&riders&&!deleted&&attempts==2,"extended deadline or lost crew");
+  riders=0;
+  for(shuttle=1;shuttle<=2;shuttle++){
+   struct firefight_drop *d=&firefight.drop[shuttle-1];
+   self.definition_index=1;self.object.up.k=1;
+   firefight.phase=2;firefight.queued=firefight.active_limit=1;
+   firefight.unit_count=firefight.dispatched=firefight.next_spawn=0;
+   attempts=created=deleted=unloaded=playing=departed=0;
+   clock_tick=0;full_threads=1;
+   CHECK(firefight_dispatch(0,0)&&firefight_drop_update(0)&&hover&&riders&&d->phase==ff_loading,"capacity aborted boarding");
+   CHECK(firefight_drop_update(1)&&attempts==1,"busy retry every tick");
+   full_threads=0;
+   CHECK(firefight_drop_update(15)&&playing&&!hover&&created==1,"inbound did not resume");
+   playing=0;hover=1;
+   CHECK(firefight_drop_update(135)&&unloaded==1&&!riders,"missing unload");
+   full_threads=1;
+   CHECK(firefight_drop_update(136)&&hover&&d->phase==ff_unloading&&!deleted,"departure lost hover");
+   CHECK(firefight_drop_update(137)&&attempts==3,"departure retry every tick");
+   full_threads=0;
+   CHECK(firefight_drop_update(151)&&departed&&!hover,"departure did not resume");
+   playing=0;
+   CHECK(firefight_drop_update(271)&&deleted==1&&!d->phase&&firefight.dispatched==1&&!firefight.queued&&firefight.phase==2,"quota or cleanup changed");
+  }
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"flight-stability")){

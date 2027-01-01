@@ -227,7 +227,7 @@ separate sets/rounds engine.
 (AGPL-3.0-or-later). No Faber ranks, menus or private network packet are needed. */
 struct firefight_drop
 {
-	long ship, deadline, next_exit;
+	long ship, deadline, next_exit, retry_flight;
 	short phase, inbound, outbound;
 };
 
@@ -1350,6 +1350,8 @@ static short firefight_drop_seats(struct firefight_drop *drop, short faction, sh
 			return -2;
 		}
 		vehicle_hover(drop->ship, TRUE);
+		drop->deadline = game_time_get() + TICKS_PER_SECOND;
+		drop->retry_flight = 0;
 		drop->phase = ff_loading;
 	}
 	if (drop->phase != ff_loading) return 0;
@@ -1361,6 +1363,27 @@ static short firefight_drop_seats(struct firefight_drop *drop, short faction, sh
 		return -2;
 	}
 	return passengers;
+}
+
+/* Native recordings share a finite thread pool with scripted events.
+ * Keep the hover and passenger roster intact until playback owns the
+ * aircraft. Never replace another recording or extend the phase deadline. */
+static boolean firefight_begin_leg(struct firefight_drop *drop, long now, boolean inbound)
+{
+	long ship = drop->ship;
+	if (drop->retry_flight && now >= drop->deadline) return FALSE;
+	if (now < drop->retry_flight || recorded_animation_has_thread(ship)) return now < drop->deadline;
+	if (!(inbound ? recorded_animation_play_and_hover(ship, drop->inbound) :
+		recorded_animation_play(ship, drop->outbound)))
+	{
+		drop->retry_flight = now + TICKS_PER_SECOND / 2;
+		return now < drop->deadline;
+	}
+	vehicle_hover(ship, FALSE);
+	drop->retry_flight = 0;
+	drop->deadline = now + recorded_animation_get_time_left(ship) + TICKS_PER_SECOND;
+	drop->phase = inbound ? ff_inbound : ff_outbound;
+	return TRUE;
 }
 
 static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
@@ -1416,12 +1439,7 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 	{
 	case ff_loading:
 		if (!firefight_drop_has_riders(ship)) return FALSE;
-		vehicle_hover(ship, FALSE);
-		if (!recorded_animation_play_and_hover(ship, drop->inbound)) return FALSE;
-		/* A stopped stream must not hold the entire wave indefinitely. */
-		drop->deadline = now + recorded_animation_get_time_left(ship) + TICKS_PER_SECOND;
-		drop->phase = ff_inbound;
-		break;
+		return firefight_begin_leg(drop, now, TRUE);
 	case ff_inbound:
 		drop->phase = ff_unloading;
 		drop->deadline = now + 10 * TICKS_PER_SECOND;
@@ -1455,12 +1473,7 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 			drop->next_exit = now + TICKS_PER_SECOND;
 			break;
 		}
-		vehicle_hover(ship, FALSE);
-		if (!recorded_animation_play(ship, drop->outbound)) return FALSE;
-		/* A stopped stream must not hold the entire wave indefinitely. */
-		drop->deadline = now + recorded_animation_get_time_left(ship) + TICKS_PER_SECOND;
-		drop->phase = ff_outbound;
-		break;
+		return firefight_begin_leg(drop, now, FALSE);
 	case ff_outbound:
 		if (firefight_drop_has_riders(ship)) return FALSE;
 		object_delete(ship);
