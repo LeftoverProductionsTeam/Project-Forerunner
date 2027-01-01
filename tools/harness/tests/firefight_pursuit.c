@@ -436,7 +436,7 @@ static void test_progression(void)
 int main(int argc,char **argv) {
  definitions[1].unit.seats=(struct tag_block){3,seats};
  firefight.spawn_bsp=active_bsp;
- if(argc==2&&(!strcmp(argv[1],"settlement-flight")||!strcmp(argv[1],"settlement-rider"))){
+ if(argc==2&&(!strcmp(argv[1],"settlement-inbound")||!strcmp(argv[1],"settlement-flight")||!strcmp(argv[1],"settlement-rider"))){
   boolean occupied=!strcmp(argv[1],"settlement-rider");
   struct firefight_drop *d=&firefight.drop[occupied?0:1];
   CHECK(firefight_bind_groups(),"fixture group bindings");
@@ -444,6 +444,12 @@ int main(int argc,char **argv) {
   firefight.victory=!occupied;firefight.deadline=100;settlement_wait=TRUE;
   *d=(struct firefight_drop){.phase=ff_unloading,.ship=0x20000,.outbound=4,.deadline=300};
   self.object.up.k=1;hover=1;clock_tick=95;riders=occupied;
+  if(!strcmp(argv[1],"settlement-inbound")){
+   d->phase=ff_inbound;d->deadline=clock_tick+TICKS_PER_SECOND+1;playing=1;
+   firefight_update();
+   CHECK(!departed&&!deleted&&d->phase==ff_inbound,"interrupted inbound flight");
+   playing=0;clock_tick++;
+  }
   firefight_update();
   CHECK(firefight.phase==4&&firefight.queued==3&&firefight.deadline==100,"outcome or roster changed");
   if(occupied){

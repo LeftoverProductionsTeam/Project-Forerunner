@@ -2015,13 +2015,13 @@ static void firefight_update(void)
 	}
 	if (firefight.phase == 4)
 	{
-		/* Evacuation or defeat can interrupt an empty dropship between
-		 * the final seat exit and departure. Finish that flight while
+		/* Evacuation or defeat can interrupt an empty dropship on
+		 * approach or after the final seat exit. Finish that flight while
 		 * settlement waits, without changing the result or delaying return. */
 		for (index = 0; index < NUMBEROF(firefight.drop); ++index)
 		{
 			struct firefight_drop *drop = &firefight.drop[index];
-			if (drop->phase != ff_unloading && drop->phase != ff_outbound) continue;
+			if (drop->phase != ff_inbound && drop->phase != ff_unloading && drop->phase != ff_outbound) continue;
 			if (!object_try_and_get_and_verify_type(drop->ship, _object_mask_vehicle) ||
 				firefight_drop_has_riders(drop->ship)) continue;
 			(void)firefight_drop_tick(drop, now);

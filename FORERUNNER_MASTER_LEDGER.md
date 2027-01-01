@@ -99,7 +99,7 @@ Reproduced a replacement account adding an NPC kill to the prior deployment befo
 
 ## Firefight destroyed transport recovery
 
-After 4777904b39, both settlement-flight and settlement-rider failed before and passed after the director kept empty unloading and outbound aircraft active during settlement. Win64 director compiled, flight, recovery, crash, occupied, terminal and regional regressions passed. Simulated riders and storage only. Live deployment and lobby transition pending.
+After 571a83fe85, settlement-inbound reproduced an empty arrival stranded at match end. Native approach, departure and single cleanup passed after correction alongside the occupied and recovery controls. Win64 director compiled. Rendered acceptance pending. After 4777904b39, both settlement-flight and settlement-rider failed before and passed after the director kept empty unloading and outbound aircraft active during settlement. Win64 director compiled, flight, recovery, crash, occupied, terminal and regional regressions passed. Simulated riders and storage only. Live deployment and lobby transition pending.
 
 Inbound and unloading wrecks release tracked AI via native seat exit. Already detached passengers keep their roster slots. The director deletes only empty wrecks and grants no synthetic kills. Occupied outbound wrecks, invalid seats, player riders and stale attached handles still fail safely. Win64 director compiled. Thirteen native fixture cases passed, including crash through final victory, detached survivors, paid returns and unsafe cleanup refusal. Seat placement, damage and remote replication require a linked gameplay test.
 
