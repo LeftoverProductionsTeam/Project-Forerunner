@@ -118,8 +118,7 @@ void network_game_server_port_set_settings(
 void network_game_server_port_cooperative_won(
 	char const *next_map,
 	long campaign_completion);
-/* port: co-op server settings: the difficulty, sent to clients, and the
-most players a co-op game starts with (Server Setup sets its own) */
+/* Send the co-op difficulty without changing the lobby's player limit. */
 void network_game_server_port_set_cooperative(
 	struct network_game_server *server,
 	short difficulty);

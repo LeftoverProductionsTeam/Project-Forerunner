@@ -23,7 +23,7 @@ SOURCE = read("source/networking/network_server_manager.c")
 STATE = SOURCE[SOURCE.index("/* (the host's answer: yes, the map it picked) */"):
                SOURCE.index("static short network_game_server_mcc_choosing_difficulty = NONE;") +
                len("static short network_game_server_mcc_choosing_difficulty = NONE;")]
-FUNCTIONS = ("network_game_server_mcc_confirm_answer", "network_game_server_mcc_confirm",
+FUNCTIONS = ("network_game_server_port_set_cooperative", "network_game_server_mcc_confirm_answer", "network_game_server_mcc_confirm",
              "network_game_server_port_cooperative_apply", "network_game_server_port_change_cooperative_level")
 
 HARNESS = r"""
@@ -42,7 +42,7 @@ typedef int boolean;
 #define ustrncpy wcsncpy
 enum { _network_game_server_state_pregame = 1, _network_game_server_state_ingame };
 struct game_variant { wchar_t human_readable_game_description[24]; };
-struct network_game_server { int state; struct { struct { char name[NETWORK_GAME_MAP_NAME_LENGTH]; } map; } game; };
+struct network_game_server { int state; struct { struct { char name[NETWORK_GAME_MAP_NAME_LENGTH]; } map; short difficulty, maximum_players; } game; };
 static struct network_game_server the_server;
 static struct network_game_server *global_network_game_server_get(void) { return &the_server; }
 static void network_event(char const *format, ...) { (void)format; }
@@ -54,8 +54,15 @@ static char menu_map[64];
 static void main_set_multiplayer_map_name(char const *name) { snprintf(menu_map, sizeof(menu_map), "%s", name); }
 static short menu_difficulty = NONE, cooperative_difficulty = NONE, variants;
 static void main_set_difficulty(short difficulty) { menu_difficulty = difficulty; }
-static void network_game_server_port_set_cooperative(struct network_game_server *server, short difficulty)
-{ (void)server; cooperative_difficulty = difficulty; }
+#define MAXIMUM_HOSTED_PLAYER_COUNT 128
+#define MIN(a,b) ((a)<(b)?(a):(b))
+static short advertised_limit;
+static boolean network_game_server_send_game_data_pregame(struct network_game_server *server)
+{
+    advertised_limit = server->game.maximum_players;
+    cooperative_difficulty = server->game.difficulty;
+    return TRUE;
+}
 static boolean network_game_server_change_game_variant(struct network_game_server *server, struct game_variant const *variant)
 { (void)server; variants += variant->human_readable_game_description[0] == L'C'; return TRUE; }
 static void (*asked)(boolean yes);
@@ -112,6 +119,13 @@ int main(void)
 	CHECK(network_game_server_port_change_cooperative_level(&the_server, "mcc_maps\\123\\a10", 2));
 	CHECK(!asks && !strcmp(the_server.game.map.name, "mcc_maps\\123\\a10") && !strcmp(menu_map, "mcc_maps\\123\\a10"));
 	CHECK(menu_difficulty == 2 && cooperative_difficulty == 2 && variants == 1);
+	CHECK(advertised_limit == 16);
+	the_server.game.maximum_players = 6;
+	network_game_server_port_set_cooperative(&the_server, 3);
+	CHECK(cooperative_difficulty == 3 && advertised_limit == 6 && the_server.game.maximum_players == 6);
+	the_server.state = _network_game_server_state_ingame;
+	network_game_server_port_set_cooperative(&the_server, 1);
+	CHECK(the_server.game.difficulty == 3 && cooperative_difficulty == 3 && advertised_limit == 6);
 	/* a player would leave: asked; nothing changes */
 	reset();
 	would_drop = 1;

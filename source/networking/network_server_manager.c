@@ -1975,6 +1975,12 @@ static void network_game_server_port_cooperative_apply(
 	ustrncpy(variant.human_readable_game_description, L"Co-op",
 		NUMBEROF(variant.human_readable_game_description) - 1);
 	main_set_difficulty(difficulty);
+#ifndef HALO_XBOX_CONSOLE
+	/* Set the co-op default on mission admission only. Subsequent
+	 * difficulty changes and Continue must advertise the host's limit. */
+	if (server && server->state == _network_game_server_state_pregame)
+		server->game.maximum_players = MIN(16, MAXIMUM_HOSTED_PLAYER_COUNT);
+#endif
 	network_game_server_port_set_cooperative(server, difficulty);
 	network_game_server_change_game_variant(server, &variant);
 }
@@ -6156,9 +6162,6 @@ void network_game_server_port_set_cooperative(
 	return;
 #endif
 	server->game.difficulty = difficulty;
-	/* (Server Setup's default for co-op, menu_functions.c's
-	COOPERATIVE_DEFAULT_PLAYERS, until it sets its own) */
-	server->game.maximum_players = MIN(16, MAXIMUM_HOSTED_PLAYER_COUNT);
 	if (!network_game_server_send_game_data_pregame(server))
 		network_event("network_game_server_port_set_cooperative() failed to send updated game settings to clients");
 
