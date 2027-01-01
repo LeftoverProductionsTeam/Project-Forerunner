@@ -495,16 +495,19 @@ int main(int argc,char **argv)
 			unit_get(native_actor.meta.unit_index)->object.translational_velocity.j=-.1f;
 			/* A consumed route can retain a valid buffer until the next
 			 * steering update. Its old momentum cannot clear this point. */
-			finish_tick=11;
+			finish_tick=12;
 		}
 		patrol=TRUE;
 		for(int tick=0;tick<=finish_tick;tick++,now++){
 			boolean finished=TRUE;
-			if(tick==1 || tick==12){
+			if(tick==1 || (tick==12 && !order->destination_keep_moving)){
 				native_actor.input.position.body_position=points[tick==1?0:1].position;
 				native_actor.control.path.at_destination=TRUE;
 			}
+			/* A valid path can still be turning toward the new leg.
+			 * Only accept the wider pass-by once steering resumes. */
 			if(tick==11)native_actor.control.movement_complete=FALSE;
+			native_actor.control.movement_thwarted=(tick==11);
 			if(tick==10){
 				native_actor.control.movement_complete=TRUE;
 				native_actor.control.path.path.valid=TRUE;

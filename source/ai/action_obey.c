@@ -2727,12 +2727,12 @@ static boolean action_obey_command_perform(
 					{
 						done = TRUE;
 					}
-					/* A rejected ground route can inherit velocity from the previous
+					/* A rejected or turning ground route can inherit velocity from the previous
 					 * leg. Only a live path can authorize the wider pass-by radius. */
 					else if (distance_squared < (tolerance + 0.5f) * (tolerance + 0.5f) &&
 						(!action_obey_ground_route(actor, complex_control) ||
 						 (actor->control.path.path.valid && !actor->control.path.at_destination &&
-						  !actor->control.movement_complete)))
+						  !actor->control.movement_complete && !actor->control.movement_thwarted)))
 					{
 						struct unit_datum *unit = unit_get(actor->meta.unit_index);
 
