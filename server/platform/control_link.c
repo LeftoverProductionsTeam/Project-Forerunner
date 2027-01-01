@@ -166,6 +166,7 @@ static struct
 	} results[MAXIMUM_PENDING];
 	int result_count;
 	char status[STATUS_SIZE];
+	struct control_match_feed feed;
 	/* the badge's certificate (server_badge.cert): when its file was last
 	looked at, as it was then, and its bytes (badge_size 0: none) */
 	int64_t badge_checked;
@@ -303,6 +304,7 @@ static void forget_credential(void)
 
 	link_path(path, sizeof(path));
 	unlink(path);
+	memset(&link_state.feed, 0, sizeof(link_state.feed));
 	crypto_wipe(link_state.seed, sizeof(link_state.seed));
 	crypto_wipe(link_state.secret, sizeof(link_state.secret));
 	link_state.server_id[0] = 0;
@@ -807,6 +809,7 @@ static int run_poll(void)
 		platform_log("Delta Control: the server was unlinked on the site; its credential is deleted");
 		return 1;
 	}
+	control_match_receive(&link_state.feed, &poll, link_state.heard);
 	if (poll.has_roles)
 	{
 		if (link_state.roles_state == SERVER_SITE_ROLES_EXPIRED)
@@ -1236,6 +1239,50 @@ void server_link_set_status(const char *json)
 	if (link_state.state == LINK_LINKED && strlen(json) < sizeof(link_state.status))
 		snprintf(link_state.status, sizeof(link_state.status), "%s", json);
 	pthread_mutex_unlock(&link_mutex);
+}
+
+/* Milenko, ChupathingyCE a2010d3263ce, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+int server_link_take_match(struct server_link_match *match, char *cancel, char *done)
+{
+	int news;
+	pthread_mutex_lock(&link_mutex);
+	news = control_match_take(&link_state.feed, match, cancel, done);
+	pthread_mutex_unlock(&link_mutex);
+	return news;
+}
+
+void server_link_use_match(const char *id)
+{
+	pthread_mutex_lock(&link_mutex);
+	control_match_use(&link_state.feed, id);
+	pthread_mutex_unlock(&link_mutex);
+}
+
+int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsigned char *account, int *slot,
+	int *team, int *players, int *profile, const char **why)
+{
+	struct control_link_ticket read;
+	int check;
+
+	pthread_mutex_lock(&link_mutex);
+	if (!link_state.feed.has_match_taken || link_state.state != LINK_LINKED)
+	{
+		pthread_mutex_unlock(&link_mutex);
+		*why = "no match here";
+		return -1;
+	}
+	check = control_link_check_ticket(ticket, &link_state.feed.match_taken, link_state.server_id,
+		(uint32_t)((long long)now + link_state.feed.match_offset), &read);
+	pthread_mutex_unlock(&link_mutex);
+	*why = control_link_ticket_check_name(check);
+	if (check != CONTROL_LINK_TICKET_GOOD)
+		return check;
+	memcpy(account, read.account, 16);
+	*slot = read.slot;
+	*team = read.team;
+	*players = read.players;
+	*profile = read.profile;
+	return 0;
 }
 
 /* ---------- the badge (docs/server-badges.md) */

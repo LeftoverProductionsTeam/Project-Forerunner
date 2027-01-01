@@ -1686,3 +1686,105 @@ int control_link_match_grows(int open, int same_setup, int kept, int taken_count
 	return open && same_setup && kept == taken_count && new_count > taken_count &&
 		new_count <= CONTROL_LINK_MATCH_ROOM_SLOTS && new_players <= maximum_players;
 }
+
+/* Milenko, ChupathingyCE a2010d3263ce, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+#include "../src/server_link.h"
+
+void control_match_receive(struct control_match_feed *feed, const struct control_link_poll *poll, long long now)
+{
+	if (poll->unlinked)
+	{
+		memset(feed, 0, sizeof(*feed));
+		return;
+	}
+	if (poll->has_match)
+	{
+		feed->match_heard = poll->match;
+		feed->match_heard_offset = poll->match.site_time ? (long long)poll->match.site_time - now : 0;
+		feed->match_news |= SERVER_LINK_MATCH_NEW;
+	}
+	if (poll->match_cancel[0])
+	{
+		memcpy(feed->match_cancel, poll->match_cancel, sizeof(feed->match_cancel));
+		feed->match_news |= SERVER_LINK_MATCH_CANCEL;
+		if (!strcmp(feed->match_cancel, feed->match_heard.id)) feed->match_news &= ~SERVER_LINK_MATCH_NEW;
+		if (!strcmp(feed->match_cancel, feed->offered.id)) feed->offered.id[0] = 0;
+		if (!strcmp(feed->match_cancel, feed->match_taken.id)) control_match_use(feed, NULL);
+	}
+	if (poll->match_done[0])
+	{
+		memcpy(feed->match_done, poll->match_done, sizeof(feed->match_done));
+		feed->match_news |= SERVER_LINK_MATCH_DONE;
+	}
+}
+
+int control_match_take(struct control_match_feed *feed, struct server_link_match *match, char *cancel, char *done)
+{
+	int news;
+	int index;
+
+	news = feed->match_news;
+	feed->match_news = 0;
+	if (news & SERVER_LINK_MATCH_NEW)
+	{
+		const struct control_link_match *heard = &feed->match_heard;
+		feed->offered = *heard;
+		feed->offered_offset = feed->match_heard_offset;
+
+		memset(match, 0, sizeof(*match));
+		snprintf(match->id, sizeof(match->id), "%s", heard->id);
+		snprintf(match->playlist, sizeof(match->playlist), "%s", heard->playlist);
+		snprintf(match->map, sizeof(match->map), "%s", heard->map);
+		snprintf(match->game_type, sizeof(match->game_type), "%s", heard->game_type);
+		snprintf(match->loadout, sizeof(match->loadout), "%s", heard->loadout);
+		match->teams = heard->teams;
+		match->minimum_players = heard->minimum_players;
+		match->bots = heard->bots;
+		/* (the site's expiry by this server's clock: the site said its own
+		time with the reservation, "now") */
+		{
+			long long expires = heard->expires ? (long long)heard->expires - feed->match_heard_offset : 0;
+
+			match->expires = expires <= 0 ? (heard->expires ? 1u : 0u) :
+				expires > 0xFFFFFFFFll ? 0xFFFFFFFFu : (unsigned int)expires;
+		}
+		match->player_count = heard->player_count;
+		for (index = 0; index < heard->player_count && index < SERVER_LINK_MATCH_PLAYERS; index++)
+		{
+			memcpy(match->players[index].account, heard->players[index].account, 16);
+			match->players[index].slot = heard->players[index].slot;
+			match->players[index].team = heard->players[index].team;
+			match->players[index].players = heard->players[index].players;
+			match->players[index].profile = heard->players[index].profile;
+		}
+		match->vetoes = heard->vetoes;
+		match->veto_seconds = heard->veto_seconds;
+		match->veto_percent = heard->veto_percent;
+		match->pick_count = heard->pick_count < SERVER_LINK_MATCH_PICKS ? heard->pick_count : SERVER_LINK_MATCH_PICKS;
+		for (index = 0; index < match->pick_count; index++)
+		{
+			snprintf(match->pick_maps[index], sizeof(match->pick_maps[index]), "%s", heard->pick_maps[index]);
+			snprintf(match->pick_game_types[index], sizeof(match->pick_game_types[index]), "%s",
+				heard->pick_game_types[index]);
+		}
+	}
+	snprintf(cancel, SERVER_LINK_MATCH_ID_SIZE, "%s", news & SERVER_LINK_MATCH_CANCEL ? feed->match_cancel : "");
+	snprintf(done, SERVER_LINK_MATCH_ID_SIZE, "%s", news & SERVER_LINK_MATCH_DONE ? feed->match_done : "");
+	return news;
+}
+
+void control_match_use(struct control_match_feed *feed, const char *id)
+{
+	feed->has_match_taken = id && id[0] && !strcmp(id, feed->offered.id);
+	if (feed->has_match_taken)
+	{
+		feed->match_taken = feed->offered;
+		feed->match_offset = feed->offered_offset;
+	}
+	else
+	{
+		memset(&feed->match_taken, 0, sizeof(feed->match_taken));
+		feed->match_offset = 0;
+	}
+	feed->offered.id[0] = 0;
+}

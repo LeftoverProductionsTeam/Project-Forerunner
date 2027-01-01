@@ -16,6 +16,7 @@ failure.
 */
 
 #include "../src/command_line.h"
+#include "../src/server_link.h"
 #include "../src/server_config.h"
 #include "../src/server_names.h"
 #include "../platform/control_protocol.h"
@@ -2326,6 +2327,48 @@ static void test_link_match(int rounds)
 		CONTROL_LINK_TICKET_GOOD && read.slot == 0 && read.players == 2 && read.team == 0 && read.profile);
 	CHECK(control_link_check_ticket(bytes, &poll.match, "s0123456789abcdee", 1791168010, &read) ==
 		CONTROL_LINK_TICKET_OTHER_SERVER);
+	/* A second poll while the host is considering a match must not admit
+	 * a new account until the host has actually accepted the larger roster. */
+	{
+		struct control_match_feed feed = {0};
+		struct server_link_match offer;
+		struct control_link_ticket late = ticket;
+		uint8_t later[CONTROL_LINK_TICKET_BYTES];
+		char cancel[SERVER_LINK_MATCH_ID_SIZE], done[SERVER_LINK_MATCH_ID_SIZE];
+		late.slot = poll.match.players[1].slot;
+		late.team = poll.match.players[1].team;
+		late.players = poll.match.players[1].players;
+		memcpy(late.account, poll.match.players[1].account, 16);
+		control_link_sign_ticket(&late, seed, later);
+		poll.match.player_count = 1;
+		control_match_receive(&feed, &poll, poll.match.site_time - 7);
+		CHECK(control_match_take(&feed, &offer, cancel, done) & SERVER_LINK_MATCH_NEW);
+		CHECK(offer.player_count == 1 && offer.expires == poll.match.expires - 7);
+		poll.match.player_count = 2;
+		control_match_receive(&feed, &poll, poll.match.site_time - 9);
+		control_match_use(&feed, offer.id);
+		CHECK(feed.has_match_taken && feed.match_offset == 7);
+		CHECK(control_link_check_ticket(later, &feed.match_taken, "s0123456789abcdef", 1791168010, &read) ==
+			CONTROL_LINK_TICKET_NOT_RESERVED);
+		CHECK(control_match_take(&feed, &offer, cancel, done) & SERVER_LINK_MATCH_NEW);
+		CHECK(offer.player_count == 2 && feed.match_taken.player_count == 1);
+		control_match_use(&feed, offer.id);
+		CHECK(feed.has_match_taken && feed.match_offset == 9);
+		CHECK(control_link_check_ticket(later, &feed.match_taken, "s0123456789abcdef", 1791168010, &read) ==
+			CONTROL_LINK_TICKET_GOOD && read.slot == 1);
+		CHECK(control_link_check_ticket(bytes, &feed.match_taken, "s0123456789abcdef", 1791168010, &read) ==
+			CONTROL_LINK_TICKET_GOOD && read.slot == 0);
+		control_match_receive(&feed, &poll, poll.match.site_time);
+		CHECK(control_match_take(&feed, &offer, cancel, done) & SERVER_LINK_MATCH_NEW);
+		strcpy(poll.match_cancel, offer.id);
+		control_match_receive(&feed, &poll, poll.match.site_time);
+		CHECK(!feed.has_match_taken);
+		control_match_use(&feed, offer.id);
+		CHECK(!feed.has_match_taken);
+		CHECK((control_match_take(&feed, &offer, cancel, done) & (SERVER_LINK_MATCH_NEW | SERVER_LINK_MATCH_CANCEL)) ==
+			SERVER_LINK_MATCH_CANCEL && !strcmp(cancel, poll.match.id));
+		poll.match_cancel[0] = 0;
+	}
 	/* (a clock a little apart: taken up to CONTROL_LINK_TICKET_SKEW past) */
 	CHECK(control_link_check_ticket(bytes, &poll.match, "s0123456789abcdef", 1791168120 + CONTROL_LINK_TICKET_SKEW - 1,
 		&read) == CONTROL_LINK_TICKET_GOOD);

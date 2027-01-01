@@ -378,4 +378,32 @@ http:// to this machine alone for tests (the host exactly 127.0.0.1,
 localhost or [::1], then a port, a path or nothing): 1, else 0 */
 int control_link_url_allowed(const char *url);
 
+/* Milenko, ChupathingyCE a2010d3263ce, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+/* Protected by the control link lock. A second poll can arrive while the
+ * main thread is validating a roster. Accept only the exact offered copy. */
+struct control_match_feed
+{
+	/* matchmaking: the site's latest reservation, cancel and acknowledged
+	result, for the main thread (server_link_take_match); and the match the
+	game took, whose tickets server_link_check_ticket checks */
+	int match_news;
+	struct control_link_match match_heard;
+	char match_cancel[CONTROL_LINK_MATCH_ID_SIZE];
+	char match_done[CONTROL_LINK_MATCH_ID_SIZE];
+	int has_match_taken;
+	struct control_link_match match_taken;
+	/* the site's clock less this server's when the reservation came (its
+	"now"; 0 when the site didn't say): tickets are checked by the site's
+	time, so a server whose clock is off still takes them */
+	long long match_heard_offset;
+	long long match_offset;
+	struct control_link_match offered;
+	long long offered_offset;
+};
+
+struct server_link_match;
+void control_match_receive(struct control_match_feed *feed, const struct control_link_poll *poll, long long now);
+int control_match_take(struct control_match_feed *feed, struct server_link_match *match, char *cancel, char *done);
+void control_match_use(struct control_match_feed *feed, const char *id);
+
 #endif
