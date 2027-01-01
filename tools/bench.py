@@ -35,6 +35,7 @@ checks the loaded map, tick equality and the requested Windows renderer.
 """
 import argparse
 import json
+import math
 import os
 import re
 import statistics
@@ -61,7 +62,7 @@ def default_binary():
     return os.path.join(ROOT, "build", "macos", "chupathingy")
 
 
-def frame_times(path, warmup):
+def frame_times(path, warmup, trace=None):
     """Return post-warmup samples and the worst interval across the whole match."""
     frames = []
     worst_us = 0
@@ -73,6 +74,8 @@ def frame_times(path, warmup):
             if len(fields) < 3:
                 continue
             tick, micros, cpu = int(fields[0]), int(fields[1]), int(fields[2])
+            if trace is not None and micros > worst_us:
+                trace["worst_including_entry_tick"] = tick
             worst_us = max(worst_us, micros)
             if tick >= warmup and micros > 0:
                 frames.append((micros, cpu))
@@ -122,6 +125,7 @@ def median_of(runs):
 def verify_level(timing, game_map, *, rendered):
     """The host string is a request. Only the scenario hook confirms a load."""
     loaded = drawn = False
+    first_delay = None
     with open(timing, encoding="utf-8") as file:
         for line in file:
             fields = line.rstrip("\r\n").split("\t")
@@ -136,12 +140,25 @@ def verify_level(timing, game_map, *, rendered):
                 continue
             if level != game_map:
                 raise RuntimeError(f"expected {game_map}, observed {level}")
+            try:
+                stamp, interval = map(float, fields[1:3])
+            except ValueError as error:
+                raise RuntimeError(f"{game_map}: invalid timing values") from error
+            if not math.isfinite(stamp) or not math.isfinite(interval) or interval < 0:
+                raise RuntimeError(f"{game_map}: invalid timing values")
             if fields[0] == "loaded":
-                loaded = True
-            elif loaded and float(fields[2]) > 0:
+                if loaded:
+                    raise RuntimeError(f"{game_map}: multiple loads in one replay")
+                loaded, loaded_at = True, stamp
+            elif loaded and not drawn and interval > 0:
+                if stamp < loaded_at:
+                    raise RuntimeError(f"{game_map}: frame clock preceded load")
+                # The first frame interval can straddle the load marker.
+                first_delay = round((stamp - loaded_at) * 1000)
                 drawn = True
     if not loaded or (rendered and not drawn):
         raise RuntimeError(f"{game_map}: missing {'gameplay frames' if loaded else 'successful load'}")
+    return first_delay
 
 
 def record(binary, maps, work, ticks, seed, game_map=determinism.DEFAULT_MAP):
@@ -158,7 +175,7 @@ def record(binary, maps, work, ticks, seed, game_map=determinism.DEFAULT_MAP):
 
 def run(binary, maps, work, name, inputs, renderer, ticks, seed, size, game_map=determinism.DEFAULT_MAP):
     """Plays the recording once in a window on a renderer; returns the frame
-    log's path and whether the renderer asked for was the one that drew."""
+    log path, renderer fallback flag and Windows load-to-frame delay."""
     folder = os.path.join(work, name)
     frame_log = os.path.join(os.path.abspath(folder), "frames.txt")
     extra = {
@@ -194,7 +211,7 @@ def run(binary, maps, work, name, inputs, renderer, ticks, seed, size, game_map=
     finally:
         determinism.copy_environment = original
     if os.name == "nt":
-        verify_level(extra["HALO_FRAME_TIMES"], game_map, rendered=True)
+        first_delay = verify_level(extra["HALO_FRAME_TIMES"], game_map, rendered=True)
     fell_back = False
     log_path = os.path.join(folder, "out.log")
     if not os.path.exists(log_path):
@@ -210,7 +227,7 @@ def run(binary, maps, work, name, inputs, renderer, ticks, seed, size, game_map=
         fell_back = renderer == "bgfx" and not re.search(r"bgfx: [\w ]+ on ", log)
     if not os.path.isfile(frame_log):
         raise RuntimeError(f"{name}: missing frame log")
-    return frame_log, fell_back
+    return frame_log, fell_back, first_delay if os.name == "nt" else None
 
 
 def main():
@@ -297,12 +314,12 @@ def measure(args, binaries, renderers, work):
     for build_index, binary in enumerate(binaries):
         identity = file_checksum(binary)
         for renderer in renderers:
-            summaries, fell_back = [], False
+            summaries, fell_back, traces = [], False, []
             workspace_bytes = cache_bytes = 0
             for number in range(args.runs):
                 name = f"build{build_index}-{renderer}-{number}"
                 with stage(work) as folder:
-                    frame_log, fell = run(binary, args.maps, folder, name, inputs, renderer,
+                    frame_log, fell, first_delay = run(binary, args.maps, folder, name, inputs, renderer,
                                           args.ticks, args.seed, args.size, args.map)
                     hashes = determinism.read_hashes(Path(folder) / name / "hashes.txt")
                     if len(hashes[0]) != args.ticks or hashes[1]:
@@ -314,7 +331,12 @@ def measure(args, binaries, renderers, work):
                         if differences:
                             raise RuntimeError(differences[0])
                     fell_back = fell_back or fell
-                    frames, peak = frame_times(frame_log, args.warmup)
+                    trace = {}
+                    frames, peak = frame_times(frame_log, args.warmup, trace)
+                    trace["worst_including_entry_ms"] = peak
+                    if first_delay is not None:
+                        trace["load_to_first_frame_ms"] = first_delay
+                    traces.append(trace)
                     sample = summarize(frames)
                     if not sample:
                         raise RuntimeError(f"{name}: no gameplay frames after warm-up")
@@ -330,6 +352,12 @@ def measure(args, binaries, renderers, work):
                 "fell_back_to_gl": fell_back, "runs": len(summaries), **median_of(summaries)}
             if os.name == "nt":
                 result.update(max_end_stage_bytes=workspace_bytes, max_end_cache_bytes=cache_bytes)
+            result["entry_traces"] = traces
+            for run_number, trace in enumerate(traces):
+                delay = trace.get("load_to_first_frame_ms")
+                print(f"build {build_index} {renderer} run {run_number} peak {trace['worst_including_entry_ms']:.2f}ms "
+                      f"at tick {trace['worst_including_entry_tick']}" +
+                      (f", load to first frame {delay}ms" if delay is not None else ""))
             results.append(result)
         if identity != file_checksum(binary):
             raise RuntimeError(f"build changed during the comparison: {binary}")

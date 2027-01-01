@@ -21,6 +21,8 @@ FRAME = "frame\t1.2\t200.0\tsidewinder\n"
 
 
 @pytest.mark.parametrize("lines", [
+    LEVEL + FRAME.replace("1.2", "0.9"), LEVEL + FRAME.replace("1.2", "nan"),
+    LEVEL + FRAME.replace("200.0", "inf"), LEVEL + FRAME + LEVEL,
     FRAME, LEVEL, LEVEL + FRAME.replace("sidewinder", "bloodgulch"),
     LEVEL + FRAME + "loaded\t1.3\t0\tbloodgulch\n", LEVEL + "frame\tbroken\n",
     LEVEL + FRAME + "stopped\tafter 250000 lines\n",
@@ -94,6 +96,12 @@ def test_pc_benchmark_lifecycle(tmp_path, monkeypatch, failure):
         assert result["binary_sha256"] == digest(b"test-exe")
         assert result["runs"] == 2 and result["worst_ms"] == 4
         assert result["worst_including_entry_ms"] == 120
+        assert result["entry_traces"] == [
+            {"load_to_first_frame_ms": 200, "worst_including_entry_tick": 0,
+             "worst_including_entry_ms": 120},
+            {"load_to_first_frame_ms": 200, "worst_including_entry_tick": 0,
+             "worst_including_entry_ms": 120},
+        ]
         assert result["max_end_stage_bytes"] > result["max_end_cache_bytes"] == 12
         assert len(stages) == 3
         with pytest.raises(RuntimeError, match="Retaining"):
