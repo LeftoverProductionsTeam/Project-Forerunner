@@ -311,6 +311,20 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "action", "HALO 2 MCC CAMPAIGN");
 				server_json_string(&json, "resume_action", "RESUME");
 				server_json_string(&json, "save_validation", "Selected Halo 2 profile. Falls back to Campaign Options if unavailable.");
+				server_json_string(&json, "mission_selector_setting", "launcher.halo2_all_levels");
+				server_json_string(&json, "mission_confirmation", "Halo 2 difficulty menu");
+				server_json_array_begin(&json, "mission_choices");
+				for (int m = 1; m < (int)(sizeof(h2_levels) / sizeof(h2_levels[0])); ++m)
+				{
+					server_json_object_begin(&json, NULL);
+					server_json_string(&json, "scenario", h2_levels[m].scenario);
+					server_json_string(&json, "title", h2_levels[m].title);
+					int match = ark_h2_steam_scenario_matches(m);
+					if (match >= 0)
+						server_json_boolean(&json, "steam_header_matches", match);
+					server_json_object_end(&json);
+				}
+				server_json_array_end(&json);
 				server_json_boolean(&json, "direct_mission", FALSE);
 				server_json_boolean(&json, "live_edit", FALSE);
 				server_json_object_end(&json);

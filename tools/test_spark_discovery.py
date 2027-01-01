@@ -437,6 +437,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
                         menu = component["campaign_menu"]
                         assert menu["mode"] == component["mode_mcc"]
                         assert menu["resume_action"] == "RESUME"
+                        if "mission_choices" in menu:
+                            assert menu["mission_selector_setting"] == "launcher.halo2_all_levels"
+                            choices = menu["mission_choices"]
+                            assert len(choices) == len({m["scenario"] for m in choices}) == 15
+                            assert choices[2]["scenario"] == "01b_spacestation"
+                            assert choices[2]["title"] == "Cairo Station"
+                            assert all(type(m.get("steam_header_matches", False)) is bool for m in choices)
                         assert not menu["direct_mission"] and not menu["live_edit"]
                     assert component["experimental_join_action"] == f"JOIN {component['title'].upper()} BY IP"
                     assert component["join_input"] == "clipboard_ipv4_or_hostname_with_port"

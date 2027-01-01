@@ -1612,20 +1612,6 @@ static void ark_halo2_graphics_row(const char *label, const char *key, const cha
 	snprintf(row->help, sizeof(row->help), "%s", tier ? help : "Use Ark's own graphics setting.");
 }
 
-/* ChupathingyCE/ChupathingyCE h2_menu_make.c, BirchWoodGod f8265a563fad02f6bc78d92fd7433265883630d0.
-   Target exact scenario IDs. Leave difficulty, saves and final admission to Halo 2. */
-static const struct { const char *title, *scenario; } h2_levels[] = {
-	{ "Options", NULL },
-	{ "The Heretic", "00a_introduction" }, { "The Armory", "01a_tutorial" },
-	{ "Cairo Station", "01b_spacestation" }, { "Outskirts", "03a_oldmombasa" },
-	{ "Metropolis", "03b_newmombasa" }, { "The Arbiter", "04a_gasgiant" },
-	{ "The Oracle", "04b_floodlab" }, { "Delta Halo", "05a_deltaapproach" },
-	{ "Regret", "05b_deltatowers" }, { "Sacred Icon", "06a_sentinelwalls" },
-	{ "Quarantine Zone", "06b_floodzone" }, { "Gravemind", "07a_highcharity" },
-	{ "Uprising", "08a_deltacliffs" }, { "High Charity", "07b_forerunnership" },
-	{ "The Great Journey", "08b_deltacontrol" }
-};
-
 static const char *h2_campaign_path(int resume, char *path, size_t size)
 {
 	const char *id = h2_levels[launcher.h2_level].scenario;
@@ -3643,6 +3629,34 @@ static int ark_h2_support_ranges(SDL_IOStream *stream, const unsigned char *head
 
 /* Milenko, ChupathingyCE 65587d4804 halo2_files.c. Inspect one Steam
  * folder only. The component can independently select an Xbox or local set. */
+/* -1 leaves discovery to the runtime when Steam is unavailable. */
+int ark_h2_steam_scenario_matches(int level)
+{
+#if HALO_MCC
+	char folder[PATH_SIZE], path[PATH_SIZE], expected[128];
+	if (level <= 0 || level >= (int)SDL_arraysize(h2_levels))
+		return 0;
+	if (!steam_workshop_mcc_folder("halo2/h2_maps_win64_dx11", folder, sizeof(folder)))
+		return -1;
+	const char *id = h2_levels[level].scenario;
+	int n = snprintf(path, sizeof(path), "%s/%s.map", folder, id);
+	if (n <= 0 || n >= (int)sizeof(path))
+		return 0;
+	SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
+	if (!stream)
+		return 0;
+	unsigned char head[0x380];
+	size_t bytes = SDL_ReadIO(stream, head, sizeof(head));
+	SDL_CloseIO(stream);
+	n = snprintf(expected, sizeof(expected), "scenarios\\solo\\%s\\%s", id, id);
+	return bytes == sizeof(head) && !memcmp(head, "daeh\r\0\0\0", 8) &&
+		n > 0 && n < (int)sizeof(expected) && !memcmp(head + 0xd0, expected, n + 1);
+#else
+	(void)level;
+	return -1;
+#endif
+}
+
 const char *ark_halo2_steam_problem(void)
 {
 #if HALO_MCC
@@ -4060,6 +4074,12 @@ static void play_ark(int index, int action)
 	}
 	if (h2_campaign && strcmp(ark_games[index].mode, "halo2"))
 		return;
+	if (action == _action_h2_campaign && launcher.h2_level && config_boolean("launcher.halo2_all_levels") &&
+		ark_h2_steam_scenario_matches(launcher.h2_level) == 0)
+	{
+		set_status(COLOR_AMBER, "Check MCC %s.map or select Options for other installations.", h2_levels[launcher.h2_level].scenario);
+		return;
+	}
 	pick = h2_campaign ? 1 : campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
 	if ((odst || (pick == 1 && !strcmp(ark_games[index].mode, "halo3"))) && !ark_mcc_ready(root, odst,
 		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL, arena))

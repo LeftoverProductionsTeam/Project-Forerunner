@@ -145,6 +145,21 @@ struct ark_mcc_inventory {
 	const char *arenas[ARK_ODST_ARENA_COUNT];
 };
 /* Read-only Steam inventory, independent of Ark's selected installation. */
+/* ChupathingyCE/ChupathingyCE h2_menu_make.c, BirchWoodGod f8265a563fad02f6bc78d92fd7433265883630d0.
+   Target exact scenario IDs. Leave difficulty, saves and final admission to Halo 2. */
+static const struct { const char *title, *scenario; } h2_levels[] = {
+	{ "Options", NULL },
+	{ "The Heretic", "00a_introduction" }, { "The Armory", "01a_tutorial" },
+	{ "Cairo Station", "01b_spacestation" }, { "Outskirts", "03a_oldmombasa" },
+	{ "Metropolis", "03b_newmombasa" }, { "The Arbiter", "04a_gasgiant" },
+	{ "The Oracle", "04b_floodlab" }, { "Delta Halo", "05a_deltaapproach" },
+	{ "Regret", "05b_deltatowers" }, { "Sacred Icon", "06a_sentinelwalls" },
+	{ "Quarantine Zone", "06b_floodzone" }, { "Gravemind", "07a_highcharity" },
+	{ "Uprising", "08a_deltacliffs" }, { "High Charity", "07b_forerunnership" },
+	{ "The Great Journey", "08b_deltacontrol" }
+};
+
+int ark_h2_steam_scenario_matches(int level);
 const char *ark_halo2_steam_problem(void);
 void ark_mcc_inventory_read(const char *base, int odst, struct ark_mcc_inventory *inventory);
 const char *ark_shadowrun_marker(const char *base);
