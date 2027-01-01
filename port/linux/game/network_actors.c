@@ -183,8 +183,8 @@ struct host_actor
 	long unit_index;
 	/* got a control since the last send (noted during game_tick, sent after it) */
 	boolean noted;
-	/* its damage was sent last tick (and once more when it ends) */
-	boolean damaged;
+	/* Repeat the final zero counters across brief datagram loss. */
+	byte damage_clear_sends;
 	struct unit_control_data control;
 	/* the control flags of the last tick's entry */
 	word sent_control_flags;
@@ -993,8 +993,8 @@ void network_actors_note_user_animation(
 	actor->user_animation_number = next_event_number(actor->user_animation_number);
 }
 
-/* host: the damage of the AI units taking some, to every client (and once
-more when it ends, so a flare goes) */
+/* host: the damage of the AI units taking some, to every client (and repeat
+the final clear so a lost datagram does not leave a flare) */
 static void host_send_damage(
 	void)
 {
@@ -1013,9 +1013,12 @@ static void host_send_damage(
 		damage_get_network_state(actor->unit_index, &damage);
 		damaged = damage.current_shield_damage > 0.0f || damage.recent_shield_damage > 0.0f ||
 			damage.current_body_damage > 0.0f || damage.recent_body_damage > 0.0f;
-		if (!damaged && !actor->damaged)
+		if (damaged)
+			actor->damage_clear_sends = IMPULSE_REPEAT_TICKS;
+		else if (actor->damage_clear_sends)
+			actor->damage_clear_sends--;
+		else
 			continue;
-		actor->damaged = damaged;
 		message.units[count].unit_index = actor->unit_index;
 		message.units[count].current_shield_damage = distributed_vitality_pack(damage.current_shield_damage);
 		message.units[count].recent_shield_damage = distributed_vitality_pack(damage.recent_shield_damage);
@@ -1080,12 +1083,17 @@ void network_actors_host_tick(
 	{
 		struct host_actor *actor = &host_actors[index];
 
-		if (!actor_unit_valid(actor->unit_index) ||
+		boolean valid = actor_unit_valid(actor->unit_index);
+		if (!valid ||
 			(!actor->noted && !actor->state_change_sends &&
 			!TEST_FLAG(unit_get(actor->unit_index)->unit.flags, _unit_running_blindly_bit) &&
 			(unit_get(actor->unit_index)->object.parent_object_index == NONE ||
 			unit_get(actor->unit_index)->unit.parent_seat_index == NONE)))
 		{
+			/* An idle unit can still have decaying damage. Keep it for
+			 * host_send_damage without replaying its last movement. */
+			if (valid && actor->damage_clear_sends)
+				continue;
 			host_actors[index--] = host_actors[--host_actor_count];
 			continue;
 		}

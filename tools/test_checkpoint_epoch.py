@@ -305,8 +305,25 @@ enum { FALSE=0, TRUE=1, NONE=-1, MAXIMUM_NETWORK_ACTORS=5,
 #define distributed_machine_replication_bsp_matches(m,b) ((m)==(b))
 #define network_objects_send_period(m,p) 4
 #define actor_motion_period(p,v) (p)
-#define host_send_damage() ((void)0)
-static struct host_actor { long unit_index; int noted,state_change_sends,
+enum { _distributed_message_actor_damage=2, _distributed_to_clients=3 };
+struct damage_network_state { int current_shield_damage, recent_shield_damage, current_body_damage, recent_body_damage; };
+struct distributed_actor_damage_message {
+    long header;
+    struct { long unit_index; int current_shield_damage, recent_shield_damage, current_body_damage, recent_body_damage; } units[2];
+};
+static int recent, guest_recent, damage_packets, lose_clear;
+static void damage_get_network_state(long id, struct damage_network_state *d){
+    memset(d,0,sizeof(*d)); d->recent_body_damage=recent;
+}
+#define distributed_vitality_pack(x) (x)
+static void distributed_send(struct distributed_actor_damage_message *m,int type,int count,int size,int destination){
+    assert(type==_distributed_message_actor_damage && destination==_distributed_to_clients);
+    assert(count==1 && m->units[0].unit_index==1);
+    damage_packets++;
+    if (!m->units[0].recent_body_damage && lose_clear) { lose_clear--; return; }
+    guest_recent=m->units[0].recent_body_damage;
+}
+static struct host_actor { long unit_index; int noted,state_change_sends,damage_clear_sends,
  impulse_sends,speech_sends,user_animation_sends,sent_control_flags;
  struct { int animation_state; } control; } host_actors[5];
 static struct unit_datum { struct {long parent_object_index; int vitality;} object;
@@ -353,10 +370,30 @@ static void distributed_send_to_machine(long m,void *ptr,byte type,short count,w
     delivered++;
 }
 """
-    for name in ("network_actors_new_game", "network_actors_note_state_change",
+    for name in ("host_send_damage", "network_actors_new_game", "network_actors_note_state_change",
                  "network_actors_note_seat_transition", "network_actors_host_reverted", "network_actors_host_tick"):
         code += "\n" + function(source, name)
     return code
+
+
+def test_sleeping_actor_damage_clear(tmp_path):
+    run_c(tmp_path, actor_delivery_source() + r"""
+int main(void){
+    int i;
+    body.object.parent_object_index=NONE;
+    allow_datagrams=1;
+    recent=8;
+    network_actors_note_state_change(1);
+    for(i=0;i<4;i++) network_actors_host_tick();
+    assert(delivered==3 && guest_recent==8 && damage_packets==4);
+    recent=0; lose_clear=2;
+    network_actors_host_tick(); network_actors_host_tick();
+    assert(guest_recent==8 && !lose_clear);
+    network_actors_host_tick(); network_actors_host_tick();
+    assert(guest_recent==0 && damage_packets==7 && !host_actor_count && delivered==3);
+    return 0;
+}
+""")
 
 
 def test_idle_actor_damage_delivery(tmp_path):
