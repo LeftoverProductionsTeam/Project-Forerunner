@@ -118,6 +118,7 @@ def matchmaking_fixture():
     browser = (ROOT / "port/linux/game/browser_screen.c").read_text()
     worker = (ROOT / "port/linux/src/browser.c").read_text()
     keep = worker[worker.index("static void match_keep("):worker.index("static void update_match(void)\n{")]
+    reply = worker[worker.index("if (owner != match_owner)"):worker.index("else if (polling && status >= 400")]
     resume = browser.split("\n\t\tfollow_download();\n", 1)[1].split("\n\t}", 1)[0]
 
     def section(first, last):
@@ -148,14 +149,23 @@ static void guide_close(void) { closed++; }
 static int p2p_joined_invite(char *invite, int size) {
     social_copy_text(invite, size, code); return 1;
 }
+#include <stdio.h>
+static unsigned long match_owner;
 enum { BROWSER_SOCIAL_DONE = 20 };
 static struct {
     struct social_match match;
-    int action_wanted, polling, serial;
-    char action[12], value[SOCIAL_MATCH_ID_SIZE];
+    int action_wanted, polling, serial, started, poll_time;
+    char action[12], value[SOCIAL_MATCH_ID_SIZE], name[48];
     struct browser_social_result result;
 } matchmaking;
 """ + keep + r"""
+static int unlocks;
+#define pthread_mutex_unlock(lock) (++unlocks)
+#define p2p_now() 42
+static void poll_reply(unsigned long owner, struct social_match read) {
+    int parsed = 1;
+""" + reply + r"""
+}
 static int browser_match_act(const char *action, const char *value, int n, const char *name, const char *invite) {
     if (!strcmp(action,"joined") || !strcmp(action,"failed")) assert(!strcmp(invite,"abc"));
     else assert(!invite);
@@ -305,6 +315,31 @@ int main(void) {
     strcpy(service.match,"other");
     match_keep(&service);
     assert(!matchmaking.action_wanted);
+    matchmaking.started = matchmaking.polling = matchmaking.action_wanted = 1;
+    matchmaking.result.state = BROWSER_SOCIAL_BUSY;
+    matchmaking.match.playlist_count = 1;
+    strcpy(matchmaking.match.playlists[0].id,"ffa");
+    strcpy(matchmaking.match.ticket,"old");
+    strcpy(matchmaking.name,"old player");
+    matchmaking.match.seat_busy = 1;
+    int serial = matchmaking.serial;
+    match_owner_changed();
+    assert(match_owner==1 && matchmaking.serial==serial+1);
+    assert(matchmaking.result.state==BROWSER_SOCIAL_REFUSED && !matchmaking.action_wanted);
+    assert(!matchmaking.polling && !matchmaking.match.seat_busy && !matchmaking.name[0]);
+    assert(!matchmaking.match.ticket[0] && !matchmaking.match.join[0] && !matchmaking.match.match[0]);
+    assert(matchmaking.match.state==SOCIAL_MATCH_IDLE && matchmaking.match.playlist_count==1);
+    assert(!strcmp(matchmaking.match.playlists[0].id,"ffa"));
+    matchmaking.action_wanted=1;
+    strcpy(matchmaking.action,"search");
+    matchmaking.result.state=BROWSER_SOCIAL_BUSY;
+    poll_reply(0,service);
+    assert(unlocks==1 && matchmaking.poll_time==0 && matchmaking.serial==serial+1);
+    assert(matchmaking.action_wanted && matchmaking.result.state==BROWSER_SOCIAL_BUSY);
+    assert(!matchmaking.match.join[0] && !matchmaking.match.ticket[0]);
+    poll_reply(match_owner,service);
+    assert(matchmaking.poll_time==42 && matchmaking.serial==serial+2);
+    assert(!strcmp(matchmaking.match.match,"other"));
     return 0;
 }
 """

@@ -190,6 +190,22 @@ struct player_card
 };
 
 static pthread_mutex_t browser_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned long match_owner;
+#ifndef HALO_CONSOLE_NO_GUIDE
+static void match_owner_changed(void);
+#else
+#define match_owner_changed() ((void)0)
+#endif
+
+static int match_owner_current(unsigned long const *owner)
+{
+	int current;
+	if (!owner) return 1;
+	pthread_mutex_lock(&browser_lock);
+	current = *owner == match_owner;
+	pthread_mutex_unlock(&browser_lock);
+	return current;
+}
 static pthread_once_t browser_once = PTHREAD_ONCE_INIT;
 
 static struct
@@ -1366,8 +1382,8 @@ again with it; the key in the body only when there is no token, or the site
 doesn't speak identity (a 400 without "token"). An answer the site may have
 acted on is never sent again. Its HTTP status (0: no answer); *no_key when
 the key can't go (no HTTPS game list, no player key). The browser thread's */
-static int site_request(const char *path, const char *members, char *response, int size, char *error,
-	int error_size, int *no_key)
+static int site_request_for_owner(const char *path, const char *members, char *response, int size, char *error,
+	int error_size, int *no_key, unsigned long const *owner)
 {
 	unsigned char key[PLAYER_KEY_SIZE];
 	char key_text[2 * PLAYER_KEY_SIZE + 1];
@@ -1391,6 +1407,12 @@ static int site_request(const char *path, const char *members, char *response, i
 		update_token();
 		for (attempt = 0; attempt < 2 && identity_token(&identity, identity_clock(), token, sizeof(token)); attempt++)
 		{
+			/* Check after obtaining each credential, including a retry. */
+			if (!match_owner_current(owner))
+			{
+				identity_wipe(token, sizeof(token));
+				return 0;
+			}
 			body = malloc(length);
 			if (!body)
 			{
@@ -1434,6 +1456,11 @@ static int site_request(const char *path, const char *members, char *response, i
 		*no_key = 1;
 		return 0;
 	}
+	if (!match_owner_current(owner))
+	{
+		identity_wipe_key(key, sizeof(key));
+		return 0;
+	}
 	body = malloc(length);
 	if (!body)
 	{
@@ -1448,6 +1475,12 @@ static int site_request(const char *path, const char *members, char *response, i
 	identity_wipe_key(body, (int)strlen(body));
 	free(body);
 	return status;
+}
+
+static int site_request(const char *path, const char *members, char *response, int size, char *error,
+	int error_size, int *no_key)
+{
+	return site_request_for_owner(path, members, response, size, error, error_size, no_key, NULL);
 }
 
 static void send_claims(void)
@@ -1988,6 +2021,8 @@ static void profile_linked_to(const char *handle, int keep)
 {
 	if (!handle[0])
 		return;
+	if (!browser.profile_linked || strcmp(browser.profile_handle, handle))
+		match_owner_changed();
 	browser.profile_linked = 1;
 	snprintf(browser.profile_handle, sizeof(browser.profile_handle), "%s", handle);
 	if (keep)
@@ -2117,8 +2152,10 @@ static int game_request(const char *path, const char *fields, char *response, in
 
 /* (under the lock) this copy is linked to no profile now: known, and the
 link kept in the save root forgotten */
-static void profile_unlinked(void)
+static void profile_unlinked(int explicit_action)
 {
+	if (explicit_action || browser.profile_linked)
+		match_owner_changed();
 	if (browser.profile_linked)
 		browser.profile_forget_wanted = 1;
 	browser.profile_linked = 0;
@@ -2189,7 +2226,7 @@ static void update_game_profile(void)
 		{
 			/* (404: linked to none already) */
 			game_action_done(BROWSER_PROFILE_ACTION_DONE, "Unlinked");
-			profile_unlinked();
+			profile_unlinked(1);
 			memset(&browser.game_profile, 0, sizeof(browser.game_profile));
 			browser.game_profile_serial++;
 			browser.game_profile_wanted = 1;
@@ -2211,7 +2248,7 @@ static void update_game_profile(void)
 		if (ok)
 		{
 			game_action_done(BROWSER_PROFILE_ACTION_DONE, "Signed out");
-			profile_unlinked();
+			profile_unlinked(1);
 			memset(&browser.game_profile, 0, sizeof(browser.game_profile));
 			browser.game_profile_has = 0;
 			browser.game_profile_serial++;
@@ -2386,7 +2423,7 @@ static void update_game_profile(void)
 		if (read.linked && !read.locked && (!browser.profile_linked || strcmp(browser.profile_handle, read.handle)))
 			profile_linked_to(read.handle, 1);
 		else if (!read.linked)
-			profile_unlinked();
+			profile_unlinked(0);
 	}
 	else
 		browser.game_profile_state = BROWSER_PROFILE_FAILED;
@@ -4131,6 +4168,26 @@ static void match_keep(struct social_match *read)
 	matchmaking.serial++;
 }
 
+/* Under browser_lock. Keep the public playlists and installed map sets,
+ * but never hand another player a reservation, seat or queued result. */
+static void match_owner_changed(void)
+{
+	struct social_match idle;
+	match_owner++;
+	if (!matchmaking.started) return;
+	memset(&idle, 0, sizeof(idle));
+	idle.has_state = 1;
+	idle.state = SOCIAL_MATCH_IDLE;
+	matchmaking.action_wanted = 0;
+	matchmaking.action[0] = matchmaking.value[0] = matchmaking.name[0] = 0;
+	if (matchmaking.result.state == BROWSER_SOCIAL_BUSY)
+	{
+		matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
+		snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "Player changed. Search again.");
+	}
+	match_keep(&idle);
+}
+
 static void update_match(void)
 {
 	static char *response;
@@ -4138,6 +4195,7 @@ static void update_match(void)
 	char fields[384], error[256], action[12], value[SOCIAL_MATCH_ID_SIZE], name[48], reason[32], url[512];
 	char has[SOCIAL_MATCH_HAS_SIZE];
 	int wanted, polling, listing, players, status, no_key = 0, parsed, linked;
+	unsigned long owner;
 
 	pthread_mutex_lock(&browser_lock);
 	if (!matchmaking.started)
@@ -4145,6 +4203,7 @@ static void update_match(void)
 		pthread_mutex_unlock(&browser_lock);
 		return;
 	}
+	owner = match_owner;
 	wanted = matchmaking.action_wanted;
 	matchmaking.action_wanted = 0;
 	snprintf(action, sizeof(action), "%s", matchmaking.action);
@@ -4167,7 +4226,7 @@ static void update_match(void)
 	if (!response)
 	{
 		pthread_mutex_lock(&browser_lock);
-		if (wanted)
+		if (wanted && owner == match_owner)
 		{
 			matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
 			snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "Low memory. Try again later.");
@@ -4218,7 +4277,7 @@ static void update_match(void)
 	if (social_match_fields(fields, sizeof(fields), action, value, players, name, local_platform_name(), has) < 0)
 	{
 		pthread_mutex_lock(&browser_lock);
-		if (wanted)
+		if (wanted && owner == match_owner)
 		{
 			matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
 			snprintf(matchmaking.result.message, sizeof(matchmaking.result.message), "Can't do that.");
@@ -4227,12 +4286,17 @@ static void update_match(void)
 		platform_log("Matchmaking: %s not sent: the game can't send that", wanted ? action : "poll");
 		return;
 	}
-	status = game_request("/v1/match", fields, response, SOCIAL_RESPONSE, error, sizeof(error), &no_key);
+	status = site_request_for_owner("/v1/match", fields, response, SOCIAL_RESPONSE, error, sizeof(error), &no_key, &owner);
 	parsed = status == 200 && delta_profile_parse_match(response, &read) && read.has_state;
 	reason[0] = 0;
 	if (status != 200)
 		delta_profile_parse_text(response, "reason", reason, sizeof(reason));
 	pthread_mutex_lock(&browser_lock);
+	if (owner != match_owner)
+	{
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
 	matchmaking.poll_time = p2p_now();
 	if (parsed && read.has_state)
 		match_keep(&read);
@@ -5077,6 +5141,7 @@ void browser_answer_key_link(int install)
 			memcpy(player_key_cached, key, PLAYER_KEY_SIZE);
 			player_key_loaded = 1;
 			/* (another player: its link read and asked about again) */
+			match_owner_changed();
 			browser.profile_linked = 0;
 			browser.profile_handle[0] = 0;
 			browser.profile_read = 0;
