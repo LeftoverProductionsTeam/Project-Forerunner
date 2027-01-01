@@ -13,7 +13,8 @@ def generated(fault=None):
     source = read('port/linux/game/network_actors.c')
     held = re.search(r'CONTROL_HELD_TICKS = [^,\n]+', source).group(0)
     held += ', ' + re.search(r'THROW_HELD_TICKS = [^,\n]+', source).group(0)
-    drive = function(source, 'actor_unit_valid') + '\n' + function(source, 'client_actor_release') + '\n' + \
+    drive = function(source, 'actor_unit_valid') + '\n' + function(source, 'client_actor_retired') + '\n' + \
+        function(source, 'client_actor_release') + '\n' + \
         function(source, 'network_actors_drive')
     drive += '\n' + '\n'.join(function(source, name) for name in (
         'next_event_number', 'host_actor_for', 'client_actor_for', 'note_action',
@@ -72,7 +73,7 @@ static boolean apply_at_capacity(struct incoming *state) {
             ('drive.inc', drive))
 
 
-@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'state-capacity', 'handoff-capacity', 'event-wrap',
+@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'state-capacity', 'expired-capacity', 'handoff-capacity', 'event-wrap',
                                   'throw-host', 'throw', 'throw-late', 'throw-busy', 'throw-handoff'])
 def test_case(case):
     status, output = run(build('coop_actor_vehicles', generated()), case)

@@ -328,6 +328,11 @@ static struct host_actor *host_actor_for(
 	return &host_actors[index];
 }
 
+static boolean client_actor_retired(struct client_actor const *actor, long now)
+{
+	return !actor_unit_valid(actor->unit_index) || now - actor->received_time > CONTROL_HELD_TICKS;
+}
+
 static struct client_actor *client_actor_for(
 	long unit_index)
 {
@@ -342,10 +347,12 @@ static struct client_actor *client_actor_for(
 		index = client_actor_count++;
 	else
 	{
+		long now = game_time_get();
+
 		/* Match drive cleanup before evicting any released region history.
 		 * Stop possession before reusing a recorded vehicle's entry. */
 		for (index = 0; index < client_actor_count; ++index)
-			if (!actor_unit_valid(client_actors[index].unit_index))
+			if (client_actor_retired(&client_actors[index], now))
 			{
 				client_actor_release(&client_actors[index]);
 				break;
@@ -1218,7 +1225,7 @@ void network_actors_drive(
 		struct unit_control_data control;
 		boolean vehicle;
 
-		if (!actor_unit_valid(actor->unit_index) || now - actor->received_time > CONTROL_HELD_TICKS)
+		if (client_actor_retired(actor, now))
 		{
 			client_actor_release(actor);
 			client_actors[index--] = client_actors[--client_actor_count];

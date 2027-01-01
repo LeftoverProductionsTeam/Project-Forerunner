@@ -201,6 +201,22 @@ int main(int argc, char **argv)
 		CHECK(host_actor_for(101)->speech_sound == 27 && client_actor_for(101)->driven, "lost surviving actor");
 		return 0;
 	}
+	CASE("expired-capacity")
+	{
+		reset();
+		received(VEHICLE, 0.75f)->played_speech_number = 19;
+		++now;
+		for (int i = 1; i < MAXIMUM_NETWORK_ACTORS; ++i) received(100+i, 0.25f);
+		network_actors_drive();
+		now += CONTROL_HELD_TICKS - 1;
+		CHECK(!client_actor_for(DRIVER) && units[VEHICLE].unit.possessed, "released before timeout");
+		++now;
+		struct client_actor *guest = client_actor_for(DRIVER);
+		CHECK(guest && !guest->played_speech_number && !guest->driven, "new actor missed expired slot");
+		CHECK(!units[VEHICLE].unit.possessed && !units[VEHICLE].object.kept_active, "expired vehicle remained controlled");
+		CHECK(client_actor_for(101)->driven, "released current control");
+		return 0;
+	}
 	CASE("handoff-capacity")
 	{
 		struct client_actor *actor;
@@ -222,6 +238,7 @@ int main(int argc, char **argv)
 			CHECK(actor && actor->unit_index == 200 + i && !actor->driven && !actor->control_invalidated &&
 				!actor->played_speech_number && actor->speech_sound == NONE && actor->impulse == NONE &&
 				actor->user_animation_graph == NONE, "destination slot %d lost or inherited a control", i);
+			actor->received_time = now;
 		}
 		CHECK(!client_actor_for(DRIVER) && client_actor_count == MAXIMUM_NETWORK_ACTORS &&
 			client_actor_for(BIPED)->played_speech_number == 27, "replaced destination control");
