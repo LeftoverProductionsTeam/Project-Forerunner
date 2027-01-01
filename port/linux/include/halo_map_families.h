@@ -248,7 +248,7 @@ boolean map_family_probe_version(short family, char const *file, unsigned long v
 game (lasting FALSE: forgotten by map_family_aliases_forget, when this
 machine leaves a network game), or for good (a host's map of another
 version, played by its name alone: map_share_level_name_choose) */
-void map_family_alias(char const *file, char const *path, boolean lasting);
+boolean map_family_alias(char const *file, char const *path, boolean lasting);
 void map_family_aliases_forget(void);
 /* a Custom Edition cache file's checksum (its version for a host of network
 version 28 or before); 0 if it is not one */

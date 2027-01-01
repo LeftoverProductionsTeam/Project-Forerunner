@@ -693,7 +693,8 @@ static int aliases;
 #define file_name_valid(f) 1
 #define map_family_find(f,n,p,s) 0
 #define find_version(f,n,v,p,s) 0
-#define map_family_alias(n,p,l) (++aliases)
+static int refuse_alias;
+#define map_family_alias(n,p,l) (++aliases,!refuse_alias)
 #define place_cache_file(p,s,v) (!strcmp(p,"trial_one.map") || !strcmp(p,"trial_two.map"))
 #define map_family_version_matches(p,v) ((v)==123)
 static int map_file_hash_prefix(const char *path, unsigned int *out) {
@@ -716,6 +717,9 @@ int main(void) {
     assert(!strcmp(path,"trial_two.map"));
     assert(resolve_map_revision(0,1,"trial",123,path,sizeof(path)));
     assert(!strcmp(path,"trial_one.map"));
+    refuse_alias=1;
+    assert(!resolve_map_revision(1,1,"trial",123,path,sizeof(path)) && !path[0]);
+    assert(resolve_map_revision(0,1,"trial",123,path,sizeof(path)) && aliases==2);
     return 0;
 }
 ''')

@@ -658,8 +658,8 @@ void map_share_level_name_choose(
 	}
 	name[length] = 0;
 	/* (the file of another version, played by the name alone from now on) */
-	if (csstrcasecmp(name, file))
-		map_family_alias(name, path, TRUE);
+	if (csstrcasecmp(name, file) && !map_family_alias(name, path, TRUE))
+		return; /* Keep the original filename when the short name cannot be bound. */
 	csprintf(level_name, "%s%s", name, suffix);
 	csstrncpy(globals->chosen_level, level_name, sizeof(globals->chosen_level) - 1);
 	globals->chosen_version = map_share_hash_version(hash);

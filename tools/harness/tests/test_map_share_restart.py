@@ -65,6 +65,8 @@ def test_disconnect_restores_map_selection(tmp_path):
 typedef int boolean;
 #define MAP_FAMILY_FILE_LENGTH 64
 #define MAXIMUM_ALIASES 32
+#define TRUE 1
+#define FALSE 0
 static unsigned long revision = 123;
 static void map_family_set_game_version(const char *name, unsigned long value) {revision=value;}
 """ + table + "\n".join(function(source, name) for name in
@@ -87,6 +89,18 @@ int main(void){
     map_family_alias("arena","new owner",1);
     map_family_aliases_forget();
     if(!selected("arena","new owner")) errors |= 16;
+    for(int i=1;i<MAXIMUM_ALIASES;i++){
+        char name[32];
+        snprintf(name,sizeof(name),"level%d",i);
+        if(!map_family_alias(name,"local",1))return 32;
+    }
+    if(map_family_alias("overflow","guest",0)||alias_find("overflow")>=0)return 33;
+    if(!map_family_alias("arena","guest",0)||!selected("arena","guest"))return 34;
+    char oversized[257];
+    memset(oversized,'x',256);oversized[256]=0;
+    if(map_family_alias("arena",oversized,1)||!selected("arena","guest"))return 35;
+    map_family_aliases_forget();
+    if(!selected("arena","new owner")||!selected("level31","local"))return 36;
     return errors;
 }
 """)

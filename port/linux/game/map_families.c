@@ -789,7 +789,7 @@ static long alias_find(
 	return -1;
 }
 
-void map_family_alias(
+boolean map_family_alias(
 	char const *file,
 	char const *path,
 	boolean lasting)
@@ -797,11 +797,11 @@ void map_family_alias(
 	long index = alias_find(file);
 
 	if (strlen(file) >= MAP_FAMILY_FILE_LENGTH || strlen(path) >= sizeof(map_family_aliases[0].path))
-		return;
+		return FALSE;
 	if (index < 0)
 	{
 		if (map_family_alias_count == MAXIMUM_ALIASES)
-			return;
+			return FALSE;
 		index = map_family_alias_count++;
 		map_family_aliases[index].local_path[0] = 0;
 	}
@@ -809,6 +809,7 @@ void map_family_alias(
 	snprintf(map_family_aliases[index].path, sizeof(map_family_aliases[index].path), "%s", path);
 	if (lasting)
 		strcpy(map_family_aliases[index].local_path, map_family_aliases[index].path);
+	return TRUE;
 }
 
 void map_family_aliases_forget(
@@ -963,8 +964,12 @@ static boolean resolve_map_revision(
 		{
 			char candidate[256];
 			snprintf(candidate, sizeof(candidate), "%s", path);
-			if (place_cache_file(candidate, sizeof(candidate), CUSTOM_EDITION_CACHE_VERSION))
-				map_family_alias(file, path, FALSE);
+			if (place_cache_file(candidate, sizeof(candidate), CUSTOM_EDITION_CACHE_VERSION) &&
+				!map_family_alias(file, path, FALSE))
+			{
+				path[0] = 0;
+				return FALSE;
+			}
 		}
 		return TRUE;
 	}
@@ -977,8 +982,13 @@ static boolean resolve_map_revision(
 			!version_find(base, &prefix, version, path, size))
 			return FALSE;
 	}
-	if (select_alias)
-		map_family_alias(file, path, FALSE);
+	/* Later resource reads reopen by name. Never accept a revision if
+	 * the name would still resolve to the previous file. */
+	if (select_alias && !map_family_alias(file, path, FALSE))
+	{
+		path[0] = 0;
+		return FALSE;
+	}
 	return TRUE;
 }
 

@@ -566,10 +566,13 @@ long network_game_client_join_match_host(const char *invite,const unsigned char 
 #define map_family_parse(m,f,n) (strcpy(f,m),1)
 #define map_family_is_xbox_format(f) 0
 #define map_family_resources_ready(a,b) 1
-#define ui_map_list_family_present(f,n) listed
+#define _map_family_pack 2
+#define _map_family_xbox 0
+#define map_family_find(f,n,p,s) (assert((s)==512),++probes,probed=0,installed)
+""" + function(read("port/linux/game/ui_map_list.c"), "ui_map_list_family_present") + r"""
 #define map_archive_stock_name(n) 0
 #define map_download_possible(n) can_fetch
-#define map_family_probe_version(f,n,v,p,s) (++probes, probed=(v), installed)
+#define map_family_probe_version(f,n,v,p,s) (assert(v),++probes, probed=(v), installed)
 #define map_family_asked_host_gives_up(...) 0
 #define map_family_folder(f) "maps_ce"
 #define JOIN_REASON_MAP_MISSING "%s"

@@ -2264,12 +2264,12 @@ static void wait_for_host(
 				char path[256];
 				boolean same_file = browser_screen.connecting_after_download &&
 					!csstrcasecmp(file, browser_screen.offer_file);
-				/* A legacy host may omit the version. Resolve the actual file even
-				 * if the menu predates an install or removal. Only carry a requested
-				 * revision across a transfer of this same map. */
+				/* Only carry the requested version across the same transfer.
+				 * Both helpers probe disk, so call just one per listing. */
 				unsigned long revision = advertisement.map_version ? advertisement.map_version :
 					(same_file ? browser_screen.offer_version : 0);
-				present = map_family_probe_version(family, file, revision, path, sizeof(path));
+				present = revision ? map_family_probe_version(family, file, revision, path, sizeof(path)) :
+					ui_map_list_family_present(family, file);
 				/* A finished transfer may no longer be discoverable. Avoid both
 				 * joining on a stale listing and repeating the same transfer. */
 				if (!present && same_file && revision == browser_screen.offer_version)
