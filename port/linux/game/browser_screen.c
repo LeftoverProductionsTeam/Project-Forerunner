@@ -3037,8 +3037,8 @@ boolean browser_screen_open_map_offer(
 
 /* a game joined by its invite link from outside the screen (DELTA's party
 following its leader, guide.c): the screen opens over the menus and joins
-it as a pasted link does, saying who it follows. FALSE for text with no
-invite, or with no menus up */
+it as a pasted link does, saying who it follows. Only report a new join
+when the browser accepted this request. */
 boolean browser_screen_join_link(
 	char const *link,
 	char const *name)
@@ -3048,6 +3048,11 @@ boolean browser_screen_join_link(
 	long length = 0;
 
 	if (!link || !main_menu_is_active())
+		return FALSE;
+	/* A Guide countdown can expire while a map offer owns the tunnel.
+	 * Keep its target and any reservation until completion or cancellation. */
+	if (browser_screen.connecting || browser_screen.rejoin_pending || browser_screen.stock_pending ||
+		browser_screen.offer != _offer_none)
 		return FALSE;
 	if (p2p_invite_link_digits(link))
 		start = p2p_invite_link_digits(link);
@@ -3063,6 +3068,9 @@ boolean browser_screen_join_link(
 	if (!browser_screen.active)
 		browser_screen_open();
 	join_invite(code, NULL, FALSE);
+	if (!browser_screen.connecting)
+		return FALSE;
+	browser_screen.connecting_name[0] = 0;
 	if (name && name[0])
 	{
 		csstrncpy(browser_screen.connecting_name, name, sizeof(browser_screen.connecting_name) - 1);

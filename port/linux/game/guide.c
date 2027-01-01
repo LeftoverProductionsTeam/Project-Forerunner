@@ -3117,8 +3117,10 @@ static void follow_end(boolean go)
 		snprintf(name, sizeof(name), "%s's game", leader ? leader->name : "the leader");
 		/* (in the menus, Online Games joins it as a pasted link; in a game,
 		the link alone: the host shows under System Link) */
-		if (!browser_screen_join_link(guide.follow_link, name))
+		if (!main_menu_is_active())
 			p2p_join_invite(guide.follow_link);
+		else if (!browser_screen_join_link(guide.follow_link, name))
+			platform_log("DELTA: browser could not start the party join; keeping the current connection");
 	}
 	else
 		platform_log("DELTA: stayed");

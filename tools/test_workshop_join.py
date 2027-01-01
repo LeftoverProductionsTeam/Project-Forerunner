@@ -255,6 +255,64 @@ int main(void) {
     subprocess.run([str(exe)], check=True, timeout=5)
 
 
+def test_party_follow_during_map_transfer(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    path = tmp_path / "follow.c"
+    path.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef int boolean;
+#define FALSE 0
+#define TRUE 1
+#define BROWSER_INVITE_LENGTH 64
+#define csstrncpy strncpy
+#define platform_log(...) ((void)0)
+#define platform_guide_capture(x) ((void)0)
+#define event_manager_flush() ((void)0)
+#define party_act(a,b) ((void)0)
+#define p2p_invite_link_digits(x) ((x)+12)
+enum { _offer_none, _offer_downloading };
+static struct { int active, connecting, rejoin_pending, stock_pending, offer; char connecting_name[64]; } browser_screen;
+static struct { int follow_active, open, party; char follow_party[2], follow_link[80]; } guide;
+struct social_party_member { const char *name; };
+static struct social_party_member leader_data={"Guest"};
+#define social_party_leader(p) (&leader_data)
+static int menus=1, direct, attempts, accept;
+#define main_menu_is_active() menus
+#define p2p_join_invite(x) (++direct)
+#define browser_screen_open() (browser_screen.active=1)
+static void join_invite(const char *code, void *name, int open) {
+ assert(strlen(code)==44 && !name && !open);
+ attempts++;
+ browser_screen.connecting=accept;
+}
+""" + function(read("port/linux/game/browser_screen.c"), "browser_screen_join_link") +
+                    function(read("port/linux/game/guide.c"), "follow_end") + r"""
+int main(void) {
+ strcpy(guide.follow_link,"halo://join/0123456789abcdef0123456789abcdef0123456789ab");
+ strcpy(browser_screen.connecting_name,"Original");
+ browser_screen.rejoin_pending=1; follow_end(TRUE); browser_screen.rejoin_pending=0;
+ browser_screen.offer=_offer_downloading; follow_end(TRUE); browser_screen.offer=_offer_none;
+ browser_screen.stock_pending=1; follow_end(TRUE); browser_screen.stock_pending=0;
+ browser_screen.connecting=1; follow_end(TRUE); browser_screen.connecting=0;
+ assert(!attempts && !direct && !browser_screen.active);
+ follow_end(TRUE);
+ assert(attempts==1 && !direct && !strcmp(browser_screen.connecting_name,"Original"));
+ accept=1; follow_end(TRUE);
+ assert(attempts==2 && !direct && !strcmp(browser_screen.connecting_name,"Guest's game"));
+ menus=0; follow_end(TRUE);
+ assert(direct==1 && attempts==2);
+ return 0;
+}
+""")
+    binary = tmp_path / "follow.exe"
+    subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(binary)], check=True, timeout=30)
+    subprocess.run([str(binary)], check=True, timeout=10)
+
+
 def test_reserved_map_rejoin(tmp_path):
     cc = compiler()
     if not cc:
