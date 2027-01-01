@@ -2,6 +2,7 @@
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 #include "cseries.h"
 #ifdef HALO_OPENREMIX_SDK
+#include <stdint.h>
 #include "pathtrace_provider.h"
 #include "pathtrace_scene.h"
 #ifdef HALO_BGFX
@@ -202,6 +203,8 @@ static struct
 	const struct structure_bsp *structure;
 	char map[128];
 	short bsp, sky;
+	long lightmap_group, lightmap_count;
+	uintptr_t lightmap_table;
 	struct render_sky_outdoor_lighting sky_lighting;
 	long last_tick;
 	unsigned long long mesh_generation, history_generation;
@@ -2274,6 +2277,9 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	preview.zombie_outdoors = zombie_outdoors;
 	rewound = tick < preview.last_tick;
 	new_scene = preview.structure != structure || preview.bsp != bsp || preview.baked_scene != use_baked ||
+		(use_baked && (preview.lightmap_group != structure->lightmap_group.index ||
+			preview.lightmap_count != structure->lightmaps.count ||
+			preview.lightmap_table != (uintptr_t)structure->lightmaps.address)) ||
 		strcmp(map, preview.map);
 	if (new_scene)
 	{
@@ -2283,6 +2289,12 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		preview.baked_scene = use_baked;
 		preview.fsr_reported = 0;
 		preview.structure = structure;
+		if (use_baked)
+		{
+			preview.lightmap_group = structure->lightmap_group.index;
+			preview.lightmap_count = structure->lightmaps.count;
+			preview.lightmap_table = (uintptr_t)structure->lightmaps.address;
+		}
 		preview.bsp = bsp;
 		strcpy(preview.map, map);
 		platform_log("OpenRemix preview: %s BSP %d uses %d indirect bounces at %s samples per pixel",

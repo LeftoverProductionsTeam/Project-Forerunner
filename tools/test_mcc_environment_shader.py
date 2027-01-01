@@ -244,7 +244,10 @@ def test_traced_history_after_native_fallback(tmp_path):
 #define NONE -1
 #define platform_log(...) ((void)0)
 #define status(call, message) 1
-#define retire_bsp() ((void)0)
+#include <stdint.h>
+static int retired;
+#define retire_bsp() (++retired)
+static struct test_bsp { struct {long index;} lightmap_group; struct {long count; void *address;} lightmaps; } world;
 #define prepare_local_lights() ((void)0)
 static struct sky_sample { float direction, sun, ambient, diameter; } outdoor;
 static int outdoor_lighting, sky_uploads;
@@ -253,7 +256,10 @@ static int outdoor_lighting, sky_uploads;
 enum { pathtrace_provider_no_sky=-1, pathtrace_provider_error=-2, REMIXAPI_STRUCT_TYPE_CAMERA_TEMPORAL_EXT };
 static struct {
     int baked_supported,denoiser_supported,default_samples,baked_scene,zombie_outdoors,last_tick;
-    int structure,bsp,native_only,scene_unlit,fsr_reported,sky,mesh,sky_available,local_light_count;
+    struct test_bsp *structure;
+    long lightmap_group,lightmap_count;
+    uintptr_t lightmap_table;
+    int bsp,native_only,scene_unlit,fsr_reported,sky,mesh,sky_available,local_light_count;
     int emitter_count,baked_sections,camera_epoch,history_generation,mesh_generation,temporal_readback_frames;
     int history_pending;
     struct sky_sample sky_lighting;
@@ -261,7 +267,8 @@ static struct {
 } preview;
 static int draw(int tick,int use_baked,int camera_epoch) {
     const char *map="test", *scene_samples;
-    int structure=1,bsp=1,sky=1,zombie_outdoors=0,denoise,rewound,new_scene,new_sky;
+    struct test_bsp *structure=&world;
+    int bsp=1,sky=1,zombie_outdoors=0,denoise,rewound,new_scene,new_sky;
     struct {int sType,worldEpoch,historyResetEpoch;} temporal;
 """ + body + r"""
     return temporal.historyResetEpoch;
@@ -296,6 +303,20 @@ int main(void) {
     assert(draw(7,0,1)==-1 && sky_uploads==6);
     outdoor_lighting=1; outdoor.sun=3;
     assert(draw(8,0,1)==10 && draw(9,0,1)==10 && sky_uploads==7);
+    preview.baked_supported=preview.baked_sections=1;
+    world.lightmap_group.index=42;
+    world.lightmaps.count=1;
+    world.lightmaps.address=&world;
+    assert(draw(10,1,1)==11);
+    int before=retired;
+    world.lightmap_group.index=43;
+    assert(draw(11,1,1)==12 && draw(12,1,1)==12 && retired==before+1);
+    preview.native_only=1;
+    assert(draw(13,1,1)==-1);
+    world.lightmaps.count=2;
+    assert(draw(14,1,1)==13 && draw(15,1,1)==13 && retired==before+2);
+    world.lightmaps.address=&preview;
+    assert(draw(16,1,1)==14 && draw(17,1,1)==14 && retired==before+3);
     return 0;
 }
 """)
