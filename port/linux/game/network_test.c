@@ -3682,7 +3682,7 @@ void network_test_update(
 #ifdef HALO_CUSTOM_EDITION
 						struct network_game_server *server = global_network_game_server_get();
 						struct network_game const *selected = server ? network_game_server_get_game(server) : NULL;
-						if (selected && map_family_from_wire_name(selected->map.name, NULL, 0) == _map_family_custom_edition)
+						if (selected && map_family_parse(selected->map.name, NULL, 0) == _map_family_custom_edition)
 							ce_map = selected->map.name;
 #endif
 						if (game_state_port_coop_saved_game(saved_map, &difficulty, ce_map))

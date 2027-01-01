@@ -2728,7 +2728,7 @@ void network_coop_game_started(void)
 	profile = player_ui_get_active_player_profile_index(0);
 	coop_ce_checkpoint[0] = 0;
 #ifdef HALO_CUSTOM_EDITION
-	if (game && map_family_from_wire_name(game->map.name, NULL, 0) == _map_family_custom_edition)
+	if (game && map_family_parse(game->map.name, NULL, 0) == _map_family_custom_edition)
 		strcpy(coop_ce_checkpoint, game->map.name);
 #endif
 	if (!game || (!coop_ce_checkpoint[0] && main_get_solo_level_from_name(game->map.name) == NONE) || profile == NONE)

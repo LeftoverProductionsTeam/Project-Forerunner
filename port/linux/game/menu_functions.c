@@ -14266,7 +14266,7 @@ static boolean host_initialize(struct widget_instance *list)
 			if (level != NONE && map_coop_checkpoint(&map_list.saved_difficulty) == level)
 				map_list.saved_level = level;
 #ifdef HALO_CUSTOM_EDITION
-			else if (map_family_from_wire_name(wire, NULL, 0) == _map_family_custom_edition)
+			else if (map_family_parse(wire, NULL, 0) == _map_family_custom_edition)
 			{
 				char name[256];
 				if (map_coop_read_checkpoint(name, &map_list.saved_difficulty, wire))

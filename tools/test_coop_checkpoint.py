@@ -612,7 +612,52 @@ def _check_hangar_active(host, guest, wake, saved, net):
     return dict(wake=wake, last=pairs[-1], samples=len(pairs), moved=len(moved), max_error=peak)
 
 
-def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False, ending=False,
+def _ce_continue_map(directory, name):
+    """Only stage a named CE campaign and its banks, never the whole map library."""
+    import re
+    import struct
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,31}", name) or name.lower() in ("bitmaps", "sounds", "loc", "ui"):
+        raise ValueError("Expected a campaign cache stem")
+    cache = directory / (name + ".map")
+    with cache.open("rb") as source:
+        h = source.read(2048)
+    if (len(h) != 2048 or h[:4] != b"daeh" or h[-4:] != b"toof" or
+            struct.unpack_from("<I", h, 4)[0] != 609 or struct.unpack_from("<H", h, 96)[0] != 0):
+        raise ValueError("Expected a CE609 campaign")
+    return cache
+
+
+def _check_ce_continue(log, name, continuing):
+    import re
+    wire = name + "@ce"
+    active = re.findall(r"co-op: host profile saves enabled for ([^\r\n]+)", log)
+    assert active and all(value.strip().casefold() == wire.casefold() for value in active), active
+    assert ("co-op: continued host checkpoint at tick " in log) == continuing
+    assert "co-op: checkpoint unavailable" not in log
+
+
+def test_ce_continue_selection(tmp_path):
+    h = bytearray(2048)
+    h[:8], h[-4:] = b"daeh\x61\x02\x00\x00", b"toof"
+    cache = tmp_path / "example.map"
+    cache.write_bytes(h)
+    assert _ce_continue_map(tmp_path, "example") == cache
+    h[96] = 1
+    cache.write_bytes(h)
+    for invalid in ("example", "../example", "loc", "example:coop"):
+        with pytest.raises(ValueError):
+            _ce_continue_map(tmp_path, invalid)
+    active = "co-op: host profile saves enabled for Example@ce\n"
+    resume = "co-op: continued host checkpoint at tick 180\n"
+    _check_ce_continue(active, "example", False)
+    _check_ce_continue(resume + active, "example", True)
+    for invalid in (active, resume, resume + active + "co-op: checkpoint unavailable",
+                    resume + active.replace("Example", "Example2")):
+        with pytest.raises(AssertionError):
+            _check_ce_continue(invalid, "example", True)
+
+
+def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=False, multiple=False, ending=False,
                       guest_credit=False, ending_level="b40", dropship=False, hangar=False, late_hangar=False, live_hangar=False, combat_hangar=False, airborne=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
@@ -641,7 +686,13 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(fixture / file, target)
     solo = host["saves"] / relative / "savegame.bin"
-    checkpoint = solo.with_name("coop-host.bin")
+    checkpoint = solo.with_name("coop-ce.bin" if ce_map else "coop-host.bin")
+    if ce_map:
+        assert not (ending or scaled or hangar or dropship or airborne)
+        from forerunner_build import file_checksum
+        cache_hash = file_checksum(_ce_continue_map(data_root / "maps_ce", ce_map))
+        for machine in (host, guest):
+            assert file_checksum(_ce_continue_map(machine["data"] / "maps_ce", ce_map)) == cache_hash
     if multiple:
         # Distinct save folders with identical player data. The remembered
         # directory, never display-name matching or list order, owns Continue.
@@ -659,6 +710,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
     mission = fr"levels\{ending_level}\{ending_level}" if ending else r"levels\b30\b30"
+    if ce_map:
+        mission = ce_map + "@ce"
     finale = ending and ending_level == "d40"
     if ending_level != "b40":
         assert guest_credit and ending
@@ -948,7 +1001,10 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
 
         writes = re.findall(marker, text(debug[0]))
         assert writes and not re.search(marker, text(debug[1])), (phase, writes)
-        assert checkpoint.stat().st_size > 0 and not list(guest["saves"].rglob("coop-host.bin"))
+        assert checkpoint.stat().st_size > 0 and not list(guest["saves"].rglob(checkpoint.name))
+        if ce_map:
+            _check_ce_continue(text(debug[0]), ce_map, continuing)
+            assert not any(list(machine["saves"].rglob("coop-host.bin")) for machine in (host, guest))
         assert hashlib.sha256(solo.read_bytes()).hexdigest() == solo_hash, f"Solo save changed during {phase}"
         if multiple:
             catalog = (host["saves"] / "z/saved/hdmu.map").read_bytes()
@@ -1109,6 +1165,8 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False, multipl
                      if complete_native_frame(p))
         return {"ending": saved, "guest_frame": str(frame), "work": str(root)}
     resumed = launch(True)
+    if ce_map:
+        resumed["ce_map_sha256"] = cache_hash
     assert resumed["tick"] == saved["tick"], (saved, resumed)
     if airborne:
         assert saved["host_slot"] != resumed["host_slot"], ("lobby order unchanged", saved, resumed)
@@ -1444,6 +1502,7 @@ def test_windows_campaign_sessions():
     FORERUNNER_TEST_COOP_HANGAR=combat-late checks guest fire and a third machine after the kills.
     FORERUNNER_TEST_COOP_HANGAR=late also joins a fresh third machine after restoring the hangar.
     FORERUNNER_TEST_COOP_SIX=1 selects only the six-guest dedicated campaign handoff.
+    FORERUNNER_TEST_COOP_CE=be_native selects only the installed CE campaign save and paired restart.
     """
     import os
     import shutil
@@ -1480,7 +1539,8 @@ def test_windows_campaign_sessions():
     live_hangar = combat_hangar or hangar_mode == "live"
     hangar = live_hangar or late_hangar or hangar_mode == "1"
     reserve = 12 if six else 8 if late_hangar or boarding in ("late", "historical") else 6 if hijack or ending else 5
-    operation = "multiplayer" if hijack or six or ending or dropship or hangar or airborne else "gameplay"
+    ce_map = os.environ.get("FORERUNNER_TEST_COOP_CE")
+    operation = "multiplayer" if hijack or six or ending or dropship or hangar or airborne or ce_map else "gameplay"
     with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
@@ -1503,12 +1563,23 @@ def test_windows_campaign_sessions():
         if airborne:
             assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
             phases = ("flight",)
+        if ce_map:
+            assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
+            phases = ("ce-continue",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
                 maps = work / "fixture" / "maps"
                 maps.mkdir(parents=True)
                 names = {"rotation": ("ui", "b30", "a30"), "ending": ("ui", "b40", "c10"), "hangar": ("ui", "a50")}
+                if ce_map:
+                    names[phase] = ("ui",)
+                    banks = ROOT / "Latest/maps_ce"
+                    cache = _ce_continue_map(banks, ce_map)
+                    dest = maps.parent / "maps_ce"
+                    dest.mkdir()
+                    for item in (cache, banks / "bitmaps.map", banks / "sounds.map", banks / "loc.map"):
+                        shutil.copyfile(item, dest / item.name)
                 if handoff:
                     names["ending"] = ("ui", handoff, destinations[handoff])
                 if finale:
@@ -1532,7 +1603,7 @@ def test_windows_campaign_sessions():
                                                     revert=phase in ("restore", "restore-loss"),
                                                     lossy=phase == "restore-loss")
                     else:
-                        result = run_host_continue(work, exe, maps.parent, net, scaled=phase in ("scaled", "dropship", "hangar"),
+                        result = run_host_continue(work, exe, maps.parent, net, ce_map=ce_map, scaled=phase in ("scaled", "dropship", "hangar"),
                                                    dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
                                                    combat_hangar=combat_hangar, airborne=airborne,
                                                    multiple=phase == "profiles", ending=ending, guest_credit=guest_credit, ending_level=names["ending"][1])
@@ -1642,10 +1713,10 @@ int main(int argc,char **argv){
     char name[256];short difficulty;int lock=-1;
     assert(argc==2);
     if(!strcmp(argv[1],"reopen")){
-        char const *wire="CUSTOM_MAPS\\Custom";
+        char const *wire="Custom@CE";
         assert(game_state_port_coop_saved_game(name,&difficulty,wire));
         assert(!strcmp(name,scenario)&&difficulty==3);
-        assert(!game_state_port_coop_load("custom_maps\\other"));
+        assert(!game_state_port_coop_load("other@ce"));
         assert(!game_state_port_coop_load(NULL));
         cache_checksum++;assert(!game_state_port_coop_load(wire));cache_checksum--;
         player_spawn_count--;assert(!game_state_port_coop_load(wire));player_spawn_count++;
@@ -1695,10 +1766,10 @@ int main(int argc,char **argv){
         posix_gear_unlock(lock);
     }else assert(host_write.written&&difficulty==atoi(argv[1]));
     strcpy(game_state_globals.header->map_name,"custom_scenario");
-    game_state_port_coop_store("GOAL","custom_maps\\custom");
-    assert(game_state_port_coop_saved_game(name,&difficulty,"custom_maps\\custom"));
+    game_state_port_coop_store("GOAL","custom@ce");
+    assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce"));
     assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
-    assert(!game_state_port_coop_saved_game(name,&difficulty,"custom_maps\\other"));
+    assert(!game_state_port_coop_saved_game(name,&difficulty,"other@ce"));
     assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&!strcmp(name,"b30"));
     return 0;
 }
@@ -1841,7 +1912,7 @@ int main(void){
     assert(before==3&&after==3&&restored==2&&homes==2&&passengers==1);
     strcpy(r->game.map_name,"custom");
     host_save_signature(r->signature,"custom.ce");r->signature[7]='2';seal();
-    assert(!game_state_port_coop_load(NULL)&&!game_state_port_coop_load("other.ce"));
+    assert(!game_state_port_coop_load(NULL)&&!game_state_port_coop_load("other@ce"));
     assert(game_state_port_coop_load("custom.ce")&&passengers==2);return 0;
 }
 '''
@@ -1973,7 +2044,7 @@ enum {NONE=-1,FALSE=0,TRUE=1,NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
 struct network_game { struct { char name[16]; } map; short difficulty; };
 static struct network_game game={{"b30"},3};
 static struct { int saved_level, saved_difficulty, continuing; char saved_ce[16]; } map_list;
-static int map_coop_read_checkpoint(char *n,short *d,const char *ce){*d=1;return !strcmp(ce,"test.ce");}
+static int map_coop_read_checkpoint(char *n,short *d,const char *ce){*d=1;return !strcmp(ce,"test@ce");}
 #ifndef _WIN32
 #include <strings.h>
 #define _stricmp strcasecmp
@@ -2009,11 +2080,10 @@ int main(void){
     assert(map_coop_start_valid()&&failed==3);
     strcpy(game.map.name,"b30");assert(move(1)&&move(1)&&move(1)&&map_list.continuing);
     assert(move(-1)&&!map_list.continuing&&game.difficulty==3);
-    map_list.saved_level=NONE;strcpy(map_list.saved_ce,"test.ce");
-    strcpy(game.map.name,"test.ce");
-    strcpy(game.map.name,"TEST.CE");
+    map_list.saved_level=NONE;strcpy(map_list.saved_ce,"test@ce");
+    strcpy(game.map.name,"TEST@CE");
     assert(move(1)&&map_list.continuing&&map_coop_start_valid());
-    strcpy(game.map.name,"other.ce");assert(!map_coop_start_valid());
+    strcpy(game.map.name,"other@ce");assert(!map_coop_start_valid());
     return 0;
 }
 ''')
@@ -2110,6 +2180,9 @@ int main(void){
 
 
 def test_continue_is_scoped_to_this_listen_host(tmp_path):
+    families = (ROOT / "port/linux/game/map_families.c").read_text()
+    table = families.index("static struct", families.index("/* ---------- globals"))
+    table = families[table:families.index("};", table)+2]
     source = (ROOT / "port/linux/game/network_coop.c").read_text()
     run_c(tmp_path, r'''
 #include <assert.h>
@@ -2144,11 +2217,18 @@ static struct network_game *network_game_get_game(void){return &game;}
 static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
 static int player_ui_get_active_player_profile_index(int slot){return profile;}
 #define HALO_CUSTOM_EDITION
-enum {_map_family_custom_edition=2};
+#include <stdio.h>
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
+enum {_map_family_xbox, _map_family_custom_edition, _map_family_md, _map_family_pc,
+      _map_family_pack, NUMBER_OF_MAP_FAMILIES};
+static int map_pack_id_valid(const char *s,long n){return n>0;}
 static char coop_ce_checkpoint[16];
-static int map_family_from_wire_name(const char *n,char *out,long size){return !strcmp(n,"test.ce")?2:0;}
+''' + table + "\n" + function(families,"map_family_parse") + r'''
 static int game_state_port_coop_load(const char *ce){assert(coop_reading_profile);
-    assert(ce?!strcmp(ce,"test.ce"):strcmp(game.map.name,"test.ce"));loads++;return reading;}
+    assert(ce?!strcmp(ce,"test@ce"):strcmp(game.map.name,"test@ce"));loads++;return reading;}
 static void players_coop_continue_starts(int capture){assert(!capture&&!coop_reading_profile&&restores==1&&!notes);}
 static int game_time_get(void){return 132;}
 static void network_coop_reverted(long tick){assert(tick==132);restores++;}
@@ -2195,8 +2275,11 @@ int main(void){
     assert(loads==3&&writes==2&&!coop_allow_profile_save&&!coop_profile_matches());
     network_coop_continue_request(FALSE);network_coop_game_started();
     assert(coop_allow_profile_save&&network_coop_profile_can_credit(0)&&coop_profile_matches());
-    notes=restores=0;change_on_save=0;strcpy(game.map.name,"test.ce");START();
-    assert(loads==4&&coop_allow_profile_save&&!strcmp(coop_ce_checkpoint,"test.ce"));
+    notes=restores=0;change_on_save=0;
+    strcpy(game.map.name,"test@pc");START();assert(!coop_allow_profile_save&&loads==3);
+    strcpy(game.map.name,"test@cex");START();assert(!coop_allow_profile_save&&loads==3);
+    strcpy(game.map.name,"test@ce");START();
+    assert(loads==4&&coop_allow_profile_save&&!strcmp(coop_ce_checkpoint,"test@ce"));
     return 0;
 }
 ''')
