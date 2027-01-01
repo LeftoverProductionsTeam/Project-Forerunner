@@ -2625,6 +2625,8 @@ void players_coop_continue_starts(boolean capture);
 static boolean coop_continue_requested;
 static boolean coop_reading_profile;
 static long coop_continue_profile = NONE;
+/* An unavailable owner must not look like a new, unclaimed lobby. */
+static boolean coop_profile_claimed;
 static char coop_profile_directory[256];
 static boolean coop_allow_profile_save;
 static char coop_ce_checkpoint[sizeof(((struct network_game *)0)->map.name)];
@@ -2681,7 +2683,7 @@ static boolean coop_bind_profile(long profile)
 static boolean coop_profile_matches(void)
 {
 	char directory[256];
-	return coop_continue_profile != NONE && coop_continue_profile == player_ui_get_active_player_profile_index(0) &&
+	return coop_profile_directory[0] && coop_continue_profile != NONE && coop_continue_profile == player_ui_get_active_player_profile_index(0) &&
 		player_ui_get_path_to_local_player_profile_directory(0, directory) && !strcmp(directory, coop_profile_directory);
 }
 #endif
@@ -2690,7 +2692,7 @@ boolean network_coop_profile_can_credit(short local_player)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	/* Only the listen host's first slot owns the campaign checkpoint. */
-	if (local_player == 0 && coop_host() && coop_continue_profile != NONE)
+	if (local_player == 0 && coop_host() && coop_profile_claimed)
 		return coop_profile_matches();
 #endif
 	return TRUE;
@@ -2700,6 +2702,7 @@ void network_coop_continue_request(boolean enable)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	coop_continue_requested = enable;
+	coop_profile_claimed = enable;
 	coop_bind_profile(enable ? player_ui_get_active_player_profile_index(0) : NONE);
 	coop_allow_profile_save = FALSE;
 #endif
@@ -2733,6 +2736,10 @@ void network_coop_game_started(void)
 #endif
 	if (!game || (!coop_ce_checkpoint[0] && main_get_solo_level_from_name(game->map.name) == NONE) || profile == NONE)
 	{
+		/* Session-only play must not acquire a different owner on the
+		 * next automatic mission transition. */
+		if (game && profile == NONE)
+			coop_profile_claimed = TRUE;
 		error(_error_silent, "co-op: session checkpoints only (%s)",
 			profile == NONE ? "no active profile" : "unsupported campaign map");
 		return;
@@ -2758,7 +2765,7 @@ void network_coop_game_started(void)
 	}
 	/* Automatic mission changes reuse the lobby. Only a new selection
 	 * or server teardown releases its owner, even after a failed handoff. */
-	if (resume || coop_continue_profile != NONE)
+	if (coop_profile_claimed)
 	{
 		if (!coop_profile_matches())
 		{
@@ -2766,8 +2773,12 @@ void network_coop_game_started(void)
 			return;
 		}
 	}
-	else if (!coop_bind_profile(profile))
-		return;
+	else
+	{
+		coop_profile_claimed = TRUE;
+		if (!coop_bind_profile(profile))
+			return;
+	}
 	coop_allow_profile_save = TRUE;
 	error(_error_silent, "co-op: host profile saves enabled for %s", game->map.name);
 #endif

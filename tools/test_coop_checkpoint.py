@@ -2193,6 +2193,7 @@ typedef int boolean;
 enum {NONE=-1,TRUE=1,FALSE=0,_error_silent=2};
 static int coop_continue_requested,coop_allow_profile_save,coop_reading_profile;
 static long coop_continue_profile=NONE;
+static boolean coop_profile_claimed;
 static char coop_profile_directory[256];
 static const char *directory="profile-a";
 static boolean player_ui_get_path_to_local_player_profile_directory(short slot,char *out){
@@ -2280,6 +2281,19 @@ int main(void){
     strcpy(game.map.name,"test@cex");START();assert(!coop_allow_profile_save&&loads==3);
     strcpy(game.map.name,"test@ce");START();
     assert(loads==4&&coop_allow_profile_save&&!strcmp(coop_ce_checkpoint,"test@ce"));
+    /* A missing directory at selection cannot hand credit or the next
+       mission's checkpoint to whoever later occupies the profile slot. */
+    directory=NULL;START();
+    directory="profile-b";network_coop_game_started();
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0)&&loads==4);
+    network_coop_continue_request(FALSE);network_coop_game_started();
+    assert(coop_allow_profile_save&&network_coop_profile_can_credit(0));
+    network_coop_continue_request(FALSE);directory=NULL;network_coop_game_started();
+    directory="profile-a";network_coop_game_started();
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    network_coop_continue_request(FALSE);profile=NONE;network_coop_game_started();
+    profile=1;network_coop_game_started();
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
     return 0;
 }
 ''')
