@@ -301,12 +301,21 @@ static void client_actor_release(struct client_actor *actor);
 static struct host_actor *host_actor_for(
 	long unit_index)
 {
-	short index;
+	/* The packed array can swap entries during cleanup. Only trust a hint
+	 * after checking both the current bound and the full salted datum. */
+	static short hints[HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
+	short *hint = &hints[(unsigned long)unit_index % HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
+	short index = *hint;
 
+	if (index < host_actor_count && host_actors[index].unit_index == unit_index)
+		return &host_actors[index];
 	for (index = 0; index < host_actor_count; index++)
 	{
 		if (host_actors[index].unit_index == unit_index)
+		{
+			*hint = index;
 			return &host_actors[index];
+		}
 	}
 	if (host_actor_count < MAXIMUM_NETWORK_ACTORS)
 		index = host_actor_count++;
@@ -322,6 +331,7 @@ static struct host_actor *host_actor_for(
 	}
 	csmemset(&host_actors[index], 0, sizeof(host_actors[0]));
 	host_actors[index].unit_index = unit_index;
+	*hint = index;
 	host_actors[index].impulse = NONE;
 	host_actors[index].speech_sound = NONE;
 	host_actors[index].user_animation_graph = NONE;
@@ -336,12 +346,21 @@ static boolean client_actor_retired(struct client_actor const *actor, long now)
 static struct client_actor *client_actor_for(
 	long unit_index)
 {
-	short index;
+	/* The packed array can swap entries during cleanup. Only trust a hint
+	 * after checking both the current bound and the full salted datum. */
+	static short hints[HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
+	short *hint = &hints[(unsigned long)unit_index % HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
+	short index = *hint;
 
+	if (index < client_actor_count && client_actors[index].unit_index == unit_index)
+		return &client_actors[index];
 	for (index = 0; index < client_actor_count; index++)
 	{
 		if (client_actors[index].unit_index == unit_index)
+		{
+			*hint = index;
 			return &client_actors[index];
+		}
 	}
 	if (client_actor_count < MAXIMUM_NETWORK_ACTORS)
 		index = client_actor_count++;
@@ -368,6 +387,7 @@ static struct client_actor *client_actor_for(
 	}
 	csmemset(&client_actors[index], 0, sizeof(client_actors[0]));
 	client_actors[index].unit_index = unit_index;
+	*hint = index;
 	client_actors[index].throw_time = client_actors[index].throw_host_time = NONE;
 	client_actors[index].impulse = NONE;
 	client_actors[index].speech_sound = NONE;

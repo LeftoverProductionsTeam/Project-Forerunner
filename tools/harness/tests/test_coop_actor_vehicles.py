@@ -73,7 +73,7 @@ static boolean apply_at_capacity(struct incoming *state) {
             ('drive.inc', drive))
 
 
-@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'state-capacity', 'expired-capacity', 'handoff-capacity', 'event-wrap',
+@pytest.mark.parametrize('case', ['lookup', 'vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'state-capacity', 'expired-capacity', 'handoff-capacity', 'event-wrap',
                                   'throw-host', 'throw', 'throw-late', 'throw-busy', 'throw-handoff'])
 def test_case(case):
     status, output = run(build('coop_actor_vehicles', generated()), case)

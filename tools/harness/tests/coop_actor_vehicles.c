@@ -20,6 +20,7 @@ enum { _object_outside_of_map_bit = 3 };
 enum { _actor_action_melee = 100, _actor_action_leap };
 #define TICKS_PER_SECOND 30
 #define MAXIMUM_NETWORK_ACTORS 8
+#define HALO_PORT_MAXIMUM_OBJECTS_PER_MAP 2048
 
 struct fake_unit
 {
@@ -143,6 +144,29 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
+	CASE("lookup")
+	{
+		for (int i = 0; i < MAXIMUM_NETWORK_ACTORS; i++)
+		{
+			host_actor_for(100+i)->speech_sound = 30+i;
+			client_actor_for(100+i)->speech_sound = 30+i;
+		}
+		/* Mirror packed-array removal and immediate reuse with a new salt. */
+		host_actors[1] = host_actors[--host_actor_count];
+		client_actors[1] = client_actors[--client_actor_count];
+		CHECK(host_actor_for(0x10065)->speech_sound == NONE &&
+		      client_actor_for(0x10065)->speech_sound == NONE, "reused slot inherited speech");
+		CHECK(host_actor_for(107) == &host_actors[1] && client_actor_for(107) == &client_actors[1],
+		      "swapped entry lost");
+		CHECK(host_actor_for(107)->speech_sound == 37 && client_actor_for(107)->speech_sound == 37,
+		      "swapped entry changed");
+		host_actor_count = client_actor_count = 0;
+		CHECK(host_actor_for(107) == host_actors && client_actor_for(107) == client_actors,
+		      "stale entry after new game");
+		CHECK(host_actors[0].speech_sound == NONE && client_actors[0].speech_sound == NONE,
+		      "new game inherited speech");
+		return 0;
+	}
 	CASE("event-wrap")
 	{
 		struct host_actor *actor = host_actor_for(BIPED);
