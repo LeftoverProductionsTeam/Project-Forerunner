@@ -886,7 +886,7 @@ def match_admission_fixture():
 #define error(...) ((void)0)
 struct network_player { int machine_index, valid, team_index; };
 struct network_game {
-    int player_count, maximum_players;
+    int player_count, maximum_players, minimum_players;
     struct network_player players[8];
     struct { struct { int teams; } universal_variant; } variant;
 };
@@ -918,10 +918,21 @@ int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsi
 """ + rules[rules.index("int control_link_match_ticket_wait("):rules.index("int control_link_match_grows(")] + \
         director[director.index("enum\n{"):director.index("static void initialize(")] + \
         director[director.index("static void machine_players("):director.index("static void keep_player_slots(")] + \
+        director[director.index("static boolean countdown_ready("):director.index("static void put(")] + \
         director[director.index("boolean server_matchmaking_pregame("):director.index("long server_matchmaking_status_json(")].replace(
             "server_matchmaking_active()", "matchmaking.active") + r"""
+static int holds, starts, ended;
+static void dedicated_server_hold_countdown(int hold) { holds = hold; }
+static void dedicated_server_start_soon(void) { starts++; }
+static void keep_result(int completed, const char *reason) {
+    assert(!completed && !strcmp(reason, "no_players"));
+    ended++;
+}
+static void clear_game(void) { holds = 1; }
+""" + director[director.index("static void update_match_countdown("):director.index("boolean server_matchmaking_active(")] + r"""
 int main(void) {
     struct network_game game = {0};
+    long slots, players;
     game.maximum_players = 8;
     game.player_count = 1;
     game.players[0].valid = 1;
@@ -962,13 +973,46 @@ int main(void) {
     admit(&game);
     assert(matchmaking.machines[1].admitted && server_matchmaking_pregame(&game));
     assert(game.players[0].team_index == 1 && !server_matchmaking_pregame(&game));
+    matchmaking.match.minimum_players = 2;
+    matchmaking.machines[1].players = 2;
+    assert(!countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
+    assert(slots == 1 && players == 1);
     game.players[1].valid = 1;
+    game.players[1].machine_index = 1;
+    assert(countdown_ready(&game, 1, &slots, &players) && players == 2);
+    update_match_countdown(&game, 1);
+    update_match_countdown(&game, 2);
+    assert(starts == 1 && !holds && matchmaking.started);
+    game.players[1].valid = 0;
+    update_match_countdown(&game, 3);
+    assert(holds && !matchmaking.started && !ended);
+    game.players[1].valid = 1;
+    update_match_countdown(&game, 4);
+    assert(starts == 2 && !holds && matchmaking.started);
+    game.minimum_players = 3;
+    assert(!countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
+    game.minimum_players = 1;
+    matchmaking.match.player_count = 2;
+    assert(!countdown_ready(&game, START_WAIT_MILLISECONDS - 1, &slots, &players));
+    assert(countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
+    matchmaking.match.player_count = 1;
+    matchmaking.match.minimum_players = 1;
+    matchmaking.machines[1].players = 1;
+    assert(!countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
     game.players[1].machine_index = 2;
+    assert(!countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
+    assert(players == 1);
     serial[2] = 1;
     admit(&game);
     assert(refused[2] && !matchmaking.machines[2].admitted);
     game.players[0].valid = 0;
+    matchmaking.machines[2].told = 1;
+    matchmaking.changed = 0;
     admit(&game);
+    assert(matchmaking.changed && refused[2] == 2 && !matchmaking.machines[2].admitted);
+    game.players[1].valid = 0;
+    admit(&game);
+    game.players[1].valid = 1;
     serial[2]++;
     admit(&game);
     assert(matchmaking.machines[2].admitted);
@@ -977,6 +1021,8 @@ int main(void) {
     refused[2] = 0;
     admit(&game);
     assert(refused[2]);
+    update_match_countdown(&game, START_WAIT_MILLISECONDS);
+    assert(holds && ended == 1 && !matchmaking.started);
     return 0;
 }
 """

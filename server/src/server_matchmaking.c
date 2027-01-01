@@ -714,9 +714,10 @@ static void admit(
 			if (matchmaking.machines[machine].present)
 			{
 				/* (it left: in a game under way, its player quit) */
-				if (matchmaking.machines[machine].admitted && matchmaking.state == _state_playing)
+				if (matchmaking.machines[machine].admitted)
 				{
-					matchmaking.slots[matchmaking.machines[machine].slot].quit = TRUE;
+					if (matchmaking.state == _state_playing)
+						matchmaking.slots[matchmaking.machines[machine].slot].quit = TRUE;
 					matchmaking.changed = TRUE;
 				}
 				csmemset(&matchmaking.machines[machine], 0, sizeof(matchmaking.machines[machine]));
@@ -730,6 +731,13 @@ static void admit(
 		{
 			matchmaking.machines[machine].present = TRUE;
 			matchmaking.machines[machine].seen_time = now;
+		}
+		/* A kick can be requested before the transport is ready. Never
+		 * let that machine claim a seat while its removal is pending. */
+		if (matchmaking.machines[machine].told)
+		{
+			drop(machine, "removal pending");
+			continue;
 		}
 		if (matchmaking.machines[machine].admitted)
 		{
@@ -861,23 +869,33 @@ static void keep_player_slots(
 	}
 }
 
-/* the reserved slots whose machines came, and their players */
-static void arrivals(
-	long *slots,
-	long *players)
+/* Tickets cap seats. Only connected, admitted players count toward a start.
+ * A pending machine must finish admission or leave before the lobby rolls. */
+static boolean countdown_ready(struct network_game *game, unsigned long now, long *slots, long *players)
 {
+	short counts[MAXIMUM_MACHINES];
 	long machine;
+	boolean pending = FALSE;
 
-	*slots = 0;
-	*players = 0;
+	*slots = *players = 0;
+	if (!game)
+		return FALSE;
+	machine_players(game, counts);
 	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
 	{
-		if (matchmaking.machines[machine].admitted)
+		if (!counts[machine] || machine_is_bot(machine))
+			continue;
+		if (!matchmaking.machines[machine].admitted || matchmaking.machines[machine].told ||
+			counts[machine] > matchmaking.machines[machine].players)
 		{
-			(*slots)++;
-			*players += matchmaking.machines[machine].players;
+			pending = TRUE;
+			continue;
 		}
+		(*slots)++;
+		*players += counts[machine];
 	}
+	return !pending && *players >= matchmaking.match.minimum_players && *players >= game->minimum_players &&
+		(*slots == matchmaking.match.player_count || now - matchmaking.state_time >= START_WAIT_MILLISECONDS);
 }
 
 static void put(
@@ -1033,6 +1051,39 @@ static void keep_result(
 
 /* ---------- public code */
 
+static void update_match_countdown(struct network_game *game, unsigned long now)
+{
+	long slots, players;
+
+	if (countdown_ready(game, now, &slots, &players))
+	{
+		if (matchmaking.started)
+			return;
+		error(_error_silent, "matchmaking: starting with %ld of %ld machines (%ld players)", slots,
+			(long)matchmaking.match.player_count, players);
+		matchmaking.waited = slots < matchmaking.match.player_count;
+		matchmaking.started = TRUE;
+		matchmaking.start_time = now;
+		dedicated_server_hold_countdown(FALSE);
+		dedicated_server_start_soon();
+	}
+	else
+	{
+		if (matchmaking.started)
+		{
+			dedicated_server_hold_countdown(TRUE);
+			matchmaking.started = FALSE;
+		}
+		if (now - matchmaking.state_time >= START_WAIT_MILLISECONDS &&
+			(!game || players < matchmaking.match.minimum_players || players < game->minimum_players))
+		{
+			matchmaking.waited = TRUE;
+			keep_result(FALSE, "no_players");
+			clear_game();
+		}
+	}
+}
+
 boolean server_matchmaking_active(
 	void)
 {
@@ -1103,8 +1154,6 @@ void server_matchmaking_update(
 		break;
 	case _state_waiting:
 	{
-		long slots, players;
-
 		if (!server || (state == SERVER_STATE_PREGAME && !network_game_server_game_is_loading(server) &&
 			!dedicated_server_match_ready(matchmaking.match.map, matchmaking.match.game_type)))
 		{
@@ -1115,27 +1164,14 @@ void server_matchmaking_update(
 		admit(game);
 		if (state == SERVER_STATE_PREGAME && server_matchmaking_pregame(game))
 			network_game_server_send_game_data_pregame(server);
-		arrivals(&slots, &players);
-		if (!matchmaking.started && (slots >= matchmaking.match.player_count ||
-			(now - matchmaking.state_time >= START_WAIT_MILLISECONDS && players >= matchmaking.match.minimum_players)))
+		if (state == SERVER_STATE_INGAME)
 		{
-			error(_error_silent, "matchmaking: starting with %ld of %ld machines (%ld players)", slots,
-				(long)matchmaking.match.player_count, players);
-			matchmaking.waited = slots < matchmaking.match.player_count;
-			matchmaking.started = TRUE;
-			matchmaking.start_time = now;
-			dedicated_server_hold_countdown(FALSE);
-			dedicated_server_start_soon();
-		}
-		else if (!matchmaking.started && now - matchmaking.state_time >= START_WAIT_MILLISECONDS)
-		{
-			matchmaking.waited = TRUE;
-			keep_result(FALSE, "no_players");
-			clear_game();
+			set_state(_state_playing);
 			break;
 		}
-		if (state == SERVER_STATE_INGAME)
-			set_state(_state_playing);
+		if (network_game_server_game_is_loading(server))
+			break;
+		update_match_countdown(game, now);
 		break;
 	}
 	case _state_playing:
