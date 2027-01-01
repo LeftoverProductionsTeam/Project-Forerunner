@@ -317,6 +317,52 @@ def check_ark_campaign_routes(component):
         assert arena["package_allows_start"] is allowed
 
 
+def _check_ce_resume(resume):
+    ce = resume["custom_edition"]
+    assert ce["map"] == "basename@ce" and "Continue Checkpoint" in ce["entry"]
+    assert ce["experimental"] is True and ce["live_edit"] is False
+    assert "coop-ce.bin" in ce["serialization"] and "coop-host.bin" in resume["serialization"]
+    assert "split screen" in ce["excludes"] and "spawn count" in resume["validation"]
+
+
+def test_host_continue_build_variants(tmp_path):
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("requires clang")
+    src = Path(__file__).resolve().parents[1] / "port/linux/src"
+    mode = (src / "server_mode.c").read_text()
+    start = mode.rindex("#if", 0, mode.index('server_json_object_begin(&json, "host_coop_continue")'))
+    stop = mode.index('server_json_object_begin(&json, "dedicated_coop_rotation")', start)
+    program = tmp_path / "resume.c"
+    program.write_text('''#include <stdio.h>
+#include "server_json.h"
+#define TRUE 1
+#define FALSE 0
+int main(void) {
+    struct server_json json;
+    server_json_begin(&json);
+    server_json_object_begin(&json, NULL);
+''' + mode[start:stop] + '''
+    server_json_object_end(&json);
+    if (json.failed || json.depth) return 1;
+    puts(server_json_text(&json));
+    server_json_free(&json);
+    return 0;
+}
+''')
+    exe = tmp_path / "resume.exe"
+    for flags in ([], ["-DHALO_CUSTOM_EDITION"], ["-DHALO_CUSTOM_EDITION", "-DHALO_SERVER"]):
+        subprocess.run([compiler, *flags, "-I", src, program, src / "server_json.c", "-o", exe],
+                       cwd=tmp_path, check=True, timeout=30)
+        catalog = json.loads(subprocess.check_output([exe], cwd=tmp_path, timeout=5))
+        if not flags:
+            assert "custom_edition" not in catalog["host_coop_continue"]
+        elif len(flags) == 1:
+            _check_ce_resume(catalog["host_coop_continue"])
+        else:
+            assert not catalog
+
+
 def test_authoring_catalog_matches_native_contract(runtime):
     from spark_runtime import discover
 
@@ -680,6 +726,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert "coop-host.bin" in resume["serialization"] and "Listen host" in resume["authority"]
         assert "Continue" in resume["entry"] and "map checksum" in resume["validation"]
         assert "debug.txt" in resume["readback"] and "difficulty" in resume["default"]
+        if "custom_edition" in resume:
+            _check_ce_resume(resume)
     rotation = catalog["dedicated_coop_rotation"]
     assert "scripted campaign win" in rotation["completion"]
     assert rotation["game"] == "halo1" and rotation["setting"] == "server.rotation"

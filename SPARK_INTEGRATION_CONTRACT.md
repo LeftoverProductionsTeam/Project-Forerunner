@@ -1054,8 +1054,15 @@ select the saved mission and open Game Setup. Cycle Difficulty past Legendary
 to Continue Checkpoint, confirm the mission and saved difficulty, then Start
 Game. All four regular difficulties start fresh. In the Gearbox menus choose
 Host Co-op → Singleplayer → Continue, then start from Server Setup. This path uses installed stock Xbox-format CE campaign maps.
-It excludes MCC, custom scenarios, Extraction, Firefight, Survival and other
-titles. Spark can describe this action when the field is present.
+Stock Continue excludes MCC, custom scenarios, Extraction, Firefight, Survival and other titles.
+
+Only offer experimental Custom Edition Continue when the selected runtime
+returns `host_coop_continue.custom_edition`. Select the same `basename@ce`
+campaign in Chupathingy and cycle Game Setup difficulty past Legendary.
+The listen host has one private `coop-ce.bin` per profile. A new CE checkpoint
+replaces that CE slot and leaves the stock slot intact. Dedicated servers,
+local split screen, Forge, Extraction, Firefight and authored rounds are
+excluded. Never package or edit either save. Paired gameplay restart is pending.
 
 The first active host profile owns one `coop-host.bin`. Each successful
 campaign checkpoint can replace it atomically. The runtime checks the

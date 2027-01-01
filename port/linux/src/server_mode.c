@@ -1105,12 +1105,24 @@ static void print_spark_authoring(void)
 	!defined(HALO_ANDROID) && !defined(HALO_BROWSER) && !defined(HALO_CONSOLE) && !defined(HALO_WEB)
 		server_json_object_begin(&json, "host_coop_continue");
 		server_json_string(&json, "game", "halo1");
+#ifdef HALO_CUSTOM_EDITION
+		server_json_string(&json, "formats", "Stock Xbox-format campaigns and Custom Edition campaign caches on PC. No MCC, Stubbs or authored rounds.");
+		server_json_object_begin(&json, "custom_edition");
+		server_json_string(&json, "map", "basename@ce");
+		server_json_string(&json, "entry", "Select the same CE campaign > Game Setup > Difficulty > Continue Checkpoint > Start Game.");
+		server_json_string(&json, "serialization", "One private coop-ce.bin per host profile, separate from stock. A new CE checkpoint replaces the previous CE checkpoint.");
+		server_json_string(&json, "excludes", "Dedicated server, local split screen, Forge, Extraction, Firefight and authored rounds.");
+		server_json_boolean(&json, "experimental", TRUE);
+		server_json_boolean(&json, "live_edit", FALSE);
+		server_json_object_end(&json);
+#else
 		server_json_string(&json, "formats", "Stock Xbox-format CE campaign missions on PC. No MCC, Stubbs or authored modes.");
+#endif
 		server_json_string(&json, "entry", "Chupathingy: Select Map > saved mission > Game Setup > Difficulty > Continue Checkpoint > Start Game. Gearbox: Host Co-op > Singleplayer > Continue > Server Setup > Start.");
 		server_json_string(&json, "authority", "Listen host, player one profile. Guests use normal checkpoint synchronization.");
 		server_json_string(&json, "default", "Choose a mission for a fresh start. Continue uses the saved mission and difficulty.");
-		server_json_string(&json, "serialization", "One local coop-host.bin per host profile. Contains a native checkpoint, vehicle homes and guidance. Private, never distributed or authored.");
-		server_json_string(&json, "validation", "Same profile, loaded scenario, map checksum, difficulty, native layout and intact record. Reconcile the current session roster.");
+		server_json_string(&json, "serialization", "One local coop-host.bin per host profile for stock missions. Contains a native checkpoint, vehicle homes and guidance. Private, never distributed or authored.");
+		server_json_string(&json, "validation", "Same profile, loaded scenario, map checksum, difficulty, spawn count, native layout and intact record. Reconcile the current session roster.");
 		server_json_string(&json, "reload", "Choose Continue before starting the next lobby. No LiveLink writes or cache rebuild.");
 		server_json_string(&json, "readback", "Mission and difficulty in the host picker. Host debug.txt reports saved and continued ticks or rejection.");
 		server_json_boolean(&json, "live_edit", 0);
