@@ -1358,8 +1358,9 @@ static void projectile_effect_new(
 
 /* Trace into resident collision through an authored, markerless connection.
  * Nearby or overlapping geometry alone does not establish a route. */
-static boolean projectile_trace_resident_seam(short source, real_point3d const *from,
-	real_point3d const *to, long ignored, struct collision_result *collision, short *foreign_bsp)
+static boolean projectile_trace_seam_ray(short source, real_point3d const *from,
+	real_point3d const *to, long ignored, struct collision_result *collision, short *foreign_bsp,
+	short required_bsp, unsigned long mask)
 {
 	struct scenario const *scenario;
 	struct tag_block const *routes;
@@ -1392,9 +1393,10 @@ static boolean projectile_trace_resident_seam(short source, real_point3d const *
 		real_point3d entry_point;
 		real_vector3d tail;
 		real entry;
-		unsigned long flags = _collision_test_for_projectiles_flags & ~FLAG(_collision_test_media_bit);
+		unsigned long flags = mask & ~FLAG(_collision_test_media_bit);
 
 		if (route->source_structure_bsp_index != source || destination == source ||
+			(required_bsp != NONE && destination != required_bsp) ||
 			route->cutscene_flag_index != NONE ||
 			!scenario_trigger_volume_clip_segment(route->trigger_volume_index, from, to, &entry) ||
 			entry >= collision->t)
@@ -1424,6 +1426,28 @@ static boolean projectile_trace_resident_seam(short source, real_point3d const *
 
 	*foreign_bsp = hit_bsp != NONE ? hit_bsp : ambiguous ? NONE : clear_bsp;
 	return hit_bsp != NONE;
+}
+
+static boolean projectile_trace_resident_seam(short source, real_point3d const *from,
+	real_point3d const *to, long ignored, struct collision_result *collision, short *foreign_bsp)
+{
+	return projectile_trace_seam_ray(source, from, to, ignored, collision, foreign_bsp,
+		NONE, _collision_test_for_projectiles_flags);
+}
+
+/* Only the center ray can select a crossing. Clip both edges independently
+ * to the same destination, retaining the native left-first collision order. */
+static boolean projectile_trace_seam_edges(short source, short destination,
+	real_point3d const *left, real_point3d const *left_end,
+	real_point3d const *right, real_point3d const *right_end,
+	long ignored, struct collision_result *collision)
+{
+	short hit_region;
+	return destination != NONE &&
+		(projectile_trace_seam_ray(source, left, left_end, ignored, collision, &hit_region,
+			destination, _collision_test_for_projectiles_fat_flags) ||
+		 projectile_trace_seam_ray(source, right, right_end, ignored, collision, &hit_region,
+			destination, _collision_test_for_projectiles_fat_flags));
 }
 
 static boolean projectile_trace_line_in_bsp(short bsp, unsigned long flags,
@@ -1488,6 +1512,10 @@ static boolean projectile_collision_test_line(
 		{
 			return TRUE;
 		}
+		return projectile_trace_resident_seam(bsp, &projectile->object.position,
+			new_position, projectile->projectile.ignore_object_index, collision, foreign_bsp) ||
+			projectile_trace_seam_edges(bsp, *foreign_bsp, &p0_left, &p1_left, &p0_right, &p1_right,
+				projectile->projectile.ignore_object_index, collision);
 	}
 
 	return projectile_trace_resident_seam(bsp, &projectile->object.position,

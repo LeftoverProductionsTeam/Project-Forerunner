@@ -829,7 +829,9 @@ static void point_from_line3d(real_point3d const *p,real_vector3d const *v,real 
 static int seam_traces, combat_traces;
 static boolean combat_trace, combat_region_resident;
 static short combat_region;
+#define _collision_test_for_projectiles_fat_flags (FLAG(_collision_test_objects_bit))
 static real seam_impact_t;
+static int edge_calls;
 static boolean seam_object_hit;
 static struct collision_bsp const *collision_bsp_for_region(short bsp)
 {
@@ -850,6 +852,14 @@ static boolean collision_test_bsp_vector(short bsp,unsigned long flags,real_poin
         hit->t=.25f;
         hit->material_type=5;
         combat_traces++;
+        return TRUE;
+    }
+    if(flags==_collision_test_for_projectiles_fat_flags){
+        CHECK(bsp!=global_structure_bsp_index_get()&&ignored==units[2]&&
+              fabsf(p->x-1.5f)<.0001f&&fabsf(v->i-2.5f)<.0001f,"bad edge trace");
+        edge_calls++;
+        if(p->y>0.f) return FALSE;
+        *hit=(struct collision_result){_collision_result_object,NONE,.6f,{3,-.25f,0}};
         return TRUE;
     }
     CHECK((bsp==global_structure_bsp_index_get())==seam_return_to_foreground&&
@@ -3007,6 +3017,15 @@ int main(int argc,char **argv)
                         CHECK(!projectile_trace_resident_seam(destination,&eye,&target,units[2],&impact,&transfer)&&
                               transfer==old&&seam_traces==2,
                               "a clear projectile crossing lost the resident destination owner");
+                        {
+                            real_point3d l={0,.25f,0},le={4,.25f,0},r={0,-.25f,0},re={4,-.25f,0};
+                            CHECK(!projectile_trace_seam_edges(destination,NONE,&l,&le,&r,&re,units[2],&impact)&&
+                                  !projectile_trace_seam_edges(destination,destination,&l,&le,&r,&re,units[2],&impact)&&
+                                  edge_calls==0,"a side ray selected its own region");
+                            CHECK(projectile_trace_seam_edges(destination,transfer,&l,&le,&r,&re,units[2],&impact)&&
+                                  edge_calls==2&&fabsf(impact.t-.75f)<.0001f,"right edge missed across seam");
+                            impact.t=1.f;
+                        }
                         CHECK(!projectile_trace_resident_seam(destination,&outside_upper_level,&upper_end,units[2],&impact,&transfer)&&
                               transfer==NONE&&seam_traces==2,
                               "a shot on an overlapping upper level crossed an underground seam");

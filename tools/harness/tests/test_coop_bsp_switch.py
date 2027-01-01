@@ -153,7 +153,9 @@ def generated(fault=None):
          function(read('source/math/real_math.c'), 'vector_clip_to_rectangle3d') + '\n' +
          function(read('source/scenario/scenario.c'), 'scenario_trigger_volume_clip_segment') + '\n' +
          function(read('source/items/projectiles.c'), 'projectile_target_in_region') + '\n' +
-         function(read('source/items/projectiles.c'), 'projectile_trace_resident_seam')),
+         function(read('source/items/projectiles.c'), 'projectile_trace_seam_ray') + '\n' +
+         function(read('source/items/projectiles.c'), 'projectile_trace_resident_seam') + '\n' +
+         function(read('source/items/projectiles.c'), 'projectile_trace_seam_edges')),
         ('device_touch.inc', function(read('source/devices/devices.c'), 'device_touched')),
         ('netgame_flags.inc', enum_with(read('source/scenario/scenario_definitions.h'),
              '_netgame_flag_teleporter_source') + '\n' +
