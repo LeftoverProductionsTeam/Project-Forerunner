@@ -936,7 +936,7 @@ boolean server_director_set_rotation(
 	boolean playable;
 
 	server_read_rotation(&rotation, text);
-	playable = server_rotation_playable(&rotation) == rotation.count && rotation.count > 0 && !rotation.truncated;
+	playable = server_rotation_can_replace(&rotation);
 	if (rejected)
 	{
 		server_json_array_begin(rejected, "rejected");

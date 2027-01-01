@@ -1047,8 +1047,10 @@ function startPage(root) {
         ]),
       ]);
     }));
-    $('rotation-note').textContent = page.dirty ? 'Changed: Save writes it to server.rotation.' : rotation.next ? `Next: ${rotation.next.text}` : '';
-    $('rotation-save').disabled = !admin || !page.dirty;
+    $('rotation-note').textContent = page.dirty
+      ? (entries.length ? 'Save to apply this rotation.' : 'Add a map before saving or revert your changes.')
+      : rotation.next ? `Next: ${rotation.next.text}` : '';
+    $('rotation-save').disabled = !admin || !page.dirty || !entries.length;
     $('rotation-revert').disabled = !page.dirty;
   }
 

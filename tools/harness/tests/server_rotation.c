@@ -466,6 +466,15 @@ int main(int argc, char **argv)
 		CHECK(server_rotation_playable(&rotation) == 2, "%d playable", server_rotation_playable(&rotation));
 		CHECK(rotation.entries[1].rejected[0] && rotation.entries[2].rejected[0] && !rotation.entries[3].rejected[0],
 			"the wrong entries were rejected");
+		CHECK(!server_rotation_can_replace(&rotation), "partial edit accepted");
+		server_rotation_parse("bloodgulch:slayer", &rotation);
+		CHECK(server_rotation_can_replace(&rotation), "explicit Blood Gulch rejected");
+		rotation.has_fallback = 1;
+		CHECK(server_rotation_playable(&rotation) == 1 && !server_rotation_can_replace(&rotation),
+			"runtime fallback allowed deleting the last configured entry");
+		rotation.has_fallback = 0;
+		rotation.truncated = 1;
+		CHECK(!server_rotation_can_replace(&rotation), "truncated edit accepted");
 		return 0;
 	}
 	/* 64 entries and 4096 characters at most: the rest left out, and said */

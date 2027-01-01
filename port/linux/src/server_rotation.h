@@ -139,9 +139,10 @@ int server_rotation_parse_entry(const char *text, int length, struct server_entr
 short server_rotation_coop_difficulty(const struct server_entry *entry, const char *setting);
 /* the rotation's text read: every entry, rejected ones too */
 void server_rotation_parse(const char *text, struct server_rotation *rotation);
-/* the number of entries that are not rejected */
+/* Configured entries exclude the runtime fallback. Playable entries include it. */
 int server_rotation_configured_count(struct server_rotation const *rotation);
 int server_rotation_playable(struct server_rotation const *rotation);
+int server_rotation_can_replace(struct server_rotation const *rotation);
 /* Include an optional proposed entry. Returns zero if the complete result cannot be stored. */
 int server_rotation_format(struct server_rotation const *rotation, const char *addition, char *text, int size);
 /* Separate entries with ", " or just "," near the text limit. */

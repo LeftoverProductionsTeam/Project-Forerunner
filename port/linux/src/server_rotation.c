@@ -629,6 +629,13 @@ int server_rotation_playable(struct server_rotation const *rotation)
 	return count;
 }
 
+/* A fallback can keep a server running, but cannot validate an empty edit. */
+int server_rotation_can_replace(struct server_rotation const *rotation)
+{
+	return !rotation->truncated && !rotation->has_fallback && rotation->count > 0 &&
+		server_rotation_playable(rotation) == rotation->count;
+}
+
 /* Extra separator spaces must never displace an accepted rule. Include a
  * proposed console addition in the same size calculation before committing. */
 int server_rotation_format(struct server_rotation const *rotation, const char *addition, char *text, int size)

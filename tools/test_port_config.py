@@ -1207,6 +1207,17 @@ def test_rotation_restart(program, directory, defaults, kind):
 	rotation = ("arena".ljust(248) + ":slayer,") * 15 + "arena".ljust(248 - len(last)) + ":slayer," + last
 	check(len(rotation) == 4096, "wrong rotation fixture length")
 	key = "server.rotation"
+	if os.name == "nt":
+		previous = "bloodgulch:ctf"
+		case.run("write", key, previous)
+		before = case.path.read_bytes()
+		# Hold a reader across publication, then release it for the identical retry.
+		with case.path.open("rb"):
+			values, output = case.run("write", key, rotation)
+		check("write failed" in output and values.get(key) == rotation, "live-only rotation not reported")
+		check(case.path.read_bytes() == before, "failed replacement changed the saved rotation")
+		check(not list(case.folder.glob("config.toml.new.*")), "failed rotation left a staging file")
+		check(case.get(key)[0].get(key) == previous, "restart lost the previous rotation")
 	values, output = case.run("write", key, rotation)
 	check("write failed" not in output and values.get(key) == rotation, "full rotation write failed")
 	values, _ = case.get(key)
