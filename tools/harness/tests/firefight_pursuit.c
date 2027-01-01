@@ -581,6 +581,27 @@ int main(int argc,char **argv) {
   CHECK(firefight_missing_flight()==NONE,"valid aircraft rejected");
   return 0;
  }
+ if(argc==2&&!strcmp(argv[1],"flight-stability")){
+  for(int faction=0;faction<2;faction++){
+   struct firefight_drop *d=&firefight.drop[faction];
+   *d=(struct firefight_drop){.phase=ff_inbound,.ship=0x20000,.outbound=4,.deadline=150};
+   playing=departed=unloaded=deleted=0;hover=riders=1;
+   firefight.unit_count=1;firefight.units[0]=handles[0];
+   units[0].object.parent_object_index=d->ship;units[0].unit.player_index=NONE;
+   self.object.up.k=.94f;
+   CHECK(firefight_drop_update(120)&&d->phase==ff_unloading&&!unloaded,"transient bank ended wave");
+   CHECK(d->deadline==420&&!firefight_drop_tick(d,420)&&!unloaded&&!departed,"unsafe timeout");
+   self.object.up.k=1;
+   CHECK(firefight_drop_update(121)&&unloaded==1&&!departed,"stable unload missed");
+   riders=0;units[0].object.parent_object_index=NONE;self.object.up.k=.94f;
+   CHECK(firefight_drop_update(122)&&!departed&&!deleted,"unstable departure");
+   self.object.up.k=1;
+   CHECK(firefight_drop_update(123)&&departed&&!deleted,"stable departure missed");
+   playing=0;
+   CHECK(firefight_drop_update(243)&&!d->phase&&deleted==1,"cleanup missed");
+  }
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"flight")){
   struct firefight_drop d={.phase=ff_loading,.ship=0x20000,.inbound=3,.outbound=4};
   CHECK(firefight_airlift_available(_game_team_human)&&firefight_airlift_available(_game_team_covenant),"valid flight denied");
@@ -606,7 +627,9 @@ int main(int argc,char **argv) {
   CHECK(firefight_drop_tick(&d,121)&&unloaded==1&&released==1&&!departed,"hover unload");
   CHECK(firefight_drop_tick(&d,122)&&unloaded==1&&!departed,"occupied departure");
   self.object.up.k=.7f;
-  CHECK(!firefight_drop_tick(&d,122)&&unloaded==1&&!departed,"banked unload");
+  CHECK(firefight_drop_tick(&d,122)&&unloaded==1&&!departed,"banked unload");
+  self.object.up.k=-1;
+  CHECK(!firefight_drop_tick(&d,122)&&unloaded==1&&!departed,"inverted hover");
   self.object.up.k=1;riders=0;
   CHECK(firefight_drop_tick(&d,123)&&departed&&!hover,"missing departure");
   CHECK(firefight_drop_tick(&d,124)&&!deleted,"early deletion");

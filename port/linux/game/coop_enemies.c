@@ -1355,7 +1355,10 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 		/* fall through */
 	case ff_unloading:
 		if (!vehicle_is_hovering(ship) || TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) ||
-			!(vehicle->object.up.k >= .95f)) return FALSE;
+			!(vehicle->object.up.k > 0.f)) return FALSE;
+		/* Hover can start while the aircraft is still banking. Keep the
+		 * original unload deadline and wait for safe native seat placement. */
+		if (vehicle->object.up.k < .95f) return now < drop->deadline;
 		if (firefight_drop_has_riders(ship))
 		{
 			if (now >= drop->deadline) return FALSE;
