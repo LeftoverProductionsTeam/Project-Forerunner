@@ -897,12 +897,9 @@ static unsigned int clock_ms, serial[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static int profile[HALO_PORT_MAXIMUM_NETWORK_MACHINES], proof[HALO_PORT_MAXIMUM_NETWORK_MACHINES], refused[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static unsigned long system_milliseconds(void) { return clock_ms; }
 static int refused_before(int machine) { return refused[machine]; }
-static int drop_machine(int machine, const char *why, int remember) {
-    (void)why; (void)remember;
-    refused[machine]++;
-    return 1;
-}
-static int drop(int machine, const char *why) { return drop_machine(machine,why,0); }
+#define chat_host_notice(...) 0
+#define machine_marks(machine, marks) memset(marks, 0, sizeof(marks))
+#define network_game_server_drop_machine(machine, reason) (++refused[machine])
 static int delta_peer_game_machine_match_ticket(int i, unsigned char *ticket, unsigned int *seen) {
     *seen = serial[i]; *ticket = i; return !!*seen;
 }
@@ -919,6 +916,7 @@ int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsi
 }
 """ + rules[rules.index("int control_link_match_ticket_wait("):rules.index("void control_match_receive(")] + \
         director[director.index("enum\n{"):director.index("static void initialize(")] + \
+        director[director.index("static boolean drop_machine("):director.index("static void machine_players(")] + \
         director[director.index("static void machine_players("):director.index("static void keep_player_slots(")] + \
         director[director.index("static boolean countdown_ready("):director.index("static void put(")] + \
         director[director.index("boolean server_matchmaking_pregame("):director.index("long server_matchmaking_status_json(")].replace(
@@ -959,6 +957,7 @@ struct network_game_server { struct network_game game; };
 static struct network_game_server host;
 static struct control_match_feed feed;
 static int ready, rotated, selected, removed;
+#undef network_game_server_drop_machine
 #define network_game_server_drop_machine(m,r) (++removed)
 struct dedicated_status { int maximum_players; };
 #define server_matchmaking_active() matchmaking.active
@@ -1114,9 +1113,15 @@ int main(void) {
     admit(&game);
     assert(matchmaking.machines[1].pending && !matchmaking.machines[1].admitted);
     clock_ms += CONTROL_LINK_MATCH_IDENTITY_WAIT;
+    assert(reserved_places_open() == 0);
     serial[1]++;
     admit(&game);
     assert(refused[1]);
+    /* The transport has not removed the failed claimant yet. */
+    assert(matchmaking.machines[1].present && reserved_places_open() == 1);
+    game.maximum_players = 1;
+    assert(full_with_places_open(&game));
+    game.maximum_players = 8;
     game.players[0].valid = 0;
     admit(&game);
     game.players[0].valid = 1;
@@ -1164,7 +1169,8 @@ int main(void) {
     admit(&game);
     assert(refused[2] && !matchmaking.machines[2].admitted);
     game.players[0].valid = 0;
-    matchmaking.machines[2].told = 1;
+    assert(matchmaking.machines[2].told);
+    clock_ms += DROP_RETRY_MILLISECONDS;
     matchmaking.changed = 0;
     admit(&game);
     assert(matchmaking.changed && refused[2] == 2 && !matchmaking.machines[2].admitted);

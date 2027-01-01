@@ -519,6 +519,9 @@ static boolean drop_machine(
 	if (!matchmaking.machines[machine_index].told)
 	{
 		matchmaking.machines[machine_index].told = TRUE;
+		/* Removal may need retries. A rejected proof no longer holds
+		 * a reservation while the transport drains. */
+		matchmaking.machines[machine_index].pending = FALSE;
 		(void)chat_host_notice((int)machine_index, MATCHMAKING_NOTICE);
 		error(_error_silent, "matchmaking: dropping machine #%ld: %s", machine_index, why);
 	}
