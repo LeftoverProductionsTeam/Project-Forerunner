@@ -58,6 +58,7 @@ void network_coop_restore_players(void);
 void network_coop_checkpoint_saved(void);
 /* One-shot selection from Create Game and the pre-tick load boundary. */
 void network_coop_continue_request(boolean enable);
+void network_coop_host_selected(boolean campaign, boolean resume);
 void network_coop_game_started(void);
 boolean network_coop_profile_can_credit(short local_player);
 long network_coop_guidance_size(void);

@@ -2258,7 +2258,7 @@ static void game_state_save(void){
 }
 static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);errors++;}
 static void error(int kind,const char *format,...){}
-''' + function(source,"coop_bind_profile") + "\n" + function(source,"coop_profile_matches") + "\n" + function(source,"network_coop_profile_can_credit") + "\n" + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_game_started") + r'''
+''' + function(source,"coop_bind_profile") + "\n" + function(source,"coop_profile_matches") + "\n" + function(source,"network_coop_profile_can_credit") + "\n" + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_host_selected") + "\n" + function(source,"network_coop_game_started") + r'''
 int main(void){
 #define START() network_coop_continue_request(TRUE); network_coop_game_started()
 #define EXCLUDE(x) x=1; START(); assert(!coop_allow_profile_save&&!coop_continue_requested&&!loads); x=0
@@ -2320,6 +2320,23 @@ int main(void){
     network_coop_continue_request(FALSE);profile=NONE;network_coop_game_started();
     profile=1;network_coop_game_started();
     assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    /* Fresh setup binds before entering the lobby, even if the local
+       profile slot is later recycled under the same numeric index. */
+    directory="profile-a";network_coop_host_selected(TRUE,FALSE);
+    directory="profile-b";network_coop_game_started();
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    strcpy(game.map.name,"b30");network_coop_game_started();
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    network_coop_host_selected(TRUE,FALSE);network_coop_game_started();
+    assert(coop_allow_profile_save&&network_coop_profile_can_credit(0)&&loads==5);
+    profile=NONE;network_coop_host_selected(TRUE,FALSE);
+    profile=1;network_coop_game_started();
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    network_coop_host_selected(FALSE,TRUE);
+    assert(!coop_continue_requested&&!coop_profile_claimed);
+    local=1;network_coop_host_selected(TRUE,FALSE);assert(!coop_profile_claimed);
+    local=0;network_coop_host_selected(TRUE,TRUE);
+    assert(coop_continue_requested&&coop_profile_matches());
     return 0;
 }
 ''')

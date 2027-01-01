@@ -7452,7 +7452,7 @@ static boolean server_start(void)
 #endif
 	if (!global_network_game_server_get())
 		return FALSE;
-	network_coop_continue_request(map_list.continuing);
+	network_coop_host_selected(hosting_cooperative(), map_list.continuing);
 	map_list.continuing = FALSE;
 	return TRUE;
 }
@@ -13723,7 +13723,7 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	if (!ui_widget_port_open(widget, HOST_LOBBY_SCREEN, widget_deleted))
 		return FALSE;
-	network_coop_continue_request(map_list.continuing);
+	network_coop_host_selected(hosting_cooperative(), map_list.continuing);
 	map_list.continuing = FALSE;
 	return TRUE;
 }

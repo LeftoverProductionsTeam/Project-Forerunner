@@ -2723,6 +2723,21 @@ void network_coop_continue_request(boolean enable)
 #endif
 }
 
+/* Fresh campaign launches spend time in the lobby too. Capture slot zero
+ * before loading so replacement profiles cannot inherit saves or credit.
+ * A menu reset alone must still release the previous session's owner. */
+void network_coop_host_selected(boolean campaign, boolean resume)
+{
+	network_coop_continue_request(campaign && resume);
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	if (campaign && !resume && !network_game_is_splitscreen_local() && !network_game_forge_hosting())
+	{
+		coop_profile_claimed = TRUE;
+		coop_bind_profile(player_ui_get_active_player_profile_index(0));
+	}
+#endif
+}
+
 /* Resume before the first distributed tick. The native after-load path
  * reconciles the live roster, BSP, clocks and queues. Make the repaired
  * roster the in-session wipe target without overwriting the disk slot. */
