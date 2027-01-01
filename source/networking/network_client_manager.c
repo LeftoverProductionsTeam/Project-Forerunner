@@ -4640,8 +4640,12 @@ static long network_game_client_open_invite_index(struct network_game_client *cl
 }
 #endif
 
-long network_game_client_join_invite_host(
-	char const *invite)
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_GUIDE)
+#include "memory/byte_swapping.h"
+#include "../../port/linux/src/delta_peer.h"
+#endif
+static long join_resolved_invite(
+	char const *invite, unsigned char const *ticket)
 {
 	struct network_game_client *client = global_network_game_client_get();
 	byte identifier[6];
@@ -4762,11 +4766,34 @@ long network_game_client_join_invite_host(
 		from a host of another version (-1) */
 		return network_game_client_initiate_join_game(client, game, &join_parameters, &address) ? 1 : -2;
 #else
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_GUIDE)
+		if (ticket && !delta_peer_game_set_match_ticket((delta_u32)NETWORK_SWAP4(address.address.ipv4_address), ticket))
+			return -1;
+		if (ticket)
+		{
+			if (network_game_client_initiate_join_game(client, game, &join_parameters, &address))
+				return 1;
+			delta_peer_game_set_match_ticket(0, NULL);
+			return -1;
+		}
+#endif
 		return network_game_client_initiate_join_game(client, game, &join_parameters, &address) ? 1 : -1;
 #endif
 	}
 	return 0;
 }
+
+long network_game_client_join_invite_host(char const *invite)
+{
+	return join_resolved_invite(invite, NULL);
+}
+
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_GUIDE)
+long network_game_client_join_match_host(char const *invite, unsigned char const *ticket)
+{
+	return ticket ? join_resolved_invite(invite, ticket) : -1;
+}
+#endif
 
 #endif
 

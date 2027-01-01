@@ -1581,6 +1581,34 @@ int social_match_fields(char *fields, int size, const char *action, const char *
 	return length < 0 || length >= size ? -1 : length;
 }
 
+int social_match_grant(const struct social_match *m, const char *id, const char *invite, long long now, unsigned char *out)
+{
+	unsigned char ticket[SOCIAL_MATCH_TICKET_BYTES];
+	unsigned int expires;
+	int valid;
+	if (!out)
+		return 0;
+	memset(out, 0, sizeof(ticket));
+	if (!m || !id || !invite || now <= 0 || m->state != SOCIAL_MATCH_FOUND ||
+		strlen(id) != 32 || strcmp(m->match, id) || strncmp(m->join, "halo://join/", 12) ||
+		strcmp(m->join + 12, invite) || !social_presence_invite_valid(invite) ||
+		(m->expires && now >= m->expires))
+		return 0;
+	/* Only a parsed assignment reaches here. Recheck the CMTK deadline
+	 * after map acquisition, even when the enclosing response omitted it. */
+	valid = social_match_ticket_bytes(m->ticket, ticket);
+	if (valid)
+	{
+		expires = ticket[12] | (unsigned int)ticket[13] << 8 |
+			(unsigned int)ticket[14] << 16 | (unsigned int)ticket[15] << 24;
+		valid = now < expires;
+		if (valid)
+			memcpy(out, ticket, sizeof(ticket));
+	}
+	memset(ticket, 0, sizeof(ticket));
+	return valid;
+}
+
 int social_match_ticket_bytes(const char *hex, unsigned char *bytes)
 {
 	int index;

@@ -1042,11 +1042,24 @@ static void test_match_assignments(void)
 	CHECK(social_match_fields(fields, sizeof(fields), "search", "bad\"id", 2, "", "windows", "ce") < 0);
 	memset(ticket, '0', sizeof(ticket));
 	memcpy(ticket, "434d544b01010000", 16);
+	memcpy(ticket + 24, "00010000", 8); /* expires at 256 */
 	memcpy(ticket + 32, "00112233445566778899aabbccddeeff", 32);
 	ticket[256] = 0;
 	snprintf(response, sizeof(response), found, ticket);
 	CHECK(delta_profile_parse_match(response, &match) && match.state == SOCIAL_MATCH_FOUND);
 	CHECK(!strcmp(ticket, match.ticket) && match.join[0]);
+	{
+		unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+		const char *code = match.join + 12;
+		CHECK(social_match_grant(&match, match.match, code, 255, grant) && !memcmp(grant, "CMTK", 4));
+		CHECK(!social_match_grant(&match, match.match, code, 256, grant) && !grant[0]);
+		CHECK(!social_match_grant(&match, match.match, "111122223333444455556666777788889999aaaabbbb", 1, grant));
+		CHECK(!social_match_grant(&match, "00112233445566778899aabbccddeef0", code, 1, grant));
+		match.expires = 100;
+		CHECK(!social_match_grant(&match, match.match, code, 100, grant));
+		match.state = SOCIAL_MATCH_IDLE;
+		CHECK(!social_match_grant(&match, match.match, code, 1, grant));
+	}
 	CHECK(!delta_profile_parse_match(strcat(response, "junk"), &match) && !match.ticket[0]);
 	ticket[32] = '1';
 	snprintf(response, sizeof(response), found, ticket);

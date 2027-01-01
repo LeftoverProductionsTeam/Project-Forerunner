@@ -103,6 +103,9 @@ the right button is B.
 #include "saved games/saved_game_files.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_client_manager.h"
+#ifndef HALO_CONSOLE_NO_GUIDE
+#include "../src/social.h"
+#endif
 #include "../src/browser.h"
 #include "delta.h"
 #include "halo_port_limits.h"
@@ -328,6 +331,9 @@ static struct
 	short sort;
 	/* a game picked: its invite, while its host's game is waited for */
 	boolean connecting;
+#ifndef HALO_CONSOLE_NO_GUIDE
+	char connecting_match[SOCIAL_MATCH_ID_SIZE];
+#endif
 	char connecting_invite[BROWSER_INVITE_LENGTH + 1];
 	char connecting_name[64];
 	unsigned long connecting_time;
@@ -1397,6 +1403,9 @@ static void rejoin(
 	}
 	browser_screen.connecting = TRUE;
 	browser_screen.connecting_map_checked = FALSE;
+#ifndef HALO_CONSOLE_NO_GUIDE
+	browser_screen.connecting_match[0] = 0;
+#endif
 	csstrncpy(browser_screen.connecting_invite, browser_screen.rejoin_host, sizeof(browser_screen.connecting_invite) - 1);
 	browser_screen.connecting_invite[sizeof(browser_screen.connecting_invite) - 1] = 0;
 	browser_screen.connecting_time = system_milliseconds();
@@ -1966,6 +1975,9 @@ static void join_invite(
 	browser_screen.connecting_after_download = FALSE;
 	browser_screen.connecting_asked_host = FALSE;
 	browser_screen.rejoin_pending = FALSE;
+#ifndef HALO_CONSOLE_NO_GUIDE
+	browser_screen.connecting_match[0] = 0;
+#endif
 	csstrncpy(browser_screen.connecting_invite, invite, sizeof(browser_screen.connecting_invite) - 1);
 	browser_screen.connecting_invite[sizeof(browser_screen.connecting_invite) - 1] = 0;
 	if (name)
@@ -2257,7 +2269,23 @@ static void wait_for_host(
 		}
 #endif
 	}
-	joined = network_game_client_join_invite_host(browser_screen.connecting_invite);
+#ifndef HALO_CONSOLE_NO_GUIDE
+	if (browser_screen.connecting_match[0])
+	{
+		extern long network_game_client_join_match_host(char const *, unsigned char const *);
+		unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+		if (!browser_match_grant(browser_screen.connecting_match, browser_screen.connecting_invite, grant))
+		{
+			browser_screen.connecting = FALSE;
+			set_status("Match unavailable. Search again.");
+			return;
+		}
+		joined = network_game_client_join_match_host(browser_screen.connecting_invite, grant);
+		memset(grant, 0, sizeof(grant));
+	}
+	else
+#endif
+		joined = network_game_client_join_invite_host(browser_screen.connecting_invite);
 	if (joined > 0)
 	{
 		extern char const *pc_menus_screen(char const *name);
@@ -3034,6 +3062,22 @@ boolean browser_screen_join_link(
 	}
 	return TRUE;
 }
+
+#ifndef HALO_CONSOLE_NO_GUIDE
+boolean browser_screen_join_match(const struct social_match *match)
+{
+	unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+	if (!match || browser_screen.connecting || !main_menu_is_active() ||
+		strncmp(match->join, "halo://join/", 12) ||
+		!browser_match_grant(match->match, match->join + 12, grant))
+		return FALSE;
+	memset(grant, 0, sizeof(grant));
+	if (!browser_screen_join_link(match->join, match->map) || !browser_screen.connecting)
+		return FALSE;
+	snprintf(browser_screen.connecting_match, sizeof(browser_screen.connecting_match), "%s", match->match);
+	return TRUE;
+}
+#endif
 
 /* the listed game an invite (its link, or the text around it) is for, if
 the game list knows it: its name and its map as players name it, for the

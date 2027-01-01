@@ -4262,6 +4262,21 @@ static void update_match(void)
 	}
 }
 
+int browser_match_grant(const char *id, const char *invite, unsigned char *ticket)
+{
+	int ok;
+	pthread_mutex_lock(&browser_lock);
+	ok = social_match_grant(&matchmaking.match, id, invite, (long long)time(NULL), ticket);
+	if (matchmaking.known != 1 || matchmaking.result.state == BROWSER_SOCIAL_BUSY)
+	{
+		if (ticket)
+			memset(ticket, 0, SOCIAL_MATCH_TICKET_BYTES);
+		ok = 0;
+	}
+	pthread_mutex_unlock(&browser_lock);
+	return ok;
+}
+
 int browser_match_get(struct social_match *match, int *serial)
 {
 	int known;
