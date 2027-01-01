@@ -30,7 +30,7 @@ struct delta_layout_fact;
 
 /* how far (world units) the host's word on a client's own player may be
 from where the client had it before the client moves it there */
-#define NETWORK_RULES_LOCAL_CORRECTION_TOLERANCE 3.0f
+#define NETWORK_RULES_LOCAL_CORRECTION_TOLERANCE 1.25f
 /* how much of the height of that error a client discards while its player
 stands on the same elevator as when it was recorded: the platform's travel
 over a round trip */

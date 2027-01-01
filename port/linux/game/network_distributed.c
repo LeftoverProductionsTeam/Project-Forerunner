@@ -361,7 +361,7 @@ before the host takes it no longer, and before the client is put where the
 host has it (no further than that: between the two they would disagree for
 good, the host's player somewhere its own is not) */
 #define HOST_ACCEPT_TOLERANCE 3.5f
-#define LOCAL_CORRECTION_TOLERANCE 3.0f
+#define LOCAL_CORRECTION_TOLERANCE NETWORK_RULES_LOCAL_CORRECTION_TOLERANCE
 /* world units: how far below or above the host's echo of its prediction a
 client's own player standing on the same elevator may be and keep its own
 floor's height (distributed_correct_own_unit). The two machines' elevators

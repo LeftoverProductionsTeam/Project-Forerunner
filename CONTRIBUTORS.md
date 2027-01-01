@@ -421,3 +421,5 @@ Milenko’s [ChupathingyCE #3074](https://github.com/ChupathingyCE/chupathingyce
 provided the shared map discovery reference. Forerunner adds the Steam-only header checks and Spark readback.
 The Steam support-file range check adapts BirchWoodGod’s MCC chunk handling in [ChupathingyCE h2_cache.c](https://github.com/ChupathingyCE/chupathingyce/commit/f8265a563fad02f6bc78d92fd7433265883630d0)
 ([#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017)). Forerunner checks table overlap and reads bounded batches through SDL without decompressing maps.
+
+CE local player correction tolerance follows [Milenko, ChupathingyCE #4702](https://github.com/ChupathingyCE/chupathingyce/pull/4702), [96124d530540ce35ef950e900d4e17ae1b054569](https://github.com/ChupathingyCE/chupathingyce/commit/96124d530540ce35ef950e900d4e17ae1b054569). Elevator boundary tests adapted from [FractumSeraph, OpenCE be4445959109a6fbb775eeae9451a279c9bee44d](https://github.com/FractumSeraph/OpenCE/commit/be4445959109a6fbb775eeae9451a279c9bee44d).
