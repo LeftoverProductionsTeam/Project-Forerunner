@@ -54,7 +54,7 @@ def linked_path(path):
 # two playtest installations are outside the scratch tree.
 GIB = 1024 ** 3
 SCRATCH_LIMIT = 32 * GIB
-PROJECT_LIMIT = 10_000_000_000  # Decimal GB, including Git, releases and saves.
+PROJECT_LIMIT = 20_000_000_000  # Decimal GB, including Git, releases and saves.
 MINIMUM_FREE = 4 * GIB
 INCREMENTAL_RESERVE = 4 * GIB
 
@@ -137,7 +137,7 @@ def scratch_admission(root, reserve):
             if build.exists():
                 scratch_usage(build)
             if scratch_usage(root, sys.maxsize, active_writer=True) > PROJECT_LIMIT:
-                raise ValueError("Project exceeded 10 GB during the job. Review its output.")
+                raise ValueError(f"Project exceeded {PROJECT_LIMIT:,} bytes during the job. Review its output.")
         finally:
             # An interrupted exclusive lock stays for owner review. Never
             # remove a lock that somebody replaced during this invocation.
