@@ -611,6 +611,12 @@ def build_environment(args, manifest):
     return environment, tools, metadata
 
 
+WINDOWS_TARGET_ARCH = {
+    "windows": "x86", "windows64": "x64",
+    "server-windows": "x86", "server-windows64": "x64",
+}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=ROOT)
@@ -621,7 +627,7 @@ def main(argv=None):
                            "Cache hit rates cannot be inferred.")
     mode.add_argument("--check-resources", action="store_true", help="check PC QA headroom without starting a job")
     mode.add_argument("--work", type=Path, help="explicit baseline source export")
-    mode.add_argument("--incremental", choices=("windows", "windows64", "linux", "linux64",
+    mode.add_argument("--incremental", choices=(*WINDOWS_TARGET_ARCH, "linux", "linux64",
                                                  "macos", "android", "android64", "browser", "web",
                                                  "server"), help="reuse the configured Ninja target")
     parser.add_argument("--toolchain", type=Path, help="LLVM installation or its bin directory")
@@ -661,10 +667,10 @@ def main(argv=None):
             parser.error("--export-only requires --work")
         try:
             environment = None
-            if (os.name == "nt" and args.incremental in ("windows", "windows64")
+            if (os.name == "nt" and args.incremental in WINDOWS_TARGET_ARCH
                     and not os.environ.get("INCLUDE") and not os.environ.get("LIB")):
                 paths, _ = msvc_environment(args.vctools, args.sdk, args.sdk_version, args.vswhere,
-                                            arch="x64" if args.incremental == "windows64" else "x86")
+                                            arch=WINDOWS_TARGET_ARCH[args.incremental])
                 environment = {**os.environ, **paths}
             return incremental_build(args.incremental, executable_path(args.ninja, "ninja"), args.jobs, environment)
         except (ValueError, OSError, subprocess.SubprocessError) as error:

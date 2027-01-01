@@ -132,6 +132,20 @@ def test_refuses_source_changed_during_export(source, tmp_path, monkeypatch):
     assert not (tmp_path / "interrupted" / build.MANIFEST_NAME).exists()
 
 
+@pytest.mark.skipif(build.os.name != "nt", reason="Native Windows toolchain discovery")
+@pytest.mark.parametrize("target,arch", [("server-windows", "x86"), ("server-windows64", "x64"),
+                                         ("windows", "x86"), ("windows64", "x64")])
+def test_windows_incremental_target_routes_to_guard(monkeypatch, target, arch):
+    for name in ("INCLUDE", "LIB"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(build, "msvc_environment", lambda *args, arch: ({"LIB": arch}, {}))
+    calls = []
+    monkeypatch.setattr(build, "incremental_build",
+                        lambda name, ninja, jobs, env: calls.append((name, jobs, env["LIB"])) or 17)
+    assert build.main(["--incremental", target, "--ninja", build.sys.executable, "--jobs", "2"]) == 17
+    assert calls == [(target, 2, arch)]
+
+
 @pytest.mark.parametrize("arch", ["x86", "x64"])
 def test_explicit_msvc_sdk_paths_are_validated(tmp_path, monkeypatch, arch):
     monkeypatch.delenv("WindowsSDKVersion", raising=False)
