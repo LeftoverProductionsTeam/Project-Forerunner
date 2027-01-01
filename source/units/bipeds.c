@@ -555,11 +555,18 @@ void bipeds_initialize(
 {
 	return;
 }
+#ifdef _WIN64
+#include "halo2/h2_player_physics.inc"
+#endif
+
 void bipeds_initialize_for_new_map(
 	void)
 {
 	/* port: (no biped exists yet: the settings only) */
 	vehicle_riding_latch();
+#ifdef _WIN64
+	h2_motion_load();
+#endif
 
 	return;
 }
@@ -567,6 +574,9 @@ void bipeds_initialize_for_new_map(
 void bipeds_dispose_from_old_map(
 	void)
 {
+#ifdef _WIN64
+	h2_motion.jump = 0;
+#endif
 	return;
 }
 
@@ -1894,6 +1904,10 @@ static boolean biped_jump(
 
 		jumped = TRUE;
 		jump_magnitude = definition->biped.jump_velocity;
+#ifdef _WIN64
+		if (h2_motion_active(biped_index))
+			jump_magnitude = h2_motion.jump;
+#endif
 		if (biped->unit.player_index!=NONE)
 		{
 			struct game_globals_player_information *player_information =
@@ -2520,6 +2534,11 @@ static void biped_update_physics(
 			velocity_change = acceleration;
 		physics->new_velocity.i = velocity_change.i + physics->velocity.i;
 		physics->new_velocity.j = velocity_change.j + physics->velocity.j;
+#ifdef _WIN64
+		if (h2_motion_active(physics->biped_index))
+			physics->new_velocity.k = physics->velocity.k - 4.1712594f / (TICKS_PER_SECOND * TICKS_PER_SECOND);
+		else
+#endif
 #ifdef HALO_GAME_BROWSER
 		physics->new_velocity.k = physics->velocity.k - global_gravity*biped_trait_gravity(physics->biped_index);
 #else
@@ -2743,6 +2762,16 @@ static void biped_update_physics(
 			&clipped_velocity,
 			16,
 			collisions);
+#ifdef _WIN64
+		if (h2_motion_active(physics->biped_index) &&
+			h2_player_physics_ground_hold(structure_bsp, physics->biped_index,
+				!(physics->in_flags & (FLAG(_biped_physics_in_airborne_bit) | FLAG(_biped_physics_in_flying_bit) |
+				FLAG(_biped_physics_in_dead_bit) | FLAG(_biped_physics_in_no_collision_bit) |
+				FLAG(_biped_physics_in_absolute_movement_bit) | FLAG(_biped_physics_in_climb_anything_bit))),
+				collision_flags, physics->height, physics->width, physics->minimum_normal_k,
+				&clipped_position, &clipped_velocity, collisions, collision_count))
+			collision_count++;
+#endif
 	}
 
 	if (debug_biped_physics &&
@@ -3733,6 +3762,18 @@ static void biped_update_moving(
 	physics.uphill_k0 = definition->biped.runtime_uphill_k0;
 	physics.uphill_k1 = definition->biped.runtime_uphill_k1;
 	physics.uphill_velocity_scale = definition->biped.uphill_velocity_scale;
+#ifdef _WIN64
+	if (h2_motion_active(biped_index))
+	{
+		physics.minimum_normal_k = h2_motion.normal;
+		physics.downhill_k0 = h2_motion.down0;
+		physics.downhill_k1 = h2_motion.down1;
+		physics.uphill_k0 = h2_motion.up0;
+		physics.uphill_k1 = h2_motion.up1;
+		physics.downhill_velocity_scale = h2_motion.downhill;
+		physics.uphill_velocity_scale = h2_motion.uphill;
+	}
+#endif
 	physics.ground_plane = biped->biped.ground_plane;
 	physics.ground_tangential_velocity_max = REAL_MAX;
 	physics.ground_tangential_angle = 0.f;
