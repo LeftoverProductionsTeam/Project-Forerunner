@@ -129,6 +129,7 @@ def matchmaking_fixture():
 #include <assert.h>
 #include <string.h>
 #include "social.h"
+#include <stdio.h>
 typedef int boolean;
 enum { TRUE = 1, FALSE = 0, BROWSER_SOCIAL_BUSY, BROWSER_SOCIAL_REFUSED };
 struct browser_social_result { int state; char message[80]; };
@@ -154,7 +155,7 @@ static unsigned long match_owner;
 enum { BROWSER_SOCIAL_DONE = 20 };
 static struct {
     struct social_match match;
-    int action_wanted, polling, serial, started, poll_time;
+    int action_wanted, polling, serial, started, poll_time, known, absent;
     char action[12], value[SOCIAL_MATCH_ID_SIZE], name[48];
     struct browser_social_result result;
 } matchmaking;
@@ -340,6 +341,20 @@ int main(void) {
     poll_reply(match_owner,service);
     assert(matchmaking.poll_time==42 && matchmaking.serial==serial+2);
     assert(!strcmp(matchmaking.match.match,"other"));
+    matchmaking.known=1;
+    serial=matchmaking.serial;
+    match_list_unavailable(0);
+    match_list_unavailable(408);
+    match_list_unavailable(429);
+    match_list_unavailable(503);
+    assert(matchmaking.known==1 && matchmaking.serial==serial && !matchmaking.absent);
+    assert(matchmaking.action_wanted && matchmaking.result.state==BROWSER_SOCIAL_BUSY);
+    match_list_unavailable(404);
+    assert(matchmaking.known==-1 && matchmaking.absent && !matchmaking.action_wanted);
+    assert(matchmaking.result.state==BROWSER_SOCIAL_REFUSED && matchmaking.result.message[0]);
+    matchmaking.absent=matchmaking.known=0;
+    match_list_unavailable(503);
+    assert(matchmaking.known==-1 && !matchmaking.absent);
     return 0;
 }
 """

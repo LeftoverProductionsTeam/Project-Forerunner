@@ -4188,6 +4188,27 @@ static void match_owner_changed(void)
 	match_keep(&idle);
 }
 
+/* Under browser_lock. A Guide action can be submitted while the public
+ * playlist request is outside the lock. A transient refresh failure must
+ * not strand that search with polling disabled. */
+static void match_list_unavailable(int status)
+{
+	if (matchmaking.known == 1 &&
+		(status <= 0 || status == 408 || status == 429 || status >= 500))
+		return;
+	matchmaking.known = -1;
+	if (status == 404)
+		matchmaking.absent = 1;
+	if (matchmaking.action_wanted)
+	{
+		matchmaking.action_wanted = 0;
+		matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
+		snprintf(matchmaking.result.message, sizeof(matchmaking.result.message),
+			"Matchmaking unavailable. Try again later.");
+	}
+	matchmaking.serial++;
+}
+
 static void update_match(void)
 {
 	static char *response;
@@ -4234,8 +4255,7 @@ static void update_match(void)
 		if (listing)
 		{
 			matchmaking.list_wanted = 0;
-			matchmaking.known = -1;
-			matchmaking.serial++;
+			match_list_unavailable(0);
 		}
 		matchmaking.poll_time = matchmaking.listed_time = p2p_now();
 		pthread_mutex_unlock(&browser_lock);
@@ -4255,19 +4275,22 @@ static void update_match(void)
 			if (matchmaking.known != 1)
 				platform_log("Matchmaking: the site has %d playlist%s", read.playlist_count,
 					read.playlist_count == 1 ? "" : "s");
-			matchmaking.known = read.playlist_count ? 1 : -1;
-			match_keep(&read);
+			if (read.playlist_count)
+			{
+				matchmaking.known = 1;
+				match_keep(&read);
+			}
+			else
+			{
+				matchmaking.match.playlist_count = 0;
+				match_list_unavailable(status);
+			}
 		}
 		else
 		{
 			if (matchmaking.known != -1)
-				platform_log("Matchmaking: not on this site (%d)%s", status, status == 404 ? "; not asked again" : "");
-			matchmaking.known = -1;
-			/* (no matchmaking there: the site isn't asked again until the
-			game starts again) */
-			if (status == 404)
-				matchmaking.absent = 1;
-			matchmaking.serial++;
+				platform_log("Matchmaking: playlist refresh failed (%d)%s", status, status == 404 ? "; not asked again" : "");
+			match_list_unavailable(status);
 		}
 		pthread_mutex_unlock(&browser_lock);
 		return;
