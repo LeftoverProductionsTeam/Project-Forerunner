@@ -27,7 +27,7 @@
 #define WriteFile(file,buffer,count,written,overlap) (++changes,*(written)=(count),1)
 
 static unsigned long length, high_word, position;
-static int changes, handles, accepted, fail_read, short_read, reject_image;
+static int changes, handles, accepted, fail_read, short_read, reject_image, opens;
 
 static HANDLE CreateFileA(const char *path, int access, int share, void *security, int mode, int flags, void *template)
 {
@@ -36,6 +36,7 @@ static HANDLE CreateFileA(const char *path, int access, int share, void *securit
 		changes++;
 	if (mode == OPEN_EXISTING && !length)
 		return INVALID_HANDLE_VALUE;
+	opens++;
 	return ++handles;
 }
 
@@ -53,6 +54,26 @@ static int ReadFile(HANDLE file, void *buffer, unsigned long count, unsigned lon
 	return !fail_read;
 }
 
+struct game_state_header { unsigned long checksum; short difficulty; };
+static struct game_state_header live;
+static struct { void *base_address; struct game_state_header *header; boolean saved_game_valid; }
+ game_state_globals={&live,&live,TRUE};
+static int player_spawn_count=1,recover_saved_games_hack;
+static int before,after,saves,resets,published,wrong_level,selected;
+#define game_state_header_valid(h,halt) (!wrong_level)
+#define game_state_note_event(name) ((void)0)
+#define main_get_difficulty() selected
+#define game_difficulty_level_set(d) CHECK((d)==selected,"wrong difficulty")
+#define game_state_call_before_load_procs() (++before)
+#define game_state_call_after_load_procs() (++after)
+#define game_state_save() (++saves)
+#define main_reset_map() (++resets)
+#define game_state_image_validate(p,n) ((p)&&(n)==GAME_STATE_SIZE&&!reject_image)
+#define game_state_image_publish(p,n) (++published && before==after+1)
+static boolean game_state_restore_checkpoint(void *,long,boolean);
+static boolean game_state_read_from_file(void){
+ return game_state_restore_checkpoint(&live,GAME_STATE_SIZE,FALSE);
+}
 #include "storage.inc"
 
 static void check_read(unsigned long size, unsigned long high, int expected)
@@ -89,6 +110,24 @@ int main(void)
 	short_read = FALSE;
 	reject_image = TRUE;
 	check_read(GAME_STATE_SIZE, 0, TRUE);
+	game_state_try_and_load_from_persistent_storage();
+	game_state_save_to_persistent_storage();
+	game_state_revert();
+	CHECK(resets==1&&!game_state_globals.saved_game_valid&&!changes,"rejected checkpoint overwrote save");
+	reject_image=FALSE;
+	game_state_save_to_persistent_storage();
+	CHECK(!changes,"missing checkpoint wrote a save");
+	wrong_level=1;game_state_try_and_load_from_persistent_storage();wrong_level=0;
+	selected=1;game_state_try_and_load_from_persistent_storage();selected=0;
+	short_read=1;game_state_try_and_load_from_persistent_storage();short_read=0;
+	CHECK(!before&&!after&&!published&&!saves&&!handles,"rejected continue ran callbacks");
+	opens=0;
+	game_state_try_and_load_from_persistent_storage();
+	CHECK(opens==1&&!handles&&before==1&&after==1&&published==1&&saves==1,"continue was not atomic");
+	game_state_globals.saved_game_valid=TRUE;
+	game_state_save_to_persistent_storage();
+	CHECK(before==2&&after==2&&published==2&&changes&&!handles,"valid save and quit failed");
+	changes=0;
 	length = GAME_STATE_SIZE-1;
 	game_state_write_to_persistent_storage(image, &checksum, sizeof(checksum), sizeof(image));
 	CHECK(changes && length == GAME_STATE_SIZE && !handles, "save did not replace the old file");

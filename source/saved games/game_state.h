@@ -61,6 +61,9 @@ boolean game_state_test_persistent_storage(
 	boolean *corrupted);
 /* port: takes an image of the game state read from a file, if it is one of
 this build's (game_state.c) */
+#ifndef HALO_XBOX_CONSOLE
+boolean game_state_restore_checkpoint(void *image, long size, boolean persistent);
+#endif
 boolean game_state_image_accept(
 	void *image,
 	long size);

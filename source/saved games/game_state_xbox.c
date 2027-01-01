@@ -407,7 +407,7 @@ boolean game_state_read_from_file(
 		ReadFile(xbox_game_state_globals.handle, image,
 			xbox_game_state_globals.buffer_size, &bytes_read, NULL) &&
 		bytes_read == xbox_game_state_globals.buffer_size &&
-		game_state_image_accept(image, xbox_game_state_globals.buffer_size))
+		game_state_restore_checkpoint(image, xbox_game_state_globals.buffer_size, FALSE))
 	{
 		result = TRUE;
 	}
@@ -746,6 +746,8 @@ boolean game_state_read_header_from_persistent_storage(
 				remaining_size -= read_size;
 			}
 
+			if (header_size == buffer_size)
+				*header_checksum = stored_checksum;
 			if (checksum == stored_checksum)
 			{
 				result = TRUE;

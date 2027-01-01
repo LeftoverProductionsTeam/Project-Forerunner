@@ -504,8 +504,10 @@ void game_state_revert(
 		return;
 	}
 
+#ifdef HALO_XBOX_CONSOLE
 	game_state_note_event("checkpoint revert");
 	game_state_call_before_load_procs();
+#endif
 	/* port: a file that is not a saved game of this build is not taken, and
 	the map starts over */
 	if (!game_state_read_from_file())
@@ -513,7 +515,9 @@ void game_state_revert(
 		game_state_globals.saved_game_valid = FALSE;
 		main_reset_map();
 	}
+#ifdef HALO_XBOX_CONSOLE
 	game_state_call_after_load_procs();
+#endif
 
 	return;
 }
@@ -524,7 +528,18 @@ void game_state_save_to_persistent_storage(
 	if (player_spawn_count==1)
 	{
 		game_state_note_event("save and quit");
+#ifndef HALO_XBOX_CONSOLE
+		/* A failed revert schedules a map reset. Never write that scene
+		 * over the player's last persistent checkpoint. */
+		if ((!game_state_globals.saved_game_valid && !recover_saved_games_hack) ||
+			!game_state_read_from_file())
+		{
+			error(_error_silent, "Save and Quit: checkpoint unavailable. Previous save retained.");
+			return;
+		}
+#else
 		game_state_revert();
+#endif
 		game_state_write_to_persistent_storage(
 			game_state_globals.base_address,
 			&game_state_globals.header->checksum,
@@ -1145,6 +1160,22 @@ static boolean game_state_image_publish(
 	return TRUE;
 }
 
+#ifndef HALO_XBOX_CONSOLE
+boolean game_state_restore_checkpoint(void *image, long size, boolean persistent)
+{
+	boolean loaded;
+	if (!game_state_image_validate(image, size))
+		return FALSE;
+	game_state_note_event(persistent ? "saved game loaded" : "checkpoint revert");
+	game_state_call_before_load_procs();
+	loaded = game_state_image_publish(image, size);
+	if (loaded && persistent)
+		game_difficulty_level_set(main_get_difficulty());
+	game_state_call_after_load_procs();
+	return loaded;
+}
+#endif
+
 boolean game_state_image_accept(
 	void *image,
 	long size)
@@ -1583,6 +1614,19 @@ struct lruv_cache *game_state_lruv_cache_new(
 void game_state_try_and_load_from_persistent_storage(
 	void)
 {
+#ifndef HALO_XBOX_CONSOLE
+	/* Read the full PC image through the existing checksum reader once.
+	 * Header and payload must belong to the same open file. */
+	struct game_state_header *image = malloc(GAME_STATE_SIZE);
+	if (!image)
+		return;
+	if (game_state_read_header_from_persistent_storage(image, &image->checksum,
+		GAME_STATE_SIZE, GAME_STATE_SIZE, NULL) &&
+		game_state_header_valid(image, FALSE) && main_get_difficulty() == image->difficulty &&
+		game_state_restore_checkpoint(image, GAME_STATE_SIZE, TRUE))
+		game_state_save();
+	free(image);
+#else
 	struct game_state_header header;
 
 	if (game_state_read_header_from_persistent_storage(
@@ -1605,6 +1649,7 @@ void game_state_try_and_load_from_persistent_storage(
 		game_state_call_after_load_procs();
 		game_state_save();
 	}
+#endif
 
 	return;
 }
