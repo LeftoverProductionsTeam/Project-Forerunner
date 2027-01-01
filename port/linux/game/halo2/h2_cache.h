@@ -382,4 +382,17 @@ void h2_cache_io_read_noted(
 	unsigned long bytes,
 	unsigned long microseconds);
 
+/* Native MCC world parts. Little-endian byte spans, possibly unaligned,
+ * borrowed only during the callback. Optional vertex streams can be NULL.
+ * A consumer must discard the pending BSP on any failure. */
+struct h2_world_part
+{
+	long cluster;
+	unsigned material, type, flags;
+	unsigned long vertices, triangles;
+	unsigned char const *xyz, *uv, *basis, *light_uv, *indices;
+};
+typedef boolean (*h2_world_sink)(void *context, struct h2_world_part const *part);
+boolean h2_cache_world_parts(struct h2_cache *cache, unsigned long bsp, h2_world_sink sink, void *context);
+
 #endif

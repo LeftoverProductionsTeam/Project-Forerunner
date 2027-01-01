@@ -3503,6 +3503,8 @@ H2_ALIGN boolean h2_cache_tag_replace(
 	return TRUE;
 }
 
+#include "h2_world_parts.inc"
+
 /* Read-only PC check before a map is handed to the level builder. Do not
    admit these to Halo CE's cache loader, even for another version 13 file. */
 static int inspect_level(struct h2_cache *cache, char const *path, char *summary, size_t capacity)
@@ -3548,6 +3550,17 @@ static int inspect_level(struct h2_cache *cache, char const *path, char *summary
 			break;
 		}
 		printf("BSP %ld/%ld structure %08lx lightmap %08lx\n", i+1, count, bsp, lighting);
+		if (getenv("FORERUNNER_H2_WORLD_PARTS") && !strcmp(getenv("FORERUNNER_H2_WORLD_PARTS"), "1"))
+		{
+			struct h2_world_counts stats = {0};
+			if (!h2_cache_world_parts(cache, bsp, h2_count_world_part, &stats) || !stats.triangles)
+			{
+				fprintf(stderr, "Halo 2 BSP %ld world geometry unavailable after %lu parts.\n", i, stats.parts);
+				break;
+			}
+			printf("World parts %lu triangles %lu textured UV %lu tangent basis %lu lightmap UV %lu\n",
+				stats.parts, stats.triangles, stats.uv, stats.basis, stats.light_uv);
+		}
 	}
 	h2_cache_close(cache);
 	return i == count;
