@@ -10559,8 +10559,12 @@ boolean game_engine_ce_vehicle_placement_allowed(
 	if (options->vehicle_set[side] == _game_engine_vehicles_default)
 		return TEST_FLAG(spawn_flags, default_bit);
 
-	/* (its place among its team's allowed placements of its type, and how
-	many each team has) */
+	count = game_engine_ce_vehicle_set_count(options->vehicle_set[side], options->vehicle_counts[side], type);
+	if (!count)
+		return FALSE;
+
+	/* Team limits need only earlier placements. In FFA the opposite side
+	can consume at most count slots, regardless of the remaining rows. */
 	placements = &global_scenario_get()->vehicles;
 	for (index = 0; index < placements->count; index++)
 	{
@@ -10568,16 +10572,23 @@ boolean game_engine_ce_vehicle_placement_allowed(
 			tag_block_get_element_with_size(placements, index, CE_VEHICLE_PLACEMENT_SIZE);
 
 		if (other == placement)
+		{
+			if (teams)
+				return TRUE;
 			rank = listed[team];
+		}
 		if (TEST_FLAG(game_engine_ce_vehicle_spawn_flags(other), allowed_bit) &&
 			game_engine_ce_vehicle_type(other) == type)
 		{
 			listed[game_engine_ce_vehicle_team(other)]++;
+			if (rank == NONE && listed[team] >= count)
+				return FALSE;
+			if (rank != NONE && listed[1 - team] >= count)
+				break;
 		}
 	}
-	count = game_engine_ce_vehicle_set_count(options->vehicle_set[side], options->vehicle_counts[side], type);
-	if (teams)
-		return rank != NONE && rank < count;
+	if (rank == NONE)
+		return FALSE;
 
 	/* (a free for all takes them from the team with fewer taken, red's when
 	even, else from the other) */
@@ -10591,7 +10602,7 @@ boolean game_engine_ce_vehicle_placement_allowed(
 			break;
 		placed[next]++;
 	}
-	return rank != NONE && rank < placed[team];
+	return rank < placed[team];
 }
 #endif
 

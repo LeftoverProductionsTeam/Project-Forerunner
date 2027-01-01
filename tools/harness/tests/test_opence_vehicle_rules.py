@@ -88,12 +88,13 @@ struct scenario_object_datum {short palette_entry_index; byte pad[86]; word team
 struct scenario_object_palette_entry {struct {long index;} reference;};
 struct tag_block {int count;void *data;};
 struct scenario {struct tag_block vehicle_palette,vehicles;};
-static struct scenario_object_datum rows[10];
+static struct scenario_object_datum rows[1024];
+static int visits;
 static struct scenario_object_palette_entry palette[7];
 static struct scenario map={{7,palette},{10,rows}};
 static struct scenario *global_scenario_get(void){return &map;}
 #define TAG_BLOCK_GET_ELEMENT(block,i,t) (((t*)(block)->data)+(i))
-#define tag_block_get_element_with_size(block,i,size) ((byte*)(block)->data+(i)*(size))
+#define tag_block_get_element_with_size(block,i,size) (++visits,(byte*)(block)->data+(i)*(size))
 enum {_game_connection_network_server=2, _network_game_ce_vehicle_placement_bit=5};
 static struct network_game_server {byte cooperative_flags;};
 #define global_network_game_server_get() (&server_data)
@@ -148,6 +149,36 @@ int main(void){
   global_variant.game_engine_index=game_engine_slayer+i;
   rows[6].flags=0x100<<i;assert(allowed(6));
   rows[6].flags=1<<i;assert(!allowed(6));
+ }
+ global_variant.game_engine_index=game_engine_slayer;
+ opts.vehicle_set[0]=opts.vehicle_set[1]=_game_engine_vehicles_warthog;
+ map.vehicles.count=1024;
+ for(i=0;i<1024;i++){rows[i].flags=0x101;rows[i].team=i%2;rows[i].palette_entry_index=0;}
+ visits=0;
+ for(i=0;i<1024;i++)assert(allowed(i)==(i<8));
+ assert(visits<=8192);
+ global_variant.universal_variant.teams=0;
+ visits=0;
+ for(i=0;i<1024;i++)assert(allowed(i)==(i<4));
+ assert(visits<=8192);
+ opts.vehicle_set[0]=VARIANT_VEHICLE_SET_CUSTOM;
+ for(int red=0;red<=10;red++){
+  for(int blue=0;blue<=10;blue++){
+   map.vehicles.count=red+blue;
+   for(i=0;i<red+blue;i++)rows[i].team=i<blue;
+   for(int quota=0;quota<=21;quota++){
+    opts.vehicle_counts[0][_variant_vehicle_warthog]=quota;
+    int taken[2]={0,0};
+    for(int j=0;j<quota && j<red+blue;j++){
+     int side=taken[0]>taken[1];
+     if(taken[side]==(side?blue:red))side=1-side;
+     taken[side]++;
+    }
+    visits=0;
+    for(i=0;i<red+blue;i++)assert(allowed(i)==(i<blue?i<taken[1]:i-blue<taken[0]));
+    if(!quota)assert(!visits);
+   }
+  }
  }
  global_variant.game_engine_index=99;assert(!game_engine_ce_vehicles_by_placement());
  global_variant.game_engine_index=game_engine_ctf;ce=0;assert(!game_engine_ce_vehicles_by_placement());
