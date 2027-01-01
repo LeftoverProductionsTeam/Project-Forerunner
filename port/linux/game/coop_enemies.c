@@ -2153,8 +2153,15 @@ static boolean coop_enemies_on(
 	void)
 {
 	if (game_connection() == _game_connection_local)
-		return coop_enemies.mode != _coop_enemies_none && coop_enemies_local_campaign() &&
-			!coop_enemies_authored_round();
+	{
+		if (coop_enemies.mode == _coop_enemies_none || !coop_enemies_local_campaign())
+			return FALSE;
+		/* The scheduler resolves script ownership once per level. Early
+		 * placements still check directly until the scheduler has run. */
+		if (coop_enemies.local_service_scale)
+			return coop_enemies.local_service_scale > 1;
+		return !coop_enemies_authored_round();
+	}
 	/* A startup script can place a squad before the first director tick. */
 	return coop_enemies.mode != _coop_enemies_none && coop_enemies_host() &&
 		(firefight.script_owner_checked || firefight.scripted_extras || !coop_enemies_authored_round());

@@ -291,7 +291,8 @@ static boolean stubbs_mode_active(void){return other_game;}
 static boolean game_engine_running(void){return other_engine;}
 static boolean extraction_owns_map(void){return extraction;}
 static struct scenario *global_scenario_try_and_get(void){return &rider_scenario;}
-static int coop_enemies_authored_round(void){return scripted;}
+static int script_checks;
+static int coop_enemies_authored_round(void){script_checks++;return scripted;}
 static int rider_players=2;
 static int coop_enemies_player_count(void){return rider_players;}
 static void platform_log(char const *format,...);
@@ -523,7 +524,12 @@ static void rider_release(char const *name) {
   connection=0;rider_scenario.type=_scenario_type_solo;
   coop_enemies_set_battles(1);CHECK(coop_enemies_scale()==1,"default service");
   scripted=1;coop_enemies_set_battles(3);CHECK(coop_enemies_scale()==1,"scripted service");
+  script_checks=0;
+  CHECK(!coop_enemies_on()&&!script_checks,"authored round lost control after service");
   scripted=0;coop_enemies_set_battles(3);CHECK(coop_enemies_scale()==3,"local service");
+  script_checks=0;
+  for(int i=0;i<64;i++)CHECK(coop_enemies_on(),"active campaign lost scaling");
+  CHECK(!script_checks,"repeated script search after campaign service initialized");
   difficulty=3;CHECK(coop_enemies_scale()==2,"Legendary service");
   connection=1;CHECK(coop_enemies_scale()==1,"client service");
   connection=2;CHECK(coop_enemies_scale()==3,"host service");
