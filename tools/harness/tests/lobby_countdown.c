@@ -125,6 +125,8 @@ static boolean network_game_server_client_machine_is_local(
 	return machine == &s->client_machines[0];
 }
 
+/* Map identity and pending validation are exercised in server_lobby_map.c. */
+static boolean server_lobby_selection_ready(void) { return TRUE; }
 #include "under_test.inc"
 
 static void join_machine(

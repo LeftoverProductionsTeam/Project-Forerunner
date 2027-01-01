@@ -42,6 +42,8 @@ static struct
 {
 	struct server_entry current;
 	struct network_game_map ce_map;
+	boolean quitting, entry_applied;
+	short state;
 } server;
 
 static boolean network_game_server_port_start_sent(struct network_game_server *network_server)
@@ -54,6 +56,13 @@ static boolean mcc_ui_network_map_pending(struct network_game_server *network_se
 	return network_server->pending;
 }
 
+#define PIN(value,low,high) (value)
+enum { _server_state_lobby = 0 };
+static long config_integer(const char *key) { return 1; }
+static const char *config_string(const char *key) { return "one"; }
+static struct network_game_server *global_network_game_server_get(void);
+static struct network_game *server_game(void);
+static boolean server_cooperative(void) { return !strcmp(server.current.gametype, "coop"); }
 #include "under_test.inc"
 
 #define STAND_IN "levels\\test\\bloodgulch\\bloodgulch"
@@ -63,6 +72,8 @@ static boolean mcc_ui_network_map_pending(struct network_game_server *network_se
 
 static struct network_game game;
 static struct network_game_server network_server;
+static struct network_game_server *global_network_game_server_get(void) { return &network_server; }
+static struct network_game *server_game(void) { return &game; }
 
 /* network_game_server_change_map_name: an MCC map waits for its check (which
 starts over), shown meanwhile as the stand-in; another is set at once */
@@ -81,6 +92,7 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
+	server.entry_applied = TRUE;
 	CASE("ce-revision")
 	{
 		server.current.map_kind = _server_map_custom;
@@ -91,7 +103,9 @@ int main(int argc, char **argv)
 		server_remember_ce_map(&server.current, &game);
 		CHECK(!server_lobby_map_lost(&network_server, &game), "canonical CE name was reselected");
 		CHECK(!strcmp(server.current.level, "arena_12345678@ce"), "lost the exact rotation filename");
+		CHECK(server_director_ok_to_countdown(1, FALSE), "canonical CE revision blocked countdown");
 		game.map.version++;
+		CHECK(!server_director_ok_to_countdown(1, FALSE), "wrong CE revision counted down");
 		CHECK(server_lobby_map_lost(&network_server, &game), "wrong CE revision stayed selected");
 		game.map.version--;
 		strcpy(game.map.name, "other@ce");
@@ -100,6 +114,17 @@ int main(int argc, char **argv)
 		server_remember_ce_map(&server.current, &game);
 		strcpy(game.map.name, "arena@ce");
 		CHECK(server_lobby_map_lost(&network_server, &game), "previous CE identity leaked");
+		return 0;
+	}
+	CASE("coop-selection")
+	{
+		strcpy(server.current.gametype, "coop");
+		strcpy(server.current.level, MCC_LEVEL);
+		strcpy(game.map.name, STAND_IN);
+		network_server.pending = TRUE;
+		CHECK(!server_director_ok_to_countdown(1, FALSE), "co-op started before package validation");
+		network_server.pending = FALSE;
+		CHECK(server_director_ok_to_countdown(1, FALSE), "multiplayer identity blocked the cooperative chooser");
 		return 0;
 	}
 	CASE("legacy-lost")
@@ -147,6 +172,7 @@ int main(int argc, char **argv)
 		change_map_name(server.current.level);
 		for (second = 0; second < 10 && strcmp(game.map.name, MCC_LEVEL); second++)
 		{
+			CHECK(!server_director_ok_to_countdown(1, FALSE), "MCC stand-in counted down");
 			/* (the director's look, once a second) */
 			if (server_lobby_map_lost(&network_server, &game))
 				change_map_name(server.current.level);
@@ -159,6 +185,9 @@ int main(int argc, char **argv)
 		}
 		CHECK(!strcmp(game.map.name, MCC_LEVEL), "a %d-second check finishes and the MCC map is the lobby's (%s)",
 			CHECK_SECONDS, game.map.name);
+		CHECK(server_director_ok_to_countdown(1, FALSE), "verified MCC map remained blocked");
+		network_server.pending = TRUE;
+		CHECK(!server_director_ok_to_countdown(1, FALSE), "matching name bypassed pending verification");
 		return 0;
 	}
 	fprintf(stderr, "no case %s\n", case_name);

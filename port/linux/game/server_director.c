@@ -1635,6 +1635,24 @@ static void server_note_invite(
 
 /* ---------- the lobby's rule (network_server_manager.c) */
 
+static boolean server_lobby_map_mismatch(struct network_game const *game)
+{
+	return (server.ce_map.name[0] ?
+		(csstrcasecmp(game->map.name, server.ce_map.name) || game->map.version != server.ce_map.version) :
+		csstrcasecmp(game->map.name, server.current.level));
+}
+
+/* Countdown is evaluated between the director's periodic repair attempts.
+ * Do not start on the stand-in or restart an in-flight package check.
+ * Campaign selection uses the cooperative level chooser instead. */
+static boolean server_lobby_selection_ready(void)
+{
+	struct network_game_server *network_server = global_network_game_server_get();
+	struct network_game const *game = server_game();
+	return network_server && game && !mcc_ui_network_map_pending(network_server) &&
+		(server_cooperative() || !server_lobby_map_mismatch(game));
+}
+
 boolean server_director_ok_to_countdown(
 	long player_count,
 	boolean needs_more_teams)
@@ -1647,7 +1665,7 @@ boolean server_director_ok_to_countdown(
 	/* (a team game: with one team's players, unless "both") */
 	if (needs_more_teams && !strcmp(team_start, "both"))
 		return FALSE;
-	return TRUE;
+	return server_lobby_selection_ready();
 }
 
 /* ---------- each state */
@@ -1864,9 +1882,7 @@ static boolean server_lobby_map_lost(
 	struct network_game_server *network_server,
 	struct network_game const *game)
 {
-	return game && (server.ce_map.name[0] ?
-		(csstrcasecmp(game->map.name, server.ce_map.name) || game->map.version != server.ce_map.version) :
-		csstrcasecmp(game->map.name, server.current.level)) &&
+	return game && server_lobby_map_mismatch(game) &&
 		!network_game_server_port_start_sent(network_server) && !mcc_ui_network_map_pending(network_server);
 }
 
