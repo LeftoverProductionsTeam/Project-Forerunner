@@ -753,6 +753,19 @@ static void admit(
 			drop_machine(machine, "verified account changed after admission", TRUE);
 			counts[machine] = 0; /* A synchronous drop may already have cleared this machine. */
 		}
+		else if (matchmaking.machines[machine].admitted &&
+			counts[machine] > matchmaking.machines[machine].players)
+		{
+			/* Retire the reservation before processing any returning machine.
+			 * Keep existing player bindings for quit scores, but never bind
+			 * extra players while a transport removal is outstanding. */
+			if (matchmaking.state == _state_playing)
+				matchmaking.slots[matchmaking.machines[machine].slot].quit = TRUE;
+			matchmaking.machines[machine].admitted = FALSE;
+			matchmaking.changed = TRUE;
+			drop(machine, "more players than its ticket");
+			counts[machine] = 0;
+		}
 	}
 	/* (machines without a ticket that push out reserved players get no
 	wait; while the game is full with reserved places open, a short one) */
@@ -785,11 +798,7 @@ static void admit(
 			continue;
 		}
 		if (matchmaking.machines[machine].admitted)
-		{
-			if (counts[machine] > matchmaking.machines[machine].players)
-				drop(machine, "more players than its ticket");
 			continue;
-		}
 		if (!open)
 		{
 			drop(machine, "no match is being played here");

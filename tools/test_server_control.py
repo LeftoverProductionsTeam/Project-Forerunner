@@ -1260,6 +1260,15 @@ int main(void) {
     refused[2] = 0;
     admit(&game);
     assert(refused[2]);
+    /* A transport can stay connected after the first removal request.
+       Neither its extra player nor the original machine owns the seat. */
+    assert(!matchmaking.machines[2].admitted && matchmaking.machines[2].told);
+    assert(reserved_places_open() == 1);
+    game.players[0].team_index = 0;
+    assert(!server_matchmaking_pregame(&game) && !game.players[0].team_index);
+    clock_ms += DROP_RETRY_MILLISECONDS;
+    admit(&game);
+    assert(refused[2] == 2 && !matchmaking.machines[2].admitted);
     update_match_countdown(&game, START_WAIT_MILLISECONDS);
     assert(holds && matchmaking.state == _state_done && !matchmaking.started);
     assert(strstr(matchmaking.result, "\"completed\": false, \"reason\": \"no_players\""));
@@ -1388,6 +1397,23 @@ int main(void) {
     rows[0].datum += 65536;
     keep_player_slots();
     assert(matchmaking.player_slots[1].slot == 1);
+    /* An additional local player cannot contribute to the returning
+       owner's result while removal drains. Preserve the owner's quit. */
+    game.players[1].valid = 1;
+    game.players[1].machine_index = 2;
+    game.player_count = row_count = 2;
+    rows[1].quit_out_of_game = 0;
+    rows[1].statistics.kills[0] = 99;
+    admit(&game);
+    keep_player_slots();
+    assert(!matchmaking.machines[2].admitted && matchmaking.slots[0].quit);
+    assert(!matchmaking.player_slots[2].slot && reserved_places_open() == 1);
+    keep_result(TRUE, NULL);
+    assert(strstr(matchmaking.result, "\"kills\": 4, \"deaths\": 0, \"quit\": true"));
+    assert(!strstr(matchmaking.result, "\"kills\": 99"));
+    matchmaking.state = _state_playing;
+    game.players[1].valid = 0;
+    game.player_count = row_count = 1;
     /* An unlinked reservation has no mandatory profile binding. */
     server_matchmaking_machine_gone(2);
     profile[2] = 0;
