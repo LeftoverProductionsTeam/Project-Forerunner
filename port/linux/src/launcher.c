@@ -175,6 +175,7 @@ enum
 	_action_ark_mission,
 	_action_ark_arena,
 	_action_ark_join,
+	_action_ark_local_join,
 	_action_start_mode,
 	_action_family,
 	_action_move_old_folders,
@@ -1805,7 +1806,7 @@ static void build_rows(void)
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->value, sizeof(row->value), "%s", pick == 1 ? "MCC" :
 							pick == 2 ? ark_games[game].console : "Auto");
-						const char *join_help = "Copy the server's IPv4 address or host:port. Choose matching files, then Join to use the clipboard.";
+						const char *join_help = "Join uses a copied host:port. This PC connects to a local server on port 5150.";
 						if (!launcher.ark_odst_available && config_boolean("launcher.ark_preview"))
 							join_help = "Preview unavailable. Restore the companion or choose Nightly to join a Nightly host.";
 						else if (launcher.ark_odst_available && config_boolean("launcher.ark_preview"))
@@ -2655,6 +2656,10 @@ static void draw_prompts(void)
 		launcher.modes[row->argument].installed && launcher.installed_modes > 1)
 	{
 		prompt_add(UI_BUTTON_X, "MAKE DEFAULT", 1, _button_x);
+	}
+	else if (row && row->action == _action_ark_join)
+	{
+		prompt_add(UI_BUTTON_X, "THIS PC", 1, _button_x);
 	}
 	if (row && (launcher.screen == _screen_settings || launcher.screen == _screen_setting_keys ||
 		(launcher.screen == _screen_play && row->action == _action_setting_key)))
@@ -3950,7 +3955,8 @@ static void play_ark(int index, int action)
 {
 	int campaign = action == _action_ark_mission;
 	int arena = action == _action_ark_arena ? launcher.ark_arena : -1;
-	int joining = action == _action_ark_join;
+	int local_join = action == _action_ark_local_join;
+	int joining = action == _action_ark_join || local_join;
 	char address[DIRECT_ADDRESS_TEXT_SIZE];
 	const char *mode;
 	int pick, odst, preview, corrected = 0;
@@ -4069,7 +4075,7 @@ static void play_ark(int index, int action)
 	{
 		if (!ark_games[index].join_label)
 			return;
-		char *text = SDL_GetClipboardText();
+		char *text = local_join ? SDL_strdup("127.0.0.1:5150") : SDL_GetClipboardText();
 		int valid = ark_join_address(text, address, sizeof(address));
 		SDL_free(text);
 		if (!valid)
@@ -4749,6 +4755,13 @@ static void input(int button)
 		back();
 		break;
 	case _button_x:
+#ifdef _WIN64
+		if (row && row->action == _action_ark_join)
+		{
+			play_ark(row->argument, _action_ark_local_join);
+			break;
+		}
+#endif
 		if (launcher.screen == _screen_welcome || launcher.screen == _screen_maps)
 		{
 			scan();
@@ -5165,6 +5178,21 @@ static void script_step(void)
 			return;
 		}
 	}
+#ifdef _WIN64
+	if (!strcmp(step, "focus:h2join"))
+	{
+		build_rows();
+		for (int i = 0; i < launcher.row_count; ++i)
+			if (launcher.rows[i].action == _action_ark_join &&
+				!strcmp(ark_games[launcher.rows[i].argument].mode, "halo2"))
+			{
+				launcher.selected = i;
+				return;
+			}
+		platform_log("launcher: Halo 2 join unavailable");
+		return;
+	}
+#endif
 	if (!strncmp(step, "shot:", 5))
 		snprintf(launcher.screenshot, sizeof(launcher.screenshot), "%s", step + 5);
 	else if (!strncmp(step, "size:", 5))
