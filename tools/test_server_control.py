@@ -1158,6 +1158,15 @@ int main(void) {
     serial[2]++;
     admit(&game);
     assert(matchmaking.machines[2].admitted);
+    /* Same roster update: release the old machine before reclaiming its seat. */
+    game.players[1].machine_index = 1;
+    serial[1]++;
+    admit(&game);
+    assert(matchmaking.machines[1].admitted && !matchmaking.machines[2].present);
+    game.players[1].machine_index = 2;
+    serial[2]++;
+    admit(&game);
+    assert(matchmaking.machines[2].admitted && !matchmaking.machines[1].present);
     game.players[0].valid = 1;
     game.players[0].machine_index = 2;
     refused[2] = 0;

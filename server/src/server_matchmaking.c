@@ -697,18 +697,10 @@ static void admit(
 	boolean crowded, full;
 
 	machine_players(game, counts);
-	/* (machines without a ticket that push out reserved players get no
-	wait; while the game is full with reserved places open, a short one) */
-	crowded = crowded_by_unticketed(game, counts);
-	full = full_with_places_open(game);
-	note_room(full, crowded, now);
+	/* Retire all departures before counting seats or processing returns.
+	 * A reconnect can take a lower machine index in the same update. */
 	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
 	{
-		unsigned char ticket[SERVER_LINK_TICKET_SIZE];
-		unsigned char verified[16];
-		unsigned int serial = 0;
-		unsigned long wait;
-
 		if (!counts[machine])
 		{
 			if (matchmaking.machines[machine].present)
@@ -722,8 +714,22 @@ static void admit(
 				}
 				csmemset(&matchmaking.machines[machine], 0, sizeof(matchmaking.machines[machine]));
 			}
-			continue;
 		}
+	}
+	/* (machines without a ticket that push out reserved players get no
+	wait; while the game is full with reserved places open, a short one) */
+	crowded = crowded_by_unticketed(game, counts);
+	full = full_with_places_open(game);
+	note_room(full, crowded, now);
+	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
+	{
+		unsigned char ticket[SERVER_LINK_TICKET_SIZE];
+		unsigned char verified[16];
+		unsigned int serial = 0;
+		unsigned long wait;
+
+		if (!counts[machine])
+			continue;
 		/* (the server's own bots: no ticket, no slot) */
 		if (machine_is_bot(machine))
 			continue;
