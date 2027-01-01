@@ -13,7 +13,7 @@ from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 CASES = [
     "names", "custom-maps", "paths", "gametypes", "rules", "whitespace-comments", "quotes", "long", "ui",
-    "rotation-separators", "rotation-limits", "round-trip", "rule-find", "rule-values", "check-kind", "map-header",
+    "rotation-separators", "rotation-limits", "rotation-full-text", "round-trip", "rule-find", "rule-values", "check-kind", "map-header",
     "resolve", "maps-each", "campaigns-each",
     "long-map-level",
     "rotation-cut-entry",

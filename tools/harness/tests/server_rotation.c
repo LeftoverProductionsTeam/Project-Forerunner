@@ -515,6 +515,30 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	/* the rotation written as text reads back the same */
+	CASE("rotation-full-text")
+	{
+		char source[SERVER_ROTATION_MAXIMUM_TEXT + 1], saved[sizeof(source)];
+		const char *last = "wizard:slayer+score=50";
+		int index, used = 0;
+		for (index = 0; index < 16; index++)
+		{
+			int width = 255 - (index == 15 ? (int)strlen(last) : 0);
+			used += snprintf(source + used, sizeof(source) - used, "%-*s:slayer,", width - 7, "arena");
+		}
+		CHECK(used + strlen(last) == SERVER_ROTATION_MAXIMUM_TEXT, "fixture length %d", used);
+		strcpy(source + used, last);
+		server_rotation_parse(source, &rotation);
+		CHECK(!rotation.truncated && server_rotation_playable(&rotation) == 17, "full rotation rejected");
+		server_rotation_text(&rotation, saved, sizeof(saved));
+		server_rotation_parse(saved, &again);
+		CHECK(!strcmp(source, saved) && server_rotation_playable(&again) == 17 &&
+			!strcmp(again.entries[16].text, last), "save cut final override: %s", again.entries[16].text);
+		CHECK(!server_rotation_format(&rotation, "a", saved, sizeof(saved)), "accepted oversized addition");
+		rotation.count--;
+		CHECK(server_rotation_format(&rotation, last, saved, sizeof(saved)) && !strcmp(saved, source),
+			"exact-fit addition lost rules");
+		return 0;
+	}
 	CASE("round-trip")
 	{
 		char text[SERVER_ROTATION_MAXIMUM_TEXT * 2];

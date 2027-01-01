@@ -142,7 +142,9 @@ void server_rotation_parse(const char *text, struct server_rotation *rotation);
 /* the number of entries that are not rejected */
 int server_rotation_configured_count(struct server_rotation const *rotation);
 int server_rotation_playable(struct server_rotation const *rotation);
-/* the rotation as one text, entries separated by ", " */
+/* Include an optional proposed entry. Returns zero if the complete result cannot be stored. */
+int server_rotation_format(struct server_rotation const *rotation, const char *addition, char *text, int size);
+/* Separate entries with ", " or just "," near the text limit. */
 void server_rotation_text(struct server_rotation const *rotation, char *text, int size);
 
 /* the entry's map found on disk (the data root's maps folder, custom_maps):

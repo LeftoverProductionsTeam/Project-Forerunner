@@ -629,15 +629,35 @@ int server_rotation_playable(struct server_rotation const *rotation)
 	return count;
 }
 
-void server_rotation_text(struct server_rotation const *rotation, char *text, int size)
+/* Extra separator spaces must never displace an accepted rule. Include a
+ * proposed console addition in the same size calculation before committing. */
+int server_rotation_format(struct server_rotation const *rotation, const char *addition, char *text, int size)
 {
-	int length = 0, index, count = server_rotation_configured_count(rotation);
+	int index, length = 0, count = server_rotation_configured_count(rotation);
+	int total = count + (addition != NULL);
+	int compact = total ? total - 1 : 0;
+	const char *separator;
 
 	if (size <= 0)
-		return;
+		return 0;
 	text[0] = 0;
-	for (index = 0; index < count && length < size; index++)
-		length += snprintf(text + length, (size_t)(size - length), "%s%s", index ? ", " : "", rotation->entries[index].text);
+	for (index = 0; index < total; index++)
+		compact += (int)strlen(index < count ? rotation->entries[index].text : addition);
+	separator = compact + total - 1 >= size || compact + total - 1 > SERVER_ROTATION_MAXIMUM_TEXT ? "," : ", ";
+	for (index = 0; index < total && length < size; index++)
+	{
+		const char *entry = index < count ? rotation->entries[index].text : addition;
+		int written = snprintf(text + length, (size_t)(size - length), "%s%s", index ? separator : "", entry);
+		if (written < 0)
+			return 0;
+		length += written;
+	}
+	return length < size && length <= SERVER_ROTATION_MAXIMUM_TEXT && total <= SERVER_ROTATION_MAXIMUM_ENTRIES;
+}
+
+void server_rotation_text(struct server_rotation const *rotation, char *text, int size)
+{
+	server_rotation_format(rotation, NULL, text, size);
 }
 
 /* ---------- the maps on disk */

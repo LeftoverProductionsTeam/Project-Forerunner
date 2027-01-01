@@ -1907,6 +1907,28 @@ static int body_string(const char *body, int length, const char *key, char *valu
 	return found;
 }
 
+/* Each submitted row must remain one rotation entry. Keep separators
+ * compact so a legal full-size rotation fits when it is saved again. */
+static int rotation_request_text(struct server_json_document *document, char *text)
+{
+	int entries = server_json_member(document, 0, "entries"), index;
+	size_t length = 0;
+	if (entries < 0 || document->tokens[entries].type != _server_json_array ||
+		!document->tokens[entries].size || document->tokens[entries].size > SERVER_ROTATION_MAXIMUM_ENTRIES)
+		return 0;
+	for (index = 0; index < document->tokens[entries].size; index++)
+	{
+		char entry[SERVER_ENTRY_TEXT_SIZE];
+		if (!server_json_get_string(document, server_json_element(document, entries, index), entry, sizeof(entry)) ||
+			strpbrk(entry, ",;\r\n") || !entry[0] || length + (index != 0) + strlen(entry) > SERVER_ROTATION_MAXIMUM_TEXT)
+			return 0;
+		if (index) text[length++] = ',';
+		strcpy(text + length, entry);
+		length += strlen(entry);
+	}
+	return 1;
+}
+
 /* POST /api/rotation/play's sv_map line, from its map (a map's name, or a
 rotation entry's whole text, map:gametype+rule=value, as the page sends an
 entry with rules: up to a rotation entry's length) and its gametype; NULL,
@@ -3431,8 +3453,8 @@ static void ticket_api(struct server_ticket *ticket)
 	else if (!strcmp(path, "/api/rotation") && !strcmp(method, "PUT"))
 	{
 		struct server_json_document document;
-		char *text = malloc(4200);
-		int entries, index, ok = 1, text_length = 0;
+		char *text = malloc(SERVER_ROTATION_MAXIMUM_TEXT + 1);
+		int ok;
 
 		if (!text || !server_json_parse(&document, body, length, 8))
 		{
@@ -3441,32 +3463,11 @@ static void ticket_api(struct server_ticket *ticket)
 			server_json_free(&json);
 			return;
 		}
-		entries = server_json_member(&document, 0, "entries");
-		text[0] = 0;
-		if (entries < 0 || document.tokens[entries].type != _server_json_array || !document.tokens[entries].size ||
-			document.tokens[entries].size > 64)
-		{
-			ok = 0;
-		}
-		for (index = 0; ok && server_json_element(&document, entries, index) >= 0; index++)
-		{
-			char entry[256];
-
-			if (!server_json_get_string(&document, server_json_element(&document, entries, index), entry, sizeof(entry)) ||
-				strchr(entry, ',') || strchr(entry, '\n') || !entry[0])
-			{
-				ok = 0;
-				break;
-			}
-			text_length += snprintf(text + text_length, (size_t)(4200 - text_length), "%s%s",
-				index ? ", " : "", entry);
-			if (text_length >= 4200 - 1)
-				ok = 0;
-		}
+		ok = rotation_request_text(&document, text);
 		server_json_document_free(&document);
 		if (!ok)
 		{
-			ticket_error(ticket, 400, "schema", "entries is a list of 1 to 64 entries (map:gametype), with no commas");
+			ticket_error(ticket, 400, "schema", "provide 1 to 64 single entries within 4096 characters including separators");
 		}
 		else
 		{

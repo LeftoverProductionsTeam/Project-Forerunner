@@ -1823,28 +1823,33 @@ static boolean command_rotation_set(char const *line, long count, char **words)
 /* the rotation as text, an entry added or taken out */
 static boolean command_rotation_add(char const *line, long count, char **words)
 {
-	static char text[SERVER_ROTATION_MAXIMUM_TEXT + SERVER_ENTRY_TEXT_SIZE + 4];
-	char const *entry = rest_after_words(line, 1);
+	static char text[SERVER_ROTATION_MAXIMUM_TEXT + 1];
 	struct server_entry parsed;
 	boolean set;
-	long length;
+	char joined[SERVER_ENTRY_TEXT_SIZE];
+	const char *entry = rest_after_words(line, 1);
 
-	if (!server_rotation_parse_entry(entry, (int)strlen(entry), &parsed))
+	if (count == 3 && !strchr(words[1], ':'))
+	{
+		int written = snprintf(joined, sizeof(joined), "%s:%s", words[1], words[2]);
+		if (written < 0 || written >= (int)sizeof(joined))
+		{
+			say("%s: map and gametype too long", words[0]);
+			return FALSE;
+		}
+		entry = joined;
+	}
+	if (!server_rotation_parse_entry(entry, (int)strlen(entry), &parsed) || parsed.rejected[0])
 	{
 		say("%s: give an entry: map:gametype", words[0]);
 		return FALSE;
 	}
-	/* (Halo PC's sv_mapcycle_add <map> <gametype>) */
-	if (count >= 3 && !strchr(words[1], ':'))
+	if (!server_rotation_format(server_director_rotation(), parsed.text, text, sizeof(text)))
 	{
-		char joined[SERVER_ENTRY_TEXT_SIZE];
-
-		snprintf(joined, sizeof(joined), "%s:%s", words[1], words[2]);
-		server_rotation_parse_entry(joined, (int)strlen(joined), &parsed);
+		say("%s: rotation would exceed %d entries or %d characters", words[0],
+			SERVER_ROTATION_MAXIMUM_ENTRIES, SERVER_ROTATION_MAXIMUM_TEXT);
+		return FALSE;
 	}
-	server_rotation_text(server_director_rotation(), text, SERVER_ROTATION_MAXIMUM_TEXT);
-	length = (long)strlen(text);
-	snprintf(text + length, sizeof(text) - (size_t)length, "%s%s", length ? ", " : "", parsed.text);
 	set = server_director_set_rotation(text, TRUE, NULL);
 	if (!set)
 		say("%s: %s cannot be played%s%s", words[0], parsed.text, parsed.rejected[0] ? ": " : "", parsed.rejected);

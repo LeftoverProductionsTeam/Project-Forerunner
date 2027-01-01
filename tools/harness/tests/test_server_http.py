@@ -28,7 +28,7 @@ FUNCTIONS = (
     "query_number", "connection_is_local", "address_record", "address_allows_request", "address_locked",
     "address_login_failed",
     "session_hash", "session_find", "session_new", "passwords_check", "password_role", "request_host",
-    "origin_matches", "ws_frame", "ws_close", "ws_read_frames", "request_session", "body_string", "rotation_play_line",
+    "origin_matches", "ws_frame", "ws_close", "ws_read_frames", "request_session", "body_string", "rotation_request_text", "rotation_play_line",
     "serve_login",
     "route_needs_game", "route_role", "handle_request", "server_http_capabilities", "handle_upgrade", "connection_take",
     "connection_to_evict",
@@ -227,6 +227,8 @@ def generated(fault=None, faulty_function=None):
     json = mutated(read("port/linux/src/server_json.c"), '#include "../../third_party/jsmn/jsmn.h"', '#include "jsmn.h"')
     text = function(read("port/linux/game/mcc_package.c"), "mcc_package_name") + "\n"
     text += function(read("port/linux/game/mcc_server.c"), "mcc_server_play_line") + "\n"
+    for key in ("SERVER_ROTATION_MAXIMUM_ENTRIES", "SERVER_ROTATION_MAXIMUM_TEXT"):
+        text += f"#define {key} {constant(read('port/linux/src/server_rotation.h'), key)}\n"
     rotation = read("port/linux/src/server_rotation.c")
     text += f"enum {{ SERVER_MAP_SIZE = {constant(read('port/linux/src/server_rotation.h'), 'SERVER_MAP_SIZE')} }};\n"
     for helper in ("text_equal_case", "rotation_map_name", "server_rotation_custom_entry"):

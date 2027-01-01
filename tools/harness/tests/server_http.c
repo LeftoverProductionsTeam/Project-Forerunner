@@ -1925,6 +1925,20 @@ int main(int argc, char **argv)
 			"warthogs=4+rocket_warthogs=4+ghosts=4+scorpions=4+banshees=4+gun_turrets=4+vehicle_respawn_time=60";
 		char body[1024], line[512], expected[512], longest[SERVER_ENTRY_TEXT_SIZE + 1];
 		const char *refused;
+		struct server_json_document doc;
+		char request[4500], output[SERVER_ROTATION_MAXIMUM_TEXT + 1];
+		int used = sprintf(request, "{\"entries\":["), i;
+		for (i = 0; i < 16; i++)
+			used += sprintf(request + used, "\"%-248s:slayer\",", "arena");
+		strcpy(request + used - 3, "\",\"x\"]}");
+		CHECK(server_json_parse(&doc, request, strlen(request), 8), "parse full request");
+		CHECK(rotation_request_text(&doc, output) && strlen(output) == SERVER_ROTATION_MAXIMUM_TEXT,
+			"full rotation rejected");
+		server_json_document_free(&doc);
+		strcpy(request + used - 3, "\",\"xx\"]}");
+		CHECK(server_json_parse(&doc, request, strlen(request), 8), "parse oversized request");
+		CHECK(!rotation_request_text(&doc, output), "oversized rotation accepted");
+		server_json_document_free(&doc);
 
 		snprintf(body, sizeof(body), "{\"map\":\"bloodgulch\",\"gametype\":\"ctf\"}");
 		refused = rotation_play_line(body, (int)strlen(body), line, sizeof(line));
