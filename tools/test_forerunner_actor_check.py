@@ -109,6 +109,38 @@ def test_dismount_still_checks_parent_and_raw_position(tmp_path):
     assert compare_paths(logs(tmp_path, client=client))["divergences"]
 
 
+@pytest.mark.parametrize("boundary", ["parent", "seat", "bsp", "definition", "missing", "cinematic"])
+def test_discontinuous_coordinates_do_not_prove_movement(tmp_path, boundary):
+    paths = logs(tmp_path, records(moving=False), records("client", moving=False))
+    host, client = (check.parse_log(path, role) for path, role in zip(paths, ("host", "client")))
+    unit = 0x80010002
+    for peer in (host, client):
+        for tick, snap in peer.items():
+            actor = snap.actors[unit]
+            if boundary == "seat":
+                actor.update(parent=0x80030001, seat=int(tick >= 90))
+            if tick == 60 and boundary == "missing":
+                snap.actors.clear()
+            if tick == 60 and boundary == "cinematic":
+                snap.cinematic = True
+            if tick < 90:
+                continue
+            actor["position"][0] = 25
+            if boundary == "parent":
+                actor.update(parent=0x80030001, seat=0)
+            elif boundary == "bsp":
+                snap.bsp = 1
+            elif boundary == "definition":
+                actor.update(definition=0x80020004, body=0.5)
+    result = check.compare(host, client)
+    assert result["verdict"] == "ERROR"
+    assert result["stats"]["moved_units"]["common"] == 0
+    assert result["stats"]["damaged_units"]["common"] == 0
+    for peer in (host, client):
+        peer[180].actors[unit]["position"][0] += 0.25
+    assert check.compare(host, client)["verdict"] == "PASS"
+
+
 def test_actual_evidence_levels_are_distinct(tmp_path):
     paths = logs(tmp_path)
     assert compare_paths(paths)["verdict"] == "PASS"

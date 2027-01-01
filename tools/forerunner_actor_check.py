@@ -182,9 +182,18 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
               "stats": {"compared_snapshots": 0, "compared_units": 0, "position_max": 0.0,
                         "same_parent_position_max": 0.0, "attachment_mismatch_samples": 0,
                         "normalized_corpse_body_samples": 0, "raw_corpse_body_difference_max": 0.0}}
-    available = sorted(tick for tick, sample in client.items() if not sample.cinematic)
+    available = []
+    scene = 0
+    client_scene = {}
+    for tick, sample in sorted(client.items()):
+        if sample.cinematic:
+            scene += 1
+        else:
+            available.append(tick)
+            client_scene[tick] = scene
     cursor = 0
-    runs, reported, previous = {}, set(), {"host": {}, "client": {}}
+    runs, reported = {}, set()
+    previous = None
     moved, damaged, deaths, living = ({"host": set(), "client": set()} for _ in range(4))
 
     def mismatch(key, tick, detail):
@@ -193,12 +202,13 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
             result["divergences"].append({"tick": tick, "unit": key[0], "field": key[1], "detail": detail})
             reported.add(key)
 
-    def observe(role, identity, state):
-        old = previous[role].get(identity)
+    def observe(role, identity, state, old):
         if not state["dead"] and state["tracked"]:
             living[role].add(identity)
-        if old:
-            if not old["dead"] and not state["dead"] and old["tracked"] and state["tracked"]:
+        if old and old["definition"] == state["definition"]:
+            # Seat transforms and world positions are different coordinate frames.
+            if (not old["dead"] and not state["dead"] and old["tracked"] and state["tracked"]
+                    and old["parent"] == state["parent"] and old["seat"] == state["seat"]):
                 if math.dist(old["position"], state["position"]) > 0.05:
                     moved[role].add(identity)
             if not old["dead"] and (state["body"] < old["body"] - 0.00002 or
@@ -206,10 +216,10 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
                 damaged[role].add(identity)
             if not old["dead"] and state["dead"]:
                 deaths[role].add(identity)
-        previous[role][identity] = state
 
     for tick, source in sorted(host.items()):
         if source.cinematic:
+            previous = None
             continue
         # Compare in simulation order. Revisiting an earlier client tick
         # after an exact match can turn healing into apparent damage.
@@ -218,15 +228,24 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
                abs(available[cursor + 1] - tick) < abs(available[cursor] - tick)):
             cursor += 1
         if cursor == len(available) or abs(available[cursor] - tick) > tick_slop:
+            previous = None
             mismatch((None, "snapshot"), tick, "client has no nearby non-cinematic snapshot")
             continue
-        target = client[available[cursor]]
+        client_tick = available[cursor]
+        target = client[client_tick]
         cursor += 1
         runs[(None, "snapshot")] = 0
         if source.bsp != target.bsp:
+            previous = None
             mismatch((None, "bsp"), tick, f"host {source.bsp}, client {target.bsp}")
             continue
         runs[(None, "bsp")] = 0
+        # Require adjacent paired observations for transitions. Never bridge
+        # a missing actor, interrupted comparison, cinematic or region change.
+        prior = previous
+        previous = (source, target, client_scene[client_tick])
+        if prior and (prior[0].bsp != source.bsp or prior[2] != client_scene[client_tick]):
+            prior = None
         result["stats"]["compared_snapshots"] += 1
         bad = set()
         for identity in source.actors.keys() | target.actors.keys():
@@ -237,8 +256,9 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
                 continue
             left, right = source.actors[identity], target.actors[identity]
             result["stats"]["compared_units"] += 1
-            for role, state in (("host", left), ("client", right)):
-                observe(role, identity, state)
+            paired = prior and identity in prior[0].actors and identity in prior[1].actors
+            observe("host", identity, left, prior[0].actors[identity] if paired else None)
+            observe("client", identity, right, prior[1].actors[identity] if paired else None)
             distance = math.dist(left["position"], right["position"])
             result["stats"]["position_max"] = max(result["stats"]["position_max"], distance)
             differences = {name: left[name] != right[name] for name in ("definition", "dead", "parent", "seat")}
