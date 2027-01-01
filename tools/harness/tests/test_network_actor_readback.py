@@ -119,7 +119,8 @@ static void trace_body_tick(long biped_index, long host_time, long flags, real y
     code += '\n' + function(read('source/ai/actors.c'), 'actor_set_team')
     moving = read('source/ai/actor_moving.c')
     code += '\n' + enum_with(read('source/ai/actors.h'), '_actor_vehicle_driver_directional_flying')
-    code += '\n' + enum_with(read('source/ai/actors.h'), '_actor_action_obey')
+    code = enum_with(read('source/ai/actors.h'), '_actor_action_obey') + '\n' + function(
+        read('source/ai/actors.c'), 'actor_destination_tolerance') + '\n' + code
     ai_scenario = read('source/ai/ai_scenario_definitions.h')
     code += '\n' + enum_with(ai_scenario, '_ai_atom_pause = 0') + '\n' + enum_with(ai_scenario, '_ai_atom_wait_modifier_alerted')
     code += '\n' + '\n'.join(function(moving, name) for name in

@@ -132,8 +132,8 @@ static void platform_log(const char *format,...)
 	used+=(size_t)written;output[used++]='\n';output[used]=0;
 }
 /* Native transport sampling over the same bounded actor/world adapters. */
-struct vehicle_definition {real ai_steering_max_throttle,ai_avoidance_distance,ai_pathfinding_radius;unsigned long flags;short vehicle_type;};
-static struct vehicle_definition plane_tag={.65f,4.f,1.8f,0,_vehicle_type_human_plane};
+struct vehicle_definition {real ai_steering_max_throttle,ai_avoidance_distance,ai_pathfinding_radius;unsigned long flags;short vehicle_type;real ai_destination_radius;};
+static struct vehicle_definition plane_tag={.65f,4.f,1.8f,0,_vehicle_type_human_plane,1.8f};
 static boolean human_plane=TRUE;
 static boolean grounded_field_transfer;
 static boolean extraction_transport_idle_at_pad(long id) {(void)id;return grounded_field_transfer;}
@@ -172,9 +172,6 @@ static struct vehicle_definition *vehicle_specific_definition_get(long index) {(
 static void object_get_origin(long id,real_point3d *p) {*p=unit_get(id)->object.position;}
 static void object_get_orientation(long id,real_vector3d *f,real_vector3d *u) {(void)u;*f=unit_get(id)->object.forward;}
 static void object_get_velocities(long id,real_vector3d *v,real_vector3d *a) {(void)a;*v=unit_get(id)->object.translational_velocity;}
-static real actor_destination_tolerance(long index) {(void)index;
- const struct obey_individual_complex_control *order=&native_actor.state.action_data.obey.complex_control;
- return order->destination_radius_valid?order->destination_radius:1.8f;}
 static real distance_squared3d(real_point3d const *a,real_point3d const *b)
 {
 	real x=a->x-b->x,y=a->y-b->y,z=a->z-b->z;
@@ -641,12 +638,24 @@ int main(int argc,char **argv)
 		native_actor.input.vehicle_driver_type=4;native_actor.output.throttle.i=.5f;native_actor.output.facing_vector.k=-.25f;
 		network_actors_log_units();expect("ai control 30 12340000 active 1 dormant 0 action 3 default 9 squad 2 moving 0 destination 1 arrived 0 path 1/0/2 distance 6.000 target 12.000");
 		expect("driver 4 throttle 0.500 0.000 0.000 facing 0.000 0.000 -0.250");
+		CHECK(!strstr(output,"ai order"),"non-command actor leaked patrol state");
+		clear_output();native_actor.state.action=_actor_action_obey;native_actor.input.vehicle_index=NONE;
+		struct obey_state_data *state=&native_actor.state.action_data.obey;
+		state->command_list_index=1;state->simple_control.current_command_index=2;
+		state->complex_control.destination_valid=TRUE;
+		state->complex_control.destination_surface_index=4;
+		state->complex_control.destination_point=(real_point3d){-3,7,.1f};
+		network_actors_log_units();
+		expect("ai order 30 12340000 list 1 command 2 finished 0 destination 1 surface 4 point -3.000 7.000 0.100 radius 0.500 explicit 0");
+		clear_output();state->complex_control.destination_radius_valid=TRUE;
+		state->complex_control.destination_radius=.1f;
+		network_actors_log_units();expect("radius 0.200 explicit 1");
 		clear_output();native_actor.meta.unit_index+=0x10000;network_actors_log_units();
 		CHECK(!strstr(output,"ai control"),"reused unit ownership emitted stale AI state");
 		clear_output();native_actor.meta.unit_index=world_ids[0];world[0].unit.actor_index+=0x10000;network_actors_log_units();
 		CHECK(!strstr(output,"ai control"),"reused actor salt emitted stale AI state");
 		clear_output();world[0].unit.actor_index=0x56780000;connection=2;network_actors_log_units();
-		CHECK(!strstr(output,"ai control"),"client interpreted a host actor index locally");
+		CHECK(!strstr(output,"ai control")&&!strstr(output,"ai order"),"client interpreted a host actor index locally");
 	}
 	else CASE("host-world")
 	{

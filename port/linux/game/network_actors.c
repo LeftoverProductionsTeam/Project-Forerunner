@@ -743,6 +743,22 @@ void network_actors_log_units(
 		{
 			struct actor_datum *actor = actor_try_and_get(unit->unit.actor_index);
 			if (actor && actor->meta.unit_index == units[index])
+			{
+				/* The steering target can be an intermediate waypoint. Keep the
+				 * actual command and authored destination separate for patrol QA. */
+				if (actor->state.action == _actor_action_obey && actor->input.vehicle_index == NONE && !actor->state.flying)
+				{
+					struct obey_state_data const *state = &actor->state.action_data.obey;
+					struct obey_individual_complex_control const *order = &state->complex_control;
+					platform_log("network test: ai order %ld %08lx list %d command %d finished %d destination %d surface %ld point %.3f %.3f %.3f radius %.3f explicit %d",
+						now, (unsigned long)units[index], (int)state->command_list_index,
+						(int)state->simple_control.current_command_index, (int)state->finished, (int)order->destination_valid,
+						order->destination_valid ? (long)order->destination_surface_index : -1L,
+						order->destination_valid ? order->destination_point.x : 0.f,
+						order->destination_valid ? order->destination_point.y : 0.f,
+						order->destination_valid ? order->destination_point.z : 0.f,
+						actor_destination_tolerance(unit->unit.actor_index), (int)order->destination_radius_valid);
+				}
 				platform_log("network test: ai control %ld %08lx active %d dormant %d action %d default %d squad %d moving %d destination %d arrived %d path %d/%d/%d distance %.3f target %.3f %.3f %.3f driver %d throttle %.3f %.3f %.3f facing %.3f %.3f %.3f actor_team %d body_team %d encounter %ld",
 					now, (unsigned long)units[index], (int)actor->meta.active, (int)actor->meta.dormant,
 					(int)actor->state.action, (int)actor->state.default_state, (int)actor->meta.squad_index,
@@ -755,6 +771,7 @@ void network_actors_log_units(
 					actor->output.throttle.k, actor->output.facing_vector.i, actor->output.facing_vector.j,
 					actor->output.facing_vector.k, actor->meta.team_index, unit->object.owner_team_index,
 					actor->meta.encounter_index == NONE ? -1L : DATUM_INDEX_TO_ABSOLUTE_INDEX(actor->meta.encounter_index));
+			}
 		}
 	}
 	platform_log("network test: actors %ld %s %d cinematic %d bsp %d", now, role, (int)count,
