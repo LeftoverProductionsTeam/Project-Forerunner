@@ -1427,6 +1427,11 @@ invite (the tunnel to it), or on the local network, as a picked game is */
 static void rejoin(
 	void)
 {
+	/* The transfer may have outlived its match. Check while the complete
+	 * rejoin invite is still pending, before selecting a player or opening
+	 * the tunnel. wait_for_host checks again before sending the grant. */
+	if (!transfer_assignment_current())
+		return;
 	browser_screen.rejoin_pending = FALSE;
 	platform_log("map download: %s in place: joining the game again%s", browser_screen.offer_display,
 		browser_screen.rejoin_invite[0] ? " (through its invite)" : " (on the local network)");

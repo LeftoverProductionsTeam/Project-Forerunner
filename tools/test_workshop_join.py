@@ -348,8 +348,9 @@ def test_reserved_map_rejoin(tmp_path):
 #define TRUE 1
 #define SOCIAL_MATCH_TICKET_BYTES 128
 #define platform_log(...) ((void)0)
-#define join_first_player() ((void)0)
-#define browser_join(i,o) 1
+static int selections,tunnels;
+#define join_first_player() (++selections)
+#define browser_join(i,o) (++tunnels)
 #define set_status(s) (++errors)
 #define system_milliseconds() 1
 #define csstrncpy strncpy
@@ -412,13 +413,23 @@ int main(void){
  strcpy(browser_screen.rejoin_invite,original);
  valid=0;
  assert(!browser_screen_match_downloading("match",original));
+ /* Assignment expires during download, before starting a new tunnel. */
+ rejoin();
+ assert(errors==1 && resets==1 && !browser_screen.rejoin_pending && !browser_screen.connecting);
+ assert(!selections && !tunnels && !reserved && !ordinary);
+ errors=resets=0;
+ browser_screen.rejoin_pending=1;
  valid=1; rejoin(); dispatch();
- assert(reserved==1 && !ordinary && !errors);
- valid=0; rejoin(); dispatch();
+ assert(reserved==1 && !ordinary && !errors && selections==1 && tunnels==1);
+ /* Expiry after the tunnel opens must still stop the final handoff. */
+ browser_screen.rejoin_pending=1;
+ rejoin(); valid=0; dispatch();
  assert(errors==1 && reserved==1 && !ordinary && !browser_screen.connecting);
+ browser_screen.rejoin_pending=1;
  browser_screen.rejoin_invite[43]='c'; rejoin(); dispatch();
  assert(ordinary==1 && !browser_screen.connecting_match[0]);
  strcpy(browser_screen.connecting_match,"match");
+ browser_screen.rejoin_pending=1;
  browser_screen.rejoin_invite[0]=0; rejoin(); dispatch();
  assert(ordinary==2 && reserved==1 && errors==1);
  /* Expiry while waiting for consent or switching to a host transfer. */
