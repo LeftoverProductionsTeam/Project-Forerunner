@@ -90,6 +90,7 @@ symbols in this file:
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
 #include "../../port/linux/src/delta_peer.h"
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 long distributed_player_machine(short player_index);
 #endif
@@ -170,8 +171,41 @@ struct survival_credit
 	/* Only the portion that fit in this owner's native kill counter. */
 	short displayed_kills;
 };
-static struct survival_credit survival_credits[_slayer_maximum_players];
-static short survival_credit_count;
+/* Concurrent seats are not the number of accounts in an endless round.
+ * Keep the normal case allocation-free. Store indices, never pointers into
+ * the movable history. Bound even an unusually long round to SHRT_MAX rows. */
+static struct survival_credit survival_initial[_slayer_maximum_players];
+static struct survival_credit *survival_credits = survival_initial;
+static short survival_credit_count, survival_capacity = _slayer_maximum_players;
+static short survival_owner_row[_slayer_maximum_players];
+
+static void survival_credit_reset(void)
+{
+	if (survival_credits != survival_initial)
+		free(survival_credits);
+	survival_credits = survival_initial;
+	survival_capacity = _slayer_maximum_players;
+	survival_credit_count = 0;
+	csmemset(survival_initial, 0, sizeof(survival_initial));
+	csmemset(survival_owner_row, 0, sizeof(survival_owner_row));
+}
+
+static boolean survival_credit_grow(void)
+{
+	short capacity = (short)MIN(2 * survival_capacity, SHRT_MAX);
+	struct survival_credit *rows;
+	if (capacity <= survival_capacity)
+		return FALSE;
+	rows = malloc(sizeof(*rows) * capacity);
+	if (!rows)
+		return FALSE;
+	memcpy(rows, survival_credits, sizeof(*rows) * survival_credit_count);
+	if (survival_credits != survival_initial)
+		free(survival_credits);
+	survival_credits = rows;
+	survival_capacity = capacity;
+	return TRUE;
+}
 
 static void survival_credit_update(long index, struct player_datum *player, boolean earned)
 {
@@ -192,18 +226,23 @@ static void survival_credit_update(long index, struct player_datum *player, bool
 		!delta_peer_game_player_identity((int)machine, player->network_player_data.controller_index, &identity) ||
 		!identity.bound)
 		return;
-	for (i = 0; i < survival_credit_count; i++)
+	if (!VALID_INDEX(slot, _slayer_maximum_players))
+		return;
+	i = survival_owner_row[slot];
+	if (i < survival_credit_count && survival_credits[i].owner == index)
 	{
-		credit = &survival_credits[i];
-		if (credit->owner == index && memcmp(credit->account, identity.account, sizeof(credit->account)))
+		if (memcmp(survival_credits[i].account, identity.account, sizeof(identity.account)))
 			return;
 	}
-	for (i = 0; i < survival_credit_count; i++)
-		if (!memcmp(survival_credits[i].account, identity.account, sizeof(identity.account)))
-			break;
+	else
+	{
+		for (i = 0; i < survival_credit_count; i++)
+			if (!memcmp(survival_credits[i].account, identity.account, sizeof(identity.account)))
+				break;
+	}
 	if (i == survival_credit_count)
 	{
-		if (!earned || i == _slayer_maximum_players)
+		if (!earned || (i == survival_capacity && !survival_credit_grow()))
 			return;
 		credit = &survival_credits[survival_credit_count++];
 		memcpy(credit->account, identity.account, sizeof(credit->account));
@@ -233,6 +272,7 @@ static void survival_credit_update(long index, struct player_datum *player, bool
 		if (!game_engine_has_teams())
 			slayer_globals.team_score[player->team_index] += credit->points;
 	}
+	survival_owner_row[slot] = i;
 	if (earned && credit->points < LONG_MAX)
 	{
 		credit->points++;
@@ -263,7 +303,7 @@ static boolean slayer_engine_initialize_for_new_map(
 	void)
 {
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
-	survival_credit_count = 0;
+	survival_credit_reset();
 #endif
 	csmemset(slayer_globals.team_score, 0, sizeof(slayer_globals.team_score));
 	csmemset(slayer_globals.individual_score, 0, sizeof(slayer_globals.individual_score));
@@ -275,8 +315,7 @@ static void slayer_engine_dispose_from_old_map(
 	void)
 {
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
-	csmemset(survival_credits, 0, sizeof(survival_credits));
-	survival_credit_count = 0;
+	survival_credit_reset();
 #endif
 	return;
 }

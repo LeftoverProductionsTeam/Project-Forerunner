@@ -760,7 +760,7 @@ int main(int argc,char **argv) {
   CHECK(!coop_enemies_on(),"disabled scaling became enabled");
   return 0;
  }
- if(argc==2&&(!strcmp(argv[1],"recovery")||!strcmp(argv[1],"long-recovery"))){
+ if(argc==2&&(!strcmp(argv[1],"recovery")||!strcmp(argv[1],"long-recovery")||!strcmp(argv[1],"churn-recovery"))){
   fixture_multiplayer=fixture_server=TRUE;
   variant.game_engine_index=game_engine_slayer;
   self.unit.actor_index=0x30000;self.unit.player_index=NONE;
@@ -772,6 +772,30 @@ int main(int argc,char **argv) {
    players[i].network_player_data.controller_index=1;
   }
   proof.bound=TRUE;proof.account[0]=5;clock_tick=30;
+  if(!strcmp(argv[1],"churn-recovery")){
+   for(int id=1;id<=9;id++){
+    owners[1]+=0x10000;
+    proof.account[0]=id;
+    players[1].statistics.kills[0]=0;
+    slayer_globals.individual_score[1]=slayer_globals.team_score[1]=0;
+    for(int hit=0;hit<id;hit++)unit_credit_survival_kill(&self,owners[1]);
+   }
+   CHECK(survival_credit_count==9,"round history stopped at concurrent seats");
+   players[1].quit_out_of_game=TRUE;
+   survival_credit_update(owners[0],players,FALSE);
+   CHECK(players[0].statistics.kills[0]==9&&!players[1].statistics.kills[0],"late account lost credit");
+   proof.account[0]=1;
+   survival_credit_update(owners[0],players,FALSE);
+   CHECK(players[0].statistics.kills[0]==9,"same body claimed another account");
+   owners[0]+=0x10000;
+   players[0].statistics.kills[0]=0;
+   slayer_globals.individual_score[0]=slayer_globals.team_score[0]=0;
+   survival_credit_update(owners[0],players,FALSE);
+   CHECK(players[0].statistics.kills[0]==1&&slayer_globals.individual_score[0]==1,"first account lost after growth");
+   slayer_engine_initialize_for_new_map();
+   CHECK(!survival_credit_count&&survival_credits==survival_initial&&survival_capacity==2,"round history leaked");
+   return 0;
+  }
   if(!strcmp(argv[1],"long-recovery")){
    players[1].statistics.kills[0]=6;
    slayer_globals.individual_score[1]=slayer_globals.team_score[1]=6;

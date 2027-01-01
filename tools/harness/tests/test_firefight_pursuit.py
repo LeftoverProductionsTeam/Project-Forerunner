@@ -9,7 +9,7 @@ def test_native_survival_credit():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['recovery', 'long-recovery'])
+@pytest.mark.parametrize('case', ['recovery', 'long-recovery', 'churn-recovery'])
 def test_survival_score_recovery(case):
     status, output = run(build('firefight_pursuit', generated()), case)
     assert status == 0, output
