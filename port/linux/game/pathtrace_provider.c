@@ -206,6 +206,7 @@ static struct
 	unsigned long long mesh_generation, history_generation;
 	unsigned long camera_epoch;
 	int started, submitted, warming_reported, sky_available, scene_unlit, native_only;
+	int history_pending;
 } preview;
 
 typedef int (REMIXAPI_CALL *win32_configure_frame)(remixapi_EditorSharedFrameWin32 *);
@@ -2244,7 +2245,10 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	 * both trace modes, regardless of cache name, mode or bake tool. */
 	use_baked = bsp_has_baked_lighting(structure);
 	if (use_baked && !preview.baked_supported)
+	{
+		preview.history_pending = TRUE;
 		return pathtrace_provider_no_sky;
+	}
 	denoise = zombie_outdoors && preview.denoiser_supported;
 	scene_samples = preview.samples_setting;
 	if (preview.default_samples && (use_baked || denoise))
@@ -2284,7 +2288,10 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 			map, bsp, preview.indirect_light ? (use_baked ? 1 : 2) : 0, scene_samples);
 	}
 	if (preview.native_only)
+	{
+		preview.history_pending = TRUE;
 		return pathtrace_provider_no_sky;
+	}
 	preview.last_tick = tick;
 	new_sky = new_scene || sky != preview.sky;
 	if (new_sky && !upload_sky(sky))
@@ -2294,12 +2301,18 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		return pathtrace_provider_error;
 	if (preview.native_only || (!preview.sky_available && !preview.emitter_count && !preview.local_light_count && !preview.baked_sections) ||
 		(preview.baked_scene && !preview.baked_sections))
+	{
+		preview.history_pending = TRUE;
 		return pathtrace_provider_no_sky;
+	}
 
 	temporal.sType = REMIXAPI_STRUCT_TYPE_CAMERA_TEMPORAL_EXT;
 	temporal.worldEpoch = preview.mesh_generation;
-	if (new_sky || rewound || preview.camera_epoch != camera_epoch)
+	/* Native-only frames advance the world without advancing the provider.
+	 * Discard stale history once, even if the same camera and BSP return. */
+	if (preview.history_pending || new_sky || rewound || preview.camera_epoch != camera_epoch)
 	{
+		preview.history_pending = FALSE;
 		preview.camera_epoch = camera_epoch;
 		++preview.history_generation;
 		preview.temporal_readback_frames = 0;

@@ -229,6 +229,60 @@ int main(void) {
 """)
 
 
+def test_traced_history_after_native_fallback(tmp_path):
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    # Exercise the real admission and temporal block with an already loaded BSP.
+    start = provider.index("int pathtrace_provider_draw(")
+    body = provider[provider.index("if (use_baked && !preview.baked_supported)", start):
+                    provider.index("camera_info.sType =", start)]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#define FALSE 0
+#define TRUE 1
+#define NONE -1
+#define platform_log(...) ((void)0)
+#define status(call, message) 1
+#define retire_bsp() ((void)0)
+#define prepare_local_lights() ((void)0)
+#define upload_sky(s) (preview.sky=(s),1)
+#define upload_bsp(s) 1
+enum { pathtrace_provider_no_sky=-1, pathtrace_provider_error=-2, REMIXAPI_STRUCT_TYPE_CAMERA_TEMPORAL_EXT };
+static struct {
+    int baked_supported,denoiser_supported,default_samples,baked_scene,zombie_outdoors,last_tick;
+    int structure,bsp,native_only,scene_unlit,fsr_reported,sky,mesh,sky_available,local_light_count;
+    int emitter_count,baked_sections,camera_epoch,history_generation,mesh_generation,temporal_readback_frames;
+    int history_pending;
+    char map[16],samples_setting[4];
+} preview;
+static int draw(int tick,int use_baked,int camera_epoch) {
+    const char *map="test", *scene_samples;
+    int structure=1,bsp=1,sky=1,zombie_outdoors=0,denoise,rewound,new_scene,new_sky;
+    struct {int sType,worldEpoch,historyResetEpoch;} temporal;
+""" + body + r"""
+    return temporal.historyResetEpoch;
+}
+int main(void) {
+    preview.mesh=preview.local_light_count=1;
+    assert(draw(1,0,0)==1 && draw(2,0,0)==1);
+    preview.temporal_readback_frames=8;
+    preview.local_light_count=0;
+    assert(draw(3,0,0)==-1 && draw(4,0,0)==-1);
+    preview.local_light_count=1;
+    assert(draw(5,0,0)==2 && !preview.temporal_readback_frames);
+    assert(draw(6,0,0)==2);
+    assert(draw(7,1,0)==-1 && draw(8,0,0)==3);
+    preview.native_only=1;
+    assert(draw(9,0,0)==-1);
+    preview.native_only=0;
+    assert(draw(10,0,1)==4 && draw(11,0,1)==4);
+    assert(draw(1,0,1)==5);
+    return 0;
+}
+""")
+
+
 def test_traced_baked_sky_exposure(tmp_path):
     from harness import function
     from test_hud_button_style import run_c
