@@ -1037,9 +1037,42 @@ static void rejoin_given_up(
 	display_error_text_deferred(message, NONE);
 }
 
+/* A prompt, Steam link or repository failure may outlive the reservation.
+ * Only an exact rejoin belongs to the old match. Ordinary LAN and Workshop
+ * selections must not inherit its ticket or its expiry. */
+static boolean transfer_assignment_current(void)
+{
+#ifndef HALO_CONSOLE_NO_GUIDE
+	unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+	if (!browser_screen.connecting_match[0])
+		return TRUE;
+	if (browser_screen.rejoin_pending)
+	{
+		if (strcmp(browser_screen.connecting_invite, browser_screen.rejoin_invite))
+			return TRUE;
+	}
+	else if (!browser_screen.connecting)
+		return TRUE;
+	if (!browser_match_grant(browser_screen.connecting_match, browser_screen.connecting_invite, grant))
+	{
+		browser_screen.connecting = FALSE;
+		browser_screen.rejoin_pending = FALSE;
+		browser_screen.offer_workshop = FALSE;
+		browser_screen.offer = _offer_none;
+		map_download_reset();
+		set_status("Match unavailable. Search again.");
+		return FALSE;
+	}
+	memset(grant, 0, sizeof(grant));
+#endif
+	return TRUE;
+}
+
 static void start_offered_download(
 	void)
 {
+	if (!transfer_assignment_current())
+		return;
 	if (browser_screen.offer_workshop)
 	{
 		csmemset(&browser_screen.offer_progress, 0, sizeof(browser_screen.offer_progress));
@@ -1094,6 +1127,8 @@ static void start_host_download(
 	char const *host = browser_screen.rejoin_pending ? browser_screen.rejoin_host : browser_screen.connecting_invite;
 	char why[160];
 
+	if (!transfer_assignment_current())
+		return;
 	/* (no map from a host without the blacklist in force) */
 	if (!map_download_host_allowed(why, (int)sizeof(why)))
 	{
@@ -2253,22 +2288,8 @@ static void wait_for_host(
 				}
 			}
 			browser_screen.connecting_after_download = FALSE;
-#ifndef HALO_CONSOLE_NO_GUIDE
-			/* A rotation can request another map after the assignment expires.
-			 * Check before offering a transfer, then again at transport handoff. */
-			if (family == _map_family_custom_edition && !present && browser_screen.connecting_match[0])
-			{
-				unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
-				boolean valid = browser_match_grant(browser_screen.connecting_match, browser_screen.connecting_invite, grant);
-				memset(grant, 0, sizeof(grant));
-				if (!valid)
-				{
-					browser_screen.connecting = FALSE;
-					set_status("Match unavailable. Search again.");
-					return;
-				}
-			}
-#endif
+			if (family == _map_family_custom_edition && !present && !transfer_assignment_current())
+				return;
 			if (family == _map_family_custom_edition && !present &&
 				map_archive_stock_name(file) && !map_download_possible(file))
 			{

@@ -335,11 +335,23 @@ def test_reserved_map_rejoin(tmp_path):
 #define csstrncpy strncpy
 static struct {
  int active, offer, offer_cancel_pending;
+ struct { char message[180]; } offer_progress;
+ char offer_workshop_why[64];
  int connecting, connecting_time, connecting_map_checked, rejoin_pending, offer_workshop;
  char connecting_match[33], connecting_invite[65], rejoin_invite[65], rejoin_host[13];
 } browser_screen;
 typedef int boolean;
-enum { _offer_downloading=1 };
+enum { _offer_none, _offer_downloading=1, _offer_failed };
+static int repository,workshop,peer;
+#define csmemset memset
+#define map_download_start(...) (++repository)
+#define map_download_get(...) ((void)0)
+#define workshop_join_start(...) (++workshop)
+#define map_download_host_allowed(...) 1
+#define map_share_player_start(host,...) (assert(!strcmp(host,browser_screen.rejoin_host)),++peer)
+#define rejoin_given_up(...) assert(0)
+static int resets;
+#define map_download_reset() (++resets)
 static int errors, ordinary, reserved, valid;
 static const char original[]="0123456789abcdef0123456789abcdef0123456789ab";
 static int browser_match_grant(const char *id,const char *invite,unsigned char *grant){
@@ -353,7 +365,7 @@ long network_game_client_join_match_host(const char *invite,const unsigned char 
 static long network_game_client_join_invite_host(const char *invite){
  assert(!strcmp(invite,browser_screen.rejoin_host));return ++ordinary;
 }
-""" + function(browser, "browser_screen_match_downloading") + function(browser, "rejoin") + r"""
+""" + function(browser, "transfer_assignment_current") + function(browser, "start_offered_download") + function(browser, "start_host_download") + function(browser, "browser_screen_match_downloading") + function(browser, "rejoin") + r"""
 static void dispatch(void){
  long joined;
 #ifndef HALO_CONSOLE_NO_GUIDE
@@ -389,6 +401,23 @@ int main(void){
  strcpy(browser_screen.connecting_match,"match");
  browser_screen.rejoin_invite[0]=0; rejoin(); dispatch();
  assert(ordinary==2 && reserved==1 && errors==1);
+ /* Expiry while waiting for consent or switching to a host transfer. */
+ strcpy(browser_screen.connecting_match,"match");
+ strcpy(browser_screen.connecting_invite,original);
+ browser_screen.connecting=1;
+ valid=1;start_offered_download();assert(repository==1&&!resets);
+ valid=0;start_offered_download();assert(repository==1&&resets==1&&!browser_screen.connecting);
+ browser_screen.rejoin_pending=1;
+ start_host_download();assert(peer==1&&resets==1); /* ordinary LAN rejoin */
+ strcpy(browser_screen.rejoin_invite,original);
+ browser_screen.offer_workshop=1;browser_screen.offer=_offer_downloading;
+ start_host_download();
+ assert(peer==1&&!browser_screen.rejoin_pending&&!browser_screen.offer_workshop);
+ assert(browser_screen.offer==_offer_none&&resets==2&&errors==3);
+ browser_screen.offer_workshop=1;browser_screen.rejoin_pending=1;
+ start_offered_download();assert(!workshop&&resets==3);
+ browser_screen.offer_workshop=1;
+ start_offered_download();assert(workshop==1&&resets==3); /* unrelated list selection */
  return 0;
 }
 """)
@@ -487,7 +516,8 @@ static struct {
  int connecting_map_checked,connecting_after_download,connecting,active,offer,rejoin_pending;
  unsigned long offer_version,ce_map_time,connecting_time,checked_version;
  char checked_map[128];
- char connecting_match[33],connecting_invite[65];
+ char connecting_match[33],connecting_invite[65],rejoin_invite[65];
+ int offer_workshop;
  const char *offer_file,*offer_display;
 } browser_screen;
 #define network_game_client_invite_host_advertisement(i,a) (*(a)=ad,available)
@@ -531,7 +561,7 @@ static void finished(void){
  browser_screen.offer_file=browser_screen.offer_display="Sneak";
  browser_screen.offer_version=42;
  do {
-""" + done + "\n } while(0);\n}\n" + function(browser, "wait_for_host") + r"""
+""" + done + "\n } while(0);\n}\n" + function(browser, "transfer_assignment_current") + function(browser, "wait_for_host") + r"""
 int main(void){
  finished(); wait_for_host();
  assert(!joins && !offers && browser_screen.connecting);
