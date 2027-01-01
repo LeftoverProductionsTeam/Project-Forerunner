@@ -335,6 +335,7 @@ struct obey_individual_complex_control
 	boolean destination_facing;
 	real_point3d destination_facing_point;
 	boolean destination_radius_valid;
+	boolean destination_surface_recovered; /* per-leg CE fallback, uses alignment padding */
 	real destination_radius;
 	boolean play_action;
 	short action_animation_impulse;

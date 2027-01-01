@@ -1402,6 +1402,7 @@ static void action_obey_command_end(
 			if (complex_control)
 			{
 				complex_control->destination_valid = FALSE;
+				complex_control->destination_surface_recovered = FALSE;
 				complex_control->destination_facing = FALSE;
 			}
 			break;
@@ -1763,7 +1764,8 @@ static boolean action_obey_ground_route(
 	struct obey_individual_complex_control const *command)
 {
 	return actor->input.vehicle_index == NONE && !actor->state.flying &&
-		command->destination_radius_valid && command->destination_surface_index != NONE;
+		(command->destination_radius_valid || command->destination_surface_recovered) &&
+		command->destination_surface_index != NONE;
 }
 
 /* actor_destination_update refreshes the existing raw order on navigation
@@ -1828,10 +1830,14 @@ static boolean action_obey_command_begin(
 				complex_control->destination_keep_moving = command->atom_modifier == _ai_atom_go_to_modifier_keep_moving;
 				complex_control->destination_point = destination_point->position;
 				complex_control->destination_surface_index = destination_point->surface_index;
+				complex_control->destination_surface_recovered = FALSE;
 #ifdef HALO_CUSTOM_EDITION
 				if (complex_control->destination_surface_index == NONE && unit_index == actor->meta.unit_index)
+				{
 					complex_control->destination_surface_index = action_obey_ce_ground_surface(
 						actor, command_list, &destination_point->position);
+					complex_control->destination_surface_recovered = complex_control->destination_surface_index != NONE;
+				}
 #endif
 				result = actor_move_to_point(
 					actor_index,

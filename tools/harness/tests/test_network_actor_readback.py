@@ -12,7 +12,7 @@ TEST = 'port/linux/game/network_test.c'
 CASES = ['motion-period', 'host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
-         'ground-command-surface', 'ground-command-sequence', 'ground-command-passby', 'ground-command-recovery', 'ground-command-arrival', 'ground-command-facing', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
+         'ground-command-default-radius', 'ground-command-surface', 'ground-command-sequence', 'ground-command-passby', 'ground-command-recovery', 'ground-command-arrival', 'ground-command-facing', 'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
          'plane-parked-look', 'plane-parked-rest',
          'scripted-actor-team']
 CONTROLS = {
