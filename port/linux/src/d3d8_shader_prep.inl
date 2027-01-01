@@ -281,13 +281,34 @@ static struct vertex_shader_object *prep_vertex_program(const struct xgpu_progra
 {
 	static unsigned long last;
 	unsigned long index;
+#ifdef HALO_BGFX
+	/* Alternating pipeline recipes defeat the last-hit shortcut. Cache
+	 * only full bgfx scans, where packed declarations are interchangeable.
+	 * Store indices plus one so growth cannot invalidate pointers. */
+	static unsigned long recent[256];
+	unsigned long slot = (unsigned long)recorded->vertex_code & 255;
+#endif
 
 	if (last < prep.object_count && prep_vertex_program_is(prep.objects[last], recorded))
 		return prep.objects[last];
+#ifdef HALO_BGFX
+	if (bg_active() && recent[slot])
+	{
+		index = recent[slot] - 1;
+		if (index < prep.object_count && prep_vertex_program_is(prep.objects[index], recorded))
+		{
+			last = index;
+			return prep.objects[index];
+		}
+	}
+#endif
 	for (index = 0; index < prep.object_count; index++)
 	{
 		if (prep_vertex_program_is(prep.objects[index], recorded))
 		{
+#ifdef HALO_BGFX
+			if (bg_active()) recent[slot] = index + 1;
+#endif
 			last = index;
 			return prep.objects[index];
 		}

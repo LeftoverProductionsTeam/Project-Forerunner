@@ -150,7 +150,8 @@ typedef unsigned int GLuint;
                          (device_source, "vertex_shader_object")):
         code += structure(source, name) + "\n"
     code += r'''
-static struct {struct vertex_shader_object *objects[2]; unsigned long object_count;} prep;
+static struct {struct vertex_shader_object *objects[64]; unsigned long object_count;} prep;
+static unsigned comparisons;
 static BOOL using_bgfx;
 static BOOL bg_active(void) { return using_bgfx; }
 static struct {struct vertex_shader_object *vertex_shader;} device;
@@ -169,7 +170,7 @@ static GLuint vertex_shader_make(struct vertex_shader_object *program, BOOL imme
     return 93;
 }
 '''
-    code += function(prep_source, "prep_vertex_program_is") + "\n"
+    code += function(prep_source, "prep_vertex_program_is").replace("{", "{ comparisons++;", 1) + "\n"
     code += function(prep_source, "prep_vertex_program") + "\n"
     code += selection + r'''
 int main(int argc, char **argv)
@@ -204,6 +205,26 @@ int main(int argc, char **argv)
         assert(prep_vertex_program(&key) == &program);
         key.vertex_code ^= 1ULL << 32;
         assert(!prep_vertex_program(&key));
+        {
+            static struct vertex_shader_object programs[64];
+            unsigned i;
+            for (i = 0; i < 64; ++i) {
+                programs[i].code_hash = 256 + i;
+                prep.objects[i] = &programs[i];
+            }
+            prep.object_count = 64;
+            for (i = 0; i < 128; ++i) {
+                if (i == 64) comparisons = 0;
+                key.vertex_code = 256 + i % 64;
+                assert(prep_vertex_program(&key) == &programs[i % 64]);
+            }
+            assert(comparisons <= 128);
+            key.vertex_code = 256 + 42 + (1ULL << 32);
+            assert(!prep_vertex_program(&key));
+            prep.object_count = 2;
+            key.vertex_code = 256 + 42;
+            assert(!prep_vertex_program(&key));
+        }
         return 0;
     }
     device.vertex_shader = !strcmp(argv[1], "fixed") ? NULL : &declaration;
