@@ -551,8 +551,10 @@ static boolean actor_state_apply(
 		unit_port_resurrect(state->unit_index);
 	}
 	actor = client_actor_for(state->unit_index);
+	/* A full control table prevents prediction, not authoritative state
+	 * correction. Leave live controls intact and apply this snapshot. */
 	if (!actor)
-		return TRUE;
+		goto apply_unit_state;
 
 	/* the control, applied every tick until the next entry */
 	actor->received_time = now;
@@ -593,6 +595,7 @@ static boolean actor_state_apply(
 		actor->user_animation_number = state->user_animation_number;
 	}
 
+apply_unit_state:
 	/* the state: seat, shields and health, camouflage, running blindly, and
 	position (a unit in a vehicle goes where the vehicle goes) */
 	unit = unit_get(state->unit_index);

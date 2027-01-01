@@ -23,10 +23,10 @@ enum { _actor_action_melee = 100, _actor_action_leap };
 
 struct fake_unit
 {
-	struct { short type; unsigned long flags; unsigned long damage_flags; boolean kept_active; } object;
+	struct { short type; long parent_object_index; unsigned long flags; unsigned long damage_flags; boolean kept_active; } object;
 	struct
 	{
-		long player_index;
+		long player_index, parent_seat_index;
 		long driver_object_index;
 		boolean actively_controlled;
 		boolean possessed;
@@ -84,6 +84,18 @@ static short host_actor_count;
 static byte host_event_number;
 static struct client_actor client_actors[MAXIMUM_NETWORK_ACTORS];
 static short client_actor_count;
+enum { _distributed_actor_rides_bit, _distributed_actor_shield_depleted_bit,
+	_distributed_actor_shield_charging_bit, _distributed_actor_shield_over_charging_bit };
+struct incoming { long unit_index, flags, vehicle_index, seat_index; real body_vitality, shield_vitality; };
+static struct vitality { int shield_depleted, shield_charging, shield_over_charging; real body_vitality, shield_vitality; } health[256];
+#define damage_get_network_state(i,d) (*(d) = health[i])
+#define damage_set_network_state(i,d) (health[i] = *(d))
+#define distributed_vitality_unpack(x) (x)
+static void network_objects_set_seat(long i, long vehicle, long seat) {
+	units[i].object.parent_object_index = vehicle;
+	units[i].unit.parent_seat_index = seat;
+}
+static void unit_exit_seat_end_without_placement(long i) { network_objects_set_seat(i, NONE, NONE); }
 #include "drive.inc"
 
 enum { VEHICLE = 1, BIPED = 2, DRIVER = 3 };
@@ -152,6 +164,20 @@ int main(int argc, char **argv)
 		for (i = 0; i < 254; i++) network_actors_note_speech(DRIVER, i);
 		network_actors_note_user_animation(BIPED, 5, 7, TRUE);
 		CHECK(actor->user_animation_number && actor->user_animation_number != previous, "new animation suppressed");
+		return 0;
+	}
+	CASE("state-capacity")
+	{
+		reset();
+		for (int i = 0; i < MAXIMUM_NETWORK_ACTORS; ++i) received(100+i, 0.25f);
+		struct incoming state = { DRIVER, FLAG(_distributed_actor_rides_bit), VEHICLE, 1, .58f, .2f };
+		CHECK(apply_at_capacity(&state) && health[DRIVER].body_vitality == .58f &&
+			units[DRIVER].object.parent_object_index == VEHICLE, "full controls lost damage or boarding");
+		state.flags = 0;
+		state.shield_vitality = .8f;
+		CHECK(apply_at_capacity(&state) && health[DRIVER].shield_vitality == .8f &&
+			units[DRIVER].object.parent_object_index == NONE, "full controls lost recovery or dismount");
+		CHECK(!client_actor_for(DRIVER), "displaced live control");
 		return 0;
 	}
 	CASE("replacement-capacity")

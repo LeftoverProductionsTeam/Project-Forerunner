@@ -19,6 +19,21 @@ def generated(fault=None):
         'next_event_number', 'host_actor_for', 'client_actor_for', 'note_action',
         'actor_control_flags_for_send', 'actor_receive_control_flags',
         'network_actors_note_speech', 'network_actors_note_user_animation', 'network_actors_client_bsp_changed'))
+    # Exercise validated snapshots when all control entries are live.
+    # Omit animation decoding, which requires an available control slot.
+    apply = function(source, 'actor_state_apply')
+    drive += """
+static boolean apply_at_capacity(struct incoming *state) {
+    struct client_actor *actor;
+    struct fake_unit *unit;
+    struct vitality damage;
+    boolean left_seat = FALSE;
+""" + apply[apply.index('actor = client_actor_for('):apply.index('/* the control,')] + """
+    return FALSE;
+""" + apply[apply.index('apply_unit_state:'):apply.index('SET_FLAG(unit->unit.flags, _unit_active_camouflaged_bit')] + """
+    return left_seat || TEST_FLAG(state->flags, _distributed_actor_rides_bit);
+}
+"""
     if fault == 'vehicles-skipped':
         # (as before: a vehicle neither marked nor driven)
         drive = mutated(drive, '\t\tif (!actor->driven)\n',
@@ -57,7 +72,7 @@ def generated(fault=None):
             ('drive.inc', drive))
 
 
-@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'handoff-capacity', 'event-wrap',
+@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'replacement-capacity', 'state-capacity', 'handoff-capacity', 'event-wrap',
                                   'throw-host', 'throw', 'throw-late', 'throw-busy', 'throw-handoff'])
 def test_case(case):
     status, output = run(build('coop_actor_vehicles', generated()), case)
