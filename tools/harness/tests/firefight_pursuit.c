@@ -83,7 +83,7 @@ static struct {
  long respawn_players[2];
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  short initial_enemies,wave_growth;
- short team,leader,leader_every,mix,source_count;
+ short team,leader,leader_every,mix,source_count,origin_mode,retry_origin;
  struct firefight_source sources[4];
  boolean require_airlift;
  boolean spawn_blocked;
@@ -866,6 +866,40 @@ int main(int argc,char **argv) {
   firefight.killed[1]=TRUE;firefight_update();CHECK(firefight.phase==3,"final clear");
   clock_tick=firefight.deadline;firefight_update();CHECK(firefight.victory&&firefight.phase==4,"victory");
   clock_tick=firefight.deadline;firefight_update();firefight_update();CHECK(coop_ends==1,"repeat finish");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"mixed-flood-retry")){
+  real_point3d origin={0};
+  real facing=0;
+  long tag=NONE;
+  short team=NONE;
+  firefight.sources[3].variant=37;
+  firefight.sources[1].variant=19;
+  firefight.sources[1].origin.x=22;
+  firefight.sources[1].facing=2;
+  firefight.mix=1;firefight.origin_mode=1;firefight.source_count=4;
+  firefight.sources[0].team=_game_team_covenant;
+  firefight.sources[1].team=firefight.sources[3].team=_game_team_flood;
+  firefight.sources[2].team=_game_team_human;
+  firefight.queued=2;firefight.dispatched=3;firefight.active_limit=1;block_spawn=TRUE;
+  CHECK(firefight_dispatch(0,0)&&firefight.retry_origin==2&&firefight.queued==2,
+        "blocked Flood failed to wrap past transport origin");
+  firefight_apply_source(firefight_spawn_pick(firefight.dispatched,firefight.wave),&tag,&team,&origin,&facing);
+  CHECK(tag==37&&team==_game_team_flood&&origin.x==22&&facing==2,"wrong retry actor or transform");
+  CHECK(firefight_dispatch(29,0)&&firefight.retry_origin==2,"retry before cooldown");
+  CHECK(firefight_dispatch(30,0)&&!firefight.retry_origin&&firefight.dispatched==3,"lost original source");
+  CHECK(firefight_dispatch(60,0)&&firefight.retry_origin==2,"alternate source skipped");
+  block_spawn=FALSE;
+  CHECK(firefight_dispatch(90,0)&&!firefight.retry_origin&&firefight.units[0]==103&&firefight.queued==1,
+        "retry changed enemy identity or quota");
+  CHECK(!firefight_next_origin(2)&&!firefight_next_origin(0),"transport retry moved");
+  firefight_apply_source(3,&tag,&team,&origin,&facing);
+  CHECK(tag==37&&origin.x==0&&facing==0,"retry leaked into next spawn");
+  firefight.sources[3].team=_game_team_human;
+  CHECK(!firefight_next_origin(1),"lone Flood moved to transport");
+  firefight.sources[3].team=_game_team_flood;
+  firefight.origin_mode=2;
+  CHECK(!firefight_next_origin(1),"fixed far origin moved");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"flood-retry")){

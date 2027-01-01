@@ -254,7 +254,7 @@ static struct
 	short active_limit, spawn_interval, points_per_kill;
 	short mix, origin_mode, leader_every, source_count, leader;
 	struct firefight_source sources[FIREFIGHT_MAX_TRACKED_ENEMIES];
-	short queued, dispatched;
+	short queued, dispatched, retry_origin;
 	boolean spawn_blocked;
 	struct firefight_drop drop[2];
 	long next_spawn;
@@ -955,6 +955,35 @@ static short firefight_spawn_pick(short number, long wave)
 	return firefight.mix && firefight.source_count ? number % firefight.source_count : NONE;
 }
 
+/* Retry only the location of the queued actor. Other factions' origins
+ * may be boarding points, and explicit encounter starts have their own cursor.
+ * Zero selects the normal origin. Each retry still runs native placement and
+ * the full player exclusion checks before and after biped correction. */
+static short firefight_next_origin(short pick)
+{
+	short step;
+	if (firefight.origin_mode != 1 || !VALID_INDEX(pick, firefight.source_count) ||
+		firefight.sources[pick].team != _game_team_flood) return 0;
+	for (step = firefight.retry_origin + 1; step < firefight.source_count; ++step)
+		if (firefight.sources[(pick + step) % firefight.source_count].team == _game_team_flood)
+			return step;
+	return 0;
+}
+
+static void firefight_apply_source(short pick, long *tag, short *team, real_point3d *origin, real *facing)
+{
+	struct firefight_source const *source = &firefight.sources[pick];
+	*tag = source->variant;
+	*team = source->team;
+	if (firefight.origin_mode == 1)
+	{
+		if (firefight.retry_origin && *team == _game_team_flood)
+			source = &firefight.sources[(pick + firefight.retry_origin) % firefight.source_count];
+		*origin = source->origin;
+		*facing = source->facing;
+	}
+}
+
 static short firefight_missing_flight(void)
 {
 	/* Population never shrinks. Check all reachable positions once, plus
@@ -1435,16 +1464,7 @@ static long firefight_spawn(short number)
 	boolean swarm;
 
 	if (pick != NONE)
-	{
-		struct firefight_source const *source = &firefight.sources[pick];
-		tag = source->variant;
-		team = source->team;
-		if (firefight.origin_mode == 1)
-		{
-			origin = source->origin;
-			facing = source->facing;
-		}
-	}
+		firefight_apply_source(pick, &tag, &team, &origin, &facing);
 	variant = actor_variant_definition_get(tag);
 	real_point3d players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 	short count = team == _game_team_flood ? firefight_player_positions(players) : 0;
@@ -1735,6 +1755,8 @@ static boolean firefight_dispatch(long now, short active)
 			 * changes a mixed roster or a transport waiting for a seat. */
 			if (firefight.team == _game_team_flood && firefight.spawn_encounter[0])
 				firefight_authored_origin(NULL);
+			else
+				firefight.retry_origin = firefight_next_origin(firefight_spawn_pick(firefight.dispatched, firefight.wave));
 			firefight.next_spawn = now + TICKS_PER_SECOND;
 			return TRUE;
 		}
@@ -1757,6 +1779,7 @@ static boolean firefight_dispatch(long now, short active)
 			firefight_notice("Firefight: spawn failed; encounter aborted");
 			return FALSE;
 		}
+		firefight.retry_origin = 0;
 		firefight.units[slot] = unit;
 		firefight.killed[slot] = FALSE;
 		firefight.last_damage_player[slot] = NONE;
@@ -1901,6 +1924,7 @@ static void firefight_update(void)
 		firefight.unit_count = 0;
 		firefight.queued = count;
 		firefight.dispatched = 0;
+		firefight.retry_origin = 0;
 		firefight.next_spawn = now;
 		if (!firefight_dispatch(now, 0)) return;
 		firefight.phase = 2;
