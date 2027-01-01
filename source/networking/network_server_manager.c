@@ -1976,9 +1976,9 @@ static void network_game_server_port_cooperative_apply(
 		NUMBEROF(variant.human_readable_game_description) - 1);
 	main_set_difficulty(difficulty);
 #ifndef HALO_XBOX_CONSOLE
-	/* Set the co-op default on mission admission only. Subsequent
-	 * difficulty changes and Continue must advertise the host's limit. */
-	if (server && server->state == _network_game_server_state_pregame)
+	/* Only interactive setup needs the default. A delayed MCC admission
+	 * can finish after the dedicated director applied server.max_players. */
+	if (server && server->state == _network_game_server_state_pregame && !halo_server_mode())
 		server->game.maximum_players = MIN(16, MAXIMUM_HOSTED_PLAYER_COUNT);
 #endif
 	network_game_server_port_set_cooperative(server, difficulty);

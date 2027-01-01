@@ -57,6 +57,8 @@ static void main_set_difficulty(short difficulty) { menu_difficulty = difficulty
 #define MAXIMUM_HOSTED_PLAYER_COUNT 128
 #define MIN(a,b) ((a)<(b)?(a):(b))
 static short advertised_limit;
+static boolean dedicated;
+static boolean halo_server_mode(void) { return dedicated; }
 static boolean network_game_server_send_game_data_pregame(struct network_game_server *server)
 {
     advertised_limit = server->game.maximum_players;
@@ -170,6 +172,18 @@ int main(void)
 	CHECK(network_game_server_port_change_cooperative_level(&the_server, "mcc_maps\\123\\a10", 2));
 	CHECK(!strcmp(the_server.game.map.name, "bloodgulch") && held == 2);
 	CHECK(cooperative_difficulty == NONE && variants == 0);
+	/* A dedicated lobby applies its configured cap while admission waits.
+	   The delayed callback must send that cap, not the menu default. */
+	dedicated = TRUE;
+	the_server.game.maximum_players = 6;
+	check_waits = 0;
+	waiting = NULL;
+	CHECK(network_game_server_port_change_cooperative_level(&the_server, "mcc_maps\\123\\a10", held));
+	CHECK(cooperative_difficulty == 2 && advertised_limit == 6 && the_server.game.maximum_players == 6);
+	the_server.game.maximum_players = 24;
+	CHECK(network_game_server_port_change_cooperative_level(&the_server, "b30", 1));
+	CHECK(cooperative_difficulty == 1 && advertised_limit == 24 && the_server.game.maximum_players == 24);
+	dedicated = FALSE;
 	/* Even a map that needs confirmation waits for admission first. */
 	reset();
 	would_drop = 1;
@@ -216,6 +230,12 @@ def test_negative_control(tmp_path):
     functions = mutated(functions, "\tif (network_game_server_mcc_asking)\n\t\treturn TRUE;\n", "")
     result = compile_and_run(tmp_path, functions)
     assert result.returncode != 0
+
+
+def test_dedicated_limit_negative_control(tmp_path):
+    functions = "\n".join(function(SOURCE, name) for name in FUNCTIONS)
+    result = compile_and_run(tmp_path, mutated(functions, " && !halo_server_mode()", ""))
+    assert result.returncode != 0 and "advertised_limit == 6" in result.stderr + result.stdout
 
 
 def test_negative_control_package_check(tmp_path):

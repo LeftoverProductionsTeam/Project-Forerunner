@@ -648,9 +648,8 @@ static boolean server_apply_entry(
 			return FALSE;
 		}
 		/* (and as the player's Server Setup gives a co-op game: its friendly
-		fire, player collisions and ally friendly fire from config.toml,
-		which a dedicated server had never applied; and server.max_players
-		again, which choosing the level holds to the co-op default of 16) */
+		fire, player collisions and ally friendly fire from config.toml.
+		Refresh the configured limit even if package admission is pending.) */
 		ui_widget_port_cooperative_settings_apply();
 		server_apply_game_settings();
 	}
