@@ -3261,6 +3261,7 @@ def test_current_objective_for_newly_loaded_coop_machine(tmp_path):
     source = (ROOT / "port/linux/game/network_coop.c").read_text()
     actual = "\n".join(function(source, name) for name in (
         "network_coop_note_hud", "network_coop_objective_ready"))
+    setter = function((ROOT / "source/interface/hud_messaging.c").read_text(), "scripted_hud_set_objective")
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <stddef.h>
@@ -3285,11 +3286,38 @@ static struct distributed_coop_event *event_new(byte kind){
  return &events[coop_events.count++];
 }
 ''' + actual + r'''
+struct scenario {struct {long index;} hud_messages;} scenario;
+struct hud_state_message_definition { short element_count, element_start_index; };
+struct hud_state_message_element { short type; };
+struct hud_message_text_definition {
+ struct {int count;struct hud_state_message_definition data[4];} messages;
+ struct {int count;struct hud_state_message_element data[2];} elements;
+} bank={{4,{{1,0},{1,1},{1,2},{0,-1}}},{2,{{0},{1}}}};
+struct hud_color_definition {struct {struct {int up_ticks,fade_ticks;} objective;} custom;};
+static struct {struct {struct hud_color_definition objective_color;} messaging;} globals;
+static struct {struct {void *message;int uptime;} objective;} display;
+#define hud_globals (&globals)
+#define hud_messaging_globals (&display)
+static struct scenario *global_scenario_get(void){return &scenario;}
+#define HUD_MESSAGE_TEXT_DEFINITION_GET(i) (&bank)
+#define _hud_message_type_text 0
+#define TAG_BLOCK_GET_ELEMENT(b,i,t) (assert((i)>=0&&(i)<(b)->count),&(b)->data[i])
+''' + setter + r'''
 int main(void){
  network_coop_objective_ready(1);
  assert(!coop_events.count);
  full=1;
- network_coop_note_hud(_coop_hud_objective,0);
+ scripted_hud_set_objective(0);
+ full=0;
+ scripted_hud_set_objective(-1);
+ scripted_hud_set_objective(4);
+ scripted_hud_set_objective(1);
+ scripted_hud_set_objective(2);
+ scripted_hud_set_objective(3);
+ scenario.hud_messages.index=NONE;
+ scripted_hud_set_objective(0);
+ assert(display.objective.message==&bank.messages.data[0]&&!coop_events.count);
+ full=1;
  network_coop_objective_ready(1);
  assert(host_hud_state.objective==0 && !coop_events.count);
  assert(host_resend.objective_pending && host_resend.objective_waiting[1]);

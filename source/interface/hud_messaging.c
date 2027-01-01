@@ -990,24 +990,28 @@ void scripted_hud_set_objective(
 {
 	struct scenario *scenario = global_scenario_get();
 
-	network_coop_note_hud(_coop_hud_objective, message_index);
 	if (scenario->hud_messages.index != NONE)
 	{
 		struct hud_message_text_definition *hud_messages =
 			HUD_MESSAGE_TEXT_DEFINITION_GET(scenario->hud_messages.index);
-		struct hud_state_message_definition *message = TAG_BLOCK_GET_ELEMENT(
-			&hud_messages->messages,
-			message_index,
-			struct hud_state_message_definition);
-		struct hud_state_message_element *element = TAG_BLOCK_GET_ELEMENT(
-			&hud_messages->elements,
-			message->element_start_index,
-			struct hud_state_message_element);
+		struct hud_state_message_definition *message;
+		struct hud_state_message_element *element;
 
-		if (message->element_count == 1 && element->type == _hud_message_type_text)
+		/* Only a displayable objective may replace the checkpoint and
+		 * late-join copy. Validate both indices before tag access. */
+		if (message_index < 0 || message_index >= hud_messages->messages.count)
+			return;
+		message = TAG_BLOCK_GET_ELEMENT(&hud_messages->messages, message_index, struct hud_state_message_definition);
+		if (message->element_count != 1 || message->element_start_index < 0 ||
+			message->element_start_index >= hud_messages->elements.count)
+			return;
+		element = TAG_BLOCK_GET_ELEMENT(&hud_messages->elements, message->element_start_index, struct hud_state_message_element);
+
+		if (element->type == _hud_message_type_text)
 		{
 			struct hud_color_definition *objective_color = &hud_globals->messaging.objective_color;
 
+			network_coop_note_hud(_coop_hud_objective, message_index);
 			hud_messaging_globals->objective.message = message;
 			hud_messaging_globals->objective.uptime =
 				objective_color->custom.objective.up_ticks +
