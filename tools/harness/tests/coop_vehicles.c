@@ -41,7 +41,7 @@ struct test_object {
  real_vector3d forward,up,translational_velocity,angular_velocity; float bounding_sphere_radius; short variant_number;
  float base_change_colors[12];short name_index,type,owner_team_index;real scale;byte region_permutations[16];
  struct location location;} object;
- struct {unsigned long flags; long driver_object_index,gunner_object_index,player_index;word campaign_extra_marker;} unit;
+ struct {unsigned long flags; long driver_object_index,gunner_object_index,player_index;word campaign_extra_marker;short parent_seat_index;} unit;
  struct {byte airborne_ticks;} vehicle;
  struct {unsigned long flags;long last_owned_time;} item;
 };
@@ -332,6 +332,7 @@ static boolean encounter_retry_extra(long e,short s,short n){
  CHECK(e==0x10003&&s==1&&n==1+waiting_attempts%2,"queue order");waiting_attempts++;return waiting_ready;
 }
 static struct {long encounter_index;} coop_spread;
+static struct unit_datum *unit_get(long index);
 #include "rider_release.inc"
 
 static long reset(void) {
@@ -494,6 +495,27 @@ static void rider_release(char const *name) {
  coop_enemies.rider_count=2;
  for(i=0;i<2;i++) {coop_enemies.riders[i].vehicle_index=ship;coop_enemies.riders[i].encounter_index=0x10003;
   coop_enemies.riders[i].squad_index=1;coop_enemies.riders[i].variant_definition_index=5+i;}
+ if(!strcmp(name,"riders-reboard")) {
+  long buf[RIDER_PROFILE_WORDS],len;
+  struct coop_riding_vehicle *v=&coop_enemies.vehicles[0];
+  long rider=v->seated_unit_indices[0];
+  connection=2;coop_enemies_set_battles(2);
+  get(rider)->object.parent_object_index=ship;
+  get(rider)->unit.parent_seat_index=3;
+  coop_enemies_rider_seated(ship,rider);
+  CHECK(v->seated_count==1&&v->seat_indices[0]==3,"reboard duplicated passenger or kept old seat");
+  other=make(3,0);get(other)->object.parent_object_index=ship;
+  get(other)->unit.parent_seat_index=4;
+  coop_enemies_rider_seated(ship,other);
+  CHECK(v->seated_count==2,"lost second passenger");
+  coop_enemies_checkpoint_saved();
+  len=coop_enemies_profile_write(buf,sizeof(buf),now);
+  CHECK(len>0&&coop_enemies_profile_read(buf,len,now,TRUE)==len,"reboard save failed");
+  coop_enemies_restore_riders(NONE);
+  CHECK(v->seated_count==2&&v->seated_unit_indices[0]==rider&&v->seat_indices[0]==3&&
+        v->seated_unit_indices[1]==other&&v->seat_indices[1]==4,"wrong resumed seating");
+  return;
+ }
  if(!strcmp(name,"riders-waiting")) {
   const int limit=MAXIMUM_ACTORS-COOP_ENEMIES_LEVEL_ACTORS;
   long buf[RIDER_PROFILE_WORDS],len;
@@ -737,7 +759,6 @@ static void object_claim_scenario_name(long object,short name)
  if (get(object)&&name!=NONE&&object_index_from_name_index(name)==NONE)
   get(object)->object.name_index=name;
 }
-static struct unit_datum *unit_get(long index);
 static real distance_squared3d(real_point3d const *p,real_point3d const *q)
 {
  real dx=p->x-q->x,dy=p->y-q->y,dz=p->z-q->z;

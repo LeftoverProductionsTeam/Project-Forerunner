@@ -3334,7 +3334,10 @@ void coop_enemies_rider_seated(
 			struct object_datum *seated = object_try_and_get_and_verify_type(vehicle->seated_unit_indices[index],
 				_object_mask_unit);
 
-			if (seated && seated->object.parent_object_index == vehicle_index)
+			/* A passenger can reboard before the old roster is pruned.
+			 * Append it just once below with its current seat. */
+			if (vehicle->seated_unit_indices[index] != unit_index &&
+				seated && seated->object.parent_object_index == vehicle_index)
 			{
 				vehicle->seated_unit_indices[kept] = vehicle->seated_unit_indices[index];
 				vehicle->seat_indices[kept++] = vehicle->seat_indices[index];

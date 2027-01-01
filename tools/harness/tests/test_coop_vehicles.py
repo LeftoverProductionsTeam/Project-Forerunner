@@ -20,7 +20,7 @@ def generated(fault=None):
         'coop_enemies_copy_riders', 'coop_enemies_queue_write', 'coop_enemies_profile_write', 'coop_rider_handle_valid',
         'coop_enemies_profile_read', 'coop_enemies_checkpoint_saved', 'coop_enemies_restore_riders',
         'coop_enemies_local_checkpoint', 'coop_enemies_wait_for_bsp', 'coop_enemies_place_waiting',
-        'coop_enemies_forget_vehicle', 'coop_enemies_riders_getting_out', 'coop_enemies_update'))
+        'coop_enemies_riding_vehicle', 'coop_enemies_rider_seated', 'coop_enemies_forget_vehicle', 'coop_enemies_riders_getting_out', 'coop_enemies_update'))
     network = read('port/linux/game/network_objects.c')
     end = network.index('} objects_client_unsteered_path[MAXIMUM_TRACKED_OBJECTS];')
     start = network.rindex('static struct', 0, end)
@@ -194,7 +194,7 @@ def test_forge_place(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['retry', 'seated', 'destroyed', 'authority', 'recycled', 'checkpoint', 'discard', 'profile', 'capacity', 'local', 'scaling', 'waiting'])
+@pytest.mark.parametrize('case', ['retry', 'seated', 'destroyed', 'authority', 'recycled', 'checkpoint', 'discard', 'profile', 'capacity', 'local', 'scaling', 'waiting', 'reboard'])
 def test_dropship_rider_release(case):
     status, output = run(build('coop_vehicles', generated()), 'riders-' + case)
     assert status == 0, output
