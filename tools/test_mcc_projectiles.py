@@ -329,7 +329,24 @@ int main(void) {
     assert(strstr(lines[0],"surface=3 material=5 resolved=7 response=1 effect=00000009 sign"));
     assert(!strcmp(lines[1],"network test: scenery-partition 301 00012345 projectile=00000008 node=2 bsp=0 surface=3 material_index=1"));
     assert(strstr(lines[3],"node=4 bsp=1 surface=3 material_index=2"));
+    puts(lines[0]);puts(lines[1]);puts(lines[2]);puts(lines[3]);
     return 0;
 }
 ''')
-    subprocess.run([str(compile_tool(tmp_path, [source]))], check=True)
+    from item_sync_check import scenery_impacts
+    lines = subprocess.check_output([str(compile_tool(tmp_path, [source]))], text=True).splitlines()
+    partitions = [{"node": 2, "partition": 0, "materials": [5]*4},
+                  {"node": 4, "partition": 1, "materials": [5]*4}]
+    hits = scenery_impacts(lines, "sign", partitions)
+    assert [(h["node"], h["partition"], h["material_index"]) for h in hits] == [(2, 0, 1), (4, 1, 2)]
+    assert hits[0]["material"] == 5 and hits[0]["resolved"] == 7 and hits[0]["response"] == 1
+    partitions[1]["materials"][3] = 31
+    with pytest.raises(ValueError, match="mismatch"):
+        scenery_impacts(lines, "sign", partitions)
+    lines[2] = lines[2].replace("material=5", "material=31")
+    assert scenery_impacts(lines, "sign", partitions)[1]["material"] == 31
+    for broken in (lines[:2], lines[:-1], lines[::-1], lines + lines[:1],
+                   [lines[0], lines[1].replace("301 ", "302 "), *lines[2:]],
+                   [lines[0], lines[1].replace("00000008", "00000009"), *lines[2:]]):
+        with pytest.raises(ValueError):
+            scenery_impacts(broken, "sign", partitions)

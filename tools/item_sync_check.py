@@ -31,6 +31,8 @@ from where the host has it (held items: held by another unit). Linux only
 (the loopback addresses past 127.0.0.1).
 """
 import argparse
+import json
+import math
 import os
 import re
 import shutil
@@ -340,6 +342,54 @@ def map_spawns(path, gametype=None):
     return rows
 
 
+def scenery_impacts(lines, tag, partitions):
+    """Compare a single process's impacts with Spark physics.compiledSurfaceMaterials."""
+    faces = {}
+    for row in partitions:
+        key = row["node"], row["partition"]
+        values = row["materials"]
+        if (key in faces or any(type(v) is not int or v < 0 for v in key)
+                or not isinstance(values, list) or any(type(v) is not int or v < 0 for v in values)):
+            raise ValueError("Invalid or duplicate collision partition")
+        faces[key] = values
+    missing = {v for values in faces.values() for v in values}
+    if not missing:
+        raise ValueError("No compiled collision materials")
+    identity = r"(\d+) ([\da-fA-F]{8}) projectile=([\da-fA-F]{8}) "
+    impact = re.compile("impact " + identity + r"point=(\S+) surface=(\d+) material=(\d+) "
+                        r"resolved=(-?\d+) response=([0-4]) effect=([\da-fA-F]{8}) (.+)")
+    partition = re.compile("partition " + identity + r"node=(\d+) bsp=(\d+) surface=(\d+) material_index=(-?\d+)")
+    pending = None
+    hits = []
+    for line in lines:
+        _, prefix, text = line.partition("network test: scenery-")
+        if not prefix or not text.startswith(("impact ", "partition ")):
+            continue
+        if pending is None:
+            pending = impact.fullmatch(text.rstrip())
+            if not pending or pending[10] != tag or "ffffffff" in (pending[2].lower(), pending[3].lower()):
+                raise ValueError("Missing or unexpected scenery impact")
+            continue
+        part = partition.fullmatch(text.rstrip())
+        if not part or part.groups()[:3] != pending.groups()[:3] or part[6] != pending[5]:
+            raise ValueError("Unmatched scenery impact partition")
+        key = int(part[4]), int(part[5])
+        surface, material = int(part[6]), int(pending[6])
+        if key not in faces or surface >= len(faces[key]) or faces[key][surface] != material:
+            raise ValueError(f"Compiled material mismatch at {key} surface {surface}")
+        point = [float(v) for v in pending[4].split(",")]
+        if len(point) != 3 or not all(math.isfinite(v) for v in point):
+            raise ValueError("Invalid scenery impact point")
+        hits.append(dict(tick=int(part[1]), node=key[0], partition=key[1], surface=surface,
+                         point=point, material=material, material_index=int(part[7]), resolved=int(pending[7]),
+                         response=int(pending[8]), effect=pending[9]))
+        missing.discard(material)
+        pending = None
+    if pending or missing:
+        raise ValueError(f"Incomplete impact pairs or unhit materials {sorted(missing)}")
+    return hits
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -359,7 +409,18 @@ def main():
     spawns = sub.add_parser("spawns")
     spawns.add_argument("map")
     spawns.add_argument("gametype", nargs="?")
+    impacts = sub.add_parser("impacts", help="Check one native log against Spark compiledSurfaceMaterials")
+    impacts.add_argument("log")
+    impacts.add_argument("tag")
+    impacts.add_argument("partitions", type=json.loads, help="JSON array from the matching compiled scenery report")
     args = parser.parse_args()
+    if args.command == "impacts":
+        try:
+            with open(args.log, encoding="utf-8", errors="replace") as log:
+                print(json.dumps(scenery_impacts(log, args.tag, args.partitions), allow_nan=False))
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            parser.error(str(exc))
+        return 0
     if args.command == "run":
         if args.mode == "dedicated" and not args.server:
             parser.error("--server for a dedicated server's run")

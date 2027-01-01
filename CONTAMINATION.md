@@ -85,6 +85,14 @@ material types. Preserve NONE values as unavailable. The native fixture
 distinguished equal surface numbers on different partitions. Real impacts
 remain pending.
 
+Run `python tools/item_sync_check.py impacts LOG TAG PARTITIONS` separately
+for each process. Pass the exact native scenery tag and the matching Spark
+report's `physics.compiledSurfaceMaterials` JSON array. For C-001 the compiled
+groups are 6 and 31. The check requires both and compares the original
+material before damage resolution. Verify the cache identity separately.
+The native logger fixture passed, including rejected mismatched pairs.
+This does not establish live response or rendered effect fidelity.
+
 The Win64 object compiled and native simulated rays passed target, occluded,
 clear, full collision stack and mismatched path cases. Peak job commit
 59.3 MiB. No runtime installation or converted-map acceptance claimed.
