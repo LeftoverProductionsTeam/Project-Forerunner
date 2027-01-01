@@ -727,11 +727,11 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, ce_simul
     if multiple:
         # Distinct save folders with identical player data. The remembered
         # directory, never display-name matching or list order, owns Continue.
-        other = solo.parent.with_name("000000000001")
-        other.mkdir()
+        other_profile = solo.parent.with_name("000000000001")
+        other_profile.mkdir()
         for name in ("SaveMeta.xbx", "blam.sav", "savegame.bin"):
-            shutil.copyfile(solo.parent / name, other / name)
-        untouched = {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other.iterdir()}
+            shutil.copyfile(solo.parent / name, other_profile / name)
+        untouched = {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other_profile.iterdir()}
     solo_hash = hashlib.sha256(solo.read_bytes()).hexdigest()
     frames = root / "guest-frames"
     frames.mkdir()
@@ -1047,9 +1047,9 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, ce_simul
             catalog = (host["saves"] / "z/saved/hdmu.map").read_bytes()
             rows = [catalog[i:i+256].split(b"\0", 1)[0].lower().rstrip(b"\\")
                     for i in range(0, len(catalog), 0x206)]
-            for directory in (other, solo.parent):
+            for directory in (other_profile, solo.parent):
                 assert b"u:\\udata\\" + directory.name.lower().encode() + b"\\blam.sav" in rows, rows[:5]
-            assert {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other.iterdir()} == untouched
+            assert {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other_profile.iterdir()} == untouched
         samples, timeline = [], []
         for log in logs:
             ticks, _, errors = net.parse_log(log)
@@ -1527,6 +1527,7 @@ def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=Fa
 def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
 
+    FORERUNNER_TEST_COOP_PROFILES=1 also checks duplicate player names with FORERUNNER_TEST_COOP_CE.
     FORERUNNER_TEST_CE_SIMULATION=1 with FORERUNNER_TEST_COOP_CE tests restart without visual credit.
     FORERUNNER_TEST_COOP_HANDOFF=c20 checks the Index extraction, both profiles and C40.
     FORERUNNER_TEST_COOP_HANDOFF=d20 checks the two Banshee departures and D40.
@@ -1612,8 +1613,9 @@ def test_windows_campaign_sessions():
             assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
             phases = ("flight",)
         if ce_map:
-            assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
-            phases = ("ce-simulation" if ce_simulation else "ce-continue",)
+            assert phases in (("rotation", "continue"), ("profiles",)), "select one campaign fixture at a time"
+            label = "ce-simulation" if ce_simulation else "ce-continue"
+            phases = (label + "-profiles" if phases == ("profiles",) else label,)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -1654,7 +1656,7 @@ def test_windows_campaign_sessions():
                         result = run_host_continue(work, exe, maps.parent, net, ce_map=ce_map, ce_simulation=ce_simulation, scaled=phase in ("scaled", "dropship", "hangar"),
                                                    dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
                                                    combat_hangar=combat_hangar, airborne=airborne,
-                                                   multiple=phase == "profiles", ending=ending, guest_credit=guest_credit, ending_level=names["ending"][1])
+                                                   multiple=phase in ("profiles", "ce-continue-profiles", "ce-simulation-profiles"), ending=ending, guest_credit=guest_credit, ending_level=names["ending"][1])
                     if not ce_simulation:
                         result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
