@@ -2604,7 +2604,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "launcher.odst_firefight_lives", _config_string, "\"7\"", "HALO_H3_SURVIVAL_LIVES", _environment_value, _platform_desktop,
 		"ODST offline Firefight starting lives, 0 to 10. Zero means no spare lives." },
 	{ "launcher.halo3_picture", _config_string, "\"native\"", NULL, _environment_value, _platform_desktop,
-		"Halo 3 and ODST. Native uses SMAA and 16x filtering. Super samples at twice the resolution. Classic keeps Ark or shared settings." },
+		"Halo 3 and ODST. Native uses SMAA and 16x filtering. Super doubles each axis and preserves full-color sky gradients. Classic keeps Ark or shared settings." },
 	{ "launcher.halo3_bloom", _config_string, "\"original\"", NULL, _environment_value, _platform_desktop,
 		"Halo 3 and ODST bloom intensity on launch. Original, half or off." },
 	{ "launcher.halo3_exposure", _config_string, "\"auto\"", NULL, _environment_value, _platform_desktop,

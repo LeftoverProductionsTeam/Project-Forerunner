@@ -1873,7 +1873,7 @@ static void build_rows(void)
 					snprintf(row->key, sizeof(row->key), "launcher.halo3_picture");
 					settings_key_value(row->key, row->value, sizeof(row->value));
 					row->cycles = 1;
-					snprintf(row->help, sizeof(row->help), "Native smooths edges. Super needs more GPU power. Classic uses Ark or shared settings.");
+					snprintf(row->help, sizeof(row->help), "Native smooths edges. Super adds supersampling and full-color skies. Classic uses Ark or shared settings.");
 					row = row_add(_action_setting_key, "H3 + ODST BLOOM");
 					snprintf(row->key, sizeof(row->key), "launcher.halo3_bloom");
 					settings_key_value(row->key, row->value, sizeof(row->value));
@@ -3800,6 +3800,10 @@ static int ark_frame_environment(SDL_Environment *env, const char *title, int pi
 	if (picture && (!strcmp(picture, "native") || !strcmp(picture, "super")))
 	{
 		const char *aa = !strcmp(picture, "super") ? "ssaa2x" : "smaa";
+		/* BirchWoodGod 4415ab2ae63b: retain the sky's gradient and alpha
+		 * through mip generation instead of recompressing to DXT. */
+		if (!strcmp(picture, "super") && !SDL_SetEnvironmentVariable(env, "HALO_H3_SKY_ARGB", "1", true))
+			return 0;
 		if (!SDL_SetEnvironmentVariable(env, "HALO_RESOLUTION", "native", true) ||
 			!SDL_SetEnvironmentVariable(env, "HALO_RESOLUTION_SCALING", "native", true) ||
 			!SDL_SetEnvironmentVariable(env, "HALO_ANISOTROPIC_FILTERING", "16", true) ||
