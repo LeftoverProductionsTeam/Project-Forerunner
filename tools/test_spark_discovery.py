@@ -1457,9 +1457,8 @@ def test_ce_frame_window(tmp_path):
     assert lighting_frame_stats(path, "prisoner") is None
 
 
-def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
+def _lighting_export(tmp_path):
     import forerunner_playtest as p
-    import spark_runtime
 
     for name in (p.GAME_EXE, "SDL3.dll", "maps/ui.map", "maps_ce/bitmaps.map",
                  "maps_ce/loc.map", "maps_ce/sounds.map"):
@@ -1470,6 +1469,49 @@ def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
     header = bytearray(2048)
     header[:8] = b"daeh" + (609).to_bytes(4, "little")
     header[-4:] = b"toof"
+    return cache, header
+
+
+@pytest.mark.parametrize("change", ["scenario", "sidecar"])
+def test_lighting_rejects_export_change_before_profile(tmp_path, monkeypatch, change):
+    from contextlib import nullcontext
+    import forerunner_playtest as p
+    import net_compare
+    import spark_runtime
+
+    (tmp_path / "build").mkdir()
+    cache, header = _lighting_export(tmp_path)
+    header[96] = 1
+    cache.write_bytes(header)
+    checksum = p.file_checksum
+
+    def pin(source):
+        if source == cache and change == "scenario":
+            header[96] = 0
+            cache.write_bytes(header)
+        return checksum(source)
+
+    def discover(*args, **kwargs):
+        if change == "sidecar":
+            cache.with_suffix(".spark-mode.json").write_text("{}")
+        return {"process_entrypoints": ["--spark-check-map"], "build": {"commit": "12345678"}}
+
+    monkeypatch.setattr(p, "file_checksum", pin)
+    monkeypatch.setattr(spark_runtime, "discover", discover)
+    monkeypatch.setattr(net_compare, "qa_batch", lambda *args: nullcontext())
+    monkeypatch.setattr(p, "scratch_admission", lambda *args: nullcontext())
+    monkeypatch.setattr(net_compare, "run_owned", lambda *args, **kw: pytest.fail("mixed export launched"))
+    with pytest.raises(ValueError, match="CE609 multiplayer|mode appeared"):
+        p.launch_spark_map(tmp_path, cache, lighting=True, installed=True)
+    assert not (tmp_path / "playtest-data").exists()
+    assert not list((tmp_path / "build").iterdir())
+
+
+def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+    import spark_runtime
+
+    cache, header = _lighting_export(tmp_path)
     cache.write_bytes(header)
     mode = cache.with_suffix(".spark-mode.json")
     runs = []

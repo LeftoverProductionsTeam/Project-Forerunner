@@ -1108,6 +1108,14 @@ def spark_campaign_inputs(path, sources, inputs, parsed):
     return chapters
 
 
+def check_standalone_ce_header(path, sidecar):
+    with path.open("rb") as stream:
+        header = stream.read(2048)
+    if (len(header) != 2048 or header[:4] != b"daeh" or header[-4:] != b"toof"
+            or struct.unpack_from("<I", header, 4)[0] != 609 or struct.unpack_from("<H", header, 96)[0] != 1):
+        raise ValueError(f"Standalone lighting needs a CE609 multiplayer cache. Otherwise export {sidecar}")
+
+
 def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False,
                      world_tracing=None, provider_sha=None, require_rgb_masks=False, require_specular_tints=False,
                      private_tracing_build=None, material_views=False):
@@ -1169,11 +1177,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         del sources["mode"]
         if linked_path(path) or not path.is_file() or path.name.lower() in ("bitmaps.map", "loc.map", "sounds.map"):
             raise ValueError("Select an ordinary CE multiplayer cache for a standalone lighting check")
-        with path.open("rb") as stream:
-            header = stream.read(2048)
-        if (len(header) != 2048 or header[:4] != b"daeh" or header[-4:] != b"toof"
-                or struct.unpack_from("<I", header, 4)[0] != 609 or struct.unpack_from("<H", header, 96)[0] != 1):
-            raise ValueError(f"Standalone lighting needs a CE609 multiplayer cache. Otherwise export {sidecar}")
+        check_standalone_ce_header(path, sidecar)
         mode = dict(cacheVersion=609, scenarioType=1, requiredNativeFeatures=[])
     else:
         if not sidecar.is_file():
@@ -1648,6 +1652,13 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
             shutil.copyfile(sources[key], destination)
             if file_checksum(destination) != pins[key]:
                 raise ValueError(f"Candidate {key} changed during staging")
+        if standalone:
+            # Discovery or a wait for the shared slot can span a Spark export.
+            # Validate the exact pinned bytes that the game will open.
+            sidecar = sources["map"].with_suffix(".spark-mode.json")
+            if os.path.lexists(sidecar):
+                raise ValueError(f"Spark mode appeared during staging. Retry with {sidecar}")
+            check_standalone_ce_header(stage / inputs["map"], sidecar)
         candidate = root
         identity = "-".join(pins.get(key, "standalone")[:12] for key in ("map", "mode", "runtime"))
         if campaign:
