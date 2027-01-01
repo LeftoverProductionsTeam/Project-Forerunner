@@ -516,16 +516,18 @@ boolean actor_path_at_destination(
 	struct actor_datum *actor = actor_get(actor_index);
 	boolean arrived = !actor->control.path.path.valid || actor->control.path.at_destination;
 
-	if (arrived && actor->state.action == _actor_action_obey)
+	if ((arrived || actor->control.movement_complete) && actor->state.action == _actor_action_obey)
 	{
 		struct obey_individual_complex_control const *command = &actor->state.action_data.obey.complex_control;
+		/* Steering can stop before the path refresh. Check the authored
+		 * ground endpoint, since steering also stops at intermediate steps. */
 		/* A cleared path is not proof of reaching an authored patrol point.
 		 * Keep-moving orders also have a pass-by test in action_obey. */
 		if (command->destination_valid &&
 			((actor->input.vehicle_index == NONE && !actor->state.flying &&
 			  (command->destination_radius_valid || command->destination_ce_ground) &&
 			  command->destination_surface_index != NONE) ||
-			 (!command->destination_keep_moving && actor_move_plane_definition(actor))))
+			 (arrived && !command->destination_keep_moving && actor_move_plane_definition(actor))))
 		{
 			/* A rejected path refresh also clears the path. Keep the command
 			 * alive so native navigation can refresh the authored approach. */
