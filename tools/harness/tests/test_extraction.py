@@ -215,6 +215,7 @@ def test_native_squad_radio(case):
     'squad-duplicate', 'squad-alias', 'squad-missing',
     'squad-reconnect', 'squad-reconnect-active', 'squad-reconnect-full', 'squad-reconnect-faction',
     'squad-reconnect-settlement-order', 'squad-reconnect-deferred-escrow',
+    'squad-reconnect-deferred-escrow-repeat',
     'squad-reconnect-deferred-escrow-auto-account',
     'squad-reconnect-deferred-escrow-auto-proof',
     'squad-reconnect-deferred-escrow-auto-account-outage',

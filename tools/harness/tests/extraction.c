@@ -2294,6 +2294,33 @@ int main(int argc,char **argv)
          run(1)->gear.record.reserved_count==1&&
          !memcmp(recovered,run(1)->gear.record.reserved[0].id,sizeof(recovered)),
          "reconnect could not redeploy the exact banked item after the callback");
+   if(!strcmp(case_name,"squad-reconnect-deferred-escrow-repeat")) {
+    byte second_run[GEAR_ID_BYTES];
+    unsigned long balance=run(1)->gear.record.credits;
+    CHECK(run(1)->gear.record.extractions==1,"first recovery counted incorrectly");
+    memcpy(second_run,run(1)->gear.run,sizeof(second_run));
+    units[1].object.position.x=20;touch(1,1);advance(300);
+    CHECK(run(1)->phase==_extraction_ready,"second signal failed");
+    publish_failure=TRUE;units[1].object.position.x=0;advance(1);
+    CHECK(run(1)->phase==_extraction_settling,"second escrow failed");
+    players[1].quit_out_of_game=TRUE;advance(1);
+    CHECK(!run(1)->gear.opened&&squad_wakes[0]==1&&!squad_aborts[0],"second outage completed early");
+    players[1].quit_out_of_game=FALSE;publish_failure=FALSE;
+    player_handles[1]+=0x10000;units[1].unit.player_index=player_handles[1];
+    unit_handles[1]+=0x10000;players[1].unit_index=unit_handles[1];
+    touch(2,1);advance(60);
+    CHECK(run(1)->gear.record.extractions==2&&run(1)->gear.record.credits==balance+GEAR_EXTRACTION_CREDITS,
+          "second recovery did not pay exactly once");
+    players[1].quit_out_of_game=TRUE;advance(1);
+    CHECK(!run(1)->gear.opened,"settled account remained open");
+    players[1].quit_out_of_game=FALSE;touch(2,1);advance(60);
+    CHECK(run(1)->gear.record.extractions==2&&run(1)->gear.record.credits==balance+GEAR_EXTRACTION_CREDITS,
+          "reopening the settled account changed the reward");
+    CHECK(run(1)->gear.record.count==1&&!memcmp(second_run,run(1)->gear.record.settled_run,sizeof(second_run))&&
+          !memcmp(recovered,run(1)->gear.record.items[0].id,sizeof(recovered)),
+          "second receipt lost or duplicated the redeployed item");
+    CHECK(squad_wakes[0]==2&&!squad_aborts[0],"expected one callback per operation");
+   }
    extraction_reset();return 0;
   }
   if(!strncmp(case_name,"squad-reconnect",15)) {
