@@ -657,7 +657,7 @@ def test_ce_continue_selection(tmp_path):
             _check_ce_continue(invalid, "example", True)
 
 
-def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=False, multiple=False, ending=False,
+def run_host_continue(work, executable, data_root, net, *, ce_map=None, ce_simulation=False, scaled=False, multiple=False, ending=False,
                       guest_credit=False, ending_level="b40", dropship=False, hangar=False, late_hangar=False, live_hangar=False, combat_hangar=False, airborne=False):
     """Private Win64 listen-host save/restart or stock mission ending inside net_compare.qa_batch."""
     from contextlib import ExitStack
@@ -681,7 +681,7 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
         # Let native Settings create a real player in a disposable save root.
         fixture = root / "player"
         fixture.mkdir()
-        options = SimpleNamespace(start=8, skip=0, seconds=30, events=False, window=True, display=None)
+        options = SimpleNamespace(start=8, skip=0, seconds=30, events=False, window=not ce_simulation, display=None)
         env = net.copy_environment(host, "127.0.0.1", "127.0.0.1", "", 0, options, ())
         for key in list(env):
             if key.startswith("HALO_NETWORK_TEST"):
@@ -690,6 +690,9 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
                    HALO_MENU_OPEN="chupathingy/main_menu", HALO_TEST_INPUT="menu:wait",
                    HALO_EXIT_AFTER="12", HALO_RENDERER="d3d11", HALO_WINDOW_SIZE="640x480",
                    HALO_DISPLAY_MODE="windowed", HALO_MAX_FPS="30", HALO_VR="0", HALO_NO_AUDIO="1")
+        if ce_simulation:
+            assert env["HALO_NULL_RENDERER"] == "1"
+            env.pop("HALO_RENDERER", None)
         with (fixture / "profile.log").open("wb") as output:
             net.run_owned(host["command"], cwd=host["folder"], env=env, timeout=32, check=True,
                           operation="gameplay", stdout=output, stderr=subprocess.STDOUT)
@@ -782,7 +785,7 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
         with ExitStack() as cleanup:
             for copy, address, peer, action in ((host, host_ip, peers, f"host:{mission}:coop"),
                                                 (guest, guest_ip, host_ip, "join")):
-                render = (ending or continuing) and copy is guest
+                render = not ce_simulation and (ending or continuing) and copy is guest
                 options = SimpleNamespace(start=8, skip=0, seconds=90, events=False, window=render, display=None)
                 folder = copy["folder"] / phase
                 folder.mkdir()
@@ -1211,6 +1214,10 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
             comparison = phase["actors"]
             assert comparison["verdict"] == "PASS", (comparison["stats"], comparison["problems"],
                                                      comparison["divergences"][:3])
+    if ce_simulation:
+        assert ce_map and not ending and not any(frames.glob("*.bmp"))
+        return {"save": saved, "continue": resumed, "solo_sha256": solo_hash,
+                "rendered": False, "work": str(root)}
     captures = sorted(set(frames.glob("*.bmp")) - startup_frames, key=lambda path: path.stat().st_mtime_ns,
                       reverse=True)
     # The last job may have stopped mid-write. Never credit a truncated or black BMP.
@@ -1520,6 +1527,7 @@ def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=Fa
 def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time.
 
+    FORERUNNER_TEST_CE_SIMULATION=1 with FORERUNNER_TEST_COOP_CE tests restart without visual credit.
     FORERUNNER_TEST_COOP_HANDOFF=c20 checks the Index extraction, both profiles and C40.
     FORERUNNER_TEST_COOP_HANDOFF=d20 checks the two Banshee departures and D40.
     FORERUNNER_TEST_COOP_HANDOFF=c40 checks the last generator, both profiles and D20.
@@ -1575,6 +1583,10 @@ def test_windows_campaign_sessions():
     reserve = 12 if six else 8 if late_hangar or boarding in ("late", "historical") else 6 if hijack or ending else 5
     ce_map = os.environ.get("FORERUNNER_TEST_COOP_CE")
     operation = "multiplayer" if hijack or six or ending or dropship or hangar or airborne or ce_map else "gameplay"
+    ce_simulation = os.environ.get("FORERUNNER_TEST_CE_SIMULATION") == "1"
+    if ce_simulation:
+        assert ce_map and not (six or hijack or ending or dropship or hangar or airborne)
+        operation = "headless multiplayer"
     if six:
         operation = "six-guest rotation"
     with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
@@ -1601,7 +1613,7 @@ def test_windows_campaign_sessions():
             phases = ("flight",)
         if ce_map:
             assert phases == ("rotation", "continue"), "select one campaign fixture at a time"
-            phases = ("ce-continue",)
+            phases = ("ce-simulation" if ce_simulation else "ce-continue",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -1639,11 +1651,12 @@ def test_windows_campaign_sessions():
                                                     revert=phase in ("restore", "restore-loss"),
                                                     lossy=phase == "restore-loss")
                     else:
-                        result = run_host_continue(work, exe, maps.parent, net, ce_map=ce_map, scaled=phase in ("scaled", "dropship", "hangar"),
+                        result = run_host_continue(work, exe, maps.parent, net, ce_map=ce_map, ce_simulation=ce_simulation, scaled=phase in ("scaled", "dropship", "hangar"),
                                                    dropship=dropship, hangar=hangar, late_hangar=late_hangar, live_hangar=live_hangar,
                                                    combat_hangar=combat_hangar, airborne=airborne,
                                                    multiple=phase == "profiles", ending=ending, guest_credit=guest_credit, ending_level=names["ending"][1])
-                    result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
+                    if not ce_simulation:
+                        result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary
                 print(phase, binary, result, "seconds", round(time.monotonic() - started, 2),
