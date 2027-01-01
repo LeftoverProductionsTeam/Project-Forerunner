@@ -1869,6 +1869,11 @@ static void build_rows(void)
 						"Full uses the sun. Basic uses lightmaps.");
 					ark_halo2_graphics_row("HALO 2 MATERIALS", "launcher.halo2_materials",
 						"Full adds bump detail and highlights.");
+					row = row_add(_action_setting_key, "H3 + ODST PICTURE");
+					snprintf(row->key, sizeof(row->key), "launcher.halo3_picture");
+					settings_key_value(row->key, row->value, sizeof(row->value));
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "Native smooths edges. Super needs more GPU power. Classic uses Ark or shared settings.");
 					row = row_add(_action_setting_key, "H3 + ODST BLOOM");
 					snprintf(row->key, sizeof(row->key), "launcher.halo3_bloom");
 					settings_key_value(row->key, row->value, sizeof(row->value));
@@ -3788,6 +3793,19 @@ static int ark_frame_environment(SDL_Environment *env, const char *title, int pi
 {
 	if (pick == 3 || (strcmp(title, "halo3") && strcmp(title, "halo3odst")))
 		return 1;
+	/* ChupathingyCE 245c9bff3c bg_screen_samples disables MSAA when
+	 * the H3 frame pass needs readable depth on Windows BGFX. Keep
+	 * that pass and use the existing post-AA or supersampling path. */
+	const char *picture = config_string("launcher.halo3_picture");
+	if (picture && (!strcmp(picture, "native") || !strcmp(picture, "super")))
+	{
+		const char *aa = !strcmp(picture, "super") ? "ssaa2x" : "smaa";
+		if (!SDL_SetEnvironmentVariable(env, "HALO_RESOLUTION", "native", true) ||
+			!SDL_SetEnvironmentVariable(env, "HALO_RESOLUTION_SCALING", "native", true) ||
+			!SDL_SetEnvironmentVariable(env, "HALO_ANISOTROPIC_FILTERING", "16", true) ||
+			!SDL_SetEnvironmentVariable(env, "HALO_ANTI_ALIASING", aa, true))
+			return 0;
+	}
 	const char *bloom = config_string("launcher.halo3_bloom");
 	const char *exposure = config_string("launcher.halo3_exposure");
 	return SDL_SetEnvironmentVariable(env, "HALO_H3_FRAME_BLOOM", bloom && !strcmp(bloom, "off") ? "0" : "1", true) &&

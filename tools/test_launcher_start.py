@@ -519,9 +519,10 @@ def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
 #include <string.h>
 #include "ark_component.h"
 #define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
-static const char *lives, *bloom, *exposure, *difficulty;
+static const char *picture, *lives, *bloom, *exposure, *difficulty;
 static const char *config_string(const char *key) {
     if (!strcmp(key, "launcher.ark_local_difficulty")) return difficulty;
+    if (!strcmp(key, "launcher.halo3_picture")) return picture;
     if (!strcmp(key, "launcher.halo3_bloom")) return bloom;
     if (!strcmp(key, "launcher.halo3_exposure")) return exposure;
     assert(!strcmp(key, "launcher.odst_firefight_lives"));
@@ -569,7 +570,8 @@ static const char *keys[] = {
     "HALO_H2_NO_CHECKPOINT_SAVE", "HALO_H3_CHECKPOINTS",
     "HALO_H3_SCRIPT_KILL_PLAYER", "HALO_H3_SURVIVAL_ADVANCE",
     "HALO_H2_GLASS_TEST_BREAK", "HALO_H2_LOAD_TAGS_TEST",
-    "HALO_H2_BUILD_STAMP_TEST", "HALO_H3_HOST_MIGRATION_TEST_START", "HALO_H2_NO_VEHICLES"
+    "HALO_H2_BUILD_STAMP_TEST", "HALO_H3_HOST_MIGRATION_TEST_START", "HALO_H2_NO_VEHICLES",
+    "HALO_RESOLUTION", "HALO_RESOLUTION_SCALING", "HALO_ANISOTROPIC_FILTERING", "HALO_ANTI_ALIASING"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -628,7 +630,7 @@ static void consume(SDL_Environment *env,int odst,int expected,int split) {
 }
 int main(int argc, char **argv) {
     SDL_Environment env = {0};
-    for (int i = 0; i < (int)SDL_arraysize(keys); i++) strcpy(env.values[i], "stale");
+    for (int i = 0; i < (int)SDL_arraysize(keys) - 4; i++) strcpy(env.values[i], "stale");
     assert(ark_join_environment(&env, NULL));
     assert(!*slot(&env, "HALO_NETWORK_TEST"));
     const char *build_flags[] = {
@@ -835,6 +837,20 @@ int main(int argc, char **argv) {
             }
         }
     }
+    picture = "native";
+    assert(ark_frame_environment(&env,"halo3",1));
+    assert(!strcmp(slot(&env,"HALO_ANTI_ALIASING"),"smaa"));
+    assert(!strcmp(slot(&env,"HALO_RESOLUTION_SCALING"),"native"));
+    assert(!strcmp(slot(&env,"HALO_ANISOTROPIC_FILTERING"),"16"));
+    picture = "super";
+    assert(ark_frame_environment(&env,"halo2",1));
+    assert(ark_frame_environment(&env,"halo3",3));
+    assert(!strcmp(slot(&env,"HALO_ANTI_ALIASING"),"smaa"));
+    assert(ark_frame_environment(&env,"halo3odst",0));
+    assert(!strcmp(slot(&env,"HALO_ANTI_ALIASING"),"ssaa2x"));
+    picture = "classic";
+    assert(ark_frame_environment(&env,"halo3",1));
+    assert(!strcmp(slot(&env,"HALO_ANTI_ALIASING"),"ssaa2x"));
     env.fail = "HALO_H3_BLOOM_SCALE";
     assert(!ark_frame_environment(&env,"halo3",1));
     center = flat = 1;
