@@ -2006,6 +2006,50 @@ int main(void){
 ''')
 
 
+def test_network_continue_selected_mission(tmp_path):
+    source = (ROOT / "port/linux/game/network_test.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+#define HALO_CUSTOM_EDITION 1
+#define platform_log(...) ((void)0)
+typedef int boolean;
+enum { NONE=-1, FALSE=0, TRUE=1, _map_family_custom_edition=1 };
+struct network_game { struct {int game_engine_index;} variant; struct {const char *name;} map; short difficulty; };
+struct network_game_server {struct network_game game; int locked;};
+static int requests, applied, writes;
+static struct network_game *network_game_server_get_game(struct network_game_server *s){return &s->game;}
+static int mcc_level_name(const char *name){return !strcmp(name,"mcc");}
+static int map_family_parse(const char *name,void *p,int n){return strstr(name,"@ce")!=NULL;}
+static int main_get_solo_level_from_name(const char *name){return !strcmp(name,"a10")?0:!strcmp(name,"b30")?3:NONE;}
+static int game_state_port_coop_saved_game(char *name,short *difficulty,const char *ce,int verify){
+    assert(verify); if(ce && strcmp(ce,"room@ce"))return FALSE;
+    strcpy(name,ce?"room":"b30"); *difficulty=ce?3:2; return TRUE;
+}
+static void network_game_server_port_set_cooperative(struct network_game_server *s,short d){
+    writes++;if(!s->locked)s->game.difficulty=d;
+}
+static void main_set_difficulty(short d){applied=d;}
+static void network_coop_continue_request(int yes){assert(yes);requests++;}
+''' + function(source, "network_test_continue_host") + r'''
+int main(void){
+    struct network_game_server s={0};
+    assert(!network_test_continue_host(NULL));
+    s.game.map.name="a10";assert(!network_test_continue_host(&s));
+    s.game.map.name="other@ce";assert(!network_test_continue_host(&s));
+    s.game.map.name="mcc";assert(!network_test_continue_host(&s));
+    s.game.map.name="room@ce";s.game.variant.game_engine_index=1;
+    assert(!network_test_continue_host(&s)&&!writes);
+    s.game.variant.game_engine_index=0;s.locked=1;
+    assert(!network_test_continue_host(&s)&&!requests&&!applied);
+    s.locked=0;assert(network_test_continue_host(&s)&&applied==3&&s.game.difficulty==3);
+    s.game.map.name="b30";assert(network_test_continue_host(&s)&&applied==2&&s.game.difficulty==2);
+    assert(network_test_continue_host(&s)&&requests==3&&writes==3);
+    return 0;
+}
+''')
+
+
 def test_campaign_continue_picker(tmp_path):
     source = (ROOT / "port/linux/game/menu_functions.c").read_text()
     functions = "\n".join(function(source, name) for name in ("map_coop_read_checkpoint", "map_coop_checkpoint", "map_stock_level"))

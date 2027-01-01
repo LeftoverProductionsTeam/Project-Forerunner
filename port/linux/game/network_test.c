@@ -1503,6 +1503,41 @@ static void network_test_vehicle(
 }
 
 #ifdef _WIN64
+#ifdef _WIN64
+/* Match Game Setup before the first player joins. A failed explicit
+ * Continue must not fall through to a fresh game on the same profile. */
+static boolean network_test_continue_host(struct network_game_server *server)
+{
+	struct network_game const *selected = server ? network_game_server_get_game(server) : NULL;
+	char saved_map[256];
+	short difficulty;
+	char const *ce_map = NULL;
+
+	if (!selected || selected->variant.game_engine_index || mcc_level_name(selected->map.name))
+		return FALSE;
+#ifdef HALO_CUSTOM_EDITION
+	if (map_family_parse(selected->map.name, NULL, 0) == _map_family_custom_edition)
+		ce_map = selected->map.name;
+#endif
+	if (!game_state_port_coop_saved_game(saved_map, &difficulty, ce_map, TRUE))
+		return FALSE;
+	if (!ce_map)
+	{
+		short level = main_get_solo_level_from_name(selected->map.name);
+		if (level == NONE || level != main_get_solo_level_from_name(saved_map))
+			return FALSE;
+	}
+	if (selected->difficulty != difficulty)
+		network_game_server_port_set_cooperative(server, difficulty);
+	if (selected->difficulty != difficulty)
+		return FALSE;
+	main_set_difficulty(difficulty);
+	platform_log("network test: host Continue on %s difficulty %d", saved_map, difficulty);
+	network_coop_continue_request(TRUE);
+	return TRUE;
+}
+#endif
+
 /* Unattended sessions skip join4_open. Use its remembered profile only
  * for an explicitly opted-in, unnamed player with separate test saves. */
 static boolean network_test_use_saved_profile(void)
@@ -3676,22 +3711,11 @@ void network_test_update(
 					network_test_select_profile("host");
 					if (config_boolean("debug.network_test_coop_continue") && !config_boolean("network.online"))
 					{
-						char saved_map[256];
-						short difficulty;
-						char const *ce_map = NULL;
-#ifdef HALO_CUSTOM_EDITION
-						struct network_game_server *server = global_network_game_server_get();
-						struct network_game const *selected = server ? network_game_server_get_game(server) : NULL;
-						if (selected && map_family_parse(selected->map.name, NULL, 0) == _map_family_custom_edition)
-							ce_map = selected->map.name;
-#endif
-						if (game_state_port_coop_saved_game(saved_map, &difficulty, ce_map, TRUE))
+						if (!network_test_continue_host(global_network_game_server_get()))
 						{
-							platform_log("network test: host Continue on %s difficulty %d", saved_map, difficulty);
-							network_coop_continue_request(TRUE);
+							platform_log("network test: host has no readable co-op checkpoint for the selected mission");
+							exit(2);
 						}
-						else
-							platform_log("network test: host has no readable co-op checkpoint");
 					}
 				}
 #endif
