@@ -3063,8 +3063,15 @@ int main(int argc,char **argv)
                     CHECK(surface_events==2&&sent_surfaces[0].frame==old&&sent_surfaces[1].frame==destination&&
                           sent_surfaces[0].reals[0]==10.f&&sent_surfaces[1].reals[0]==20.f,
                           "late join refresh lost a BSP frame or used the wrong geometry");
+                    host_resend.refresh=FALSE;
                     host_send_broken_surfaces();
-                    CHECK(surface_events==4,"a dropped fracture update could not be resent");
+                    CHECK(surface_events==2,"idle tick resent fractures");
+                    host_resend.scene_refresh=TRUE;
+                    host_send_broken_surfaces();
+                    CHECK(surface_events==4&&sent_surfaces[2].frame==old&&sent_surfaces[3].frame==destination,
+                          "loaded guest missed retained or foreground fractures");
+                    host_resend.scene_refresh=FALSE;
+                    host_resend.refresh=TRUE;
                     mcc_loaded=FALSE;
                     host_send_broken_surfaces();
                     CHECK(surface_events==5&&sent_surfaces[4].frame==destination,
@@ -3996,6 +4003,16 @@ int main(int argc,char **argv)
         host_resend.joined=FALSE;
         host_send_device_groups(FALSE,FALSE);
         CHECK(switch_sends==3&&switch_animated,"ordinary gameplay switch did not animate");
+        /* More moved groups than one rotation slice. An arriving guest
+           needs group 99 even when both cursors are at zero. */
+        for(int i=0;i<100;i++)host_devices.moved[i]=TRUE;
+        host_devices.sends[99]=0;
+        host_devices.refresh_next=host_devices.moved_refresh_next=0;
+        host_send_device_groups(FALSE,FALSE);
+        CHECK(switch_sends==3,"ordinary tick bypassed rotation");
+        host_resend.scene_refresh=TRUE;
+        host_send_device_groups(FALSE,FALSE);
+        CHECK(switch_sends==4&&!switch_animated,"region missed switch snapshot or replayed activation");
         return 0;
     }
     if(!strcmp(name,"campaign-device-restore"))

@@ -1064,7 +1064,7 @@ static void host_send_device_groups(
 
 		if (host_devices.moved[group_index])
 		{
-			refresh = refresh || host_resend.joined ||
+			refresh = refresh || host_resend.joined || host_resend.scene_refresh ||
 				(moved_index - host_devices.moved_refresh_next + moved_count) % moved_count < DEVICE_GROUP_REFRESHES_PER_TICK;
 			moved_index++;
 		}
@@ -4300,7 +4300,7 @@ static void host_send_broken_surfaces(
 	short offset;
 	short count;
 
-	if (!host_resend.refresh || coop_events.count >= MAXIMUM_QUEUED_EVENTS)
+	if ((!host_resend.refresh && !host_resend.scene_refresh) || coop_events.count >= MAXIMUM_QUEUED_EVENTS)
 		return;
 	scenario = global_scenario_get();
 	count = (short)MIN(scenario->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO);
@@ -4761,11 +4761,11 @@ void network_coop_host_tick(
 			host_resend_update();
 			host_send_device_groups(!regional, FALSE);
 			host_send_device_states(!regional, FALSE);
+			if (regional) host_send_broken_surfaces();
 			host_resend.scene_refresh = FALSE;
 		}
 		if (regional)
 		{
-			host_send_broken_surfaces();
 			if (network_regional_independent_bsp_ready()) host_send_hud_state();
 			host_send_events();
 		}
@@ -4790,7 +4790,6 @@ void network_coop_host_tick(
 		host_send_object_names();
 	host_send_object_transforms(FALSE);
 	host_send_device_states(FALSE, FALSE);
-	host_resend.scene_refresh = FALSE;
 	host_send_object_looks();
 	host_send_screen_effect();
 	host_send_attachments();
@@ -4798,6 +4797,8 @@ void network_coop_host_tick(
 	host_send_hud_state();
 	coop_refresh_nav_points();
 	host_send_broken_surfaces();
+	/* Consume the load acknowledgment after the last scene producer. */
+	host_resend.scene_refresh = FALSE;
 	host_send_events();
 }
 
