@@ -1569,6 +1569,8 @@ def test_windows_campaign_sessions():
     reserve = 12 if six else 8 if late_hangar or boarding in ("late", "historical") else 6 if hijack or ending else 5
     ce_map = os.environ.get("FORERUNNER_TEST_COOP_CE")
     operation = "multiplayer" if hijack or six or ending or dropship or hangar or airborne or ce_map else "gameplay"
+    if six:
+        operation = "six-guest rotation"
     with net.qa_batch(qa, operation), build.scratch_admission(ROOT, reserve * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")

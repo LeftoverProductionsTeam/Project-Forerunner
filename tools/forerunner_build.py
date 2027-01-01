@@ -181,7 +181,7 @@ def intensive_lease(operation):
     # A grouped release check can encounter an active editor playtest.
     # Wait only for the file to clear. Each gameplay job takes a fresh
     # lease and samples its own resources once admitted.
-    queued = (operation in ("build", "update smoke", "gameplay", "multiplayer", "headless multiplayer")
+    queued = (operation in ("build", "update smoke", "gameplay", "multiplayer", "six-guest rotation", "headless multiplayer")
               and os.environ.get("FORERUNNER_QUEUE_LATEST") == "1")
     deadline = time.monotonic() + 600 if queued else None
     announced = False
@@ -252,6 +252,9 @@ def resource_sample(paths, *, graphics=True):
 # Sequential passes share the same allowance. Unknown backends use the largest
 # observed native capture. Never infer path-tracing capacity from these samples.
 def graphics_budget(operation):
+    if operation == "six-guest rotation":
+        # bb9a10dd, dedicated B30 -> A30. Both deltas cover the whole batch.
+        return 5823 + 1026, 1026
     peak, burst = (491, 370)
     if operation in ("update smoke", "smoke"):
         peak, burst = 304, 144
@@ -290,6 +293,9 @@ def resource_pressure(sample, admission=False, *, graphics=True, operation="game
         elif reserve is not None:
             memory = reserve
     floors = dict(ram=memory, commit=memory, disk=12288 if admission else 8192)
+    if admission and operation == "six-guest rotation":
+        # Measured desktop commit delta plus the existing emergency reserve.
+        floors["commit"] = (26060 - 5204) + 5120
     for name, floor in floors.items():
         if sample[name] < floor:
             return f"{name} below {floor} MiB"

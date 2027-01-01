@@ -1145,6 +1145,9 @@ def start(command, *, operation="gameplay", **options):
                     required, _ = graphics_budget(_session.operation)
                     if RUNNING and _session.operation == "multiplayer":
                         required = graphics_budget("gameplay")[0]
+                    elif RUNNING and _session.operation == "six-guest rotation":
+                        # Do not reserve the whole group again for each new peer.
+                        required = graphics_budget(_session.operation)[1]
                     if _session.previous_free < required:
                         raise OSError(f"QA paused before next client: vram below {required} MiB")
                 if "env" in options:
