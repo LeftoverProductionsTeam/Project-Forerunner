@@ -1545,7 +1545,14 @@ int main(void) {
         rows[i].statistics.kills[0] = i + 1;
     }
     keep_player_slots();
+    rows[1].statistics.kills[0]=7;
+    rows[1].statistics.deaths=3;
+    keep_player_slots();
     server_matchmaking_machine_gone(1);
+    /* The departed datum has already been recycled by the time the
+       director takes the final scoreboard. Ignore its replacement. */
+    rows[1].datum+=65536;
+    rows[1].statistics.kills[0]=99;
     keep_result(TRUE, NULL);
     char full[12 * 1024];
     assert(server_matchmaking_status_json(full, sizeof(full)));
@@ -1643,5 +1650,6 @@ def test_native_match_admission(tmp_path):
     by_slot = {row["slot"]: row for row in players}
     assert len(players) == len(by_slot) == 16
     assert by_slot[0]["kills"] == 1
-    assert by_slot[1]["quit"] and by_slot[1]["kills"] == 2
+    assert by_slot[1]["quit"] and by_slot[1]["kills"] == 7
+    assert by_slot[1]["deaths"] == 3 and by_slot[1]["score"] == 1
     assert not by_slot[15]["arrived"] and by_slot[15]["no_show"]

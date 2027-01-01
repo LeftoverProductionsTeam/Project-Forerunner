@@ -192,6 +192,9 @@ static struct
 		boolean arrived;
 		boolean quit;
 		unsigned long admission, last_played;
+		boolean scored;
+		long score;
+		short kills, deaths, team;
 	} slots[MAXIMUM_SLOTS];
 } matchmaking;
 static void initialize(
@@ -752,6 +755,8 @@ static void admit(
 				if (matchmaking.player_slots[index].slot == slot + 1 &&
 					matchmaking.player_slots[index].admission == matchmaking.slots[slot].admission)
 					matchmaking.player_slots[index].slot = 0;
+			if (matchmaking.slots[slot].last_played == matchmaking.slots[slot].admission)
+				matchmaking.slots[slot].scored = FALSE;
 			if (matchmaking.state == _state_playing)
 				matchmaking.slots[slot].quit = TRUE;
 			matchmaking.machines[machine].admitted = FALSE;
@@ -912,6 +917,7 @@ once (a datum index is a player's own: a datum used again is another's) */
 static void keep_player_slots(
 	void)
 {
+	boolean sampled[MAXIMUM_SLOTS] = { FALSE };
 	struct data_iterator iterator;
 	struct player_datum *player;
 
@@ -924,7 +930,7 @@ static void keep_player_slots(
 		long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
 
 		if (index < 0 || index >= HALO_PORT_MAXIMUM_NETWORK_PLAYERS ||
-			matchmaking.player_slots[index].datum == iterator.datum_index || player->quit_out_of_game ||
+			player->quit_out_of_game ||
 			machine < 0 || machine >= MAXIMUM_MACHINES)
 		{
 			continue;
@@ -934,6 +940,8 @@ static void keep_player_slots(
 		 * Pending tickets may still bind their existing players. */
 		if (matchmaking.machines[machine].told || !matchmaking.machines[machine].present)
 		{
+			if (matchmaking.player_slots[index].datum == iterator.datum_index)
+				continue;
 			matchmaking.player_slots[index].datum = iterator.datum_index;
 			matchmaking.player_slots[index].slot = 0;
 			continue;
@@ -943,10 +951,25 @@ static void keep_player_slots(
 		/* Retain the previous score until the returning machine actually
 		 * fields a player. All split-screen players share one admission. */
 		int slot = matchmaking.machines[machine].slot;
-		matchmaking.player_slots[index].datum = iterator.datum_index;
-		matchmaking.player_slots[index].slot = slot + 1;
-		matchmaking.player_slots[index].admission = matchmaking.slots[slot].admission;
-		matchmaking.slots[slot].last_played = matchmaking.slots[slot].admission;
+		if (matchmaking.player_slots[index].datum != iterator.datum_index)
+		{
+			matchmaking.player_slots[index].datum = iterator.datum_index;
+			matchmaking.player_slots[index].slot = slot + 1;
+			matchmaking.player_slots[index].admission = matchmaking.slots[slot].admission;
+			matchmaking.slots[slot].last_played = matchmaking.slots[slot].admission;
+		}
+		/* Mirror the first live screen used by keep_result. Retain only the
+		 * last admitted sample if the simulation recycles its player datum. */
+		if (sampled[slot] || matchmaking.player_slots[index].slot != slot + 1 ||
+			matchmaking.player_slots[index].admission != matchmaking.slots[slot].admission)
+			continue;
+		sampled[slot] = TRUE;
+		matchmaking.slots[slot].scored = TRUE;
+		matchmaking.slots[slot].team = player->team_index;
+		matchmaking.slots[slot].kills = player->statistics.kills[0];
+		matchmaking.slots[slot].deaths = player->statistics.deaths;
+		matchmaking.slots[slot].score = game_engine && game_engine->get_player_score ?
+			game_engine->get_player_score(iterator.datum_index, _get_score_individual) : 0;
 	}
 }
 
@@ -1150,6 +1173,19 @@ static void keep_result(
 		hex(matchmaking.match.players[index].account, 16, account);
 		put(matchmaking.result, RESULT_SIZE, &length, "%s{\"account\": \"%s\", \"slot\": %d, \"team\": ",
 			first ? "" : ", ", account, slot);
+		if (completed && matchmaking.slots[slot].scored &&
+			(matchmaking.slots[slot].quit || matchmaking.slots[slot].admission != matchmaking.slots[slot].last_played))
+		{
+			if (teams)
+				put(matchmaking.result, RESULT_SIZE, &length, "%d", (int)matchmaking.slots[slot].team);
+			else
+				put(matchmaking.result, RESULT_SIZE, &length, "null");
+			put(matchmaking.result, RESULT_SIZE, &length,
+				", \"score\": %ld, \"kills\": %d, \"deaths\": %d, \"quit\": true}",
+				matchmaking.slots[slot].score, (int)matchmaking.slots[slot].kills, (int)matchmaking.slots[slot].deaths);
+			first = FALSE;
+			continue;
+		}
 		if (matchmaking.match.players[index].team >= 0)
 			put(matchmaking.result, RESULT_SIZE, &length, "%d", matchmaking.match.players[index].team);
 		else
