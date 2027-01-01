@@ -7,6 +7,8 @@ results are excluded from the master completion counters.
 
 Latest only supersedes all older retention directives. Never recreate Previous or archive releases. Keep Git history, assets, settings, saves and transaction recovery. Clean temporary rollback data on success or verified restoration.
 
+Base c53de3bbff. Traced normal slope fixture passed. Native CE visible player scheduling adapted from Milenko #4702 passed network_rules_test and Win64 network_distributed object compilation. Next compare LAN packet rates and remote motion at equal loss, zoom and player count, then matched-camera traced normals when build admission permits. No installed performance claim. Match growth #4877 still requires upstream host matchmaking and link modules.
+
 Survival a86428bb38 passed native full weapon and grenade bank cases, regular win and managed transport stash-space. Installed CE 63b903a0 unchanged. Next verify these changes in installed gameplay when build admission permits. Promotion tests: guarded replacement recovery, rollback conflict and both executable names passed.
 
 Previous removed after preserving six unique files in playtest-data (config-20b7a857.toml and both original map packages). Measured 7,143,399,851 of 10,000,000,000 bytes. Incremental reserve 4,294,967,296 exceeds headroom by 1,438,367,147 bytes. Revisit only after material changes.

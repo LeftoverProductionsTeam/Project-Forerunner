@@ -789,4 +789,7 @@ the game already in others: 1 if maximum or more of them have its
 address, it not a local network's */
 int network_rules_address_full(uint32_t address, uint32_t const *others, int count, long maximum);
 
+/* Visible remote players only. Return a period in simulation ticks. */
+int network_rules_player_period(float distance_squared, float along, float magnification);
+
 #endif /* __NETWORK_RULES_H */

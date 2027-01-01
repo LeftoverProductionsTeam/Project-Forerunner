@@ -1349,3 +1349,22 @@ float network_rules_rider_ejection_up(struct network_rules_layout const *layout)
 {
 	return (float)layout->rider_ejection_up / 1000.0f;
 }
+
+/* Adapted from Milenko, ChupathingyCE #4702 (87350e97ed). Measured
+ * player copy errors projected at 1371 pixels/radian, one pixel budget.
+ * Keep the existing four-tick ceiling and close combat update rate. */
+int network_rules_player_period(float distance_squared, float along, float magnification)
+{
+	float pixels = 1371.0f;
+	if (!(distance_squared >= 25.0f * 25.0f)) return 1;
+	if (magnification > 1.0f && along > 0.0f)
+	{
+		float tangent = 0.8033f / magnification;
+		if (along * along * (1.0f + tangent * tangent) >= distance_squared)
+			pixels *= magnification;
+	}
+	if (distance_squared >= (0.030f * pixels) * (0.030f * pixels)) return 4;
+	if (distance_squared >= (0.012f * pixels) * (0.012f * pixels)) return 3;
+	if (distance_squared >= (0.010f * pixels) * (0.010f * pixels)) return 2;
+	return 1;
+}

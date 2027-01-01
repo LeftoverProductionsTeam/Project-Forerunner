@@ -74,6 +74,7 @@ machine (their datum identifiers need not be).
 #include "scenario/scenario_definitions.h"
 #include "structures/structure_bsp_definitions.h"
 #include "units/units.h"
+#include "items/weapons.h"
 #include "units/biped_definitions.h"
 #include "units/bipeds.h"
 #include "vehicle_riding.h"
@@ -392,9 +393,6 @@ changed in the ticks their input carries is sent every tick. A player a client's
 aims near is sent at least every second tick, and every tick through a
 scope (a sniper sees a far player as well as a near one, as Ares does).
 (Cosines of the half angles.) */
-#define NEAR_PLAYER_DISTANCE 25.0f
-#define MIDDLE_PLAYER_DISTANCE 60.0f
-#define FAR_PLAYER_DISTANCE 120.0f
 #define AIMED_AT_COSINE 0.819f /* 35 degrees: on the screen */
 #define SCOPED_AT_COSINE 0.940f /* 20 degrees: in a scope's view, and round it */
 enum
@@ -5280,7 +5278,7 @@ static word distributed_relayed_action_read(
 /* (the host) what each client is sent this tick of every player: their unit,
 and their input as its last tick ran it (with the buttons of the ticks
 before it). Those near the client's own players every tick, those further,
-or out of their sight, less often (NEAR_PLAYER_DISTANCE), and those dead or
+or out of their sight, less often (network_rules_player_period), and those dead or
 not yet spawned as those out of sight; whose life, seat or shields' state
 changed, or who came into sight, at once; whose buttons changed lately,
 their input every tick; one who has left the game, only a change. A
@@ -5433,6 +5431,7 @@ static void distributed_host_plan_players(
 		unsigned long const *viewer_pvs[MAXIMUM_LOCAL_PLAYERS];
 		real_vector3d viewer_aims[MAXIMUM_LOCAL_PLAYERS];
 		boolean viewer_scoped[MAXIMUM_LOCAL_PLAYERS];
+		real viewer_zoom[MAXIMUM_LOCAL_PLAYERS];
 		short viewer_count = 0;
 		short index;
 
@@ -5444,6 +5443,7 @@ static void distributed_host_plan_players(
 				(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_list[index]) : NONE;
 			struct distributed_viewer *viewer = &distributed_viewers[machine_index][index];
 			boolean scoped = FALSE;
+			real zoom = 1.0f;
 
 			if (!VALID_INDEX(viewer_index, MAXIMUM_TRACKED_PLAYERS) ||
 				(independent && placed[viewer_index] &&
@@ -5459,6 +5459,13 @@ static void distributed_host_plan_players(
 				viewer->aim = unit->unit.aiming_vector;
 				/* (NONE unzoomed: a char, which is unsigned on ARM) */
 				scoped = (signed char)unit->unit.current_zoom_level >= 0;
+				if (scoped && VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT))
+				{
+					long weapon = unit_inventory_get_weapon(distributed_living_unit(distributed_player(viewer_index)),
+						unit->unit.current_weapon_index);
+					if (weapon != NONE)
+						zoom = weapon_get_zoom_magnification(weapon, (short)(signed char)unit->unit.current_zoom_level);
+				}
 			}
 			if (!viewer->valid)
 				continue;
@@ -5466,6 +5473,7 @@ static void distributed_host_plan_players(
 			viewer_pvs[viewer_count] = viewer->cluster_index >= 0 && viewer->cluster_index < cluster_count ?
 				structure_bsp_get_cluster_pvs(structure_bsp, viewer->cluster_index) : NULL;
 			viewer_aims[viewer_count] = viewer->aim;
+			viewer_zoom[viewer_count] = zoom;
 			viewer_scoped[viewer_count++] = scoped;
 		}
 		/* port (this fork): a moderator's machine, as one with no player alive:
@@ -5518,7 +5526,8 @@ static void distributed_host_plan_players(
 				real distances_squared[MAXIMUM_LOCAL_PLAYERS];
 				boolean sees[MAXIMUM_LOCAL_PLAYERS];
 				short to = clusters[player_index];
-				real nearest = -1.0f;
+				real alongs[MAXIMUM_LOCAL_PLAYERS];
+				short visible_period = 4;
 				boolean visible = FALSE;
 
 				for (index = 0; index < viewer_count; index++)
@@ -5528,17 +5537,19 @@ static void distributed_host_plan_players(
 					real dz = origins[player_index].z - viewers[index].z;
 
 					distances_squared[index] = dx * dx + dy * dy + dz * dz;
-					if (nearest < 0.0f || distances_squared[index] < nearest)
-						nearest = distances_squared[index];
+					alongs[index] = dx * viewer_aims[index].i + dy * viewer_aims[index].j + dz * viewer_aims[index].k;
 					/* (outside the map's clusters: in sight, to be safe) */
 					sees[index] = !viewer_pvs[index] || to < 0 || to >= cluster_count ||
 						BIT_VECTOR_TEST_FLAG(viewer_pvs[index], to);
-					visible |= sees[index];
+					if (sees[index])
+					{
+						short candidate = (short)network_rules_player_period(distances_squared[index],
+							alongs[index], viewer_zoom[index]);
+						visible_period = MIN(visible_period, candidate);
+						visible = TRUE;
+					}
 				}
-				period = !visible ? HIDDEN_PLAYER_PERIOD_TICKS :
-					nearest < NEAR_PLAYER_DISTANCE * NEAR_PLAYER_DISTANCE ? 1 :
-					nearest < MIDDLE_PLAYER_DISTANCE * MIDDLE_PLAYER_DISTANCE ? 2 :
-					nearest < FAR_PLAYER_DISTANCE * FAR_PLAYER_DISTANCE ? 3 : 4;
+				period = visible ? visible_period : HIDDEN_PLAYER_PERIOD_TICKS;
 				/* (came into sight: at once) */
 				if (visible && !distributed_seen[machine_index][player_index])
 					send = TRUE;
@@ -5556,9 +5567,7 @@ static void distributed_host_plan_players(
 
 						if (!sees[index])
 							continue;
-						along = (origins[player_index].x - viewers[index].x) * viewer_aims[index].i +
-							(origins[player_index].y - viewers[index].y) * viewer_aims[index].j +
-							(origins[player_index].z - viewers[index].z) * viewer_aims[index].k;
+						along = alongs[index];
 						if (along > 0.0f && viewer_scoped[index] &&
 							along * along >= SCOPED_AT_COSINE * SCOPED_AT_COSINE * distances_squared[index])
 						{

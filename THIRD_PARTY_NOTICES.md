@@ -9,6 +9,8 @@ existing numbered events from xshxdex98's [OpenCE co-op work](https://github.com
 ([#89](https://github.com/OpenCommunityEdition/OpenCE/pull/89)) and
 Forerunner's private event routing (6c136ccbf51dcb1bfa1b48b8ac63bb76a3da4186).
 
+Visible player scheduling adapts Milenko's [ChupathingyCE #4702](https://github.com/ChupathingyCE/chupathingyce/pull/4702) ([87350e97ed](https://github.com/ChupathingyCE/chupathingyce/commit/87350e97edc9f6b442fbeffeabe38934cf174ac3)). Forerunner retains the close combat floor, aimed-player priority and four-tick visible ceiling.
+
 The update queue adapts Milenko's [ChupathingyCE #4387](https://github.com/ChupathingyCE/chupathingyce/pull/4387) ([5129fae7df95](https://github.com/ChupathingyCE/chupathingyce/commit/5129fae7df95fe601207f907c09ac15da7a928e5) and [6314a4079536](https://github.com/ChupathingyCE/chupathingyce/commit/6314a4079536ad0d1e9663efe48285b108a629f0),
 GPL-3.0-or-later). It retains MrBruh's [OpenCE server mode](https://github.com/OpenCommunityEdition/OpenCE/commit/815d3a0ca551aa82c4c17d132866217583b36c05)
 ([#490](https://github.com/OpenCommunityEdition/OpenCE/pull/490)).

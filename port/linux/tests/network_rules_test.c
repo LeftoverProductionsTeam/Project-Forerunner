@@ -1752,6 +1752,14 @@ static void test_join_paths(void)
 
 int main(int argc, char **argv)
 {
+	CHECK(network_rules_player_period(24*24, 0, 1) == 1);
+	CHECK(network_rules_player_period(30*30, 0, 1) == 3);
+	CHECK(network_rules_player_period(42*42, 0, 1) == 4);
+	CHECK(network_rules_player_period(30*30, 30, 2) == 2);
+	CHECK(network_rules_player_period(30*30, 30, 4) == 1);
+	CHECK(network_rules_player_period(30*30, -30, 4) == 3);
+	CHECK(network_rules_player_period(30*30, 20, 4) == 3);
+	CHECK(network_rules_player_period(500*500, 0, 1) == 4);
 	if (argc == 2 && !strcmp(argv[1], "native44"))
 		test_native_layout_44();
 	else

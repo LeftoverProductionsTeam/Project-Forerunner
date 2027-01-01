@@ -456,6 +456,8 @@ long unit_get_head_position(void);
 long unit_get_head_position(void) { return 0; }
 long unit_has_animation_to_enter_seat(void);
 long unit_has_animation_to_enter_seat(void) { return 0; }
+float weapon_get_zoom_magnification(long weapon, short level);
+float weapon_get_zoom_magnification(long weapon, short level) { (void)weapon; (void)level; return 1.0f; }
 long unit_inventory_get_weapon(void);
 long unit_inventory_get_weapon(void) { return 0; }
 long unit_kill(void);
