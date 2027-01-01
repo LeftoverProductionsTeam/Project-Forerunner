@@ -6224,6 +6224,7 @@ static struct
 	/* The stock campaign picker can prepend the host's checkpoint. Keep
 	 * the choice local to setup until START, including while editing rules. */
 	long saved_profile;
+	char saved_directory[256];
 	short saved_level, saved_difficulty;
 	boolean continuing;
 } map_list;
@@ -6243,12 +6244,13 @@ static void map_coop_reset(void)
 	network_coop_continue_request(FALSE);
 	map_list.continuing = FALSE;
 	map_list.saved_profile = player_ui_get_active_player_profile_index(0);
+	map_list.saved_directory[0] = 0;
 	map_list.saved_level = NONE;
 }
 
 static short map_coop_checkpoint(short *difficulty)
 {
-	char name[256];
+	char name[256], directory[256];
 	short level;
 
 	if (!map_list.hosting || stubbs_mode_active() || map_list.play_mode != _ui_map_mode_unspecified ||
@@ -6256,11 +6258,18 @@ static short map_coop_checkpoint(short *difficulty)
 		network_game_is_splitscreen_local() || network_game_forge_hosting() ||
 		config_boolean("network.firefight_encounter") || config_boolean("game.extraction") ||
 		map_list.saved_profile == NONE || player_ui_get_active_player_profile_index(0) != map_list.saved_profile ||
+		!player_ui_get_path_to_local_player_profile_directory(0, directory) || !directory[0] ||
+		(map_list.saved_directory[0] && strcmp(directory, map_list.saved_directory)) ||
 		!game_state_port_coop_saved_game(name, difficulty) ||
 		*difficulty < 0 || *difficulty >= NUMBER_OF_GAME_DIFFICULTY_LEVELS)
 		return NONE;
 	level = main_get_solo_level_from_name(name);
-	return level != NONE && cache_files_map_installed(main_get_solo_level_name(level)) ? level : NONE;
+	if (level == NONE || !cache_files_map_installed(main_get_solo_level_name(level)))
+		return NONE;
+	/* A recycled slot can have the same mission and difficulty. Keep the
+	 * directory that supplied the displayed Continue choice until reset. */
+	strcpy(map_list.saved_directory, directory);
+	return level;
 }
 
 static short map_stock_level(short row)

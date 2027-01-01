@@ -1847,7 +1847,12 @@ def test_campaign_continue_picker(tmp_path):
 #include <assert.h>
 #include <string.h>
 enum {NONE=-1, _ui_map_mode_unspecified=0, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
-static struct {int hosting,play_mode,saved_profile,saved_level;} map_list;
+static struct {int hosting,play_mode,saved_profile,saved_level;char saved_directory[256];} map_list;
+static const char *directory="first";
+static int player_ui_get_path_to_local_player_profile_directory(int slot,char *out){
+    if(!directory)return 0;
+    strcpy(out,directory);return 1;
+}
 static int forerunner_map_mode,forerunner_infection_chooser,stubbs,split,forge,special,profile,found,installed,reads;
 static short saved_difficulty=2;
 static int stubbs_mode_active(void){return stubbs;}
@@ -1878,6 +1883,12 @@ int main(void){
     saved_difficulty=4;assert(map_coop_checkpoint(&difficulty)==NONE);saved_difficulty=2;
     map_list.saved_level=map_coop_checkpoint(&difficulty);
     assert(map_list.saved_level==4&&difficulty==2&&map_stock_level(0)==4);
+    i=reads;
+    directory="other";assert(map_coop_checkpoint(&difficulty)==NONE);
+    directory=NULL;assert(map_coop_checkpoint(&difficulty)==NONE);
+    directory="";assert(map_coop_checkpoint(&difficulty)==NONE);
+    assert(reads==i);
+    directory="first";assert(map_coop_checkpoint(&difficulty)==4);
     for(i=0;i<10;i++)assert(map_stock_level(i+1)==i);
     map_list.saved_level=NONE;
     for(i=0;i<10;i++)assert(map_stock_level(i)==i);
