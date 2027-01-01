@@ -229,6 +229,8 @@ SCREENS = {
                 ("MCC TEXTURE PRELOAD:", "display.mcc_texture_prepare_mb",
                  [("OFF", "0")] + [(f"{n} MiB", str(n)) for n in (32, 64, 128, 256, 512)] + [("KEEP CURRENT", "@keep")],
                  "May reduce hitches on MCC maps. Uses more GPU memory.\nLoading may take longer. Applies on next map load.", "desktop"),
+                ("OPENGL BUFFERS:", "display.gl_buffer_ring", ON_OFF,
+                 "Reuse geometry with 1 to 3 frames in flight.\nUses 80 MiB more GPU memory. Restart to apply.", "desktop"),
                 ("OPENGL CACHE:", "display.shader_cache", ON_OFF,
                  "Reuse saved OpenGL programs on supported drivers.\nRestart to apply.", "desktop"),
             ]),

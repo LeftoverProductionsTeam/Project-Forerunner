@@ -820,6 +820,20 @@ def test_before_config_version(program, directory, defaults, kind):
 	check(not lines and len(commented) == 1, f"version 1: vsync, at its default, is not commented out: {lines} {commented}")
 
 
+def test_desktop_menu_defaults(program, directory, defaults, kind):
+	if kind != "desktop":
+		return
+	case = Case(program, directory / "desktop_menu")
+	for key, initial, saved in (("display.gl_buffer_ring", "true", "false"),
+	                            ("display.infection_forms", "classic", "elite"),
+	                            ("campaign.bigger_battles", "off", "2x")):
+		check(case.get(key)[0][key] == initial, f"{key} initial default")
+		case.run("write", key, saved)
+		check(case.get(key)[0][key] == saved, f"{key} after restart")
+		case.run("reset", key)
+		check(case.get(key)[0][key] == initial, f"{key} after reset and restart")
+
+
 def test_resampler_setting(program, directory, defaults, kind):
 	if kind != "desktop":
 		return
@@ -1356,7 +1370,7 @@ def main():
 				OLD_SERVER_FILE = make_old_server_file(program, directory / kind / "cases")
 			for test in (test_unique_settings, test_playlist_downloads, test_new_file, test_spark_read_only, test_previous_release_file, test_answered_first_question,
 				test_start_alone, test_answered_earlier, test_chosen_port_kept, test_file_without_the_settings,
-				test_readded_by_older_version, test_before_config_version, test_resampler_setting, test_renamed_setting,
+				test_readded_by_older_version, test_before_config_version, test_desktop_menu_defaults, test_resampler_setting, test_renamed_setting,
 				test_retired_setting, test_delta_renamed, test_interrupted_write, test_layout, test_old_browser_address, test_packaged_install,
 				test_rotation_restart, test_server_file, test_follow_file):
 				try:

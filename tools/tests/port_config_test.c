@@ -171,7 +171,12 @@ int main(int argc, char **argv)
 	test_argc = argc;
 	test_argv = argv;
 
-	if (argc >= 4 && !strcmp(argv[1], "write"))
+	if (argc == 3 && !strcmp(argv[1], "reset"))
+	{
+		if (!config_reset(argv[2]))
+			return 1;
+	}
+	else if (argc >= 4 && !strcmp(argv[1], "write"))
 	{
 		if (!config_write(argv[2], argv[3]))
 			printf("write failed\n");

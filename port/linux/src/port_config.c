@@ -1706,6 +1706,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Quick messages for the controller, separated by |. D-pad up picks one,\n"
 		"and D-pad down sends it. Leave it empty for none." },
 
+	/* ---- campaign */
+	{ "campaign.bigger_battles", _config_string, "\"off\"", "HALO_BIGGER_BATTLES", _environment_value, _platform_desktop,
+		"Local Halo CE campaign enemy squads: off, 2x or 3x. Legendary halves extras, rounded up. Saved per level." },
+
 	/* ---- game */
 	{ "game.revive", _config_boolean, "false", "HALO_REVIVE", _environment_value, _platform_desktop,
 		"Optional native Spartan emergency stabilization. First noncatastrophic\n"
@@ -1722,8 +1726,6 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Held biofoam treatment seconds, 1 to 30; fixed at map start." },
 	{ "game.revive_bleed_seconds", _config_integer, "30", "HALO_REVIVE_BLEED_SECONDS", _environment_value, _platform_desktop,
 		"Incapacitation seconds before actual native death, 5 to 180; fixed at map start." },
-	{ "campaign.bigger_battles", _config_string, "\"off\"", "HALO_BIGGER_BATTLES", _environment_value, _platform_desktop,
-		"Local Halo CE campaign enemy squads: off, 2x or 3x. Legendary halves extras, rounded up. Saved per level." },
 	{ "game.vehicle_emp", _config_boolean, "false", "HALO_VEHICLE_EMP", _environment_value, _platform_desktop,
 		"Local CE campaign only. EMP damage to a vehicle or rider cuts drive power for four seconds. Mounted guns still work." },
 	{ "game.vehicle_hijack", _config_boolean, "false", "HALO_VEHICLE_HIJACK", _environment_value, _platform_desktop,

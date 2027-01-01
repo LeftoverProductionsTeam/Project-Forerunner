@@ -171,7 +171,7 @@ def test_desktop_frame_and_display_settings():
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert pages == "\n".join(port_settings.chupathingy_settings_pages())
     for key, default in {"frames_in_flight": "3", "menu_max_fps": "0", "prepare_shaders": "true",
-                         "shader_cache": "true", "latency_meter": "false",
+                         "shader_cache": "true", "gl_buffer_ring": "true", "latency_meter": "false",
                          "skip_intro": "false", "crt_filter": "false"}.items():
         row, = video.findall(f".//widget[@setting='display.{key}']")
         choices = row.get("values").split("|")
