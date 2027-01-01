@@ -2720,7 +2720,10 @@ void network_coop_game_started(void)
 	long profile;
 	struct network_game const *game;
 
-	/* Consume the request without discarding the selected directory. */
+	/* Any early return leaves a fresh session, even when the selected
+	 * profile or campaign becomes available again on the next map. */
+	if (resume)
+		coop_restore_failed = TRUE;
 	coop_continue_requested = FALSE;
 	coop_allow_profile_save = FALSE;
 	if (!coop_host() || halo_server_mode() || network_game_is_splitscreen_local() || network_game_forge_hosting() ||
@@ -2751,9 +2754,6 @@ void network_coop_game_started(void)
 		boolean loaded;
 		coop_reading_profile = coop_profile_matches();
 		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
-		/* A rejected disk image stays protected across restarts and
-		 * automatic mission changes until a new lobby selection. */
-		coop_restore_failed = coop_reading_profile && !loaded;
 		coop_reading_profile = FALSE;
 		if (!loaded)
 		{
@@ -2761,6 +2761,7 @@ void network_coop_game_started(void)
 			hud_print_message(0, L"Can't resume this checkpoint. Starting fresh. Saved copy retained.");
 			return;
 		}
+		coop_restore_failed = FALSE;
 		network_coop_reverted(game_time_get());
 		players_coop_restore_progress(TRUE);
 		players_coop_continue_starts(FALSE);

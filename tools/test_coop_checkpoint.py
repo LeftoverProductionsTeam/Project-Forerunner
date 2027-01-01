@@ -2273,7 +2273,8 @@ int main(void){
     assert(errors==3&&!coop_allow_profile_save&&loads==2&&writes==1);
     directory=NULL;network_coop_game_started();assert(!coop_allow_profile_save);
     directory="profile-a";
-    network_coop_game_started();assert(loads==2&&writes==1&&coop_allow_profile_save);
+    /* Returning to the original directory cannot authorize a fresh fallback. */
+    network_coop_game_started();assert(loads==2&&writes==1&&!coop_allow_profile_save);
     network_coop_continue_request(TRUE);network_coop_continue_request(FALSE);
     network_coop_game_started();assert(loads==2&&writes==1);
     notes=restores=0;change_on_save=1;START();
@@ -2283,7 +2284,9 @@ int main(void){
     notes=restores=0;change_on_save=0;
     strcpy(game.map.name,"test@pc");START();assert(!coop_allow_profile_save&&loads==3);
     strcpy(game.map.name,"test@cex");START();assert(!coop_allow_profile_save&&loads==3);
-    strcpy(game.map.name,"test@ce");START();
+    strcpy(game.map.name,"test@ce");network_coop_game_started();
+    assert(!coop_allow_profile_save&&loads==3);
+    START();
     assert(loads==4&&coop_allow_profile_save&&!strcmp(coop_ce_checkpoint,"test@ce"));
     reading=0;START();assert(!coop_allow_profile_save&&loads==5);
     strcpy(game.map.name,"next@ce");network_coop_game_started();
