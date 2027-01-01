@@ -198,6 +198,7 @@ symbols in this file:
 #include "game/game_engine.h"
 #include "game/players.h"
 #include "main/main.h"
+#include "network_coop.h"
 #include "networking/network_client_manager.h"
 #include "networking/network_client_message_handler.h"
 #include "networking/network_game_globals.h"
@@ -1924,10 +1925,11 @@ static boolean network_game_client_handle_message_server_game_over(
 			/* The decoder consumes the type byte from message_size. Old hosts
 			 * send just the version and credit. Only interpret our own tail. */
 			if ((game_over.campaign_completion & 0xffffff00UL) == 0x46524300UL &&
-				message_size >= 7)
+				message_size >= 6)
 			{
 				unsigned char const *tag = (unsigned char const *)(message + 1) + 5;
-				if (tag[0] == 'F' && tag[1] == 'R')
+				if (message_size == 6 && tag[0] == 'F') return FALSE;
+				if (message_size >= 7 && tag[0] == 'F' && tag[1] == 'R')
 				{
 					struct network_game const *game = network_game_get_game();
 					unsigned long round;
@@ -1997,6 +1999,17 @@ static boolean network_game_client_handle_message_server_switch_to_pregame(
 					return FALSE;
 				main_coop_campaign_complete(code);
 				network_game_client_switch_to_postgame(client);
+			}
+
+			else if (game_in_progress() && network_coop_active())
+			{
+				/* A delayed recovery copy must not end a later postgame.
+				 * Keep ordinary and legacy lobby resets unchanged. */
+				unsigned long marker = (unsigned long)switch_to_pregame.campaign_completion;
+				if (((marker & 0xff000000UL) == 0x43000000UL ||
+					(marker & 0xff000000UL) == 0x4d000000UL) &&
+					!main_coop_recover_credit(switch_to_pregame.campaign_completion))
+					return FALSE;
 			}
 
 			result = network_game_client_switch_to_pregame(client);

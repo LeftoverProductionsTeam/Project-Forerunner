@@ -352,6 +352,7 @@ int main(int argc, char **argv) {
     initialize_network_game_packets();
     won=main_mcc_coop_completion_code();
     assert(won && send_result(0,won,NULL,0));
+    assert(!send_result(1,won^4,NULL,0) && c.state==2 && !transitions);
     assert(send_result(1,won,NULL,0) && transitions==1 && mcc_progress_flags(0,test_loaded)==4);
     c.state=1;test_difficulty=3;++session.number_of_games_played;
     assert(!send_result(0,won,NULL,0) && c.state==1);
@@ -360,7 +361,9 @@ int main(int argc, char **argv) {
     strcpy(session.map.name,"a10");c.state=1;
     assert(!send_result(0,0x46524303L,tag,6) && !stock_wins && c.state==1);
     tag[5]=3;
+    assert(!send_result(0,0x46524303L,tag,1) && !stock_wins && c.state==1);
     assert(send_result(0,0x46524303L,tag,6) && stock_wins==1);
+    assert(!send_result(1,0x43000203L,NULL,0) && transitions==2 && c.state==2);
     assert(send_result(1,0x43000303L,NULL,0) && transitions==3 && stock_wins==1);
     return 0;
 }
@@ -396,6 +399,7 @@ int main(void) {
     assert(deliver() && transitions==1 && mcc_progress_flags(0,test_loaded)==4);
     deliver();assert(transitions==1);
     c.state=_network_game_client_state_postgame;test_difficulty=3;
+    assert(!deliver() && c.state==2 && transitions==1);
     wire=main_mcc_coop_completion_code();
     assert(deliver() && transitions==2 && mcc_progress_flags(0,test_loaded)==4);
     strcpy(session.map.name,"a30");c.state=1;
@@ -415,9 +419,12 @@ int main(void) {
     wire=0x46524303L;
     decoded=0;assert(!finish(8) && c.state==1);decoded=1;
     memcpy(tag,"FR\0\0\0\1",6);
-    assert(!finish(14) && !finish(13) && c.state==1 && stock_wins==1);
+    for(short size=9;size<=14;size++)
+        assert(!finish(size) && c.state==1 && stock_wins==1);
     tag[5]=2;
     assert(finish(14) && stock_wins==2 && c.state==_network_game_client_state_postgame);
+    wire=0x43000103L;
+    assert(!deliver() && c.state==2 && transitions==3);
     wire=0x43000203L;
     assert(deliver() && stock_wins==2 && transitions==4);
     c.state=1;wire=0x46524303L;assert(finish(8) && stock_wins==3 && c.state==2);
