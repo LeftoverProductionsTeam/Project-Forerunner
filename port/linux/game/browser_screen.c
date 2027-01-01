@@ -2259,39 +2259,36 @@ static void wait_for_host(
 				set_status(JOIN_REASON_CE_RESOURCES);
 				return;
 			}
-			present = ui_map_list_family_present(family, file);
 			if (family == _map_family_custom_edition)
 			{
-				/* Only the completed file can bypass a stale menu scan.
-				 * An initial join or rotation may name an installed but different revision,
-				 * or one present only under its hash-suffixed filename. */
+				char path[256];
 				boolean same_file = browser_screen.connecting_after_download &&
 					!csstrcasecmp(file, browser_screen.offer_file);
-				/* A host may stop advertising a version during transfer.
-				 * Recheck the requested revision, or the file itself for legacy hosts. */
-				if (advertisement.map_version || same_file)
+				/* A legacy host may omit the version. Resolve the actual file even
+				 * if the menu predates an install or removal. Only carry a requested
+				 * revision across a transfer of this same map. */
+				unsigned long revision = advertisement.map_version ? advertisement.map_version :
+					(same_file ? browser_screen.offer_version : 0);
+				present = map_family_probe_version(family, file, revision, path, sizeof(path));
+				/* A finished transfer may no longer be discoverable. Avoid both
+				 * joining on a stale listing and repeating the same transfer. */
+				if (!present && same_file && revision == browser_screen.offer_version)
 				{
-					char path[256];
-					unsigned long revision = advertisement.map_version ? advertisement.map_version : browser_screen.offer_version;
-					present = map_family_probe_version(family, file, revision, path, sizeof(path));
-					/* A finished transfer may no longer be discoverable. Avoid both
-					 * joining on a stale listing and repeating the same transfer. */
-					if (!present && same_file && revision == browser_screen.offer_version)
-					{
-						browser_screen.connecting_after_download = FALSE;
-						browser_screen.connecting = FALSE;
-						set_status("Downloaded map revision unavailable. Check maps_ce and join again.");
-						return;
-					}
-					if (browser_screen.connecting_after_download && !present &&
-						!map_download_possible(file) && !map_archive_stock_name(file))
-					{
-						browser_screen.connecting = FALSE;
-						set_status("Server changed map versions. Install the matching map and join again.");
-						return;
-					}
+					browser_screen.connecting_after_download = FALSE;
+					browser_screen.connecting = FALSE;
+					set_status("Downloaded map revision unavailable. Check maps_ce and join again.");
+					return;
+				}
+				if (browser_screen.connecting_after_download && revision && !present &&
+					!map_download_possible(file) && !map_archive_stock_name(file))
+				{
+					browser_screen.connecting = FALSE;
+					set_status("Server changed map versions. Install the matching map and join again.");
+					return;
 				}
 			}
+			else
+				present = ui_map_list_family_present(family, file);
 			browser_screen.connecting_after_download = FALSE;
 			if (family == _map_family_custom_edition && !present && !transfer_assignment_current())
 				return;

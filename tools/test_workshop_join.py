@@ -614,67 +614,79 @@ int main(void){
  /* A matching side-by-side revision may not yet be indexed in the menu. */
  finished(); listed=0; installed=1; wait_for_host();
  assert(joins==3 && offers==4 && probes==8);
- /* With no version after a rotation to a different map, use the catalog. */
+ /* With no version after a rotation to a different map, probe without the old revision. */
  finished(); listed=1; ad.map_name="other"; ad.map_version=0; wait_for_host();
- assert(joins==4 && offers==4 && probes==8);
+ assert(joins==4 && offers==4 && probes==9 && probed==0);
  ad.map_name="Sneak";
  /* First join must check the actual revision even before a download. */
  browser_screen.connecting_map_checked=0; ad.map_version=43; installed=0; wait_for_host();
- assert(joins==4 && offers==5 && requested==43 && probes==9);
+ assert(joins==4 && offers==5 && requested==43 && probes==10);
  browser_screen.connecting_map_checked=0; listed=0; installed=1; wait_for_host();
- assert(joins==5 && offers==5 && probes==10);
+ assert(joins==5 && offers==5 && probes==11);
  /* Missing peer-only content still gets a chance to ask the host. */
  browser_screen.connecting_map_checked=0; installed=0; can_fetch=0; wait_for_host();
- assert(joins==6 && offers==5 && probes==11 && errors==1);
+ assert(joins==6 && offers==5 && probes==12 && errors==1);
  /* A host that disappears during the transfer cannot be joined on stale data. */
  finished(); available=0; now=browser_screen.connecting_time+CONNECT_TIMEOUT+1; wait_for_host();
- assert(!browser_screen.connecting && joins==6 && offers==5 && probes==11);
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==12);
  /* A stale listing cannot revive a removed download or cause a retry loop. */
  finished(); available=1; listed=1; can_fetch=1; ad.map_name="Sneak"; ad.map_version=42;
  wait_for_host();
  assert(!browser_screen.connecting && !browser_screen.connecting_after_download);
- assert(joins==6 && offers==5 && probes==12);
+ assert(joins==6 && offers==5 && probes==13);
  /* An unversioned reply must not bypass a removed or replaced file. */
  finished(); ad.map_version=0; wait_for_host();
- assert(!browser_screen.connecting && joins==6 && offers==5 && probes==13 && probed==42);
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==14 && probed==42);
  finished(); browser_screen.offer_version=0; wait_for_host();
- assert(!browser_screen.connecting && joins==6 && offers==5 && probes==14 && probed==0);
+ assert(!browser_screen.connecting && joins==6 && offers==5 && probes==15 && probed==0);
  finished(); listed=0; installed=1; wait_for_host();
- assert(joins==7 && offers==5 && probes==15 && probed==42);
+ assert(joins==7 && offers==5 && probes==16 && probed==42);
  finished(); browser_screen.offer_version=0; wait_for_host();
- assert(joins==8 && offers==5 && probes==16 && probed==0);
+ assert(joins==8 && offers==5 && probes==17 && probed==0);
  /* Address resolution can wait across a host rotation. */
  finished(); ad.map_version=42; join_result=0; wait_for_host(); wait_for_host();
- assert(joins==10 && offers==5 && probes==17 && browser_screen.connecting);
+ assert(joins==10 && offers==5 && probes==18 && browser_screen.connecting);
  available=0; wait_for_host();
- assert(joins==10 && probes==17);
+ assert(joins==10 && probes==18);
  available=1; installed=0; ad.map_version=43; wait_for_host();
- assert(joins==10 && offers==6 && requested==43 && probes==18);
+ assert(joins==10 && offers==6 && requested==43 && probes==19);
  /* Even the same advertised checksum cannot authorize another filename. */
  finished(); installed=1; wait_for_host();
- assert(joins==11 && probes==19);
+ assert(joins==11 && probes==20);
  ad.map_name="other"; installed=0; wait_for_host();
- assert(joins==11 && offers==7 && probes==20);
+ assert(joins==11 && offers==7 && probes==21);
  /* A restarted host can advertise the same revision after local removal.
     Recheck once after a discovery gap, never on every address retry. */
  installed=1; wait_for_host(); wait_for_host();
- assert(joins==13 && probes==21);
+ assert(joins==13 && probes==22);
  available=0; wait_for_host(); wait_for_host();
- assert(joins==13 && probes==21);
+ assert(joins==13 && probes==22);
  available=1; installed=0; wait_for_host();
- assert(joins==13 && probes==22 && offers==8);
+ assert(joins==13 && probes==23 && offers==8);
  /* The transport supplies the protocol-specific reason before map work. */
  ad.compatible=0; ad.map_version=44; join_result=-1; wait_for_host();
- assert(joins==14 && !browser_screen.connecting && probes==22 && offers==8);
+ assert(joins==14 && !browser_screen.connecting && probes==23 && offers==8);
  ad.compatible=1; browser_screen.connecting=1;
  strcpy(browser_screen.connecting_match,"assigned");
  strcpy(browser_screen.connecting_invite,"host");
  wait_for_host();
- assert(!browser_screen.connecting && !reserved && offers==8 && probes==23);
+ assert(!browser_screen.connecting && !reserved && offers==8 && probes==24);
  granted=1; browser_screen.connecting=1; wait_for_host();
  assert(offers==9 && requested==44 && !reserved);
  finished(); installed=1; wait_for_host();
  assert(reserved==1 && joins==14 && !browser_screen.connecting);
+ /* Unversioned CE hosts must resolve the disk, even if the catalog
+    predates a manual install or removal. No prior transfer applies. */
+ browser_screen.connecting_match[0]=0;
+ browser_screen.connecting=1; browser_screen.connecting_map_checked=0;
+ browser_screen.connecting_after_download=0; ad.map_version=0; join_result=0;
+ installed=1; listed=0;
+ int before=probes;
+ wait_for_host(); wait_for_host();
+ assert(joins==16 && offers==9 && probes==before+1 && probed==0);
+ available=0; wait_for_host();
+ available=1; installed=0; listed=1; wait_for_host();
+ assert(joins==16 && offers==10 && requested==0 && probes==before+2);
  return 0;
 }
 """)
