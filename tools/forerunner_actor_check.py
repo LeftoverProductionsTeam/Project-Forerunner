@@ -175,7 +175,8 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
               "stats": {"compared_snapshots": 0, "compared_units": 0, "position_max": 0.0,
                         "same_parent_position_max": 0.0, "attachment_mismatch_samples": 0,
                         "normalized_corpse_body_samples": 0, "raw_corpse_body_difference_max": 0.0}}
-    available = {tick: sample for tick, sample in client.items() if not sample.cinematic}
+    available = sorted(tick for tick, sample in client.items() if not sample.cinematic)
+    cursor = 0
     runs, reported, previous = {}, set(), {"host": {}, "client": {}}
     moved, damaged, deaths, living = ({"host": set(), "client": set()} for _ in range(4))
 
@@ -203,11 +204,17 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
     for tick, source in sorted(host.items()):
         if source.cinematic:
             continue
-        candidates = [other for other in available if abs(other - tick) <= tick_slop]
-        if not candidates:
+        # Compare in simulation order. Revisiting an earlier client tick
+        # after an exact match can turn healing into apparent damage.
+        # The nearer sample wins, with ties going to the earlier tick.
+        while (cursor + 1 < len(available) and
+               abs(available[cursor + 1] - tick) < abs(available[cursor] - tick)):
+            cursor += 1
+        if cursor == len(available) or abs(available[cursor] - tick) > tick_slop:
             mismatch((None, "snapshot"), tick, "client has no nearby non-cinematic snapshot")
             continue
-        target = available.pop(min(candidates, key=lambda other: (abs(other - tick), other)))
+        target = client[available[cursor]]
+        cursor += 1
         runs[(None, "snapshot")] = 0
         if source.bsp != target.bsp:
             mismatch((None, "bsp"), tick, f"host {source.bsp}, client {target.bsp}")

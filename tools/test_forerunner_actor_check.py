@@ -194,6 +194,23 @@ def test_missing_snapshots_or_bsp_disagreement_cannot_pass(tmp_path):
     assert check.compare(host, client)["verdict"] == "FAIL"
 
 
+def test_client_healing_cannot_be_read_backwards_as_damage(tmp_path):
+    paths = logs(tmp_path)
+    host, client = check.parse_log(paths[0], "host"), check.parse_log(paths[1], "client")
+    unit = next(iter(host[0].actors))
+    # The client only heals at 10. Once host 10 matches it, host 11 must
+    # never reuse the older injury at 9 as a new damage event.
+    client[0].actors[unit]["body"] = 0.9
+    host[30].actors[unit]["body"] = 0.9
+    source = {10: host[0], 11: host[30], 40: host[60], 70: host[90]}
+    peer = {10: client[30], 9: client[0], 40: client[60], 70: client[90]}
+    result = check.compare(source, peer, minimum_snapshots=3, require_damage=True)
+    assert result["stats"]["damaged_units"]["client"] == 0
+    assert result["stats"]["compared_snapshots"] == 3
+    assert result["problems"] == ["no common damage or death transition observed"]
+    assert result["verdict"] == "ERROR"
+
+
 def test_bounded_tick_alignment_and_transient_corrections(tmp_path):
     paths = logs(tmp_path)
     host, client = check.parse_log(paths[0], "host"), check.parse_log(paths[1], "client")
