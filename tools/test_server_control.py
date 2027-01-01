@@ -1074,6 +1074,18 @@ static void exercise_reservations(void) {
     control_match_receive(&feed, &poll, 1000);
     server_matchmaking_update();
     assert(matchmaking.state == _state_idle && selected == 2);
+    /* Settlement can reach the feed while the server is still waiting.
+       An unrelated acknowledgment must leave the current invite intact. */
+    poll.match.id[0] = '6';
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting && feed.has_match_taken && matchmaking.invite[0]);
+    strcpy(poll.match_done, poll.match.id);
+    control_match_receive(&feed, &poll, 1000);
+    poll.match_done[0] = 0;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && !feed.has_match_taken && !matchmaking.invite[0]);
     /* Same map and named variant, different team policy during countdown. */
     poll.match_done[0] = 0;
     for (int teams = 0; teams <= 1; ++teams) {

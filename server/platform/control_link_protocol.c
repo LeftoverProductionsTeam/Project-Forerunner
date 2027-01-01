@@ -1720,6 +1720,9 @@ void control_match_receive(struct control_match_feed *feed, const struct control
 		feed->match_news |= SERVER_LINK_MATCH_DONE;
 		if (!strcmp(feed->match_done, feed->match_heard.id)) feed->match_news &= ~SERVER_LINK_MATCH_NEW;
 		if (!strcmp(feed->match_done, feed->offered.id)) feed->offered.id[0] = 0;
+		/* A settled reservation can no longer admit players, even if
+		 * the game thread has not yet advanced past the countdown. */
+		if (!strcmp(feed->match_done, feed->match_taken.id)) control_match_use(feed, NULL, 0, 0, now);
 	}
 }
 
