@@ -69,6 +69,14 @@ static struct mod_shader *mod_shader_new(const struct shader_group *group, long 
 	return made;
 }
 #define HALO_CUSTOM_EDITION 1
+#ifndef _WIN32
+#define _WIN32 1
+#endif
+#ifndef HALO_64BIT
+#define HALO_64BIT 1
+#endif
+static int invalidations;
+static void pathtrace_provider_invalidate_scene(void) { ++invalidations; }
 static int flushes, native_refreshes, mod_refreshes;
 static void texture_cache_flush(void) { ++flushes; }
 void cache_files_refresh_ce_shader_channels(void) { ++native_refreshes; }
@@ -82,10 +90,15 @@ int main(void)
 	CHECK(!flushes && native_refreshes == 1 && !mod_refreshes, "initial native channels");
 	mod_bitmaps_refresh_channels(3, FALSE, FALSE, FALSE);
 	CHECK(!flushes && native_refreshes == 1 && !mod_refreshes, "unchanged reload flushed");
+	CHECK(!invalidations, "initial or unchanged reload retired traced BSP");
 	mod_bitmaps_refresh_channels(3, FALSE, FALSE, TRUE);
+	CHECK(invalidations == 1, "shader edit retained traced material");
 	CHECK(flushes == 1 && native_refreshes == 2 && mod_refreshes == 1, "shader-only edit retained stale channels");
 	mod_bitmaps_refresh_channels(3, FALSE, TRUE, TRUE);
 	CHECK(flushes == 1 && native_refreshes == 3 && mod_refreshes == 2, "combined edit flushed twice");
+	CHECK(invalidations == 2, "combined edit must retire traced BSP once");
+	mod_bitmaps_refresh_channels(0, FALSE, TRUE, FALSE);
+	CHECK(invalidations == 3, "last bitmap removal retained traced pixels");
 	budget = sizeof(struct mod_shader);
 	CHECK(!mod_shaders_update(FALSE, TRUE, &changed) && !changed && !retained && !mod_shaders_globals.override_count,
 		"failed backup retained shader or spent budget");

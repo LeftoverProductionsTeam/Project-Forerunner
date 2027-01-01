@@ -64,6 +64,7 @@ everything stored in the game's structures as an Xbox address
 
 #include "cseries.h"
 #include "errors.h"
+#include "pathtrace_preview.h"
 #include "bitmaps/bitmaps.h"
 #include "bitmaps/bitmap_group.h"
 #include "cache/cache_files.h"
@@ -1465,6 +1466,12 @@ void mod_bitmaps_refresh_channels(
 	boolean bitmap_change,
 	boolean shader_change)
 {
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+	/* A live override can replace pixels or material fields in place.
+	   Raster cache flushes do not retire the traced BSP's private copies. */
+	if (!at_load && (bitmap_change || shader_change))
+		pathtrace_provider_invalidate_scene();
+#endif
 	/* which of them keep their channels where Halo PC does, found again
 	with them in the map's tags (a Custom Edition map's own are its loader's:
 	ce_models.c, ce_hud.c) */
