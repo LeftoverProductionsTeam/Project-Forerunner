@@ -669,15 +669,43 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
     from types import SimpleNamespace
 
     fixture = ROOT / "playtest-data" / "saves"
-    last = fixture / "z" / "lastprof.txt"
-    profile = re.fullmatch(rb"(?i)u:\\UDATA\\([a-z0-9]{12})\\?", last.read_bytes().split(b"\0", 1)[0])
-    assert profile, f"Expected the isolated test profile in {last}"
-    relative = Path("u", "UDATA", profile[1].decode("ascii"))
+
     root = Path(work).resolve() / "host-continue"
     assert fixture.resolve() not in root.parents
     root.mkdir()
     host = net.prepare_copy(root, "host", executable, data_root)
     guest = net.prepare_copy(root, "guest", executable, data_root)
+    if not fixture.exists():
+        # Adapted from Leftover Production's Guilty Spark campaignTestPlayer,
+        # scripts/test-workspace-lifecycle-native.mjs, 0b35cf533a3f762d49cb85c77282b9d75e16d0bf.
+        # Let native Settings create a real player in a disposable save root.
+        fixture = root / "player"
+        fixture.mkdir()
+        options = SimpleNamespace(start=8, skip=0, seconds=30, events=False, window=True, display=None)
+        env = net.copy_environment(host, "127.0.0.1", "127.0.0.1", "", 0, options, ())
+        for key in list(env):
+            if key.startswith("HALO_NETWORK_TEST"):
+                del env[key]
+        env.update(HALO_SAVE_ROOT=str(fixture), HALO_LOG_ROOT=str(fixture),
+                   HALO_MENU_OPEN="chupathingy/main_menu", HALO_TEST_INPUT="menu:wait",
+                   HALO_EXIT_AFTER="12", HALO_RENDERER="d3d11", HALO_WINDOW_SIZE="640x480",
+                   HALO_DISPLAY_MODE="windowed", HALO_MAX_FPS="30", HALO_VR="0", HALO_NO_AUDIO="1")
+        with (fixture / "profile.log").open("wb") as output:
+            net.run_owned(host["command"], cwd=host["folder"], env=env, timeout=32, check=True,
+                          operation="gameplay", stdout=output, stderr=subprocess.STDOUT)
+        players = list((fixture / "u/UDATA").glob("*/blam.sav"))
+        assert len(players) == 1, list(fixture.rglob("*"))[:20]
+        player = players[0].parent
+        assert re.fullmatch(r"[a-fA-F0-9]{12}", player.name)
+        with (fixture / "z/lastprof.txt").open("xb") as pointer:
+            pointer.write(("u:\\UDATA\\" + player.name + "\\").encode("ascii").ljust(256, b"\0"))
+        # Protect an occupied solo slot even when Settings created no campaign image.
+        if not (player / "savegame.bin").exists():
+            (player / "savegame.bin").write_bytes(b"isolated solo save sentinel")
+    last = fixture / "z" / "lastprof.txt"
+    profile = re.fullmatch(rb"(?i)u:\\UDATA\\([a-z0-9]{12})\\?", last.read_bytes().split(b"\0", 1)[0])
+    assert profile, f"Expected the isolated test profile in {last}"
+    relative = Path("u", "UDATA", profile[1].decode("ascii"))
     # Neither launch receives a link to any profile, previous host image, credentials or cache.
     assert not guest_credit or ending
     for machine in (host, guest) if guest_credit else (host,):
