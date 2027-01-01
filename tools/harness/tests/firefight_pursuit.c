@@ -469,6 +469,24 @@ int main(int argc,char **argv) {
   CHECK(coop_ends==1&&deleted==1&&firefight.phase==5,"settlement or cleanup repeated");
   return 0;
  }
+ if(argc==2&&!strcmp(argv[1],"settlement-stalled")){
+  struct firefight_drop *d=&firefight.drop[0];
+  CHECK(firefight_bind_groups(),"fixture group bindings");
+  firefight.enabled=TRUE;firefight.phase=4;firefight.victory=TRUE;
+  firefight.deadline=90;settlement_wait=TRUE;
+  *d=(struct firefight_drop){.phase=ff_unloading,.ship=0x20000,.outbound=NONE,.deadline=125};
+  self.object.up.k=1;hover=1;clock_tick=100;firefight_update();
+  CHECK(!deleted&&!departed&&!coop_ends,"failed departure removed early");
+  clock_tick=125;riders=1;firefight_update();
+  CHECK(!deleted&&!unloaded,"removed occupied transport at timeout");
+  riders=0;playing=1;hover=1;clock_tick++;firefight_update();
+  CHECK(!deleted&&playing&&hover,"interrupted craft under active recording");
+  playing=0;clock_tick++;firefight_update();firefight_update();
+  CHECK(deleted==1&&!d->phase&&!coop_ends&&firefight.victory,"stranded craft or changed outcome");
+  settlement_wait=FALSE;clock_tick++;firefight_update();
+  CHECK(coop_ends==1&&deleted==1,"lobby return or cleanup repeated");
+  return 0;
+ }
  boolean away=argc==2&&!strcmp(argv[1],"region-return");
  if(away||(argc==2&&!strcmp(argv[1],"flight-recovery"))){
   struct firefight_drop *d=&firefight.drop[1];

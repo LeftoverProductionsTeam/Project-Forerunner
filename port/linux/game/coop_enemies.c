@@ -2026,8 +2026,17 @@ static void firefight_update(void)
 			struct firefight_drop *drop = &firefight.drop[index];
 			if (drop->phase != ff_inbound && drop->phase != ff_unloading && drop->phase != ff_outbound) continue;
 			if (!object_try_and_get_and_verify_type(drop->ship, _object_mask_vehicle) ||
-				firefight_drop_has_riders(drop->ship)) continue;
-			(void)firefight_drop_tick(drop, now);
+				firefight_drop_has_riders(drop->ship) ||
+				(drop->phase == ff_unloading && recorded_animation_has_thread(drop->ship))) continue;
+			/* Settlement may outlast a failed departure. Allow recovery
+			 * through the authored deadline, then retire only an idle,
+			 * empty craft. Never interrupt a recording or move a rider. */
+			if (!firefight_drop_tick(drop, now) && now >= drop->deadline &&
+				!recorded_animation_has_thread(drop->ship) && !firefight_drop_has_riders(drop->ship))
+			{
+				object_delete(drop->ship);
+				drop->phase = 0;
+			}
 		}
 	}
 	if (firefight.phase == 4 && now >= firefight.deadline && !extraction_survival_settlement_pending())
