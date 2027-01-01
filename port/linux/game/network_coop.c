@@ -2682,6 +2682,16 @@ static boolean coop_profile_matches(void)
 }
 #endif
 
+boolean network_coop_profile_can_credit(short local_player)
+{
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	/* Only the listen host's first slot owns the campaign checkpoint. */
+	if (local_player == 0 && coop_host() && coop_continue_profile != NONE)
+		return coop_profile_matches();
+#endif
+	return TRUE;
+}
+
 void network_coop_continue_request(boolean enable)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
@@ -2737,8 +2747,17 @@ void network_coop_game_started(void)
 		game_state_save();
 		error(_error_silent, "co-op: continued host checkpoint at tick %ld", game_time_get());
 	}
-	/* Resume must never rebind to a profile selected during restoration. */
-	if (resume ? !coop_profile_matches() : !coop_bind_profile(profile))
+	/* Automatic mission changes reuse the lobby. Only a new selection
+	 * or server teardown releases its owner, even after a failed handoff. */
+	if (resume || coop_continue_profile != NONE)
+	{
+		if (!coop_profile_matches())
+		{
+			error(_error_silent, "co-op: host profile changed. Session checkpoints only.");
+			return;
+		}
+	}
+	else if (!coop_bind_profile(profile))
 		return;
 	coop_allow_profile_save = TRUE;
 	error(_error_silent, "co-op: host profile saves enabled for %s", game->map.name);

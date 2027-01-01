@@ -2075,7 +2075,7 @@ static void game_state_save(void){
 }
 static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);errors++;}
 static void error(int kind,const char *format,...){}
-''' + function(source,"coop_bind_profile") + "\n" + function(source,"coop_profile_matches") + "\n" + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_game_started") + r'''
+''' + function(source,"coop_bind_profile") + "\n" + function(source,"coop_profile_matches") + "\n" + function(source,"network_coop_profile_can_credit") + "\n" + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_game_started") + r'''
 int main(void){
 #define START() network_coop_continue_request(TRUE); network_coop_game_started()
 #define EXCLUDE(x) x=1; START(); assert(!coop_allow_profile_save&&!coop_continue_requested&&!loads); x=0
@@ -2090,6 +2090,12 @@ int main(void){
     reading=1;START();assert(loads==2&&restores==1&&writes==1&&coop_allow_profile_save);
     assert(coop_continue_profile==4&&!coop_continue_requested&&coop_profile_matches());
     directory="profile-b";assert(!coop_profile_matches());
+    assert(!network_coop_profile_can_credit(0)&&network_coop_profile_can_credit(1));
+    host=0;assert(network_coop_profile_can_credit(0));host=1;
+    network_coop_game_started();assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    network_coop_game_started();assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0));
+    directory="profile-a";network_coop_game_started();
+    assert(coop_allow_profile_save&&network_coop_profile_can_credit(0));
     directory=NULL;assert(!coop_profile_matches());
     directory="profile-a";assert(coop_profile_matches());
     network_coop_continue_request(TRUE);directory="profile-b";network_coop_game_started();
@@ -2101,6 +2107,8 @@ int main(void){
     network_coop_game_started();assert(loads==2&&writes==1);
     notes=restores=0;change_on_save=1;START();
     assert(loads==3&&writes==2&&!coop_allow_profile_save&&!coop_profile_matches());
+    network_coop_continue_request(FALSE);network_coop_game_started();
+    assert(coop_allow_profile_save&&network_coop_profile_can_credit(0)&&coop_profile_matches());
     return 0;
 }
 ''')

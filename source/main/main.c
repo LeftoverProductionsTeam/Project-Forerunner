@@ -2923,7 +2923,8 @@ static void main_credit_coop_campaign_players(short level)
 
 	data_iterator_new(&iterator, player_data);
 	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
-		if (!player->quit_out_of_game && VALID_INDEX(player->local_player_index, MAXIMUM_LOCAL_PLAYERS))
+		if (!player->quit_out_of_game && VALID_INDEX(player->local_player_index, MAXIMUM_LOCAL_PLAYERS) &&
+			network_coop_profile_can_credit(player->local_player_index))
 			player_profile_save_campaign_level_completed(player->local_player_index, level);
 }
 

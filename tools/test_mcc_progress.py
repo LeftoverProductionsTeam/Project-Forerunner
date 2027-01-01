@@ -588,6 +588,8 @@ static struct { struct { long active_profile_index; struct player_profile profil
 struct player_datum { int local_player_index, quit_out_of_game; };
 struct data_iterator { int next; };
 static struct player_datum roster[]={{0,0},{1,1},{-1,0},{2,0},{1,0}};
+static int changed_host;
+static int network_coop_profile_can_credit(short slot){return slot!=0||!changed_host;}
 #define data_iterator_new(it,data) ((it)->next=0)
 #define data_iterator_next(it) ((it)->next<5 ? &roster[(it)->next++] : NULL)
 #define MAXIMUM_LOCAL_PLAYERS 2
@@ -599,13 +601,13 @@ int main(int argc,char **argv) {
     assert(sizeof(struct player_profile_file_block)==512);
     if(argc==2) {
         verify(0,12,1,0);
-        verify(1,0,9,4);
+        verify(1,0,11,4);
         player_ui_globals.local_players[0].active_profile_index=4;
         player_ui_globals.local_players[0].profile.single_player_map_flags[0]=12;
         assert(player_ui_reset_campaign_progress(1,NULL,0));
         assert(!player_ui_globals.local_players[0].profile.single_player_map_flags[0]);
         verify(0,0,0,0);
-        verify(1,0,9,4);
+        verify(1,0,11,4);
         return 0;
     }
     for(i=0;i<2;i++) assert(posix_gear_replace(paths[i],blank,sizeof(blank)));
@@ -619,13 +621,20 @@ int main(int argc,char **argv) {
     assert(!player_profile_globals.thread);
     verify(0,12,0,0);
     verify(1,0,8,0);
-    assert(requests[0]==2 && requests[1]==1);
+    /* Each save checks the slot before and after locking. Refused locks only reach the first lookup. */
+    assert(requests[0]==4 && requests[1]==2);
     difficulty=0;
     main_credit_coop_campaign_players(1);
     player_profiles_dispose();
-    assert(requests[0]==3 && requests[1]==2);
+    assert(requests[0]==6 && requests[1]==4);
+    difficulty=1;
+    changed_host=1;
+    main_credit_coop_campaign_players(1);
+    player_profiles_dispose();
+    assert(requests[0]==6 && requests[1]==6);
+    changed_host=0;
     verify(0,12,1,0);
-    verify(1,0,9,0);
+    verify(1,0,11,0);
     difficulty=2;
     for(i=0;i<MAXIMUM_THREAD_REFERENCES;i++) {
         assert(!thread_globals.thread_references[i].in_use);
@@ -633,8 +642,8 @@ int main(int argc,char **argv) {
     }
     player_profile_save_campaign_level_completed(1,2);
     assert(!player_profile_globals.thread);
-    assert(requests[1]==3);
-    verify(1,0,9,4);
+    assert(requests[1]==8);
+    verify(1,0,11,4);
     lock=posix_gear_lock("slot0.sav.lock");
     assert(lock>=0);
     player_profile_save_campaign_level_completed(0,2);
@@ -643,7 +652,7 @@ int main(int argc,char **argv) {
     assert(!player_ui_reset_campaign_progress(1,NULL,0));
     assert(player_ui_globals.local_players[0].profile.single_player_map_flags[0]==12);
     posix_gear_unlock(lock);
-    assert(requests[0]==5);
+    assert(requests[0]==8);
     verify(0,12,1,0);
     return 0;
 }
