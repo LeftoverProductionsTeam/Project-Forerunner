@@ -1183,13 +1183,20 @@ int main(void) {
     /* A new connection can occupy the same machine before another roster poll. */
     server_matchmaking_machine_gone(2);
     server_matchmaking_machine_gone(2);
+    /* A returning machine fills the last seat before its ticket arrives.
+       Remember attendance without counting the old connection as present. */
+    assert(matchmaking.slots[0].arrived && reserved_places_open() == 1);
+    game.maximum_players = 1;
+    refused[2] = 0;
     serial[2] = 0;
     admit(&game);
     assert(!matchmaking.machines[2].admitted);
+    assert(!refused[2] && full_with_places_open(&game));
     assert(!countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
     serial[2] = 1;
     admit(&game);
-    assert(matchmaking.machines[2].admitted);
+    assert(matchmaking.machines[2].admitted && reserved_places_open() == 0);
+    game.maximum_players = 8;
     /* Same roster update: release the old machine before reclaiming its seat. */
     game.players[1].machine_index = 1;
     serial[1]++;

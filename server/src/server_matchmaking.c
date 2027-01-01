@@ -600,26 +600,29 @@ static boolean admit_machine(
 	return TRUE;
 }
 
-/* the players the reserved slots still need that no machine in the game
-has claimed (admitted to it, or holding its good ticket while its proof
-comes) */
+/* Attendance is historical for no-show reporting. Only live claims
+ * consume reservations: a returning player needs the normal ticket
+ * window even when their connection fills the last place. */
 static long reserved_places_open(
 	void)
 {
+	boolean claimed[CONTROL_LINK_MATCH_ROOM_SLOTS];
 	long index, machine, open = 0;
 
+	csmemset(claimed, 0, sizeof(claimed));
+	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
+	{
+		int slot = matchmaking.machines[machine].slot;
+
+		if (slot >= 0 && slot < CONTROL_LINK_MATCH_ROOM_SLOTS &&
+			(matchmaking.machines[machine].admitted || matchmaking.machines[machine].pending))
+			claimed[slot] = TRUE;
+	}
 	for (index = 0; index < matchmaking.match.player_count; index++)
 	{
 		int slot = matchmaking.match.players[index].slot;
 
-		if (matchmaking.slots[slot].arrived)
-			continue;
-		for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
-		{
-			if (matchmaking.machines[machine].pending && matchmaking.machines[machine].slot == slot)
-				break;
-		}
-		if (machine == MAXIMUM_MACHINES)
+		if (slot >= 0 && slot < CONTROL_LINK_MATCH_ROOM_SLOTS && !claimed[slot])
 			open += matchmaking.match.players[index].players;
 	}
 	return open;
