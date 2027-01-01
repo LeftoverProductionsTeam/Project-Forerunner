@@ -1003,7 +1003,7 @@ static void exercise_settlement(void) {
     control_match_receive(&feed, &poll, 1000);
     server_matchmaking_update();
     assert(server_matchmaking_status_json(status, sizeof(status)));
-    assert(strstr(status, "\"result\": {\"id\": \"round\"") && strstr(status, "\"kills\": 4"));
+    assert(strstr(status, "\"result\": {\"id\": \"round\"") && strstr(status, "\"kills\": 9"));
     assert(matchmaking.state == _state_done && selected == before);
     clock_ms += DONE_WAIT_MILLISECONDS;
     server_matchmaking_update();
@@ -1207,17 +1207,34 @@ int main(void) {
     assert(matchmaking.state == _state_done && !strcmp(matchmaking.done_id, "round"));
     assert(strstr(matchmaking.result, "\"score\": 1, \"kills\": 4, \"deaths\": 0, \"quit\": true"));
     /* A returning seat supersedes its old quit row. */
-    matchmaking.machines[2].admitted = 1;
-    matchmaking.slots[0].quit = 0;
+    matchmaking.state = _state_playing;
+    host.game.player_count = host.game.players[0].valid = 1;
+    host.game.players[0].machine_index = 2;
+    serial[2]++;
+    live_state = SERVER_STATE_INGAME;
     row_count = 2;
     rows[1].datum = 65538;
     rows[1].network_player_data.machine_index = 2;
+    server_matchmaking_update();
+    assert(matchmaking.machines[2].admitted && !matchmaking.slots[0].quit);
     keep_result(TRUE, NULL);
     assert(strstr(matchmaking.result, "\"score\": 2") && !strstr(matchmaking.result, "\"score\": 1"));
+    /* A recycled datum cannot provide a score from either admission. */
     rows[1].datum += 65536;
     matchmaking.machines[2].admitted = 0;
     keep_result(TRUE, NULL);
-    assert(!strstr(matchmaking.result, "\"score\": 2"));
+    assert(!strstr(matchmaking.result, "\"score\":"));
+    rows[1].datum -= 65536;
+    matchmaking.machines[2].admitted = 1;
+    /* A second disconnect must not resurrect the first session's result. */
+    matchmaking.state = _state_playing;
+    host.game.player_count = host.game.players[0].valid = 0;
+    rows[1].quit_out_of_game = 1;
+    rows[1].statistics.kills[0] = 9;
+    live_state = SERVER_STATE_POSTGAME;
+    server_matchmaking_update();
+    assert(strstr(matchmaking.result, "\"score\": 2, \"kills\": 9, \"deaths\": 0, \"quit\": true"));
+    assert(!strstr(matchmaking.result, "\"score\": 1"));
     exercise_settlement();
     return 0;
 }

@@ -183,6 +183,7 @@ static struct
 	{
 		long datum;
 		int slot;
+		unsigned long admission;
 	} player_slots[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 	/* each reserved slot: whether its machine came, and whether it left the
 	game while it was played */
@@ -190,6 +191,7 @@ static struct
 	{
 		boolean arrived;
 		boolean quit;
+		unsigned long admission, last_played;
 	} slots[MAXIMUM_SLOTS];
 } matchmaking;
 static void initialize(
@@ -586,6 +588,7 @@ static boolean admit_machine(
 	matchmaking.machines[machine].team = team;
 	matchmaking.machines[machine].players = players;
 	csmemcpy(matchmaking.machines[machine].account, account, 16);
+	matchmaking.slots[slot].admission++;
 	matchmaking.slots[slot].arrived = TRUE;
 	matchmaking.slots[slot].quit = FALSE;
 	matchmaking.changed = TRUE;
@@ -870,8 +873,13 @@ static void keep_player_slots(
 		{
 			continue;
 		}
+		/* Retain the previous score until the returning machine actually
+		 * fields a player. All split-screen players share one admission. */
+		int slot = matchmaking.machines[machine].slot;
 		matchmaking.player_slots[index].datum = iterator.datum_index;
-		matchmaking.player_slots[index].slot = matchmaking.machines[machine].slot + 1;
+		matchmaking.player_slots[index].slot = slot + 1;
+		matchmaking.player_slots[index].admission = matchmaking.slots[slot].admission;
+		matchmaking.slots[slot].last_played = matchmaking.slots[slot].admission;
 	}
 }
 
@@ -1002,6 +1010,8 @@ static void keep_result(
 					continue;
 				}
 				slot = matchmaking.player_slots[index].slot - 1;
+				if (matchmaking.player_slots[index].admission != matchmaking.slots[slot].last_played)
+					continue;
 				quit = player->quit_out_of_game || matchmaking.slots[slot].quit;
 				reserved = reserved_of_slot(slot);
 				if (reserved == NONE || listed[slot] || (pass == 0) == quit)
