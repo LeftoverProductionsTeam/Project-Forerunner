@@ -552,7 +552,10 @@ typedef int boolean;
 #define TRUE 1
 #define csmemcpy memcpy
 #define ui_play_audio_feedback_sound(...) ((void)0)
-#define system_milliseconds() 12
+static unsigned long clock_ms=12;
+#define system_milliseconds() clock_ms
+#define LOBBY_BROWSER_MESSAGE_TIME 6000
+static int map_torrents_fetching(char *s,int n){return 0;}
 struct p2p_listing { unsigned char identifier[6]; char name[32]; int dedicated; };
 static int accept_listing;
 static int p2p_join_listing(const struct p2p_listing *game){return accept_listing;}
@@ -560,7 +563,7 @@ static struct { unsigned char identifier[6]; char name[32];
     int joining, ready, refusal_watched, failed_time, joining_dedicated, join_time, controller;
     int first, count, last_row, chosen; struct { unsigned char identifier[6]; } games[12]; } lobby_browser;
 static struct { int mode, game_count, game_chosen; struct game { char xnaddr[8]; } *games[12]; } multiplayer;
-static struct { unsigned int request; int pending, controller, mode; unsigned char identifier[6]; } map_fetch;
+static struct { unsigned int request; int pending, controller, mode; unsigned char identifier[6]; const char *notice; unsigned long notice_time; } map_fetch;
 static struct { int torrents, cancel, lock; unsigned int torrent_request; } map_download;
 static struct { int ready, active; char level_name[64]; } fetch;
 static unsigned int fetch_request;
@@ -572,7 +575,7 @@ static int lobby_browser_focus_row(struct widget_instance *list, short row) { if
 static void ui_widget_port_post_button(int c, int b) { ++posted; }
 """ + ''.join(function(torrents, name) for name in
               ('map_torrents_claim', 'map_torrents_current', 'map_torrents_cancel', 'map_torrents_take_ready'))
-        + function(download, 'map_download_cancel') + function(menus, 'lobby_browser_join') + function(menus, 'map_fetch_update') + r"""
+        + function(download, 'map_download_cancel') + function(menus, 'lobby_browser_join') + function(menus, 'map_fetch_status') + function(menus, 'map_fetch_update') + r"""
 int main(void) {
     struct widget_instance list = {-1};
     map_fetch.mode = multiplayer.mode = _multiplayer_mode_server_browser;
@@ -642,6 +645,15 @@ int main(void) {
     map_fetch.pending=fetch.ready=1;
     map_fetch_update(&list);
     assert(!map_fetch.pending && !fetch.ready && posted==3 && list.row==3);
+    char status[256];
+    assert(map_fetch_status(status,sizeof(status)) && strstr(status,"Multiple hosts"));
+    lobby_browser.count=0;
+    map_fetch.request=map_torrents_claim();
+    map_fetch.pending=fetch.ready=1;
+    map_fetch_update(&list);
+    assert(posted==3 && map_fetch_status(status,sizeof(status)) && strstr(status,"no longer listed"));
+    clock_ms+=LOBBY_BROWSER_MESSAGE_TIME;
+    assert(!map_fetch_status(status,sizeof(status)));
     /* A fresh listing can connect while the old transfer finishes. */
     struct p2p_listing next={{9},"second",0};
     multiplayer.mode=_multiplayer_mode_server_browser;
@@ -803,7 +815,7 @@ static const char *config_string(const char *name) {
 typedef int boolean;
 enum { FALSE, TRUE, _map_family_custom_edition };
 struct advertised_game { char *map_name; unsigned long map_version; char xnaddr[8]; };
-static struct { char identifier[6]; int pending, mode; unsigned int request; } map_fetch;
+static struct { char identifier[6]; int pending, mode; unsigned int request; const char *notice; } map_fetch;
 static struct {int mode;} multiplayer={3};
 static unsigned int map_torrents_claim(void) { return 7; }
 static struct { int joining, ready; } lobby_browser;

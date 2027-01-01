@@ -5847,6 +5847,8 @@ static struct
 	boolean pending;
 	unsigned int request;
 	short mode;
+	char const *notice;
+	unsigned long notice_time;
 	/* the game's host (its XNADDR's abEnet) */
 	unsigned char identifier[6];
 	/* whose press is posted again once the map is there */
@@ -7876,6 +7878,22 @@ join that failed; and before it says nothing answers */
 /* how long a message about the game chosen shows (why it cannot be
 joined) */
 #define LOBBY_BROWSER_MESSAGE_TIME 6000
+
+static boolean map_fetch_status(char *status, int size)
+{
+	if (map_torrents_fetching(status, size))
+		return TRUE;
+	if (!map_fetch.notice)
+		return FALSE;
+	if (map_fetch.mode != multiplayer.mode ||
+		system_milliseconds() - map_fetch.notice_time >= LOBBY_BROWSER_MESSAGE_TIME)
+	{
+		map_fetch.notice = NULL;
+		return FALSE;
+	}
+	snprintf(status, size, "%s", map_fetch.notice);
+	return TRUE;
+}
 /* the ticker's labels (join_game_ticker_labels) */
 enum { _join_game_label_rules = 1, _join_game_label_message };
 /* the longest the line below the rows says it is refreshing */
@@ -9393,7 +9411,7 @@ static void lobby_browser_update(struct widget_instance *list)
 		message = TRUE;
 		text[0] = 0;
 		/* (a map's download under way, map_torrents.c: how it goes) */
-		if (map_torrents_fetching(status, sizeof(status)))
+		if (map_fetch_status(status, sizeof(status)))
 			text_to_wide(status, text, (short)NUMBEROF(text));
 		else if (!lobby_browser_online())
 			browser_word(_browser_word_online_off, text, NUMBEROF(text));
@@ -9623,6 +9641,7 @@ static boolean lobby_browser_join(struct p2p_listing const *game, short controll
 	/* The new listing owns the next join even before its advertisement
 	 * arrives. Never let an earlier download post A during that interval. */
 	map_fetch.pending = FALSE;
+	map_fetch.notice = NULL;
 	csmemcpy(lobby_browser.identifier, game->identifier, sizeof(lobby_browser.identifier));
 	csmemcpy(lobby_browser.name, game->name, sizeof(lobby_browser.name));
 	lobby_browser.joining = TRUE;
@@ -9874,6 +9893,7 @@ boolean ui_widget_port_join_map_fetch(void *advertised_game)
 	/* A validated join supersedes any earlier retry, even when this
 	   server needs no download. Leave background transfers alone. */
 	map_fetch.pending = FALSE;
+	map_fetch.notice = NULL;
 	if (family != _map_family_custom_edition)
 		return FALSE;
 	map_family_parse(map, file, sizeof(file));
@@ -9915,6 +9935,7 @@ void ui_widget_port_map_fetch_cancel(void)
 	lobby_browser_web_join_cancel();
 #endif
 	map_fetch.pending = FALSE;
+	map_fetch.notice = NULL;
 	map_torrents_cancel();
 	platform_log("menus: the map's download is stopped (B)");
 }
@@ -9930,12 +9951,15 @@ static void map_fetch_update(struct widget_instance *list)
 	if (map_fetch.pending && (map_fetch.mode != multiplayer.mode || !map_torrents_current(map_fetch.request)))
 	{
 		map_fetch.pending = FALSE;
+		map_fetch.notice = NULL;
 		return;
 	}
 #endif
 	if (!map_fetch.pending || !map_torrents_take_ready(level_name, sizeof(level_name)))
 		return;
 	map_fetch.pending = FALSE;
+	map_fetch.notice_time = system_milliseconds();
+	map_fetch.notice = "Map installed. Select the game again to join.";
 	/* Only retry a unique host in the original browser. Two listings
 	 * can share an adapter address, especially on a local network. */
 	count = multiplayer.mode == _multiplayer_mode_server_browser ? lobby_browser.count : multiplayer.game_count;
@@ -9948,6 +9972,7 @@ static void map_fetch_update(struct widget_instance *list)
 		if (match != NONE)
 		{
 			platform_log("menus: multiple hosts match after downloading %s; select the game again", level_name);
+			map_fetch.notice = "Map installed. Multiple hosts match. Select the game again.";
 			return;
 		}
 		match = index;
@@ -9955,6 +9980,7 @@ static void map_fetch_update(struct widget_instance *list)
 	if (match == NONE)
 	{
 		platform_log("menus: the map %s is there, but its game is no longer listed", level_name);
+		map_fetch.notice = "Map installed. Host no longer listed. Refresh to retry.";
 		return;
 	}
 	if (multiplayer.mode == _multiplayer_mode_server_browser)
@@ -9974,6 +10000,7 @@ static void map_fetch_update(struct widget_instance *list)
 			return;
 		multiplayer.game_chosen = match;
 	}
+	map_fetch.notice = NULL;
 	ui_widget_port_post_button(map_fetch.controller, BUTTON_A);
 }
 
@@ -10064,7 +10091,7 @@ static void browser_update(struct widget_instance *list)
 
 		if (multiplayer.mode == _multiplayer_mode_server_browser)
 			text[0] = 0;
-		else if (map_torrents_fetching(status, sizeof(status)))
+		else if (map_fetch_status(status, sizeof(status)))
 			text_to_wide(status, text, (short)NUMBEROF(text));
 		else if (!multiplayer.game_count)
 		{
@@ -10175,6 +10202,7 @@ static boolean direct_link_from_clipboard(void)
 			 (address.kind == _direct_address_name && address.port)))
 		{
 			map_fetch.pending = FALSE;
+			map_fetch.notice = NULL;
 			direct_link_begin(&address);
 			return TRUE;
 		}
@@ -10186,6 +10214,7 @@ static boolean direct_link_from_clipboard(void)
 		return campaign_fail();
 	}
 	map_fetch.pending = FALSE;
+	map_fetch.notice = NULL;
 	return TRUE;
 }
 
@@ -10193,6 +10222,7 @@ static boolean direct_link_from_clipboard(void)
 static boolean browser_join_slot(struct widget_instance *widget, short controller, boolean *widget_deleted)
 {
 	map_fetch.pending = FALSE;
+	map_fetch.notice = NULL;
 	/* (the controller whose press is posted again once a map downloaded) */
 	map_fetch.controller = controller;
 	lobby_dedicated_set(multiplayer.games[multiplayer.game_chosen], FALSE);
@@ -11693,6 +11723,7 @@ static boolean preview_join(struct widget_instance *widget, short controller, bo
 	if (!lobby_local_player_count() && !multiplayer_player(controller))
 		return FALSE;
 	map_fetch.pending = FALSE;
+	map_fetch.notice = NULL;
 	map_fetch.controller = controller;
 	lobby_dedicated_set(game, lobby_joined_dedicated && p2p_joined_listed_host());
 	return ui_widget_port_join(widget, game, LOBBY_NAME, widget_deleted);
