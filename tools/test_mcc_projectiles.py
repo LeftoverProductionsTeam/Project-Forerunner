@@ -355,6 +355,15 @@ int main(void) {
         with pytest.raises(ValueError, match="unhit"):
             scenery_impacts(split, "sign", partitions, instance)
     assert scenery_impacts(lines + reused, "sign", partitions, "00012345") == checked
+    # A new session can allocate exactly the same salted object again.
+    # Filtering another instance must not hide the rewind between groups.
+    for gap in ([line.replace("301 ", "1 ") for line in reused[:2]],
+                ["network test: scenery count 1 1 sign"],
+                ["network test: scenery count 301 0 sign"]):
+        with pytest.raises(ValueError, match="timeline"):
+            scenery_impacts(lines[:2] + gap + lines[2:], "sign", partitions, "00012345")
+    assert scenery_impacts(lines[:2] + ["network test: scenery count 301 1 sign"] +
+                           lines[2:], "sign", partitions) == checked
     with pytest.raises(ValueError, match="timeline"):
         scenery_impacts(lines[:2] + [line.replace("301 ", "300 ") for line in lines[2:]], "sign", partitions)
     for broken in (lines[:2], lines[:-1], lines[::-1], lines + lines[:1],

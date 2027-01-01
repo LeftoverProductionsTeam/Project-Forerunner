@@ -90,7 +90,9 @@ for each process. Pass the exact native scenery tag and the matching Spark
 report's `physics.compiledSurfaceMaterials` JSON array. For C-001 the compiled
 groups are 6 and 31. The check requires both and compares the original
 material before damage resolution. Verify the cache identity separately.
-The native logger fixture passed, including rejected mismatched pairs.
+Use one continuous log. The native logger fixture rejects mismatched
+pairs, tick rewinds even on filtered placements, and hits spanning a
+zero-instance count for the selected tag.
 This does not establish live response or rendered effect fidelity.
 
 The Win64 object compiled and native simulated rays passed target, occluded,
@@ -108,3 +110,16 @@ instance at (37.93390, -88.69210, 0.08757). Host ray hit the boulder,
 guest ray was occluded. Both still counted one at tick 60. No graphics
 or physical traversal acceptance. Temporary copies disposed. This
 checks the probe, not the transfer.
+
+## C-002 — Guardian materials on CE scenery
+
+Source and full cache identities are in Spark's docs/CONTAMINATION.md,
+C-002. Reuse the matched D3D11 evidence on Forerunner 400da259.
+Spark b0639680 changed 5,075 central pixels with Guardian bark on Blood
+Gulch (ffaf3484 to 5f5638ca). Spark 5da444b2 used a DXT5 shield base
+and separate BGRA8 detail at 6×, nine levels each (e0efeb22 to 4b4137ef).
+That view changed 2,564 central pixels. Both comparisons had zero control
+changes, preserved the collision stop and allowed passage on either side.
+This establishes CE image replacement and compiled layer bindings.
+Isolated detail response, Halo 3 shader parity and live projectile material
+coverage require separate evidence.

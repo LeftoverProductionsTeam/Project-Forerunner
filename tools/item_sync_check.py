@@ -365,7 +365,21 @@ def scenery_impacts(lines, tag, partitions, scenery_id=None):
     partition = re.compile("partition " + identity + r"node=(\d+) bsp=(\d+) surface=(\d+) material_index=(-?\d+)")
     pending = None
     hits = []
+    # Salted handles can repeat after a reload. Observe the whole native
+    # timeline before filtering placements, including gaps without shots.
+    census = re.compile(r"network test: scenery count (\d+) (\d+) (.+)$")
+    last_tick = -1
+    disappeared = False
     for line in lines:
+        sample = census.search(line.rstrip())
+        if sample and sample[3] == tag:
+            tick = int(sample[1])
+            if tick < last_tick:
+                raise ValueError("Impact timeline restarted. Supply one continuous run")
+            last_tick = tick
+            if hits and not int(sample[2]):
+                disappeared = True
+            continue
         _, prefix, text = line.partition("network test: scenery-")
         if not prefix or not text.startswith(("impact ", "partition ")):
             continue
@@ -377,6 +391,10 @@ def scenery_impacts(lines, tag, partitions, scenery_id=None):
         part = partition.fullmatch(text.rstrip())
         if not part or part.groups()[:3] != pending.groups()[:3] or part[6] != pending[5]:
             raise ValueError("Unmatched scenery impact partition")
+        tick = int(part[1])
+        if tick < last_tick:
+            raise ValueError("Impact timeline restarted. Supply one continuous run")
+        last_tick = tick
         key = int(part[4]), int(part[5])
         surface, material = int(part[6]), int(pending[6])
         if key not in faces or surface >= len(faces[key]) or faces[key][surface] != material:
@@ -392,9 +410,8 @@ def scenery_impacts(lines, tag, partitions, scenery_id=None):
             continue
         if hits and instance != hits[0]["scenery_id"]:
             raise ValueError("Multiple scenery instances in log. Select one with --scenery-id")
-        tick = int(part[1])
-        if hits and tick < hits[-1]["tick"]:
-            raise ValueError("Impact timeline restarted. Supply one continuous run")
+        if disappeared:
+            raise ValueError("Scenery disappeared during the impact timeline")
         hits.append(dict(tick=tick, scenery_id=instance, projectile_id=pending[3].lower(),
                          node=key[0], partition=key[1], surface=surface,
                          point=point, material=material, material_index=int(part[7]), resolved=int(pending[7]),
