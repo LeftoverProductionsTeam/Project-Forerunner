@@ -3228,7 +3228,7 @@ static void test_regional_handshake(void)
 static void test_match_ticket_transport(void)
 {
 	int joined[2] = { 0, 1 };
-	unsigned char ticket[DELTA_WIRE_MATCH_TICKET_SIZE] = { 1 }, received[DELTA_WIRE_MATCH_TICKET_SIZE];
+	unsigned char ticket[DELTA_WIRE_MATCH_TICKET_SIZE] = { 'C','M','T','K',1,1 }, received[DELTA_WIRE_MATCH_TICKET_SIZE];
 	unsigned int serial = 0;
 	int step, enabled;
 	for (enabled = 0; enabled <= 1; enabled++)
@@ -3238,7 +3238,7 @@ static void test_match_ticket_transport(void)
 		game_reset();
 		game_add(1);
 		delta_peer_set_match_host(&nodes[0].peer, enabled);
-		delta_peer_client_set_match_ticket(&nodes[1].peer, ticket);
+		delta_peer_client_set_match_ticket(&nodes[1].peer, HOST_IPV4, ticket);
 		for (step = 0; step < 6; step++) frame(1000 + step * 300, 2, joined, 1);
 		CHECK(nodes[1].peer.client_state == _delta_peer_client_delta);
 		CHECK(!(nodes[1].peer.agreed & DELTA_FORERUNNER_FEATURES));
@@ -3246,8 +3246,19 @@ static void test_match_ticket_transport(void)
 		CHECK(delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial) == enabled);
 		if (!enabled) continue;
 		CHECK(serial == 1 && !memcmp(ticket, received, sizeof(ticket)));
+		CHECK(!delta_peer_client_set_match_ticket(&nodes[1].peer, HOST_IPV4 + 1, ticket));
+		for (step = 0; step < 64; step++)
+		{
+			if (step >= 8 && step < 16) continue;
+			ticket[step] ^= 1;
+			CHECK(!delta_peer_client_set_match_ticket(&nodes[1].peer, HOST_IPV4, ticket));
+			ticket[step] ^= 1;
+		}
+		CHECK(!memcmp(ticket, nodes[1].peer.match_ticket, sizeof(ticket)));
+		ticket[8] = 2;
+		ticket[12] = 50;
 		ticket[127] = 17;
-		delta_peer_client_set_match_ticket(&nodes[1].peer, ticket);
+		CHECK(delta_peer_client_set_match_ticket(&nodes[1].peer, HOST_IPV4, ticket));
 		for (step = 0; step < 4; step++) frame(3000 + step * 300, 2, joined, 1);
 		CHECK(delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial));
 		CHECK(serial == 2 && !memcmp(ticket, received, sizeof(ticket)));
@@ -3258,6 +3269,14 @@ static void test_match_ticket_transport(void)
 		CHECK(!delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial));
 		delta_peer_stop(&nodes[1].peer);
 		CHECK(!nodes[1].peer.has_match_ticket && !nodes[1].peer.match_ticket[127]);
+		delta_peer_client_set_match_ticket(&nodes[1].peer, HOST_IPV4 + 1, ticket);
+		delta_peer_client_frame(&nodes[1].peer, 9000, 1, HOST_IPV4, DELTA_PEER_PORT, 1,
+			DELTA_WIRE_NO_MACHINE, player_machines);
+		CHECK(!nodes[1].peer.has_match_ticket && !nodes[1].peer.match_ticket_host);
+		frame(9300, 2, joined, 1);
+		frame(9600, 2, joined, 1);
+		CHECK(!nodes[0].peer.peers[1].hello.match_ticket);
+		CHECK(!delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial));
 	}
 }
 

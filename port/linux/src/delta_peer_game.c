@@ -1134,6 +1134,23 @@ static void host_badge(void)
 }
 #endif
 
+/* Milenko, ChupathingyCE #2491 (GPL-3.0). Bind a ticket to the selected
+ * destination and consume it once, before the first HELLO of that join. */
+int delta_peer_game_set_match_ticket(delta_u32 host_ipv4, const unsigned char *ticket)
+{
+	if (ticket && (!host_ipv4 || delta_game.role == _role_host ||
+		delta_peer_protocol() == _delta_peer_protocol_opence))
+		return 0;
+	return delta_peer_client_set_match_ticket(&delta_game.peer, host_ipv4, ticket);
+}
+
+int delta_peer_game_machine_match_ticket(int machine_index, unsigned char *ticket, unsigned int *serial)
+{
+	if (!delta_game.ready || delta_game.role != _role_host || !ticket)
+		return 0;
+	return delta_peer_machine_match_ticket(&delta_game.peer, machine_index, ticket, serial);
+}
+
 void delta_peer_game_host_frame(const struct delta_peer_game_machine *machines, int count,
 	const signed char *player_machines)
 {
@@ -1142,6 +1159,7 @@ void delta_peer_game_host_frame(const struct delta_peer_game_machine *machines, 
 	if (delta_game.role != _role_host)
 	{
 		stop();
+		delta_peer_game_set_match_ticket(0, NULL);
 		delta_game.role = _role_host;
 #ifdef DELTA_BOARDING_TEST
 		delta_game.peer.local.vehicle_hijack = network_test_boarding_offer(1);
@@ -1185,6 +1203,10 @@ void delta_peer_game_host_frame(const struct delta_peer_game_machine *machines, 
 		delta_game.binding_read = 1;
 	}
 #endif
+#ifdef HALO_SERVER
+	/* Only a linked, accepted reservation enables ticket reception. */
+	delta_peer_set_match_host(&delta_game.peer, server_link_has_match());
+#endif
 	receive();
 	identity_revoked_changed();
 #ifdef HALO_SERVER
@@ -1215,7 +1237,10 @@ void delta_peer_game_client_frame(int joined, delta_u32 host_ipv4, int host_spea
 	}
 	if (delta_game.role != _role_client)
 	{
-		stop();
+		/* Preserve ordinary join cleanup. A second stop would erase
+		 * the pending grant before the first HELLO. */
+		if (!delta_game.peer.has_match_ticket)
+			stop();
 		delta_game.role = _role_client;
 		delta_game.peer.local.local_players = 0;
 #ifdef DELTA_BOARDING_TEST
@@ -1254,6 +1279,8 @@ void delta_peer_game_client_frame(int joined, delta_u32 host_ipv4, int host_spea
 
 void delta_peer_game_stop(int host)
 {
+	if (!host)
+		delta_peer_game_set_match_ticket(0, NULL);
 	if (delta_game.ready && delta_game.role == (host ? _role_host : _role_client))
 		stop();
 }

@@ -807,6 +807,7 @@ struct delta_peer
 	struct delta_wire_welcome welcome;
 	delta_u32 agreed;
 	int match_host, has_match_ticket, match_ticket_sent;
+	delta_u32 match_ticket_host;
 	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
 	delta_u32 match_ticket_time;
 	struct delta_rate host_rate;
@@ -961,7 +962,7 @@ pregame, game or postgame), the host's address and Delta port, whether its
 advertisement says it speaks Delta (delta_peer_advertised_speaks_delta), this machine's index in the game
 (DELTA_WIRE_NO_MACHINE: not yet) and each player's machine */
 /* Match tickets: Milenko, ChupathingyCE #2491, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
-void delta_peer_client_set_match_ticket(struct delta_peer *peer, const unsigned char *ticket);
+int delta_peer_client_set_match_ticket(struct delta_peer *peer, delta_u32 host, const unsigned char *ticket);
 void delta_peer_set_match_host(struct delta_peer *peer, int on);
 int delta_peer_machine_match_ticket(const struct delta_peer *peer, int machine_index, unsigned char *ticket,
 	unsigned int *serial);
@@ -1409,6 +1410,10 @@ int delta_peer_game_client_state(void);
 none); the client's request for its player (the game's player list index)
 and the results heard (a count that grows, and the last) */
 void delta_peer_game_set_team_host(const struct delta_peer_team_host *host);
+/* Queue for one join, or renew the same grant on its Delta IPv4 host. NULL cancels. */
+int delta_peer_game_set_match_ticket(delta_u32 host_ipv4, const unsigned char *ticket);
+int delta_peer_game_machine_match_ticket(int machine_index, unsigned char *ticket, unsigned int *serial);
+
 /* party teams: this machine's party tag, the Guide's (NULL: in no party),
 and, on the host, a machine's (delta_peer_machine_party_tag) */
 void delta_peer_game_set_party_tag(const unsigned char *tag);

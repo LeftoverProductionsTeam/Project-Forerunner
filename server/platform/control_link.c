@@ -1251,6 +1251,15 @@ int server_link_take_match(struct server_link_match *match, char *cancel, char *
 	return news;
 }
 
+int server_link_has_match(void)
+{
+	int active;
+	pthread_mutex_lock(&link_mutex);
+	active = link_state.state == LINK_LINKED && link_state.feed.has_match_taken;
+	pthread_mutex_unlock(&link_mutex);
+	return active;
+}
+
 int server_link_use_match(const char *id, int growing, int capacity)
 {
 	int accepted;

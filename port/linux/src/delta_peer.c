@@ -299,7 +299,7 @@ void delta_peer_stop(struct delta_peer *peer)
 	}
 	forget_all(peer);
 	/* A ticket belongs to one join. A new destination needs a fresh grant. */
-	delta_peer_client_set_match_ticket(peer, NULL);
+	delta_peer_client_set_match_ticket(peer, 0, NULL);
 	peer->match_host = 0;
 	peer->mode = _mode_off;
 }
@@ -3107,14 +3107,25 @@ static void client_send_match_ticket(struct delta_peer *peer, delta_u32 now)
 		peer->match_ticket_sent++;
 }
 
-void delta_peer_client_set_match_ticket(struct delta_peer *peer, const unsigned char *ticket)
+int delta_peer_client_set_match_ticket(struct delta_peer *peer, delta_u32 host, const unsigned char *ticket)
 {
 	if (!ticket)
 	{
+		peer->match_ticket_host = 0;
 		peer->has_match_ticket = 0;
 		memset(peer->match_ticket, 0, sizeof(peer->match_ticket));
-		return;
+		return 1;
 	}
+	/* CMTK v1 refresh from the Guide: the grant may be reissued, but
+	 * keep its players/team/slot, match, server, account and key ID.
+	 * Only the dedicated host verifies the signature and accepts it. */
+	if (!host || peer->mode == _mode_host || memcmp(ticket, "CMTK", 4) || ticket[4] != 1 ||
+		(peer->host_ipv4 && peer->host_ipv4 != host) ||
+		(peer->mode == _mode_client && !peer->has_match_ticket) ||
+		(peer->has_match_ticket && (peer->match_ticket_host != host ||
+			memcmp(peer->match_ticket, ticket, 8) || memcmp(peer->match_ticket + 16, ticket + 16, 48))))
+		return 0;
+	peer->match_ticket_host = host;
 	if (!peer->has_match_ticket || memcmp(peer->match_ticket, ticket, DELTA_WIRE_MATCH_TICKET_SIZE))
 	{
 		memcpy(peer->match_ticket, ticket, DELTA_WIRE_MATCH_TICKET_SIZE);
@@ -3122,6 +3133,7 @@ void delta_peer_client_set_match_ticket(struct delta_peer *peer, const unsigned 
 		/* (sent at the next frame) */
 		peer->match_ticket_sent = 0;
 	}
+	return 1;
 }
 
 void delta_peer_set_match_host(struct delta_peer *peer, int on)
@@ -3285,6 +3297,10 @@ void delta_peer_client_frame(struct delta_peer *peer, delta_u32 now, int joined,
 		return;
 	}
 	enter_mode(peer, _mode_client);
+	/* A host can change before it assigns the machine number, or before
+	 * a disconnect frame. Never send the old grant to a new destination. */
+	if (peer->has_match_ticket && (!host_speaks_delta || peer->match_ticket_host != host_ipv4))
+		delta_peer_client_set_match_ticket(peer, 0, NULL);
 	copy_players(peer, player_machines);
 	if (machine_index != peer->machine_index && valid_machine(peer->machine_index))
 		memset(&peer->machines[peer->machine_index], 0, sizeof(peer->machines[0]));
