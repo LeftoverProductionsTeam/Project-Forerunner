@@ -8,7 +8,7 @@ import sys
 import zlib
 
 import pytest
-from harness import function
+from harness import function, structure
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -670,6 +670,11 @@ def test_core_replace_under_contention(tmp_path):
     if not compiler:
         pytest.skip("clang required")
     storage = (ROOT / "source/saved games/game_state_xbox.c").read_text()
+    header = (ROOT / "source/saved games/game_state.h").read_text()
+    crc = (ROOT / "source/memory/crc.c").read_text()
+    readers = "\n".join(function(storage, name) for name in (
+        "game_state_open_persistent_storage", "game_state_header_terminate",
+        "game_state_read_header_from_persistent_storage"))
     source, binary = tmp_path / "atomic.c", tmp_path / "atomic.exe"
     source.write_text(r"""
 #include <windows.h>
@@ -679,34 +684,61 @@ def test_core_replace_under_contention(tmp_path):
 #define GAME_STATE_SIZE 512
 #define TRUE 1
 #define FALSE 0
-#define game_state_get_persistent_storage_path(p) (strcpy(p,"profile/")!=NULL)
-#define crc_new(c) (*(c)=0)
-#define crc_checksum_buffer(c,b,n) (*(c)=((unsigned char *)(b))[511]+17)
+#define game_state_get_persistent_storage_path(p) (strcpy(p,"./")!=NULL)
+#define match_assert(f,l,c) assert(c)
+#define match_vassert(...) assert(0)
+#define delete_persistent_storage() assert(0)
+#define error(...) ((void)0)
+#define sound_idle() ((void)0)
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define MIN(a,b) ((a)<(b)?(a):(b))
 #undef CreateDirectoryA
 #define CreateDirectoryA(a,b) ((void)0)
 static void platform_translate_path(const char *in,char *out,unsigned long size){
-    if(!strcmp(in,"profile/savegame.bin")) {strcpy(out,"savegame.bin");return;}
+    if(!strcmp(in,"./savegame.bin")) {strcpy(out,"savegame.bin");return;}
     assert(!strcmp(in,"d:\\core\\test")); strcpy(out,"test.core");
 }
-""" + function(storage, "game_state_write_core") + "\n" + function(storage, "game_state_write_to_persistent_storage") + r"""
+""" + function(storage, "game_state_write_core") + r"""
+#undef GAME_STATE_SIZE
+#include "halo_port_capacity.h"
+#define GAME_STATE_SIZE HALO_PORT_GAME_STATE_SIZE
+#define GAME_STATE_FILE_SIZE GAME_STATE_SIZE
+""" + structure(header, "game_state_header") + "\n" + crc[crc.index("#pragma pack(push, 1)"):] + "\n" + readers + "\n" + function(storage, "game_state_write_to_persistent_storage") + r"""
+static unsigned char image[GAME_STATE_SIZE], loaded[GAME_STATE_SIZE];
+static void verify_save(boolean valid){
+    struct game_state_header preview, *full=(void *)loaded;
+    boolean bad;
+    assert(game_state_read_header_from_persistent_storage(&preview,&preview.checksum,sizeof(preview),sizeof(image),&bad)==valid);
+    assert(bad==!valid && !preview.build_number[31]);
+    assert(game_state_read_header_from_persistent_storage(full,&full->checksum,sizeof(image),sizeof(image),&bad)==valid);
+    assert(bad==!valid);
+    if(valid) assert(!memcmp(loaded,image,sizeof(image)));
+}
 int main(void){
     unsigned char old[512]={3},next[512]={7},actual[512];
     char long_name[1050];
     posix_ulong size;
     memset(long_name,'a',sizeof(long_name)-1);long_name[sizeof(long_name)-1]=0;
-    unsigned long *sum=(unsigned long *)next;
-    next[511]=9;
-    assert(posix_cache_publish("savegame.bin",old,123));
+    struct game_state_header *h=(void *)image;
+    assert(sizeof(*h)==0x14c);
+    strcpy(h->map_name,"levels/a10/a10");
+    strcpy(h->build_number,"test");
+    h->build_number[31]=42; /* nonzero padding following a valid string */
+    image[sizeof(image)-1]=9;
+    assert(!game_state_write_to_persistent_storage(image,&h->checksum,sizeof(*h),sizeof(image)-1));
+    assert(game_state_write_to_persistent_storage(image,&h->checksum,sizeof(*h),sizeof(image)));
+    verify_save(TRUE);
     HANDLE reader=CreateFileA("savegame.bin",GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     assert(reader!=INVALID_HANDLE_VALUE);
-    assert(!game_state_write_to_persistent_storage(next,sum,4,sizeof(next)));
-    assert(*sum==7);
+    image[512]=1;
+    assert(!game_state_write_to_persistent_storage(image,&h->checksum,sizeof(*h),sizeof(image)));
+    image[512]=0;
     CloseHandle(reader);
-    assert(posix_gear_read("savegame.bin",actual,sizeof(actual),&size)==1&&size==123&&!memcmp(old,actual,size));
-    assert(!game_state_write_to_persistent_storage(next,sum,4,sizeof(next)-1));
-    assert(game_state_write_to_persistent_storage(next,sum,4,sizeof(next)));
-    assert(*sum==26);
-    assert(posix_gear_read("savegame.bin",actual,sizeof(actual),&size)==1&&size==512&&!memcmp(next,actual,size));
+    verify_save(TRUE);
+    image[sizeof(image)-1]^=1;
+    assert(posix_cache_publish("savegame.bin",image,sizeof(image)));
+    verify_save(FALSE);
+    next[511]=9;
     assert(game_state_write_core("test",old,sizeof(old)));
     HANDLE lock=CreateFileA("test.core",GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     assert(lock!=INVALID_HANDLE_VALUE);
@@ -720,6 +752,11 @@ int main(void){
     return 0;
 }
 """)
-    subprocess.run([compiler, "-std=gnu99", "-I", str(ROOT/"port/linux/src"), str(source),
+    subprocess.run([compiler, "-std=gnu99", "-iquote", str(ROOT/"port/linux/include"), "-I", str(ROOT/"port/linux/src"), str(source),
                     str(ROOT/"port/windows/src/win32_files.c"), "-o", str(binary)], check=True, timeout=30)
     subprocess.run([str(binary)], cwd=tmp_path, check=True, timeout=10)
+    saved = bytearray((tmp_path / "savegame.bin").read_bytes())
+    saved[-1] ^= 1  # Undo the deliberate corruption.
+    checksum, = struct.unpack_from("<I", saved, 0x148)
+    saved[0x148:0x14c] = bytes(4)
+    assert checksum == (zlib.crc32(saved) ^ 0xffffffff)

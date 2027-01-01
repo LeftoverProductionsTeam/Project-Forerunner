@@ -717,12 +717,13 @@ boolean game_state_read_header_from_persistent_storage(
 		}
 		else
 		{
-			game_state_header_terminate(header, header_size);
 			stored_checksum = *header_checksum;
 
 			crc_new(&checksum);
 			*header_checksum = 0;
 			crc_checksum_buffer(&checksum, header, header_size);
+			/* Hash the stored bytes before sanitizing preview strings. */
+			game_state_header_terminate(header, header_size);
 
 			remaining_size = buffer_size-header_size;
 			while (remaining_size>0)
