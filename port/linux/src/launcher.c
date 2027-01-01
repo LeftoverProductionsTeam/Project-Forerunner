@@ -1887,8 +1887,7 @@ static void build_rows(void)
 					snprintf(row->key, sizeof(row->key), "launcher.halo2_all_levels");
 					snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "ALL" : "UNLOCKED");
 					row->cycles = 1;
-					snprintf(row->help, sizeof(row->help), "%s", preview || config_boolean("launcher.halo2_extended_menu") ?
-						"List all missions or only unlocked ones." : "Enable Halo 2 Expanded Menu for Campaign.");
+					snprintf(row->help, sizeof(row->help), "%s", "Unlocked follows campaign progress. All lists every mission without changing your save.");
 					ark_halo2_graphics_row("HALO 2 SHADOWS", "launcher.halo2_shadows",
 						"Full uses the sun. Basic uses lightmaps.");
 					ark_halo2_graphics_row("HALO 2 MATERIALS", "launcher.halo2_materials",
