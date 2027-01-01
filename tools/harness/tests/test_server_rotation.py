@@ -30,7 +30,7 @@ NEGATIVE_CONTROLS = {
     "comments-read": (("if (text[start] == '#')\n\t\treturn 0;", ""), "whitespace-comments"),
     "dots-climb": (("if (!length || dots == length)", "if (!length || dots > length)"), "paths"),
     "slashes-kept": (("if (map[index] == '/')", "if (0)"), "paths"),
-    "custom-maps-path": (("if (!plain_name(map + 12))", "if (!level_path(map + 12))"), "custom-maps"),
+    "custom-maps-path": (("if (!rotation_map_name(map + 12, 1))", "if (!level_path(map + 12))"), "custom-maps"),
     "long-map-cut": (("if (map_length >= sizeof(entry->map))", "if (map_length > sizeof(entry->map))"), "long"),
     "long-gametype-cut": (("gametype_length >= sizeof(entry->gametype)", "gametype_length > sizeof(entry->gametype)"),
                           "gametypes"),

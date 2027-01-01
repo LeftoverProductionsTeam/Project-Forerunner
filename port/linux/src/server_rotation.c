@@ -296,6 +296,19 @@ static int plain_name(const char *text)
 	return index > 0 && text[0] != '.';
 }
 
+/* Keep filenames for saved rules strict. CE cache names also use the
+ * punctuation accepted by delta_wire's map_name_character. Spaces and plus signs require
+ * an explicit custom_maps prefix to avoid treating separate words as a map. */
+static int rotation_map_name(const char *name, int custom)
+{
+	size_t n = strlen(name);
+	if (!n || name[0] == '.' || name[0] == ' ' || name[n - 1] == ' ' || strstr(name, ".."))
+		return 0;
+	return strspn(name, custom
+		? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.[]()+ "
+		: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.[]()") == n;
+}
+
 /* a level's path: letters, digits, "_", "-", "." and backslashes, no part
 of it only dots (nothing leaves the maps folder) */
 static int level_path(const char *text)
@@ -411,7 +424,7 @@ int server_rotation_parse_entry(const char *text, int length, struct server_entr
 		{
 			entry->map_kind = _server_map_custom;
 			memcpy(entry->map, "custom_maps", 11);
-			if (!plain_name(map + 12))
+			if (!rotation_map_name(map + 12, 1))
 			{
 				snprintf(entry->rejected, sizeof(entry->rejected), "\"%s\" is not a map's name", map + 12);
 				return 1;
@@ -435,7 +448,7 @@ int server_rotation_parse_entry(const char *text, int length, struct server_entr
 		else
 		{
 			entry->map_kind = _server_map_name;
-			if (!plain_name(map))
+			if (!rotation_map_name(map, 0))
 			{
 				snprintf(entry->rejected, sizeof(entry->rejected), "\"%s\" is not a map's name", map);
 				return 1;
@@ -675,6 +688,8 @@ static void server_rotation_check_kind(struct server_entry *entry, long type, lo
 			entry->map_name, wanted == 5 ? "an Xbox" : "a Custom Edition", version, wanted);
 	else if (type == 2)
 		snprintf(entry->rejected, sizeof(entry->rejected), "%s is the main menu's map", entry->map_name);
+	else if (type != 0 && type != 1)
+		snprintf(entry->rejected, sizeof(entry->rejected), "%s has unsupported scenario type %ld", entry->map_name, type);
 	else if (type == 0 && !coop)
 		snprintf(entry->rejected, sizeof(entry->rejected), "%s is a campaign level (as co-op: %s:coop)",
 			entry->map_name, entry->map);
@@ -775,7 +790,7 @@ static int maps_in_folder(const char *folder, int custom,
 		long version, type;
 		size_t index;
 
-		if (length < 5 || length - 4 >= sizeof(map) || strcmp(name + length - 4, ".map"))
+		if (length < 5 || length - 4 >= sizeof(map) || !text_equal_case(name + length - 4, ".map"))
 			continue;
 		snprintf(map, sizeof(map), "%.*s", (int)(length - 4), name);
 		for (index = 0; map[index]; index++)
@@ -793,7 +808,7 @@ static int maps_in_folder(const char *folder, int custom,
 		else
 			snprintf(level, sizeof(level), "levels\\test\\%s\\%s", map, map);
 		/* The campaign picker submits the full path to avoid ambiguous bare names. */
-		if (type == 0 && (!plain_name(map) || strlen(level) >= SERVER_MAP_SIZE))
+		if (strlen(level) >= SERVER_MAP_SIZE || !(custom ? rotation_map_name(map, 1) : plain_name(map)))
 			continue;
 		list = type == 0 ? campaigns : multiplayer;
 		if (!list)

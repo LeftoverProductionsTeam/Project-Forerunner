@@ -826,6 +826,13 @@ int main(int argc, char **argv)
 
 		make_root(argv[0], case_name);
 		write_maps();
+		write_map("custom_maps/[H2]_Ivory_Tower.MAP", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/arena (v2+).map", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/bad_type.map", 609, 3, 0x800, "daeh", "toof");
+		CHECK(resolved("[H2]_Ivory_Tower:slayer+score=50") && entry.map_kind == _server_map_custom &&
+			!strcmp(entry.map_name,"[h2]_ivory_tower") && rule_of("score_to_win") == 50, "bracketed rotation: %s",entry.rejected);
+		CHECK(resolved("custom_maps/arena (v2+):ctf"), "explicit CE name: %s",entry.rejected);
+		CHECK(!resolved("bad_type:slayer") && !entry.map_missing && strstr(entry.rejected,"scenario type"), "invalid scenario admitted");
 		header_opens = 0;
 		CHECK(resolved("bloodgulch:ctf"), "bloodgulch: %s", entry.rejected);
 		CHECK(header_opens == 1, "direct map lookup opened %d headers", header_opens);
@@ -953,6 +960,14 @@ int main(int argc, char **argv)
 		write_maps();
 		count = server_maps_each(tell_map, &told, NULL);
 		CHECK(count == 3 && told == 3, "%d maps (%d told): %s", count, told, maps_told);
+		write_map("custom_maps/[H2]_Ivory_Tower.MAP", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/arena (v2+).map", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/not;playable.map", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/bad_type.map", 609, 3, 0x800, "daeh", "toof");
+		told=0; maps_told[0]=0;
+		CHECK(server_maps_each(tell_map, &told, NULL)==5 && told==5 &&
+			strstr(maps_told,"custom_maps\\[h2]_ivory_tower custom;") &&
+			strstr(maps_told,"custom_maps\\arena (v2+) custom;"), "rotation list mismatch: %s",maps_told);
 		CHECK(strstr(maps_told, "bloodgulch levels\\test\\bloodgulch\\bloodgulch xbox;"), "%s", maps_told);
 		CHECK(strstr(maps_told, "sidewinder levels\\test\\sidewinder\\sidewinder xbox;"), "%s", maps_told);
 		CHECK(strstr(maps_told, "hugeass custom_maps\\hugeass custom;"), "%s", maps_told);

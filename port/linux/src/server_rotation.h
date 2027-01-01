@@ -11,6 +11,7 @@ to a game's variant and options, and checks each against its game engine.
     rotation := entry { ("," | newline) entry }
     entry    := map [ ":" gametype { "+" rule } ]
     map      := name | "custom_maps\" name | a level's path
+    CE names may contain []() and, with the custom_maps prefix, + and internal spaces.
     gametype := a built-in's name | an OpenCE gametype's | a gametype file's name
                 | "file=" a saved gametype's name | "coop"
     rule     := key "=" value
