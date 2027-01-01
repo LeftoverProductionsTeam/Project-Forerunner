@@ -1622,31 +1622,37 @@ int main(int argc,char **argv){
     if(!strcmp(argv[1],"2")){
         /* No lock contention yet. Invalid rules alone must preserve the first save. */
         game_state_globals.header->unused[3]=33;
-        game_state_port_coop_store("GOAL");
+        game_state_port_coop_store("GOAL",NULL);
         assert(!host_write.thread&&!host_write.record);
-        assert(game_state_port_coop_saved_game(name,&difficulty)&&difficulty==1);
+        assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&difficulty==1);
         game_state_globals.header->unused[3]=3;
         lock=posix_gear_lock("coop-host.bin.lock");
     }
     if(!strcmp(argv[1],"3"))memset(&thread_globals,1,sizeof(thread_globals));
     if(argv[1][0]=='2'){
         for(failed_home=1;failed_home<=2;failed_home++){
-            game_state_port_coop_store("GOAL");
+            game_state_port_coop_store("GOAL",NULL);
             assert(!host_write.thread&&!host_write.record);
-            assert(game_state_port_coop_saved_game(name,&difficulty)&&difficulty==1);
+            assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&difficulty==1);
         }
         failed_home=0;
     }
     image[GAME_STATE_SIZE-1]=31;
-    game_state_port_coop_store("GOAL");
+    game_state_port_coop_store("GOAL",NULL);
     assert((host_write.thread!=NULL)==(argv[1][0]!='3'));
     image[GAME_STATE_SIZE-1]=88;
-    assert(game_state_port_coop_saved_game(name,&difficulty));
+    assert(game_state_port_coop_saved_game(name,&difficulty,NULL));
     assert(!host_write.thread&&!host_write.record&&!strcmp(name,"b30"));
     if(argv[1][0]=='2'){
         assert(lock>=0&&!host_write.written&&difficulty==1);
         posix_gear_unlock(lock);
     }else assert(host_write.written&&difficulty==atoi(argv[1]));
+    strcpy(game_state_globals.header->map_name,"custom_scenario");
+    game_state_port_coop_store("GOAL","maps_ce\\custom.ce");
+    assert(game_state_port_coop_saved_game(name,&difficulty,"maps_ce\\custom.ce"));
+    assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
+    assert(!game_state_port_coop_saved_game(name,&difficulty,"maps_ce\\other.ce"));
+    assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&!strcmp(name,"b30"));
     return 0;
 }
 '''
@@ -1703,9 +1709,9 @@ static int network_coop_guidance_size(void){return 16;}
 static int network_coop_guidance_valid(void const *bytes){return ((byte const *)bytes)[0]==42;}
 static void network_coop_restore_guidance(void const *bytes){assert(network_coop_guidance_valid(bytes));restored++;}
 static void game_state_port_coop_flush(int wait){assert(wait);}
-static int host_save_path(char *p){strcpy(p,"coop-host.bin");return TRUE;}
+static int host_save_path(char *p,const char *ce){strcpy(p,ce?"coop-ce.bin":"coop-host.bin");return TRUE;}
 static int posix_gear_read(const char *p,void *r,long cap,posix_ulong *size){
-    assert(cap>=disk_bytes&&!strcmp(p,"coop-host.bin"));memcpy(r,&disk,disk_bytes);*size=disk_bytes;return 1;
+    assert(cap>=disk_bytes&&(!strcmp(p,"coop-host.bin")||!strcmp(p,"coop-ce.bin")));memcpy(r,&disk,disk_bytes);*size=disk_bytes;return 1;
 }
 static int game_state_header_valid(struct game_state_header *h,int halt){return !halt&&h->cache_file_checksum==17;}
 static void game_state_note_event(char const *e){}
@@ -1718,7 +1724,7 @@ static int passengers;
 static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
     assert(tick==45);
     if(n<4||memcmp(p,"SHIP",4))return NONE;
-    if(apply){assert(n==4&&homes==2);passengers++;}
+    if(apply){assert(n==4&&homes==2+passengers);passengers++;}
     return 4;
 }
 static int coop_vehicles_saved_homes_valid(void const *p,long n,void const *base,long tick){
@@ -1733,7 +1739,7 @@ static unsigned long crc32(unsigned long seed,const byte *bytes,unsigned long n)
     while(n--)seed+=*bytes++;return seed;
 }
 ''' + "\n".join(function(state, name) for name in (
-        "host_save_header_crc", "host_save_header_valid", "game_state_port_coop_load")) + r'''
+        "host_save_header_crc", "host_save_signature", "host_save_header_valid", "game_state_port_coop_load")) + r'''
 static void seal(void){
     memcpy(disk.payload+12,&disk.h.game,sizeof(disk.h.game));
     disk.h.payload_crc=crc32(0,disk.payload,sizeof(disk.payload));
@@ -1750,40 +1756,44 @@ int main(void){
     r->game.difficulty=1;r->game.cache_file_checksum=17;r->tick=45;
     r->image_bytes=GAME_STATE_SIZE;r->guidance_bytes=16;r->home_bytes=8;
     disk.payload[GAME_STATE_SIZE]=42;disk.payload[GAME_STATE_SIZE+16]=21;
-    seal();assert(host_save_header_valid(r,disk_bytes));
+    seal();assert(host_save_header_valid(r,disk_bytes,NULL));
     /* Even a checksummed record must not publish invalid scaling rules. */
     r->game.unused[0]=0x46434231;r->game.unused[1]=2;r->game.unused[2]=100;r->game.unused[3]=3;
-    seal();assert(host_save_header_valid(r,disk_bytes));
-    r->game.unused[3]=33;seal();assert(!game_state_port_coop_load());
-    r->game.unused[3]=3;r->game.unused[2]=0;seal();assert(!game_state_port_coop_load());
-    r->game.unused[2]=100;r->game.unused[1]=-1;seal();assert(!game_state_port_coop_load());
+    seal();assert(host_save_header_valid(r,disk_bytes,NULL));
+    r->game.unused[3]=33;seal();assert(!game_state_port_coop_load(NULL));
+    r->game.unused[3]=3;r->game.unused[2]=0;seal();assert(!game_state_port_coop_load(NULL));
+    r->game.unused[2]=100;r->game.unused[1]=-1;seal();assert(!game_state_port_coop_load(NULL));
     assert(!before&&!after&&!restored&&!homes&&!passengers);
     memset(r->game.unused,0,sizeof(r->game.unused));seal();
-    disk_bytes--;assert(!game_state_port_coop_load());disk_bytes++;
-    disk.payload[820]++;assert(!game_state_port_coop_load());disk.payload[820]--;
-    r->header_crc++;assert(!game_state_port_coop_load());seal();
-    r->home_bytes=-1;seal();assert(!game_state_port_coop_load());r->home_bytes=8;
-    r->game.difficulty=2;seal();assert(!game_state_port_coop_load());r->game.difficulty=1;
-    r->game.cache_file_checksum++;seal();assert(!game_state_port_coop_load());r->game.cache_file_checksum--;
-    r->game.allocation_size_checksum++;seal();assert(!game_state_port_coop_load());r->game.allocation_size_checksum--;
-    disk.payload[GAME_STATE_SIZE]=0;seal();assert(!game_state_port_coop_load());
+    disk_bytes--;assert(!game_state_port_coop_load(NULL));disk_bytes++;
+    disk.payload[820]++;assert(!game_state_port_coop_load(NULL));disk.payload[820]--;
+    r->header_crc++;assert(!game_state_port_coop_load(NULL));seal();
+    r->home_bytes=-1;seal();assert(!game_state_port_coop_load(NULL));r->home_bytes=8;
+    r->game.difficulty=2;seal();assert(!game_state_port_coop_load(NULL));r->game.difficulty=1;
+    r->game.cache_file_checksum++;seal();assert(!game_state_port_coop_load(NULL));r->game.cache_file_checksum--;
+    r->game.allocation_size_checksum++;seal();assert(!game_state_port_coop_load(NULL));r->game.allocation_size_checksum--;
+    disk.payload[GAME_STATE_SIZE]=0;seal();assert(!game_state_port_coop_load(NULL));
     disk.payload[GAME_STATE_SIZE]=42;seal();
     disk.payload[12]++;r->payload_crc=crc32(0,disk.payload,sizeof(disk.payload));r->header_crc=host_save_header_crc(r);
-    assert(!game_state_port_coop_load());assert(!before&&!after&&!restored&&!homes);
-    disk.payload[GAME_STATE_SIZE+16]=22;seal();assert(!game_state_port_coop_load());
+    assert(!game_state_port_coop_load(NULL));assert(!before&&!after&&!restored&&!homes);
+    disk.payload[GAME_STATE_SIZE+16]=22;seal();assert(!game_state_port_coop_load(NULL));
     assert(!before&&!after&&!restored&&!homes);
     disk.payload[GAME_STATE_SIZE+16]=21;
-    disk.payload[819]=1;seal();assert(!game_state_port_coop_load());
+    disk.payload[819]=1;seal();assert(!game_state_port_coop_load(NULL));
     assert(before==1&&after==1&&!restored&&!homes);
-    disk.payload[819]=0;seal();assert(game_state_port_coop_load());
+    disk.payload[819]=0;seal();assert(game_state_port_coop_load(NULL));
     assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
-    r->signature[7]='2';seal();assert(!game_state_port_coop_load());
+    r->signature[7]='2';seal();assert(!game_state_port_coop_load(NULL));
     assert(before==2&&after==2&&!passengers);
     memcpy(disk.payload+GAME_STATE_SIZE+16,"SHIP",4);
-    disk.payload[GAME_STATE_SIZE+20]=22;seal();assert(!game_state_port_coop_load());
+    disk.payload[GAME_STATE_SIZE+20]=22;seal();assert(!game_state_port_coop_load(NULL));
     assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
-    disk.payload[GAME_STATE_SIZE+20]=21;seal();assert(game_state_port_coop_load());
-    assert(before==3&&after==3&&restored==2&&homes==2&&passengers==1);return 0;
+    disk.payload[GAME_STATE_SIZE+20]=21;seal();assert(game_state_port_coop_load(NULL));
+    assert(before==3&&after==3&&restored==2&&homes==2&&passengers==1);
+    strcpy(r->game.map_name,"custom");
+    host_save_signature(r->signature,"custom.ce");r->signature[7]='2';seal();
+    assert(!game_state_port_coop_load(NULL)&&!game_state_port_coop_load("other.ce"));
+    assert(game_state_port_coop_load("custom.ce")&&passengers==2);return 0;
 }
 '''
     run_c(tmp_path, source)
@@ -1842,11 +1852,12 @@ int main(void){
 
 def test_campaign_continue_picker(tmp_path):
     source = (ROOT / "port/linux/game/menu_functions.c").read_text()
-    functions = "\n".join(function(source, name) for name in ("map_coop_checkpoint", "map_stock_level"))
+    functions = "\n".join(function(source, name) for name in ("map_coop_read_checkpoint", "map_coop_checkpoint", "map_stock_level"))
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <string.h>
-enum {NONE=-1, _ui_map_mode_unspecified=0, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
+typedef int boolean;
+enum {NONE=-1, TRUE=1,FALSE=0,_ui_map_mode_unspecified=0, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
 static struct {int hosting,play_mode,saved_profile,saved_level;char saved_directory[256];} map_list;
 static const char *directory="first";
 static int player_ui_get_path_to_local_player_profile_directory(int slot,char *out){
@@ -1860,7 +1871,7 @@ static int network_game_is_splitscreen_local(void){return split;}
 static int network_game_forge_hosting(void){return forge;}
 static int config_boolean(char const *key){return special;}
 static int player_ui_get_active_player_profile_index(int slot){return profile;}
-static int game_state_port_coop_saved_game(char *n,short *d){
+static int game_state_port_coop_saved_game(char *n,short *d,const char *ce){assert(!ce);
     reads++;strcpy(n,"b30");*d=saved_difficulty;return found;
 }
 static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
@@ -1902,7 +1913,7 @@ def test_host_difficulty_continue_and_fresh_start(tmp_path):
     # Compile the same co-op branch used by left/right without the network
     # gametype editor or any unrelated rows.
     change = function(menu, "host_setup_change").split("case _host_row_game_type:", 1)[1]
-    change = change[change.index("if (hosting_cooperative())"):change.index("count = ui_widget_port_gametypes")]
+    change = change[change.index("if (hosting_cooperative())"):change.index("return host_cycle_gametype(")]
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <stddef.h>
@@ -1912,7 +1923,8 @@ enum {NONE=-1,FALSE=0,TRUE=1,NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
 #define PIN(n,a,b) ((n)<(a)?(a):((n)>(b)?(b):(n)))
 struct network_game { struct { char name[16]; } map; short difficulty; };
 static struct network_game game={{"b30"},3};
-static struct { int saved_level, saved_difficulty, continuing; } map_list;
+static struct { int saved_level, saved_difficulty, continuing; char saved_ce[16]; } map_list;
+static int map_coop_read_checkpoint(char *n,short *d,const char *ce){*d=1;return !strcmp(ce,"test.ce");}
 static int selected=3, disk_level=4, disk_difficulty=1, failed;
 static int hosting_cooperative(void){return TRUE;}
 static short main_get_difficulty(void){return selected;}
@@ -1944,6 +1956,10 @@ int main(void){
     assert(map_coop_start_valid()&&failed==3);
     strcpy(game.map.name,"b30");assert(move(1)&&move(1)&&move(1)&&map_list.continuing);
     assert(move(-1)&&!map_list.continuing&&game.difficulty==3);
+    map_list.saved_level=NONE;strcpy(map_list.saved_ce,"test.ce");
+    strcpy(game.map.name,"test.ce");
+    assert(move(1)&&map_list.continuing&&map_coop_start_valid());
+    strcpy(game.map.name,"other.ce");assert(!map_coop_start_valid());
     return 0;
 }
 ''')
@@ -2073,7 +2089,12 @@ static int network_game_forge_hosting(void){return forge;}
 static struct network_game *network_game_get_game(void){return &game;}
 static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
 static int player_ui_get_active_player_profile_index(int slot){return profile;}
-static int game_state_port_coop_load(void){assert(coop_reading_profile);loads++;return reading;}
+#define HALO_CUSTOM_EDITION
+enum {_map_family_custom_edition=2};
+static char coop_ce_checkpoint[16];
+static int map_family_from_wire_name(const char *n,char *out,long size){return !strcmp(n,"test.ce")?2:0;}
+static int game_state_port_coop_load(const char *ce){assert(coop_reading_profile);
+    assert(ce?!strcmp(ce,"test.ce"):strcmp(game.map.name,"test.ce"));loads++;return reading;}
 static void players_coop_continue_starts(int capture){assert(!capture&&!coop_reading_profile&&restores==1&&!notes);}
 static int game_time_get(void){return 132;}
 static void network_coop_reverted(long tick){assert(tick==132);restores++;}
@@ -2120,6 +2141,8 @@ int main(void){
     assert(loads==3&&writes==2&&!coop_allow_profile_save&&!coop_profile_matches());
     network_coop_continue_request(FALSE);network_coop_game_started();
     assert(coop_allow_profile_save&&network_coop_profile_can_credit(0)&&coop_profile_matches());
+    notes=restores=0;change_on_save=0;strcpy(game.map.name,"test.ce");START();
+    assert(loads==4&&coop_allow_profile_save&&!strcmp(coop_ce_checkpoint,"test.ce"));
     return 0;
 }
 ''')

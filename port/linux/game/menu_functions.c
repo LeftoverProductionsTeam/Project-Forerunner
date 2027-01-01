@@ -6225,6 +6225,7 @@ static struct
 	 * the choice local to setup until START, including while editing rules. */
 	long saved_profile;
 	char saved_directory[256];
+	char saved_ce[sizeof(((struct network_game *)0)->map.name)];
 	short saved_level, saved_difficulty;
 	boolean continuing;
 } map_list;
@@ -6245,13 +6246,13 @@ static void map_coop_reset(void)
 	map_list.continuing = FALSE;
 	map_list.saved_profile = player_ui_get_active_player_profile_index(0);
 	map_list.saved_directory[0] = 0;
+	map_list.saved_ce[0] = 0;
 	map_list.saved_level = NONE;
 }
 
-static short map_coop_checkpoint(short *difficulty)
+static boolean map_coop_read_checkpoint(char *name, short *difficulty, char const *ce_map)
 {
-	char name[256], directory[256];
-	short level;
+	char directory[256];
 
 	if (!map_list.hosting || stubbs_mode_active() || map_list.play_mode != _ui_map_mode_unspecified ||
 		forerunner_map_mode != _ui_map_mode_unspecified || forerunner_infection_chooser ||
@@ -6260,16 +6261,23 @@ static short map_coop_checkpoint(short *difficulty)
 		map_list.saved_profile == NONE || player_ui_get_active_player_profile_index(0) != map_list.saved_profile ||
 		!player_ui_get_path_to_local_player_profile_directory(0, directory) || !directory[0] ||
 		(map_list.saved_directory[0] && strcmp(directory, map_list.saved_directory)) ||
-		!game_state_port_coop_saved_game(name, difficulty) ||
+		!game_state_port_coop_saved_game(name, difficulty, ce_map) ||
 		*difficulty < 0 || *difficulty >= NUMBER_OF_GAME_DIFFICULTY_LEVELS)
-		return NONE;
-	level = main_get_solo_level_from_name(name);
-	if (level == NONE || !cache_files_map_installed(main_get_solo_level_name(level)))
-		return NONE;
+		return FALSE;
 	/* A recycled slot can have the same mission and difficulty. Keep the
 	 * directory that supplied the displayed Continue choice until reset. */
 	strcpy(map_list.saved_directory, directory);
-	return level;
+	return TRUE;
+}
+
+static short map_coop_checkpoint(short *difficulty)
+{
+	char name[256];
+	short level;
+	if (!map_coop_read_checkpoint(name, difficulty, NULL))
+		return NONE;
+	level = main_get_solo_level_from_name(name);
+	return level != NONE && cache_files_map_installed(main_get_solo_level_name(level)) ? level : NONE;
 }
 
 static short map_stock_level(short row)
@@ -7393,10 +7401,14 @@ static boolean map_coop_start_valid(void)
 		struct network_game const *game = server ? network_game_server_get_game(server) : NULL;
 		short difficulty;
 
-		if (!game_cooperative(game) || map_list.saved_level == NONE ||
-			main_get_solo_level_from_name(game->map.name) != map_list.saved_level ||
-			game->difficulty != map_list.saved_difficulty ||
-			map_coop_checkpoint(&difficulty) != map_list.saved_level || difficulty != map_list.saved_difficulty)
+		char name[256];
+		if (!game_cooperative(game) || game->difficulty != map_list.saved_difficulty ||
+			(map_list.saved_ce[0] ?
+				(strcmp(game->map.name, map_list.saved_ce) ||
+				 !map_coop_read_checkpoint(name, &difficulty, map_list.saved_ce)) :
+				(map_list.saved_level == NONE || main_get_solo_level_from_name(game->map.name) != map_list.saved_level ||
+				 map_coop_checkpoint(&difficulty) != map_list.saved_level)) ||
+			difficulty != map_list.saved_difficulty)
 		{
 			display_error_text_deferred(L"Cannot continue co-op.\r\nReselect the mission\r\nor start fresh.", NONE);
 			return campaign_fail();
@@ -13471,6 +13483,9 @@ static wchar_t const *host_setup_help(short row)
 	case _host_row_game_type:
 		if (hosting_cooperative())
 		{
+			if (map_list.saved_ce[0])
+				return map_list.continuing ? L"Continue this CE mission. Change difficulty to start fresh." :
+					L"Cycle past Legendary to continue this CE mission.";
 			if (map_list.saved_level != NONE)
 			{
 				wchar_t mission[ROW_TEXT_LENGTH];
@@ -13609,7 +13624,7 @@ static boolean host_setup_change(short row, short direction)
 			short choice = map_list.continuing ? NUMBER_OF_GAME_DIFFICULTY_LEVELS :
 				(short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1);
 			short difficulty = host_step(choice,
-				NUMBER_OF_GAME_DIFFICULTY_LEVELS + (map_list.saved_level != NONE), direction);
+				NUMBER_OF_GAME_DIFFICULTY_LEVELS + (map_list.saved_level != NONE || map_list.saved_ce[0]), direction);
 
 			map_list.continuing = difficulty == NUMBER_OF_GAME_DIFFICULTY_LEVELS;
 			if (map_list.continuing)
@@ -14242,13 +14257,22 @@ static boolean host_initialize(struct widget_instance *list)
 	{
 		boolean new_game = server != host_setup.server || !server;
 		/* Chupathingy's Select Map goes directly to GAME SETUP. Only the
-		 * stock mission selected on this host can offer its checkpoint. */
+		 * mission selected on this host can offer its checkpoint. */
 		map_coop_reset();
 		if (hosting_cooperative() && !mcc_ui_network_map_pending(server))
 		{
-			short level = main_get_solo_level_from_name(network_game_server_get_game(server)->map.name);
+			char const *wire = network_game_server_get_game(server)->map.name;
+			short level = main_get_solo_level_from_name(wire);
 			if (level != NONE && map_coop_checkpoint(&map_list.saved_difficulty) == level)
 				map_list.saved_level = level;
+#ifdef HALO_CUSTOM_EDITION
+			else if (map_family_from_wire_name(wire, NULL, 0) == _map_family_custom_edition)
+			{
+				char name[256];
+				if (map_coop_read_checkpoint(name, &map_list.saved_difficulty, wire))
+					strcpy(map_list.saved_ce, wire);
+			}
+#endif
 		}
 		host_listing_select(hosting_cooperative(), new_game);
 		p2p_set_hosting_public(server && host_listing_shown() && !multiplayer.game_private);

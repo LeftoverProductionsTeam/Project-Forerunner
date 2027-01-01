@@ -134,6 +134,10 @@ network_test_update, which does nothing there */
 #include "saved games/game_state.h"
 #include "interface/ui_widget.h"
 #include "networking/network_game_globals.h"
+#if defined(_WIN64) && defined(HALO_CUSTOM_EDITION)
+#include "networking/network_game_manager.h"
+#include "networking/network_server_manager_internal.h"
+#endif
 #include "networking/network_client_manager.h"
 #include "networking/network_server_manager.h"
 #include "game/game.h"
@@ -3674,7 +3678,14 @@ void network_test_update(
 					{
 						char saved_map[256];
 						short difficulty;
-						if (game_state_port_coop_saved_game(saved_map, &difficulty))
+						char const *ce_map = NULL;
+#ifdef HALO_CUSTOM_EDITION
+						struct network_game_server *server = global_network_game_server_get();
+						struct network_game const *selected = server ? network_game_server_get_game(server) : NULL;
+						if (selected && map_family_from_wire_name(selected->map.name, NULL, 0) == _map_family_custom_edition)
+							ce_map = selected->map.name;
+#endif
+						if (game_state_port_coop_saved_game(saved_map, &difficulty, ce_map))
 						{
 							platform_log("network test: host Continue on %s difficulty %d", saved_map, difficulty);
 							network_coop_continue_request(TRUE);

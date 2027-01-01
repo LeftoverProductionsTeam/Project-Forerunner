@@ -133,6 +133,9 @@ index and tag, since the map placed them at the same index everywhere.
 #include "coop_sound_sync.h"
 #include "coop_scripts.h"
 #include "network_coop.h"
+#ifdef HALO_CUSTOM_EDITION
+#include "halo_map_families.h"
+#endif
 #include "extraction.h"
 #include "vehicle_riding.h"
 #include "network_distributed.h"
@@ -2624,6 +2627,7 @@ static boolean coop_reading_profile;
 static long coop_continue_profile = NONE;
 static char coop_profile_directory[256];
 static boolean coop_allow_profile_save;
+static char coop_ce_checkpoint[sizeof(((struct network_game *)0)->map.name)];
 
 long network_coop_guidance_size(void)
 {
@@ -2722,17 +2726,22 @@ void network_coop_game_started(void)
 	 * Use the same admitted map as network_game_create_game_objects. */
 	game = network_game_get_game();
 	profile = player_ui_get_active_player_profile_index(0);
-	if (!game || main_get_solo_level_from_name(game->map.name) == NONE || profile == NONE)
+	coop_ce_checkpoint[0] = 0;
+#ifdef HALO_CUSTOM_EDITION
+	if (game && map_family_from_wire_name(game->map.name, NULL, 0) == _map_family_custom_edition)
+		strcpy(coop_ce_checkpoint, game->map.name);
+#endif
+	if (!game || (!coop_ce_checkpoint[0] && main_get_solo_level_from_name(game->map.name) == NONE) || profile == NONE)
 	{
 		error(_error_silent, "co-op: session checkpoints only (%s)",
-			profile == NONE ? "no active profile" : "map outside stock campaign");
+			profile == NONE ? "no active profile" : "unsupported campaign map");
 		return;
 	}
 	if (resume)
 	{
 		boolean loaded;
 		coop_reading_profile = coop_profile_matches();
-		loaded = coop_reading_profile && game_state_port_coop_load();
+		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
 		coop_reading_profile = FALSE;
 		if (!loaded)
 		{
@@ -2786,7 +2795,7 @@ void network_coop_checkpoint_saved(
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	if (coop_allow_profile_save && coop_profile_matches() &&
 		!extraction_owns_map() && !coop_enemies_firefight_active() && !coop_enemies_authored_round())
-		game_state_port_coop_store(&checkpoint_hud_state);
+		game_state_port_coop_store(&checkpoint_hud_state, coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
 #endif
 	csmemset(checkpoint_players.players, NONE, sizeof(checkpoint_players.players));
 	data_iterator_new(&iterator, player_data);
