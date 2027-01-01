@@ -1352,30 +1352,47 @@ static void bind_texture_details(const struct preview_texture *texture,
 #define MASK_BOUND(opaque, detail) ((opaque).roughnessTexture != NULL)
 #endif
 
-/* CE images have one upload level. Unlike an MCC chain, reducing one
- * changes the source view rather than its first GPU mip. Fit all owners
- * before uploading any of them, including late images with no smaller
- * level. Keep the original CE resolution whenever the bases already fit. */
-static uint64_t fit_native_bases(uint64_t total)
+/* Reduce the largest base levels first, irrespective of cache family.
+ * Visit equal-size owners together so a large BSP need not be scanned
+ * once per image. The layer reserve is soft when no smaller mip exists. */
+static uint64_t fit_base_images(uint64_t total, unsigned int budget)
 {
-	while (total > maximum_preview_texture_bytes)
+	while (total > budget)
 	{
+		unsigned int i, largest = 0;
 		uint64_t before = total;
-		unsigned int i = preview.texture_count;
-
-		/* One level per owner per pass, in reverse upload order. */
-		while (i && total > maximum_preview_texture_bytes)
+		for (i = 0; i < preview.texture_count; ++i)
 		{
-			struct preview_texture *texture = &preview.textures[--i];
-			unsigned int size, smaller;
-			if (texture->shared_base || texture->mcc_resource)
+			const struct preview_texture *t = &preview.textures[i];
+			if (t->shared_base || (t->mcc_resource ? t->mip >= t->maximum_mip :
+				t->native_level >= rasterizer_xbox_bitmap_get_max_mipmap_count(t->bitmap)))
 				continue;
-			size = texture_size(texture);
-			if (size <= sizeof(pixel32))
+			unsigned int texels = texture_level_texels(t, t->mip);
+			if (texels > largest)
+				largest = texels;
+		}
+		if (largest <= 1)
+			break;
+		for (i = 0; i < preview.texture_count && total > budget; ++i)
+		{
+			struct preview_texture *t = &preview.textures[i];
+			if (t->shared_base || texture_level_texels(t, t->mip) != largest)
 				continue;
-			smaller = select_native_level(texture, size - 1, FALSE);
-			if (smaller)
-				total -= size - smaller;
+			if (t->mcc_resource)
+			{
+				if (t->mip < t->maximum_mip)
+				{
+					++t->mip;
+					total -= largest * sizeof(pixel32);
+				}
+			}
+			else
+			{
+				unsigned int size = texture_size(t);
+				unsigned int smaller = select_native_level(t, size - 1, FALSE);
+				if (smaller)
+					total -= size - smaller;
+			}
 		}
 		if (before == total)
 			break;
@@ -1383,8 +1400,6 @@ static uint64_t fit_native_bases(uint64_t total)
 	return total;
 }
 
-/* Choose coarser mips for the largest images before the upload loop spends
- * the budget in BSP material order. */
 static int upload_planned_textures(void)
 {
 	unsigned int i, base_budget = maximum_preview_texture_bytes;
@@ -1415,28 +1430,7 @@ static int upload_planned_textures(void)
 	if (has_detail || has_bumps)
 		base_budget -= preview_texture_layer_reserve;
 #endif
-	while (total > base_budget)
-	{
-		struct preview_texture *largest = NULL;
-		unsigned int largest_size = 0;
-
-		for (i = 0; i < preview.texture_count; i++)
-		{
-			struct preview_texture *texture = &preview.textures[i];
-			unsigned int size = texture_size(texture);
-
-			if (!texture->shared_base && texture->mip < texture->maximum_mip && size > largest_size)
-			{
-				largest = texture;
-				largest_size = size;
-			}
-		}
-		if (!largest)
-			break;
-		++largest->mip;
-		total -= largest_size - texture_size(largest);
-	}
-	total = fit_native_bases(total);
+	total = fit_base_images(total, base_budget);
 	if (total > maximum_preview_texture_bytes)
 	{
 		platform_log("OpenRemix preview: %s BSP %d needs %llu bytes for charts and minimum base images (budget %u); keeping native rendering",

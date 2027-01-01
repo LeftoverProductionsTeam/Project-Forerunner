@@ -969,7 +969,7 @@ static unsigned find_texture(const struct pathtrace_material *m, struct preview_
         provider, "base_bitmap_upload_size") + function(provider, "select_native_level") + function(
         provider, "plan_data_bitmap") + function(provider, "read_texture_pixels") + function(
         provider, "plan_texture") + function(provider, "upload_texture") + function(
-        provider, "fit_native_bases") + function(provider, "upload_planned_textures") + function(
+        provider, "fit_base_images") + function(provider, "upload_planned_textures") + function(
         provider, "can_bind_chart") + r"""
 int main(void) {
     struct preview_mesh mesh={0};
@@ -1002,20 +1002,31 @@ int main(void) {
     preview.texture_count=2;
     preview.textures[0]=(struct preview_texture){.bitmap=&base,.width=1024,.height=1};
     preview.textures[1]=(struct preview_texture){.bitmap=&fixed,.width=256,.height=1};
-    assert(fit_native_bases(maximum_preview_texture_bytes)==maximum_preview_texture_bytes);
+    assert(fit_base_images(maximum_preview_texture_bytes, maximum_preview_texture_bytes)==maximum_preview_texture_bytes);
     assert(!preview.textures[0].native_level);
-    assert(fit_native_bases(maximum_preview_texture_bytes+2048)==maximum_preview_texture_bytes);
+    assert(fit_base_images(maximum_preview_texture_bytes+2048, maximum_preview_texture_bytes)==maximum_preview_texture_bytes);
     assert(preview.textures[0].native_level==1 && preview.textures[0].width==512);
     assert(!preview.textures[1].native_level && base.width==1024 && fixed.width==256);
-    assert(fit_native_bases(maximum_preview_texture_bytes+1)==maximum_preview_texture_bytes+1);
+    assert(fit_base_images(maximum_preview_texture_bytes+1, maximum_preview_texture_bytes)==maximum_preview_texture_bytes+1);
     preview.texture_bytes=maximum_preview_texture_bytes-3071;
     assert(!upload_planned_textures()); /* no partial CreateTexture on an impossible plan */
     assert(!preview.textures[0].handle && !preview.textures[1].handle);
     preview.textures[0].native_level=0; preview.textures[0].width=1024;
     preview.textures[0].shared_base=&preview.textures[1];
-    assert(fit_native_bases(maximum_preview_texture_bytes+1)==maximum_preview_texture_bytes+1);
+    assert(fit_base_images(maximum_preview_texture_bytes+1, maximum_preview_texture_bytes)==maximum_preview_texture_bytes+1);
     preview.textures[0].shared_base=NULL; preview.textures[0].mcc_resource=data;
-    assert(fit_native_bases(maximum_preview_texture_bytes+1)==maximum_preview_texture_bytes+1);
+    assert(fit_base_images(maximum_preview_texture_bytes+1, maximum_preview_texture_bytes)==maximum_preview_texture_bytes+1);
+    /* Base owners fit the hard cap but would crowd out a 2 MiB layer.
+       Reduce the larger CE image first, then the MCC chain if necessary. */
+    unsigned budget=maximum_preview_texture_bytes-2*1024*1024;
+    preview.textures[0].mcc_resource=NULL;
+    preview.textures[1].mcc_resource=data;
+    preview.textures[1].maximum_mip=1;
+    assert(fit_base_images(budget+2048,budget)==budget);
+    assert(preview.textures[0].native_level==1 && !preview.textures[1].mip);
+    assert(fit_base_images(budget+1024,budget)==budget);
+    assert(preview.textures[1].mip==1 && texture_size(&preview.textures[1])==512);
+    assert(fit_base_images(budget+1,budget)==budget+1);
     memset(preview.textures,0,sizeof(preview.textures));
     preview.texture_count=0;
     struct preview_texture fallback={.bitmap=&base,.width=1024,.height=1};
