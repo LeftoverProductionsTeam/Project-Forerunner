@@ -605,6 +605,22 @@ int main(int argc,char **argv)
 		human_plane=FALSE;
 		CHECK(!action_obey_destination_facing(&native_actor,order),"legacy flying actor lost pitch validation");
 	}
+	else CASE("ground-command-facing")
+	{
+		struct obey_individual_complex_control order={0};
+		native_actor.input.vehicle_index=NONE;
+		native_actor.input.position.body_position=(real_point3d){0,0,0};
+		order.destination_facing_point=(real_point3d){3,0,4};
+		native_actor.input.facing_vector=(real_vector3d){.6f,0,.8f};
+		CHECK(action_obey_destination_facing(&native_actor,&order),"uphill patrol blocked at correct yaw");
+		order.destination_facing_point.z=-4;
+		native_actor.input.facing_vector.k=-.8f;
+		CHECK(action_obey_destination_facing(&native_actor,&order),"downhill patrol blocked at correct yaw");
+		native_actor.input.facing_vector=(real_vector3d){0,.6f,-.8f};
+		CHECK(!action_obey_destination_facing(&native_actor,&order),"wrong yaw accepted");
+		native_actor.input.facing_vector=(real_vector3d){0,0,1};
+		CHECK(!action_obey_destination_facing(&native_actor,&order),"undefined heading accepted");
+	}
 	else CASE("plane-waypoint-position")
 	{
 		long ship=add(1);

@@ -2589,8 +2589,11 @@ static boolean action_obey_destination_facing(struct actor_datum const *actor,
 	if (!(normalize3d(&toward) > 0.f))
 		return TRUE;
 	if (ground_stop)
-	{
 		heading = actor->input.position.body_facing;
+	/* Infantry look at the authored point in 3D. Compare both vectors
+	 * in yaw so looking up or down cannot stall the command list. */
+	if (ground_stop || (!actor->state.flying && actor->input.vehicle_index == NONE))
+	{
 		heading.k = 0.f;
 		if (!(normalize3d(&heading) > 0.f))
 			return FALSE;
