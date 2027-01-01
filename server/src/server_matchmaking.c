@@ -415,6 +415,7 @@ static void grow_match(
 	error(_error_silent, "matchmaking: the match grew from %d to %d machines (later searchers)",
 		matchmaking.match.player_count, match->player_count);
 	matchmaking.match.player_count = match->player_count;
+	matchmaking.match.expires = match->expires;
 	memcpy(matchmaking.match.players, match->players, sizeof(matchmaking.match.players));
 	matchmaking.match.bots = match->bots;
 	matchmaking.changed = TRUE;
@@ -1266,6 +1267,16 @@ void server_matchmaking_update(
 		go_idle();
 	if (news & SERVER_LINK_MATCH_NEW)
 		take_match(&heard);
+	/* Only an accepted roster extension can update the local deadline.
+	 * Never dismantle a game that has already entered play or loading. */
+	if ((matchmaking.state == _state_reserved || matchmaking.state == _state_waiting) &&
+		state == SERVER_STATE_PREGAME && matchmaking.match.expires &&
+		(!server || matchmaking.state == _state_reserved || !network_game_server_game_is_loading(server)) &&
+		matchmaking.match.expires <= (unsigned long)time(NULL))
+	{
+		refuse(&matchmaking.match, "expired");
+		go_idle();
+	}
 	now = system_milliseconds();
 	switch (matchmaking.state)
 	{

@@ -966,7 +966,8 @@ struct dedicated_status { int maximum_players; };
 #define global_network_game_server_get() (&host)
 #define network_game_server_get_game(s) (&(s)->game)
 #define network_game_server_get_state(s,p) live_state
-#define network_game_server_game_is_loading(s) 0
+static int loading_game;
+#define network_game_server_game_is_loading(s) loading_game
 #define network_game_server_lobby_is_open(s) 1
 #define network_game_server_send_game_data_pregame(s) ((void)0)
 #define dedicated_server_match_ready(m,v) ready
@@ -975,9 +976,11 @@ struct dedicated_status { int maximum_players; };
 #define dedicated_server_get_status(s) ((s)->maximum_players = 8)
 #define p2p_new_match_invite() (++rotated)
 #define p2p_hosting_invite(i,n) (strcpy(i,"private"),1)
+static time_t wall_time = 1000;
+#define time(out) wall_time
 #define server_link_has_match() feed.has_match_taken
 #define server_link_take_match(m,c,d) control_match_take(&feed,m,c,d)
-#define server_link_use_match(id,g,c) control_match_use(&feed,id,g,c,1000)
+#define server_link_use_match(id,g,c) control_match_use(&feed,id,g,c,wall_time)
 """ + director[director.index("static void set_state("):director.index("static void hex(")] + \
         director[director.index("static void forget_machines("):director.index("static unsigned long long mark_of(")] + \
         director[director.index("static void clear_game("):director.index("static boolean drop_machine(")] + \
@@ -1128,6 +1131,44 @@ static void exercise_reservations(void) {
     server_matchmaking_update();
     assert(selected == before_selection && !feed.has_match_taken && matchmaking.state == _state_idle);
     poll.match.minimum_players = 1;
+    /* The offer can expire while the dedicated host opens its lobby. */
+    poll.match.id[0] = '9';
+    poll.match.expires = 1001;
+    ready = 0;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_reserved && !matchmaking.invite[0]);
+    ready = 1;
+    wall_time = 1001;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && !feed.has_match_taken && !matchmaking.invite[0]);
+    /* A rejected expansion cannot extend the accepted reservation. */
+    poll.match.id[0] = 'a';
+    poll.match.expires = 1002;
+    control_match_receive(&feed, &poll, 1001);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting);
+    poll.match.player_count = 2;
+    poll.match.expires = 1005;
+    poll.match.minimum_players = 2;
+    control_match_receive(&feed, &poll, 1001);
+    server_matchmaking_update();
+    assert(matchmaking.match.expires == 1002);
+    poll.match.minimum_players = 1;
+    control_match_receive(&feed, &poll, 1001);
+    server_matchmaking_update();
+    wall_time = 1002;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting && matchmaking.match.expires == 1005);
+    wall_time = 1005;
+    loading_game = 1;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting && feed.has_match_taken);
+    loading_game = 0;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && !feed.has_match_taken && !matchmaking.invite[0]);
+    poll.match.player_count = 1;
+    poll.match.expires = 0;
     /* Same map and named variant, different team policy during countdown. */
     poll.match_done[0] = 0;
     for (int teams = 0; teams <= 1; ++teams) {
@@ -1342,6 +1383,7 @@ int main(void) {
     control_match_receive(&feed, &late_cancel, 1000);
     assert(feed.match_news & SERVER_LINK_MATCH_CANCEL);
     int before_play = removed;
+    matchmaking.match.expires = wall_time;
     live_state = SERVER_STATE_INGAME;
     server_matchmaking_update();
     assert(removed == before_play);
