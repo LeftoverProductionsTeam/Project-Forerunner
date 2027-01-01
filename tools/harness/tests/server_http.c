@@ -256,7 +256,26 @@ static void ws_auth_answer(struct connection *connection, int ok, const char *co
 	snprintf(auth_role, sizeof(auth_role), "%s", ok ? server_role_name(connection->role) : "");
 }
 
+/* Capture the actual command at the director boundary. */
+static char interposed[SERVER_ENTRY_TEXT_SIZE];
+static void say(const char *message, ...) { (void)message; }
+static boolean server_director_interpose(const char *text, char *reason, long size)
+{
+	snprintf(interposed, sizeof(interposed), "%s", text);
+	reason[0] = 0;
+	return TRUE;
+}
+
 #include "under_test.inc"
+
+static int run_map_command(const char *line)
+{
+	char copy[512], *words[8];
+	snprintf(copy, sizeof(copy), "%s", line);
+	interposed[0] = 0;
+	long count = split_words(copy, words, 8);
+	return count && !strcmp(words[0], "sv_map") && command_map(line, count, words);
+}
 
 /* ---------- the test's */
 
@@ -1916,14 +1935,17 @@ int main(int argc, char **argv)
 		snprintf(body, sizeof(body), "{\"map\":\"mcc_maps/My Pack/mission:coop+difficulty=heroic\"}");
 		refused = rotation_play_line(body, (int)strlen(body), line, sizeof(line));
 		CHECK(!refused && !strcmp(line, "sv_map \"mcc_maps/My Pack/mission:coop+difficulty=heroic\" "), "MCC entry lost its rules");
+		CHECK(run_map_command(line) && !strcmp(interposed, "mcc_maps/My Pack/mission:coop+difficulty=heroic"), "director received %s", interposed);
 		CHECK(rotation_play_line(body, (int)strlen(body), line, 12), "truncated MCC command accepted");
 		strcpy(body, "{\"map\":\"custom_maps/[H2] Arena (v2+)\",\"gametype\":\"slayer\"}");
 		CHECK(!rotation_play_line(body, (int)strlen(body), line, sizeof(line)) &&
 			!strcmp(line, "sv_map \"custom_maps/[H2] Arena (v2+)\" slayer"), "custom map lost spaces");
+		CHECK(run_map_command(line) && !strcmp(interposed, "custom_maps/[H2] Arena (v2+):slayer"), "director received %s", interposed);
 		CHECK(rotation_play_line(body, (int)strlen(body), line, 12), "truncated custom command accepted");
 		strcpy(body, "{\"map\":\"custom_maps\\\\My Arena:slayer+score=50\"}");
 		CHECK(!rotation_play_line(body, (int)strlen(body), line, sizeof(line)) &&
 			!strcmp(line, "sv_map \"custom_maps\\My Arena:slayer+score=50\" "), "custom map lost rules");
+		CHECK(run_map_command(line) && !strcmp(interposed, "custom_maps\\My Arena:slayer+score=50"), "director received %s", interposed);
 		strcpy(body, "{\"map\":\"custom_maps/../My Arena\"}");
 		CHECK(rotation_play_line(body, (int)strlen(body), line, sizeof(line)), "custom traversal accepted");
 		snprintf(body, sizeof(body), "{\"map\":\"mcc_maps/../arena\"}");
@@ -1943,6 +1965,17 @@ int main(int argc, char **argv)
 		refused = rotation_play_line(body, (int)strlen(body), line, sizeof(line));
 		CHECK(!refused && strlen(line) == 7 + SERVER_ENTRY_TEXT_SIZE - 1 + 1, "255 characters: %s",
 			refused ? refused : line);
+		CHECK(run_map_command(line) && !strcmp(interposed, longest), "maximum entry changed in transit");
+		snprintf(line, sizeof(line), "sv_map %s slayer", longest);
+		CHECK(!run_map_command(line) && !interposed[0], "combined command truncated into an accepted entry");
+		snprintf(body, sizeof(body), "{\"map\":\"%s\",\"gametype\":\"slayer\"}", longest);
+		CHECK(rotation_play_line(body, (int)strlen(body), line, sizeof(line)), "oversized combined request accepted");
+		CHECK(!run_map_command("sv_map bloodgulch:ctf slayer") && !interposed[0], "duplicate mode accepted");
+		CHECK(!run_map_command("sv_map bloodgulch ctf extra") && !interposed[0], "extra argument ignored");
+		strcpy(body, "{\"map\":\"bloodgulch\",\"gametype\":42}");
+		CHECK(rotation_play_line(body, (int)strlen(body), line, sizeof(line)), "malformed gametype silently defaulted");
+		strcpy(body, "{\"map\":\"bloodgulch:ctf\",\"gametype\":\"slayer\"}");
+		CHECK(rotation_play_line(body, (int)strlen(body), line, sizeof(line)), "conflicting modes accepted");
 		longest[SERVER_ENTRY_TEXT_SIZE - 1] = 'a';
 		longest[SERVER_ENTRY_TEXT_SIZE] = 0;
 		snprintf(body, sizeof(body), "{\"map\":\"%s\"}", longest);

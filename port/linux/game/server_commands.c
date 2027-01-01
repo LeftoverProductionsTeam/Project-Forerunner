@@ -1754,16 +1754,22 @@ static boolean command_map(char const *line, long count, char **words)
 	char entry[SERVER_ENTRY_TEXT_SIZE];
 	char reason[SERVER_REASON_SIZE];
 
-	if (count < 2)
+	int written;
+
+	if (count < 2 || count > 3 || (count == 3 && strchr(words[1], ':')))
 	{
-		say("sv_map: give a map, and a gametype: sv_map bloodgulch ctf");
+		say("sv_map: give a map and optional gametype, or one complete rotation entry");
 		return FALSE;
 	}
-	/* ("map gametype", or an entry as the rotation's: map:gametype+rule=1) */
-	if (count >= 3 && !strchr(words[1], ':'))
-		snprintf(entry, sizeof(entry), "%s:%s", words[1], words[2]);
+	if (count == 3)
+		written = snprintf(entry, sizeof(entry), "%s:%s", words[1], words[2]);
 	else
-		snprintf(entry, sizeof(entry), "%s", words[1]);
+		written = snprintf(entry, sizeof(entry), "%s", words[1]);
+	if (written < 0 || written >= (int)sizeof(entry))
+	{
+		say("sv_map: map and rules exceed %d characters", (int)sizeof(entry) - 1);
+		return FALSE;
+	}
 	if (!server_director_interpose(entry, reason, sizeof(reason)))
 	{
 		say("sv_map: %s", reason);

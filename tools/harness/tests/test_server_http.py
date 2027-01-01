@@ -231,6 +231,9 @@ def generated(fault=None, faulty_function=None):
     text += f"enum {{ SERVER_MAP_SIZE = {constant(read('port/linux/src/server_rotation.h'), 'SERVER_MAP_SIZE')} }};\n"
     for helper in ("text_equal_case", "rotation_map_name", "server_rotation_custom_entry"):
         text += function(rotation, helper).replace("text_equal_case", "rotation_text_equal_case") + "\n"
+    text += f"enum {{ SERVER_REASON_SIZE = {constant(read('port/linux/src/server_rotation.h'), 'SERVER_REASON_SIZE')} }};\n"
+    for helper in ("split_words", "command_map"):
+        text += function(read("port/linux/game/server_commands.c"), helper) + "\n"
     for name in FUNCTIONS:
         code = function(source, name)
         if fault and name == faulty_function:

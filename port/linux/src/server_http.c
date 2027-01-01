@@ -1914,13 +1914,25 @@ else why it cannot be played */
 static const char *rotation_play_line(const char *body, int length, char *line, int size)
 {
 	char map[SERVER_ENTRY_TEXT_SIZE], gametype[64] = "";
-	int mcc, written;
+	struct server_json_document document;
+	int mcc, written, mode, valid_map, valid_mode;
 
-	if (!body_string(body, length, "map", map, sizeof(map)) || !map[0] || strchr(map, '"'))
+	if (!server_json_parse(&document, body, length, 8))
+		return "invalid map request";
+	mode = server_json_member(&document, 0, "gametype");
+	valid_map = server_json_get_string(&document, server_json_member(&document, 0, "map"), map, sizeof(map));
+	valid_mode = mode < 0 || server_json_get_string(&document, mode, gametype, sizeof(gametype));
+	server_json_document_free(&document);
+	if (!valid_map || !map[0] || strchr(map, '"'))
 		return "map is needed: a map or a rotation entry, 255 characters at most";
-	body_string(body, length, "gametype", gametype, sizeof(gametype));
+	if (!valid_mode)
+		return "gametype must be a string of at most 63 characters";
 	if (strchr(gametype, ' ') || strchr(gametype, '"'))
 		return "a gametype holds no space";
+	if (gametype[0] && strchr(map, ':'))
+		return "specify the gametype once";
+	if (gametype[0] && strlen(map) + 1 + strlen(gametype) >= sizeof(map))
+		return "map and gametype exceed 255 characters";
 	/* MCC owns its path validation and quoting. */
 	mcc = mcc_server_play_line(map, gametype, line, size);
 	if (mcc)
