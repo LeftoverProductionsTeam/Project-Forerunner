@@ -2919,7 +2919,9 @@ void browser_screen_map_missing(
 	unsigned long version)
 {
 #if defined(HALO_CUSTOM_EDITION) && !defined(HALO_SERVER)
-	if (browser_screen.offer != _offer_none)
+	/* A deferred offer owns the shared filename and version before the
+	 * main menu opens. A second cache miss must not replace its target. */
+	if (browser_screen.offer != _offer_none || browser_screen.stock_pending || browser_screen.rejoin_pending)
 		return;
 	/* (one of Halo PC's own maps: its panel says where to copy it from, in
 	place of the main menu's error, whose dialog is too small for it; port
@@ -2991,7 +2993,7 @@ void browser_screen_workshop_missing(
 	char const *title)
 {
 #if defined(HALO_CUSTOM_EDITION) && !defined(HALO_SERVER) && !defined(HALO_ANDROID)
-	if (browser_screen.offer != _offer_none || browser_screen.rejoin_pending ||
+	if (browser_screen.offer != _offer_none || browser_screen.stock_pending || browser_screen.rejoin_pending ||
 		workshop_join_setting() == WORKSHOP_JOIN_NEVER || !workshop_browser_offered())
 	{
 		return;
@@ -3035,7 +3037,7 @@ boolean browser_screen_offer_missing_mcc(char const *level)
 	char id[24], installed[24];
 	short i;
 	if (!mcc_map_item(level, id, sizeof(id)) || !workshop_browser_id_valid(id) ||
-		browser_screen.rejoin_pending || browser_screen.offer != _offer_none)
+		browser_screen.stock_pending || browser_screen.rejoin_pending || browser_screen.offer != _offer_none)
 		return FALSE;
 	/* A package already present without the requested level needs an
 	 * update. Do not loop through an immediate "installed" rejoin. */

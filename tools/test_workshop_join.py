@@ -39,6 +39,8 @@ enum { FALSE, TRUE, NONE = -1, _offer_none = 0, _offer_asking, _offer_downloadin
 struct map_download_progress { int phase; unsigned received, total; };
 static struct {
     int offer, active, offer_workshop, offer_workshop_check, rejoin_pending, offer_time, connecting_time, offer_cancel_pending;
+    int stock_pending;
+    unsigned long offer_version;
     long long offer_workshop_size;
     char offer_workshop_id[24], offer_workshop_why[96], offer_join_invite[32],
         offer_workshop_level[128], offer_display[80], offer_file[80];
@@ -87,6 +89,9 @@ static void map_family_from_wire_name(const char *wire,char *name,long size) {
 #define mcc_maps_find(level) (catalog && !strcmp(level, catalog) ? 0 : NONE)
 #define mcc_maps_count(mp) (catalog ? 1 : 0)
 #define mcc_maps_level_name(i) catalog
+#define map_archive_stock_name(n) (!strcmp(n,"stock"))
+#define map_download_possible(n) (!map_archive_stock_name(n))
+#define map_archive_display_name(n,d,s) snprintf(d,s,"%s",n)
 #define workshop_browser_offered() 1
 #define workshop_browser_id_valid(id) 1
 #define workshop_join_setting() setting
@@ -107,7 +112,7 @@ static void map_family_from_wire_name(const char *wire,char *name,long size) {
             "mcc_workshop_digits", "mcc_workshop_title_copy", "mcc_workshop_package_folder",
             "mcc_workshop_wire_pack", "mcc_workshop_wire_unpack", "mcc_workshop_host_item")) + "\n" +
         "\n".join(function(browser, name) for name in (
-            "mcc_map_item", "browser_screen_workshop_missing", "browser_screen_offer_missing_mcc",
+            "mcc_map_item", "browser_screen_map_missing", "browser_screen_workshop_missing", "browser_screen_offer_missing_mcc",
             "follow_workshop_check")) + "\n" +
         function(share, "mcc_share_same_origin") + "\n" +
         function(share, "mcc_share_missing") + "\n" +
@@ -165,7 +170,22 @@ int main(void)
     catalog = "mcc_maps\\123456789\\different_level";
     assert(!mcc_share_offer_workshop());
     catalog = NULL;
+    browser_screen_map_missing("stock", 7);
+    browser_screen_map_missing("other", 8);
+    assert(!mcc_share_offer_workshop());
+    browser_screen_workshop_missing("123456789", "Test");
+    assert(browser_screen.stock_pending && !browser_screen.rejoin_pending);
+    assert(!strcmp(browser_screen.offer_file,"stock") && browser_screen.offer_version==7);
+    browser_screen.stock_pending=0;
+    browser_screen_map_missing("arena", 9);
+    browser_screen_map_missing("arena", 10);
+    browser_screen_map_missing("stock", 7);
+    assert(browser_screen.rejoin_pending && !browser_screen.stock_pending);
+    assert(!strcmp(browser_screen.offer_file,"arena") && browser_screen.offer_version==9);
+    browser_screen.rejoin_pending=0;
     assert(mcc_share_offer_workshop());
+    browser_screen_map_missing("other", 11);
+    assert(browser_screen.offer_workshop && !browser_screen.offer_file[0]);
     follow_workshop_check(); /* Worker could not start. */
     assert(errors == 1 && !starts && !browser_screen.rejoin_pending);
 
