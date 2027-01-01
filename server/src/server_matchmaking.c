@@ -468,6 +468,11 @@ static void take_match(
 	{
 		struct dedicated_status status;
 		dedicated_server_get_status(&status);
+		if (match->minimum_players > status.maximum_players)
+		{
+			refuse(match, "playlist minimum exceeds server capacity");
+			return;
+		}
 		if (!server_link_use_match(match->id, 0, status.maximum_players))
 		{
 			refuse(match, "reservation no longer available or over capacity");
@@ -1200,7 +1205,16 @@ boolean server_matchmaking_active(
 /* A named variant can be reconfigured while a reservation is waiting. */
 static boolean reserved_lobby_matches(struct network_game *game)
 {
-	return game && !!game->variant.universal_variant.teams == !!matchmaking.match.teams &&
+	long index, seats = 0;
+	if (!game || !!game->variant.universal_variant.teams != !!matchmaking.match.teams ||
+		game->maximum_players < matchmaking.match.minimum_players ||
+		game->maximum_players < game->minimum_players)
+		return FALSE;
+	/* The selected variant can cap seats below the server setting. Count
+	 * split-screen seats, including those still waiting to connect. */
+	for (index = 0; index < matchmaking.match.player_count; ++index)
+		seats += matchmaking.match.players[index].players;
+	return seats <= game->maximum_players &&
 		dedicated_server_match_ready(matchmaking.match.map, matchmaking.match.game_type);
 }
 

@@ -1034,6 +1034,7 @@ static void exercise_reservations(void) {
     static struct control_link_poll poll;
     memset(&matchmaking, 0, sizeof(matchmaking));
     removed = rotated = 0;
+    host.game.maximum_players = 8;
     matchmaking.active = 1;
     strcpy(matchmaking.playlists, "ffa");
     strcpy(poll.match.id, "11111111111111111111111111111111");
@@ -1086,6 +1087,32 @@ static void exercise_reservations(void) {
     control_match_receive(&feed, &poll, 1000);
     server_matchmaking_update();
     assert(matchmaking.state == _state_idle && !feed.has_match_taken && !matchmaking.invite[0]);
+    /* A variant can shrink capacity after selection. Never advertise
+       an invite that cannot seat all local players on one ticket. */
+    poll.match_done[0] = 0;
+    poll.match.id[0] = '7';
+    poll.match.players[0].players = 2;
+    host.game.maximum_players = 1;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_reserved && !matchmaking.invite[0]);
+    host.game.maximum_players = 2;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting && matchmaking.invite[0]);
+    matchmaking.started = 1;
+    host.game.maximum_players = 1;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && !feed.has_match_taken && !matchmaking.invite[0]);
+    assert(!matchmaking.started);
+    host.game.maximum_players = 8;
+    poll.match.players[0].players = 1;
+    poll.match.id[0] = '8';
+    poll.match.minimum_players = 9;
+    int before_selection = selected;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(selected == before_selection && !feed.has_match_taken && matchmaking.state == _state_idle);
+    poll.match.minimum_players = 1;
     /* Same map and named variant, different team policy during countdown. */
     poll.match_done[0] = 0;
     for (int teams = 0; teams <= 1; ++teams) {
