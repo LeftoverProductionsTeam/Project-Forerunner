@@ -423,3 +423,5 @@ The Steam support-file range check adapts BirchWoodGod’s MCC chunk handling in
 ([#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017)). Forerunner checks table overlap and reads bounded batches through SDL without decompressing maps.
 
 CE local player correction tolerance follows [Milenko, ChupathingyCE #4702](https://github.com/ChupathingyCE/chupathingyce/pull/4702), [96124d530540ce35ef950e900d4e17ae1b054569](https://github.com/ChupathingyCE/chupathingyce/commit/96124d530540ce35ef950e900d4e17ae1b054569). Elevator boundary tests adapted from [FractumSeraph, OpenCE be4445959109a6fbb775eeae9451a279c9bee44d](https://github.com/FractumSeraph/OpenCE/commit/be4445959109a6fbb775eeae9451a279c9bee44d).
+
+Forerunner’s Halo 2 campaign entry uses the menu route in Milenko’s [ChupathingyCE h2_menu.c](https://github.com/ChupathingyCE/chupathingyce/blob/370dbf6d2852841ff1612b90a9c2f0373f74c7f2/port/linux/game/halo2/h2_menu.c) ([#3837](https://github.com/ChupathingyCE/chupathingyce/pull/3837)). The Forerunner selector and session isolation are local work.

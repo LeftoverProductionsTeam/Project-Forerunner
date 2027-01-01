@@ -172,6 +172,7 @@ enum
 	_action_play_mode,
 	_action_inspect_halo2,
 	_action_play_ark,
+	_action_h2_campaign,
 	_action_ark_mission,
 	_action_ark_arena,
 	_action_ark_join,
@@ -1797,6 +1798,15 @@ static void build_rows(void)
 				{
 					for (game = 0; game < ARK_GAME_COUNT; ++game)
 					{
+						if (!strcmp(ark_games[game].mode, "halo2"))
+						{
+							row = row_add(_action_h2_campaign, "HALO 2 MCC CAMPAIGN");
+							row->argument = game;
+							snprintf(row->tag, sizeof(row->tag), "EXP");
+							snprintf(row->value, sizeof(row->value), "%s", config_boolean("launcher.ark_preview") ?
+								"Preview" : launcher.ark_stable_available && config_boolean("launcher.halo2_stable") ? "Stable" : "Nightly");
+							snprintf(row->help, sizeof(row->help), "Open Campaign Options with this build's own saves and unlocked missions.");
+						}
 						int pick = launcher.ark_join_pick[game];
 						if (!ark_games[game].join_label)
 							continue;
@@ -3765,7 +3775,7 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 		"HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO", "HALO_H3_LOCAL_DIFFICULTY",
 		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS",
 		/* Apply menu and physics overrides only for the selected build below. */
-		"HALO_H2_BETA_MENU", "HALO_H2_CAMPAIGN", "HALO_H2_PHYSICS_ENGINE", "HALO_H3_MENUS"
+		"HALO_H2_MENU_PATH", "HALO_H2_START_SCREEN", "HALO_H2_BETA_MENU", "HALO_H2_CAMPAIGN", "HALO_H2_PHYSICS_ENGINE", "HALO_H3_MENUS"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
@@ -3953,6 +3963,7 @@ static int ark_preview_environment(SDL_Environment *env, const char *mode)
 
 static void play_ark(int index, int action)
 {
+	int h2_campaign = action == _action_h2_campaign;
 	int campaign = action == _action_ark_mission;
 	int arena = action == _action_ark_arena ? launcher.ark_arena : -1;
 	int local_join = action == _action_ark_local_join;
@@ -4010,7 +4021,9 @@ static void play_ark(int index, int action)
 		set_status(COLOR_AMBER, "Alpha Site requires the offline ODST companion. Restore it or choose Security Zone.");
 		return;
 	}
-	pick = campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
+	if (h2_campaign && strcmp(ark_games[index].mode, "halo2"))
+		return;
+	pick = h2_campaign ? 1 : campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
 	if ((odst || (pick == 1 && !strcmp(ark_games[index].mode, "halo3"))) && !ark_mcc_ready(root, odst,
 		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL, arena))
 		return;
@@ -4145,6 +4158,14 @@ static void play_ark(int index, int action)
 		goto done;
 	if (preview && !ark_preview_environment(env, ark_games[index].mode))
 		goto done;
+	/* Milenko, ChupathingyCE 370dbf6d28, h2_menu.c. Select only
+	 * Campaign Options. Never choose a profile, level or restart. */
+	if (h2_campaign &&
+		(!SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) ||
+		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true) ||
+		 !SDL_SetEnvironmentVariable(env, "HALO_H2_START_SCREEN", "0", true) ||
+		 !SDL_SetEnvironmentVariable(env, "HALO_H2_MENU_PATH", "campaign", true)))
+		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3 && !ark_preference_environment(env))
 		goto done;
 	if (!SDL_SetEnvironmentVariable(env, "HALO_UPDATE_AUTO", "false", true) ||
@@ -4251,6 +4272,7 @@ static void act(const struct row *row)
 		play();
 		break;
 #ifdef _WIN64
+	case _action_h2_campaign:
 	case _action_ark_mission:
 	case _action_ark_arena:
 	case _action_ark_join:
@@ -5179,17 +5201,17 @@ static void script_step(void)
 		}
 	}
 #ifdef _WIN64
-	if (!strcmp(step, "focus:h2join"))
+	if (!strcmp(step, "focus:h2join") || !strcmp(step, "focus:h2campaign"))
 	{
 		build_rows();
 		for (int i = 0; i < launcher.row_count; ++i)
-			if (launcher.rows[i].action == _action_ark_join &&
+			if (launcher.rows[i].action == (!strcmp(step, "focus:h2join") ? _action_ark_join : _action_h2_campaign) &&
 				!strcmp(ark_games[launcher.rows[i].argument].mode, "halo2"))
 			{
 				launcher.selected = i;
 				return;
 			}
-		platform_log("launcher: Halo 2 join unavailable");
+		platform_log("launcher: requested Halo 2 row unavailable");
 		return;
 	}
 #endif
