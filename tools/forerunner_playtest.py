@@ -411,6 +411,9 @@ def _restore_executable_pair(current, rollback, replacement, record, refused):
 
 
 def install_payload(root, build, current, stage, pins, *, odst_previous=None, staged_notices=None):
+    # Rollback belongs only to this transaction, never a second installation.
+    if current != playtest_directory(root) or build != root / "build":
+        raise ValueError("Only Latest may receive a release")
     temporary = build / "playtest-promotion"
     try:
         temporary.mkdir()

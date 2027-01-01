@@ -5,9 +5,11 @@ results are excluded from the master completion counters.
 
 ## Active checkpoint
 
-Base 6fc5d2b08e, installed CE 63b903a0. Survival full-stash regression reproduced before change. Capacity guard edited locally. Next run survival-full-bank, survival-full-grenades, survival-win and transport-stash-space after Spark releases its desktop-playtest lease (owner 4796 absent). Installed acceptance pending.
+Latest only supersedes all older retention directives. Never recreate Previous or archive releases. Keep Git history, assets, settings, saves and transaction recovery. Clean temporary rollback data on success or verified restoration.
 
-Storage snapshot 9,938,976,677 / 10,000,000,000 bytes including 2,606,278,446 managed build bytes. Required incremental reserve 4,294,967,296 leaves a 4,233,943,973 byte shortfall. Even Latest and Previous alone exceed admission by 191,511,083 bytes with reserve. Ninja can regenerate hud_hires_assets.c (58,441,355 bytes) and its object (15,489,404). Matching large binary pairs were toolchain dependencies. Retain caches and sealed evidence. Reassess only on material change.
+Survival a86428bb38 passed native full weapon and grenade bank cases, regular win and managed transport stash-space. Installed CE 63b903a0 unchanged. Next verify these changes in installed gameplay when build admission permits. Promotion tests: guarded replacement recovery, rollback conflict and both executable names passed.
+
+Previous removed after preserving six unique files in playtest-data (config-20b7a857.toml and both original map packages). Measured 7,143,399,851 of 10,000,000,000 bytes. Incremental reserve 4,294,967,296 exceeds headroom by 1,438,367,147 bytes. Revisit only after material changes.
 
 ## Survival disconnect during storage failure
 

@@ -1298,11 +1298,17 @@ def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=Fa
 
     from forerunner_build import file_checksum
 
-    late_exe = ROOT / "Previous/halo.exe" if historical else exe
+    late_exe = exe
+    if historical:
+        import os
+        fixture = os.environ.get("FORERUNNER_HISTORICAL_PEER")
+        if not fixture or not Path(fixture).is_absolute() or not Path(fixture).is_file():
+            raise ValueError("Historical QA requires FORERUNNER_HISTORICAL_PEER pointing to the pinned pre-FHJ1 executable")
+        late_exe = Path(fixture)
     late_sha = file_checksum(late_exe)
     if historical:
         assert late_sha == "20b7a857cf9ae3f6e63f9981efb777a75395919b961510de49f6dcf7ffa2bfcb", (
-            "Requalify the pre-FHJ1 binary before using another Previous", late_sha)
+            "Expected the pinned pre-FHJ1 peer executable", late_sha)
     copies = [net.prepare_copy(work, role, late_exe if role == "late" else exe, data)
               for role in (("host", "guest") if interrupt else ("host", "guest", "late"))]
     if not interrupt:

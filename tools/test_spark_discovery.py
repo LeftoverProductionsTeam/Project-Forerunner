@@ -1165,6 +1165,11 @@ def test_playtest_replacement_scope_and_recovery(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(p, "require_idle_playtest", lambda path: calls.append(path))
 
+    with pytest.raises(ValueError, match="Only Latest"):
+        p.install_payload(tmp_path, build, tmp_path / "Previous", stage, pins)
+    assert not (tmp_path / "Previous").exists()
+    assert not (build / "playtest-promotion").exists()
+
     def checksum_after_replace(path):
         assert path.name != untouched.name
         if path == current / p.GAME_EXE and path.read_bytes() == b"replacement":
