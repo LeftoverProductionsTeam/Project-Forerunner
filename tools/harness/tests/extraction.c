@@ -5673,6 +5673,22 @@ int main(int argc,char **argv)
   } else if(!strcmp(case_name,"survival-restore")) {
    extraction_restored(); advance(1); firefight.phase=4; firefight.victory=TRUE; advance(1);
    CHECK(extraction.suspended && !run(0)->gear.opened && !extraction_survival_settlement_pending(),"restored world minted Survival loot");
+  } else if(!strcmp(case_name,"survival-rebind")||!strcmp(case_name,"survival-rebind-retry")) {
+   boolean retry=!strcmp(case_name,"survival-rebind-retry");
+   byte original[GEAR_ID_BYTES];
+   memcpy(original,run(1)->owner,sizeof(original));
+   remote_account[0]++;
+   if(retry){
+    fail_write=TRUE;advance(1);
+    CHECK(run(1)->phase==_extraction_losing,"missing delayed loss");
+    fail_write=FALSE;
+   }
+   advance(2*TICKS_PER_SECOND);
+   CHECK(run(1)->phase==_extraction_lost,"account replacement redeployed the original living body");
+   firefight.phase=4;firefight.victory=TRUE;advance(1);
+   CHECK(run(1)->phase==_extraction_lost&&!run(1)->gear.record.count&&
+         (retry?!run(1)->gear.opened:!memcmp(original,run(1)->owner,sizeof(original))),
+         "replacement banked another account's carried gear");
   } else if(!strcmp(case_name,"survival-respawn")) {
    units[0].object.damage_flags=1; advance(1); CHECK(run(0)->phase==_extraction_lost,"dead survivor retained reservation");
    units[0].object.damage_flags=0; unit_handles[0]+=0x10000; players[0].unit_index=unit_handles[0];

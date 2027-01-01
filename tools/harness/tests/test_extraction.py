@@ -141,7 +141,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
                                  'shared-cache', 'shared-cache-reject', 'shared-cache-failure', 'shared-cache-discard',
                                  'restore', 'pending', 'binding', 'disconnect',
                                  'survival-win', 'survival-full-bank', 'survival-full-grenades', 'survival-refund-win', 'survival-refund-loss', 'survival-refund-disconnect', 'survival-issued-disconnect', 'survival-loss', 'survival-loss-retry', 'survival-loss-disconnect', 'survival-retry',
-                                 'survival-restore', 'survival-respawn',
+                                 'survival-restore', 'survival-respawn', 'survival-rebind', 'survival-rebind-retry',
                                  'evac-loop', 'evac-pending', 'evac-presence', 'evac-binding',
                                  'evac-proof', 'evac-account', 'evac-body', 'evac-paid', 'evac-paid-quit',
                                  'evac-finite-win', 'evac-finite-loss', 'evac-no-survivors',

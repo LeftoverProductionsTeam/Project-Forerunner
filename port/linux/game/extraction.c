@@ -5789,7 +5789,15 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		if (run->gear.opened && !run->gear.session_only &&
 			(extraction_resolve_owner(player, run->player, owner) || memcmp(owner, run->owner, GEAR_ID_BYTES)))
 		{
+			long lost_body = extraction.survival && run->phase == _extraction_losing ? run->unit : NONE;
 			extraction_detach_owner(run);
+			/* Closing the old profile must not turn a delayed loss into
+			 * a fresh spawn for the new account. */
+			if (lost_body != NONE)
+			{
+				run->unit = lost_body;
+				run->phase = _extraction_lost;
+			}
 			return;
 		}
 		run->retry_tick = now;
@@ -6514,7 +6522,10 @@ void extraction_update(void)
 			if (extraction.survival)
 			{
 				short outcome = coop_enemies_firefight_outcome();
-				if (!outcome && (run->phase == _extraction_hub || run->phase == _extraction_lost) &&
+				/* A lost reservation can reflect an account change on a live
+				 * biped. Only a new native spawn may start the next life. */
+				if (!outcome && (run->phase == _extraction_hub ||
+					(run->phase == _extraction_lost && player->unit_index != run->unit)) &&
 					(!run->blocked || (unsigned long)now - (unsigned long)run->retry_tick >= TICKS_PER_SECOND))
 				{
 					struct game_modes_inventory owned;
