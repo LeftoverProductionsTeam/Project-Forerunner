@@ -579,6 +579,7 @@ symbols in this file:
 #include "networking/network_game_globals.h"
 #include "networking/network_server_manager.h"
 #include "networking/network_game_manager.h"
+#include "networking/network_client_manager.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "network_votekick.h" /* port: port/linux/game/network_votekick.c */
 #include "network_voice.h" /* port: port/linux/game/network_voice.c */
@@ -10399,8 +10400,8 @@ Race has no spawn flag, and keeps this build's rule. Two of Custom
 Edition's limits aren't copied: its eight placements of a type for a team,
 and its reading past a short globals list of vehicles.
 
-Forerunner: local games only. Network rounds retain the common legacy
-rule until all peers can negotiate placement. Adapted from Milenko,
+Forerunner: local games and explicit host grants only. Our own hosted
+rounds retain legacy placement until every peer can negotiate it. Adapted from Milenko,
 ChupathingyCE PR #4658 d720e32db9f660387bcfa82f4a4b15c4544aae29
 (GPL-3.0), based on Guven's OpenCE PR #988. */
 enum
@@ -10450,7 +10451,8 @@ static boolean game_engine_ce_vehicle_rules(
 	void)
 {
 	return game_engine_ce_multiplayer_game() &&
-		game_connection() == _game_connection_local;
+		(game_connection() == _game_connection_local ||
+		 network_game_client_ce_vehicle_placement());
 }
 
 static word game_engine_ce_vehicle_spawn_flags(

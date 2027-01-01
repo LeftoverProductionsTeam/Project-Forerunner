@@ -68,7 +68,7 @@ int main(void) {
 
 def test_ce_placement_rules(tmp_path):
     source = read("source/game/game_engine.c")
-    start = source.index("enum\n{", source.index("Forerunner: local games only"))
+    start = source.index("enum\n{", source.index("Forerunner: local games and explicit host grants"))
     end = source.index("#endif", start)
     header = read("source/game/game_engine.h")
     types = header[header.index("enum\n{\n\t_variant_vehicle_warthog"):]
@@ -94,7 +94,8 @@ static struct scenario map={{7,palette},{10,rows}};
 static struct scenario *global_scenario_get(void){return &map;}
 #define TAG_BLOCK_GET_ELEMENT(block,i,t) (((t*)(block)->data)+(i))
 #define tag_block_get_element_with_size(block,i,size) ((byte*)(block)->data+(i)*(size))
-static int game_engine=1,ce=1,connection;
+static int game_engine=1,ce=1,connection,grant;
+static boolean network_game_client_ce_vehicle_placement(void){return grant;}
 static struct {short game_engine_index;struct {int vehicle_set,teams;} universal_variant;} global_variant;
 struct game_variant_options {byte vehicle_set[2],vehicle_counts[2][6];};
 static struct game_variant_options opts;
@@ -114,6 +115,9 @@ int main(void){
  assert(!allowed(0)&&!allowed(1)&&!allowed(2)&&allowed(3));
  connection=1;
  assert(!game_engine_ce_vehicle_rules()&&allowed(0)&&!allowed(1)&&allowed(2));
+ grant=1;
+ assert(!allowed(0)&&allowed(3));
+ grant=0;
  connection=0;
  opts.vehicle_set[0]=VARIANT_VEHICLE_SET_PC;
  assert(allowed(0)&&!allowed(1)&&allowed(2));

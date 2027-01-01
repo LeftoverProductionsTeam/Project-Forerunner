@@ -20,6 +20,8 @@ def test_enemy_vehicle_entry():
         macro(limits, "HALO_PORT_ADVERTISED_DEDICATED_FLAG"),
         macro(limits, "HALO_PORT_ADVERTISED_CAPABILITIES_FLAG"),
         macro(limits, "HALO_PORT_ADVERTISED_PREVIEW_FLAG"),
+        macro(limits, "HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG"),
+        macro(limits, "HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES"),
         macro(limits, "HALO_PORT_JOIN_ENEMY_ENTRY"),
         enum_with(read("source/game/game_engine.h"), "game_engine_none = 0"),
         enum_with(read("source/game/game.h"), "_game_connection_local = 0"),
@@ -29,7 +31,7 @@ def test_enemy_vehicle_entry():
     code = "\n".join(function(client, name) for name in (
         "network_game_client_advertised_game_is_valid", "network_game_client_in_game",
         "network_game_client_enemy_entry_offer", "network_game_client_initiate_join_game",
-        "network_game_client_enemy_vehicle_entry"))
+        "network_game_client_ce_vehicle_placement", "network_game_client_enemy_vehicle_entry"))
     code += "\n" + function(read("source/units/units.c"), "unit_can_enter_seat")
     peer = read("port/linux/src/delta_peer_game.c")
     assert "delta_peer_opence_offer(reserved, delta_peer_protocol());" in function(peer, "delta_peer_advertised_wire")

@@ -63,6 +63,7 @@ enum
 	/* OpenCE 775d10d213 (biu788). Host's frozen round rule, read
 	only on clients that negotiated the corresponding join feature. */
 	_network_game_enemy_vehicle_entry_bit = 4,
+	_network_game_ce_vehicle_placement_bit = 5,
 };
 
 struct network_game

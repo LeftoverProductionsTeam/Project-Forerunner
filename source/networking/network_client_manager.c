@@ -904,6 +904,7 @@ static unsigned int network_game_client_joined_version = 0xFFFF;
 /* The matched live advertisement's layout, never a network version with
  * feature bits set. Forgotten at disconnect, except for a same-host pass. */
 static word network_game_client_enemy_entry_version;
+static boolean network_game_client_ce_offer;
 #ifdef HALO_GAME_BROWSER
 /* port: the last refusal of a join, for the map bot's fetch: 1 full, 2 any other */
 static short network_game_client_fetch_rejection;
@@ -1184,6 +1185,19 @@ boolean network_game_client_in_game(struct network_game_client const *client)
 
 /* OpenCE 775d10d213 (biu788), 47bcead151 (chestahh), AGPL-3.0-or-later.
  * Admission offers support. The server's settings decide every round. */
+boolean network_game_client_ce_vehicle_placement(void)
+{
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	struct network_game_client *client = global_network_game_client_get();
+	/* Placement runs during loading, before the client enters gameplay. */
+	return network_game_client_ce_offer && client && !global_network_game_server_get() &&
+		game_connection() == _game_connection_network_client &&
+		TEST_FLAG(client->game.cooperative_flags, _network_game_ce_vehicle_placement_bit);
+#else
+	return FALSE;
+#endif
+}
+
 boolean network_game_client_enemy_vehicle_entry(void)
 {
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
@@ -2525,6 +2539,8 @@ static word network_game_client_enemy_entry_offer(
 		reserved[HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 2] == 1;
 	if (network_game_client_joined_delta)
 		return forerunner ? version : 0;
+	if (!forerunner)
+		flags &= (byte)~HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG;
 	if (!forerunner && flags != (features | HALO_PORT_ADVERTISED_PREVIEW_FLAG) &&
 		!(version == 45 && flags == features))
 		return 0;
@@ -2599,7 +2615,12 @@ boolean network_game_client_initiate_join_game(
 	}
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	if (!network_game_client_joining_with_link)
+	{
 		network_game_client_enemy_entry_version = network_game_client_enemy_entry_offer(game, advertised_index);
+		network_game_client_ce_offer = network_game_client_enemy_entry_version &&
+			(network_game_client_advertised_versions[advertised_index].reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] &
+			 HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG);
+	}
 #endif
 	/* (its host's identifier, its XNADDR's abEnet: the game joined again
 	once a map it needs is downloaded, browser_screen.c) */
@@ -2784,6 +2805,7 @@ void network_game_client_reset(
 		client);
 
 	network_game_client_enemy_entry_version = 0;
+	network_game_client_ce_offer = FALSE;
 	network_game_invalidate(&client->game);
 
 	client->machine_index = NONE;
@@ -2998,12 +3020,14 @@ void network_game_client_rejected_by_game(
 		struct network_advertised_game game;
 		boolean joining;
 		word same_host_version = network_game_client_enemy_entry_version;
+		boolean same_host_ce = network_game_client_ce_offer;
 
 		csmemset(&address, 0, sizeof(address));
 		network_connection_get_address(client->connection, &address, NULL);
 		csmemcpy(&join_parameters, &client->join_parameters, sizeof(join_parameters));
 		network_game_client_reset(client, TRUE);
 		network_game_client_enemy_entry_version = same_host_version;
+		network_game_client_ce_offer = same_host_ce;
 		csmemset(&game, 0, sizeof(game));
 		game.platform = network_game_get_local_platform();
 		network_game_client_joining_with_link = TRUE;
@@ -3647,6 +3671,8 @@ static void network_game_client_send_join_request(
 	{
 		/* Only the OpenCE 45 feature word. No lobby, UTF-8 or 46 claim. */
 		join_game_request.network_version = 45 | HALO_PORT_JOIN_ENEMY_ENTRY;
+		if (network_game_client_ce_offer)
+			join_game_request.network_version |= HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES;
 		network_event("OpenCE join: offering enemy vehicle entry (host layout %u, client 45)", version);
 	}
 	network_game_generate_local_machine_name(join_game_request.machine_name);

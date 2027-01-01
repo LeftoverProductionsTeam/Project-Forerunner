@@ -31,6 +31,7 @@ struct network_game_client {
 static struct network_game_client client;
 static struct { word version; byte reserved[26]; } network_game_client_advertised_versions[2];
 static word network_game_client_enemy_entry_version;
+static boolean network_game_client_ce_offer;
 static unsigned int network_game_client_joined_version;
 static byte network_game_client_joined_delta, network_game_client_joined_host[6];
 static boolean network_game_client_joining_with_link, hosting, delta, editor, parked, reserved;
@@ -128,7 +129,20 @@ int main(void)
 	CHECK(join_word(game, 45, 0x09) == 45, "plain Delta host is not OpenCE");
 	delta = FALSE;
 	CHECK(join_word(game, 45, 0x11) == 45, "preview alone");
-	CHECK(join_word(game, 45, 0x39) == 45, "unknown protocol flag");
+	CHECK(join_word(game, 45, 0x59) == 45, "unknown protocol flag");
+	CHECK(join_word(game, 45, 0x39) == 0x902d, "CE host with preview");
+	CHECK(!network_game_client_ce_vehicle_placement(), "offer alone changed placement");
+	client.game.cooperative_flags = 0x20;
+	CHECK(network_game_client_ce_vehicle_placement(), "host round grant lost during load");
+	network_game_client_joining_with_link = TRUE;
+	CHECK(join_word(&invite, 0, 0) == 0x902d, "same-host retry lost CE support");
+	network_game_client_joining_with_link = FALSE;
+	CHECK(join_word(game, 45, 0x29) == 0x902d, "CE without lobby preview");
+	CHECK(join_word(game, 45, 0x09) == 0x802d && !network_game_client_ce_vehicle_placement(),
+		"unnegotiated round flag changed placements");
+	CHECK(join_word(game, 44, 0x29) == 44, "ambiguous legacy flag");
+	CHECK(join_word(game, 45, 0x21) == 45, "missing feature capability");
+	client.game.cooperative_flags = 0;
 	raw[4] = 65;
 	CHECK(join_word(game, 45, 0x09) == 45, "MCC without preview");
 	CHECK(join_word(game, 45, offered) == 45, "MCC version marker");

@@ -235,6 +235,10 @@ DELTA_ADVERTISED_FLAG) */
 #define HALO_PORT_ADVERTISED_CAPABILITIES_FLAG 0x08
 #define HALO_PORT_ADVERTISED_PREVIEW_FLAG 0x10
 #define HALO_PORT_JOIN_ENEMY_ENTRY 0x8000
+/* Milenko, ChupathingyCE #4658 d720e32db9f660387bcfa82f4a4b15c4544aae29.
+ * Advertised by a feature-aware host, offered on the 45 join word. */
+#define HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG 0x20
+#define HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES 0x1000
 /* 'F', 'R', 1 in the gap between the terminated legacy wire and Delta's
  * tag. No spare flag bits across OpenCE, MCC and ChupathingyCE. */
 #define HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET 14

@@ -55,6 +55,7 @@ short network_game_client_get_state(
 /* port: native session phase, including co-op without a multiplayer engine. */
 boolean network_game_client_in_game(struct network_game_client const *client);
 boolean network_game_client_enemy_vehicle_entry(void);
+boolean network_game_client_ce_vehicle_placement(void);
 boolean network_game_client_join_first_available_game(
 	void);
 boolean network_game_client_has_local_player(
