@@ -25,6 +25,8 @@ GAME_EXE = "forerunner.exe"
 MAP_FOLDERS = {"maps", "maps_ce", "mcc_maps"}
 OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLicenses.txt")
 OPENXR_FILES = ("openxr_loader.dll", "OpenXR-LICENSE.txt")
+ARK_FILES = {"Ark/chupathingy.exe": "sha256", "Ark/SDL3.dll": "sdl_sha256",
+             "Ark/LICENSE.txt": "license_sha256", "Ark/THIRD-PARTY-NOTICES.txt": "notices_sha256"}
 ODST_FILES = ("Ark/forerunner-odst.exe", "Ark/odst/THIRD-PARTY-NOTICES.txt")
 MAP_INDEX = "map_torrents.txt"
 OPTIONAL_FILES = (*OPENREMIX_FILES, *OPENXR_FILES, MAP_INDEX)
@@ -105,11 +107,12 @@ def require_idle_playtest(current):
         return
     environment = dict(os.environ, FORERUNNER_LATEST_EXE=str(current / GAME_EXE),
                        FORERUNNER_CURRENT_EXE=str(current / "halo.exe"),
+                       FORERUNNER_ARK_EXE=str(current / "Ark/chupathingy.exe"),
                        FORERUNNER_ODST_EXE=str(current / ODST_FILES[0]))
     command = (
         "$ErrorActionPreference='Stop'; "
-        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_ODST_EXE); "
-        "$active=Get-Process -Name halo,forerunner,forerunner-odst -ErrorAction SilentlyContinue | "
+        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_ARK_EXE,$env:FORERUNNER_ODST_EXE); "
+        "$active=Get-Process -Name halo,forerunner,forerunner-odst,chupathingy -ErrorAction SilentlyContinue | "
         "Where-Object {$_.Path -in $paths}; if ($active) { exit 2 }; exit 0"
     )
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
@@ -196,7 +199,7 @@ def playtest_directory(root):
     return current
 
 
-def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None, staged_notices=None):
+def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None, staged_notices=None, ark_guard=None):
     build = root / "build"
     current = playtest_directory(root)
     stage = stage.absolute()
@@ -247,7 +250,8 @@ def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None
     if reserve > 4 * GIB:
         raise ValueError("Playtest replacement exceeds its 4 GiB scratch allowance")
     with scratch_admission(root, reserve):
-        install_payload(root, build, current, stage, pins, odst_previous=odst_previous, staged_notices=staged_notices)
+        install_payload(root, build, current, stage, pins, odst_previous=odst_previous,
+                        staged_notices=staged_notices, ark_guard=ark_guard)
 
 
 def recovery_identity(path):
@@ -410,7 +414,7 @@ def _restore_executable_pair(current, rollback, replacement, record, refused):
     return len(installed) == len(names)
 
 
-def install_payload(root, build, current, stage, pins, *, odst_previous=None, staged_notices=None):
+def install_payload(root, build, current, stage, pins, *, odst_previous=None, staged_notices=None, ark_guard=None):
     # Rollback belongs only to this transaction, never a second installation.
     if current != playtest_directory(root) or build != root / "build":
         raise ValueError("Only Latest may receive a release")
@@ -491,11 +495,13 @@ def install_payload(root, build, current, stage, pins, *, odst_previous=None, st
         # Check again after preparing the rollback. A client may have
         # started while a large map was being copied or verified.
         require_idle_playtest(current)
-        if odst_previous:
-            for name, digest in odst_previous.items():
-                original = current / name
-                if linked_path(original) or not original.is_file() or file_checksum(original) != digest:
-                    raise ValueError(f"Installed file changed during ODST validation: {name}")
+        for name, digest in (odst_previous or ark_guard or {}).items():
+            original = current / name
+            if digest is None:
+                if os.path.lexists(original):
+                    raise ValueError(f"Ark component appeared during validation: {name}")
+            elif linked_path(original) or not original.is_file() or file_checksum(original) != digest:
+                raise ValueError(f"Installed file changed during Ark validation: {name}")
         for name in destinations:
             target = current / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -611,13 +617,12 @@ def installed_ark(current, capabilities, *, odst_root=None):
         return {"status": "absent"}
     issues = []
     hashes = {}
-    for name, key in (("chupathingy.exe", "sha256"), ("SDL3.dll", "sdl_sha256"),
-                      ("LICENSE.txt", "license_sha256" if pinned_docs else None),
-                      ("THIRD-PARTY-NOTICES.txt", "notices_sha256" if pinned_docs else None)):
-        path = folder / name
+    for relative, key in ARK_FILES.items():
+        path = current / relative
+        name = path.name
         if linked_path(path) or not path.is_file() or not path.stat().st_size:
             issues.append(f"Missing, empty or linked Ark/{name}")
-        elif key:
+        elif pinned_docs or key not in fields[-2:]:
             hashes[key] = file_checksum(path)
             if hashes[key] != component.get(key):
                 issues.append(f"Ark/{name} differs from the runtime pin")
@@ -864,7 +869,13 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
     current = playtest_directory(root)
     maps = installed_acceptance_maps(current)
     require_idle_playtest(current)
-    has_odst = os.path.lexists(current / ODST_FILES[0])
+    # Settings and saves alone do not constitute a runtime. Track absent
+    # package files too, in case a recovery finishes during the smoke run.
+    ark_guard = dict.fromkeys((*ARK_FILES, *ODST_FILES))
+    installed = {name for name in ark_guard if os.path.lexists(current / name)}
+    has_odst = ODST_FILES[0] in installed
+    if has_odst != (ODST_FILES[1] in installed):
+        raise ValueError("Incomplete Ark ODST executable and notices pair. Restore the matching files first.")
     if odst_payload is not None and (os.name != "nt" or not has_odst or source is None):
         raise ValueError("ODST updates require a pinned Windows build and an existing offline component")
     with ExitStack() as cleanup:
@@ -904,7 +915,7 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                 shutil.copyfile(artifact, target)
 
             pins = {"halo.exe": file_checksum(stage / "halo.exe")}
-            if source is not None or has_odst:
+            if source is not None or installed:
                 from spark_runtime import discover
                 candidate = discover(stage / "halo.exe")
             if source is not None:
@@ -914,9 +925,11 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                     raise ValueError("Staged runtime and source revision differ. Rebuild before installing.")
                 print(f"Latest candidate {commit} SHA-256 {pins['halo.exe']}", flush=True)
             promotion = {}
-            if has_odst:
+            if installed:
                 replacement = installed_ark(current, candidate, odst_root=stage if odst_payload is not None else None)
-                if replacement["status"] != "verified" or "odst_sha256" not in replacement:
+                if replacement["status"] != "verified":
+                    raise ValueError("Ark package does not match the candidate runtime. Check the installed files and notices.")
+                if has_odst and "odst_sha256" not in replacement:
                     raise ValueError("ODST does not match the candidate runtime. Supply --install-ark-odst with its matching offline build "
                                      "and notices and check the Ark package.")
                 if odst_payload is not None:
@@ -938,6 +951,15 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                     }
                     pins[ODST_FILES[0]] = replacement["odst_sha256"]
                     pins[ODST_FILES[1]] = replacement["odst_notices_sha256"]
+                else:
+                    for name, key in ARK_FILES.items():
+                        # Older discovery catalogs omit documentation hashes.
+                        ark_guard[name] = replacement.get(key) or file_checksum(current / name)
+                    if has_odst:
+                        ark_guard[ODST_FILES[0]] = replacement["odst_sha256"]
+                        ark_guard[ODST_FILES[1]] = replacement["odst_notices_sha256"]
+            if odst_payload is None:
+                promotion["ark_guard"] = ark_guard
             if provider_pin:
                 pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
                 if pins["remix.dll"].lower() != provider_pin:
@@ -1777,8 +1799,16 @@ def install_ark(current, archive):
             raise ValueError("Ark requires Xbox Blood Gulch, not a PC or Custom Edition map")
     with archive.open("rb") as source:
         data = source.read(54387589)
-    if hashlib.sha256(data).hexdigest() != ARK_ARCHIVE_SHA256:
+        trailing = source.read(1)
+    if trailing or hashlib.sha256(data).hexdigest() != ARK_ARCHIVE_SHA256:
         raise ValueError("Wrong Ark build. Expected ChupathingyCE Win64 nightly 0b53ca82180a.")
+    from spark_runtime import discover
+    require_idle_playtest(current)
+    runtime = current / GAME_EXE
+    if linked_path(runtime) or not runtime.is_file():
+        raise ValueError("Missing or linked Forerunner runtime")
+    identity = file_checksum(runtime)
+    catalog = discover(runtime)
     with TemporaryDirectory(dir=current, prefix=".ark-stage-") as temporary, ZipFile(BytesIO(data)) as package:
         stage = Path(temporary) / "Ark"
         maps = stage / "assets_halo" / "maps"
@@ -1786,11 +1816,16 @@ def install_ark(current, archive):
         for name in ("chupathingy.exe", "SDL3.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt",
                      "brokers.txt", "recomplauncher.json"):
             (stage / name).write_bytes(package.read(name))
+        if installed_ark(stage.parent, catalog)["status"] != "verified":
+            raise ValueError("Ark package does not match the installed runtime. Latest was not changed.")
         shutil.copyfile(kit, maps / kit.name)
         if file_checksum(kit) != file_checksum(maps / kit.name):
             raise ValueError("Blood Gulch changed during staging")
         for directory in ("saves", "cache"):
             (stage / directory).mkdir()
+        require_idle_playtest(current)
+        if linked_path(runtime) or file_checksum(runtime) != identity:
+            raise ValueError("Forerunner changed during Ark recovery. Retry with the installed runtime.")
         stage.rename(destination)
     return destination
 

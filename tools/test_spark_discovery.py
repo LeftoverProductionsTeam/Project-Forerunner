@@ -908,6 +908,61 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert any(item.get("choices") for item in settings.values())
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows companion")
+def test_ark_recovery_checks_installed_runtime(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+    import forerunner_playtest as fp
+    import spark_runtime
+
+    current = tmp_path / "Latest"
+    kit = current / "maps/bloodgulch.map"
+    kit.parent.mkdir(parents=True)
+    kit.write_bytes(b"daeh\x05\0\0\0" + bytes(4096))
+    (current / fp.GAME_EXE).write_bytes(b"runtime")
+    archive = tmp_path / "nightly.zip"
+    pins = {}
+    with ZipFile(archive, "w") as package:
+        for name, key in fp.ARK_FILES.items():
+            payload = name.encode()
+            package.writestr(Path(name).name, payload)
+            pins[key] = hashlib.sha256(payload).hexdigest()
+        package.writestr("brokers.txt", "fixture")
+        package.writestr("recomplauncher.json", "{}")
+    monkeypatch.setattr(fp, "ARK_ARCHIVE_SHA256", fp.file_checksum(archive))
+    component = dict(provider="ChupathingyCE", path="Ark/chupathingy.exe", revision="test", **pins)
+    catalog = {"compatibility_components": [dict(component, mode=m) for m in ("halo2", "halo3", "halo3odst")]}
+    def discover(path):
+        assert path == current / fp.GAME_EXE
+        return catalog
+    monkeypatch.setattr(spark_runtime, "discover", discover)
+    calls = []
+    monkeypatch.setattr(fp, "require_idle_playtest", calls.append)
+    for entry in catalog["compatibility_components"]:
+        entry["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="does not match"):
+        fp.install_ark(current, archive)
+    assert not (current / "Ark").exists() and not list(current.glob(".ark-stage-*"))
+    for entry in catalog["compatibility_components"]:
+        entry["sha256"] = pins["sha256"]
+    def change_runtime(path):
+        calls.append(path)
+        if len(calls) == 2:
+            (current / fp.GAME_EXE).write_bytes(b"replacement")
+    calls.clear()
+    monkeypatch.setattr(fp, "require_idle_playtest", change_runtime)
+    with pytest.raises(ValueError, match="changed during Ark recovery"):
+        fp.install_ark(current, archive)
+    assert not (current / "Ark").exists() and not list(current.glob(".ark-stage-*"))
+    assert (current / fp.GAME_EXE).read_bytes() == b"replacement"
+    calls.clear()
+    monkeypatch.setattr(fp, "require_idle_playtest", calls.append)
+    dest = fp.install_ark(current, archive)
+    assert calls == [current, current]
+    assert fp.installed_ark(current, catalog)["status"] == "verified"
+    assert (dest / "assets_halo/maps/bloodgulch.map").read_bytes() == kit.read_bytes()
+    assert (dest / "saves").is_dir() and (dest / "cache").is_dir()
+
+
 def test_ark_package_readback(tmp_path):
     from forerunner_playtest import installed_ark, file_checksum
 
@@ -1038,7 +1093,9 @@ def test_odst_update_arguments(monkeypatch):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows-only ODST co-promotion")
 @pytest.mark.parametrize("case", ["update", "unchanged", "missing", "old_exe", "old_notices", "new_exe",
-                                  "new_notices", "license", "dll", "during_smoke", "locked"])
+                                  "new_notices", "license", "dll", "during_smoke", "locked",
+                                  "base_only", "base_mismatch", "base_changed", "companion_changed",
+                                  "orphan_notices", "profile_only", "companion_added"])
 def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
     from contextlib import nullcontext
     import forerunner_playtest as fp
@@ -1073,7 +1130,20 @@ def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
             sha256=fp.file_checksum(current / "Ark/chupathingy.exe"), sdl_sha256=dll, offline_component=offline)])
 
     old = catalog(exe, notices)
-    new = old if case == "unchanged" else catalog(new_exe, new_notices)
+    no_payload = case in ("unchanged", "missing", "companion_changed", "orphan_notices",
+                          "base_only", "base_mismatch", "base_changed", "profile_only", "companion_added")
+    new = old if no_payload and case != "missing" else catalog(new_exe, new_notices)
+    success = case in ("update", "unchanged", "base_only", "profile_only")
+    if case in ("base_only", "base_mismatch", "base_changed", "profile_only", "companion_added"):
+        exe.unlink()
+        notices.unlink()
+    if case == "profile_only":
+        for name in ("chupathingy.exe", "SDL3.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
+            (current / "Ark" / name).unlink()
+    if case == "orphan_notices":
+        exe.unlink()
+    if case == "base_mismatch":
+        new = dict(old, compatibility_components=[dict(old["compatibility_components"][0], sha256="0" * 64)])
     monkeypatch.setattr(spark_runtime, "discover", lambda path: old if path == current / fp.GAME_EXE else new)
     monkeypatch.setattr(fp, "update_source", lambda root: source)
     monkeypatch.setattr(fp, "require_idle_playtest", lambda path: None)
@@ -1089,9 +1159,10 @@ def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
     expected = {p: p.read_bytes() for p in current.rglob("*") if p.is_file()}
 
     def smoke(args):
-        if case == "during_smoke":
-            expected[exe] = b"changed while validating"
-            exe.write_bytes(expected[exe])
+        if case in ("during_smoke", "base_changed", "companion_changed", "companion_added"):
+            changed = current / "Ark/SDL3.dll" if case == "base_changed" else exe
+            expected[changed] = b"changed while validating"
+            changed.write_bytes(expected[changed])
         return 0
 
     monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
@@ -1105,7 +1176,7 @@ def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
             replace(src, dst)
 
         monkeypatch.setattr(os, "replace", locked)
-    if case in ("update", "unchanged"):
+    if success:
         expected[current / fp.GAME_EXE] = expected[current / "halo.exe"] = candidate.read_bytes()
         if case == "update":
             expected[exe], expected[notices] = new_exe.read_bytes(), new_notices.read_bytes()
@@ -1114,8 +1185,8 @@ def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
         check = pytest.raises(PermissionError if case == "locked" else ValueError)
     with check:
         fp.verify_and_install_windows64(tmp_path, source=source,
-                                      odst_payload=None if case in ("missing", "unchanged") else kit)
-    if case in ("update", "unchanged"):
+                                      odst_payload=None if no_payload else kit)
+    if success:
         import third_party_notices as credits
         expected[current / "LICENSE.txt"] = (fp.ROOT / "LICENSE").read_bytes()
         text = (current / credits.NAME).read_bytes()
@@ -1642,6 +1713,8 @@ def test_update_refuses_running_game_without_closing_it(tmp_path, monkeypatch):
         assert "Previous" not in command[-1]
         assert "CloseMainWindow" not in command[-1] and "Stop-Process" not in command[-1]
         assert options["env"]["FORERUNNER_CURRENT_EXE"] == str(tmp_path / "halo.exe")
+        assert options["env"]["FORERUNNER_ARK_EXE"] == str(tmp_path / "Ark/chupathingy.exe")
+        assert "$env:FORERUNNER_ARK_EXE" in command[-1] and "chupathingy" in command[-1]
         return p.subprocess.CompletedProcess(command, 2)
 
     monkeypatch.setattr(p.subprocess, "run", running)
