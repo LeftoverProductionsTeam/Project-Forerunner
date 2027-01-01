@@ -269,6 +269,8 @@ static void print_spark_capabilities(void)
 	const char *companion_error = package_error ? package_error : ark_package_problem(ark_base, 1);
 	/* An incomplete companion blocks ODST. Only an absent executable
 	 * permits its Nightly fallback. Map assets are checked separately. */
+	int stable_present = ark_stable_present(ark_base, 0);
+	int stable_verified = !package_error && stable_present && ark_stable_present(ark_base, 1);
 	int odst_companion = !package_error && ark_companion_present(ark_base);
 	int odst_ready = !package_error && (!odst_companion || !companion_error);
 	server_json_array_begin(&json, "compatibility_components");
@@ -302,6 +304,20 @@ static void print_spark_capabilities(void)
 			/* Optional use of the same verified multi-title executable as ODST.
 			 * Never advertise it as the default or as a CE simulation. */
 			int h2 = !strcmp(ark_games[game].mode, "halo2");
+			if (h2)
+			{
+				server_json_object_begin(&json, "stable_component");
+				server_json_boolean(&json, "package_verified", stable_verified);
+				server_json_string(&json, "setting", "launcher.halo2_stable");
+				server_json_string(&json, "path", "Ark/" ARK_STABLE_EXE);
+				server_json_string(&json, "revision", ARK_STABLE_REVISION);
+				server_json_string(&json, "sha256", ARK_STABLE_SHA256);
+				server_json_string(&json, "notices", "Ark/" ARK_STABLE_NOTICES);
+				server_json_string(&json, "notices_sha256", ARK_STABLE_NOTICES_SHA256);
+				server_json_string(&json, "profile", "Ark/stable");
+				server_json_integer(&json, "build_stamp", 4);
+				server_json_object_end(&json);
+			}
 			server_json_object_begin(&json, "preview_component");
 			server_json_boolean(&json, "package_verified", !companion_error);
 			if (companion_error)
@@ -389,8 +405,9 @@ static void print_spark_capabilities(void)
 		{
 			/* Setup always runs Nightly. Play and Join never silently fall back. */
 			int preview = config_boolean("launcher.ark_preview");
-			server_json_string(&json, "selected_route", preview ? "preview_component" : "nightly");
-			server_json_boolean(&json, "route_verified", preview ? !companion_error : !package_error);
+			int stable = !preview && stable_present && !strcmp(ark_games[game].mode, "halo2") && config_boolean("launcher.halo2_stable");
+			server_json_string(&json, "selected_route", stable ? "stable_component" : preview ? "preview_component" : "nightly");
+			server_json_boolean(&json, "route_verified", stable ? stable_verified : preview ? !companion_error : !package_error);
 			server_json_string(&json, "experimental_join_action", ark_games[game].join_label);
 			server_json_string(&json, "join_input", "clipboard_ipv4_or_hostname_with_port");
 		}

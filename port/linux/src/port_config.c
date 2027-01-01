@@ -2613,6 +2613,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Center the Halo 3 reticle in unzoomed first person on foot. Off keeps the original lowered aim." },
 	{ "launcher.odst_flat_visor", _config_boolean, "false", NULL, _environment_value, _platform_desktop,
 		"Use a flat ODST visor with a centered unzoomed sight. Off keeps the original curved visor and lowered aim." },
+	{ "launcher.halo2_stable", _config_boolean, "true", NULL, _environment_value, _platform_desktop,
+		"Use the installed Halo 2 stable network build for Play and Join by IP. Off selects Nightly. Preview takes precedence." },
 	{ "launcher.ark_preview", _config_boolean, "false", NULL, _environment_value, _platform_desktop,
 		"Use the experimental Halo 2 and Halo 3 build on the next launch. Preview keeps separate saves for each title. Off uses the official Ark nightly." },
 	{ "launcher.halo2_rukus", _config_boolean, "false", NULL, _environment_value, _platform_desktop,

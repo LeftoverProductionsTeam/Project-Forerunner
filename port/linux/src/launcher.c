@@ -380,6 +380,7 @@ static struct
 #ifdef _WIN64
 	int ark_available;
 	int ark_odst_available;
+	int ark_stable_available;
 	const char *ark_missing;
 	int ark_pick[ARK_GAME_COUNT];
 	int ark_join_pick[ARK_GAME_COUNT];
@@ -1152,6 +1153,7 @@ static void modes_find(void)
 		launcher.ark_available = installed && !launcher.ark_missing;
 		/* A wholly absent optional package permits Nightly. A partial companion
 		 * needs repair before ODST can use its separate profile. */
+		launcher.ark_stable_available = launcher.ark_available && ark_stable_present(base, 0);
 		launcher.ark_odst_available = 0;
 		if (launcher.ark_available && ark_companion_present(base))
 		{
@@ -1714,6 +1716,8 @@ static void build_rows(void)
 						snprintf(row->help, sizeof(row->help), "Offline alpha. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
 					else if (pick == 3)
 						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
+					else if (launcher.ark_stable_available && !strcmp(ark_games[game].mode, "halo2") && !config_boolean("launcher.ark_preview"))
+						snprintf(row->help, sizeof(row->help), "%s. Change Halo 2 Network below to match the host.", config_boolean("launcher.halo2_stable") ? "Stable 0.9.3a (build 4)" : "Nightly");
 					else if (row->cycles && config_boolean("launcher.ark_preview") && !launcher.ark_odst_available)
 						snprintf(row->help, sizeof(row->help), "Preview unavailable. Restore the companion or choose Nightly under Halo 2 + 3 Build.");
 					else if (row->cycles)
@@ -1809,6 +1813,14 @@ static void build_rows(void)
 								"Copy host:port. Match Preview builds. On 12 shared maps, PC players can mix Xbox and MCC map files." :
 								"Copy host:port. Use the same Preview build and Halo 3 map edition as the host.";
 						snprintf(row->help, sizeof(row->help), "%s", join_help);
+					}
+					if (launcher.ark_stable_available && !config_boolean("launcher.ark_preview"))
+					{
+						row = row_add(_action_setting_key, "HALO 2 NETWORK");
+						snprintf(row->key, sizeof(row->key), "launcher.halo2_stable");
+						row->cycles = 1;
+						snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "STABLE" : "NIGHTLY");
+						snprintf(row->help, sizeof(row->help), "Stable 0.9.3a joins build 4. Match the host for Play and Join by IP. Separate saves.");
 					}
 					const char *renderer_override = SDL_getenv("HALO_RENDERER");
 					row = row_add(_action_setting_key, "ARK RENDERER");
@@ -3321,6 +3333,23 @@ const char *ark_check_nightly(const char *base, int *legacy)
 	return ark_package_check(base, 0, 1, legacy);
 }
 
+/* ChupathingyCE v0.9.3a shares Nightly's SDL and GPL license. Verify
+ * the additional title binary and its own notices together at launch. */
+int ark_stable_present(const char *base, int verify)
+{
+	char path[PATH_SIZE];
+	SDL_PathInfo info;
+	if (!base || strlen(base) + 64 >= sizeof(path))
+		return 0;
+	snprintf(path, sizeof(path), "%sArk/" ARK_STABLE_EXE, base);
+	if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || !info.size ||
+		(verify && !ark_file_matches(path, ARK_STABLE_SHA256)))
+		return 0;
+	snprintf(path, sizeof(path), "%sArk/" ARK_STABLE_NOTICES, base);
+	return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE && info.size &&
+		(!verify || ark_file_matches(path, ARK_STABLE_NOTICES_SHA256));
+}
+
 int ark_companion_present(const char *base)
 {
 	char path[PATH_SIZE];
@@ -3989,6 +4018,17 @@ static void play_ark(int index, int action)
 	}
 	/* ODST's MCC mode is halo3odst itself. Only Halo 3 needs an edition override. */
 	preview = ark_preview_enabled(ark_games[index].mode, pick);
+	int stable = !preview && pick != 3 && launcher.ark_stable_available &&
+		!strcmp(ark_games[index].mode, "halo2") && config_boolean("launcher.halo2_stable");
+	if (stable)
+	{
+		if (strcmp(ark_games[index].mode, "halo2") || !ark_stable_present(base, 1))
+		{
+			set_status(COLOR_AMBER, "Restore Halo 2 Stable 0.9.3a and its notices before joining.");
+			return;
+		}
+		snprintf(exe, sizeof(exe), "%s/" ARK_STABLE_EXE, root);
+	}
 	if (odst || preview)
 	{
 		snprintf(path, sizeof(path), "%s/" ARK_ODST_EXE, root);
@@ -4053,7 +4093,9 @@ static void play_ark(int index, int action)
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)
 	{
 		const char *file = paths[i].file;
-		if (preview && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
+		if (stable && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
+			snprintf(path, sizeof(path), "%s/stable/%s", root, file);
+		else if (preview && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
 		{
 			/* Only the two fixed mode IDs reach this branch, including
 			 * for direct joins. Never treat a server string as a path. */
@@ -4064,13 +4106,13 @@ static void play_ark(int index, int action)
 		else
 			snprintf(path, sizeof(path), "%s/%s", root, file);
 		/* The offline companion needs its own writable roots on first launch too. */
-		if (corrected && strcmp(paths[i].variable, "HALO_DATA_ROOT") &&
+		if ((stable || corrected) && strcmp(paths[i].variable, "HALO_DATA_ROOT") &&
 			strcmp(paths[i].variable, "HALO_CONFIG_FILE"))
 		{
 			make_directories(path);
 			if (!is_directory(path))
 			{
-				set_status(COLOR_AMBER, "Cannot open the %s profile folder: %s", preview ? "Preview" : "ODST", path);
+				set_status(COLOR_AMBER, "Cannot open the %s profile folder: %s", stable ? "Stable" : preview ? "Preview" : "ODST", path);
 				SDL_DestroyEnvironment(env);
 				SDL_DestroyProperties(properties);
 				return;
@@ -4122,12 +4164,40 @@ done:
 		set_status(COLOR_AMBER, "Could not start Ark. See debug.txt for details.");
 		return;
 	}
-	SDL_DestroyProcess(process);
 	if (corrected)
 		platform_log("Select Game: started Ark %s with %s (Forerunner patch %d)", ARK_ODST_REVISION, argument, ARK_ODST_PATCH_LEVEL);
 	else
-		platform_log("Select Game: started Ark %s with %s", legacy ? ARK_LEGACY_REVISION : ARK_REVISION, argument);
-	exit(EXIT_SUCCESS);
+		platform_log("Select Game: started Ark %s with %s", stable ? ARK_STABLE_REVISION : legacy ? ARK_LEGACY_REVISION : ARK_REVISION, argument);
+
+	/* Keep Select Game alive while the compatibility adapter owns input.
+	 * Pump the hidden window without rendering or replaying game input. */
+	SDL_Window *window = platform_sdl_window();
+	int result = -1;
+	SDL_HideWindow(window);
+	for (;;)
+	{
+		SDL_ClearError();
+		if (SDL_WaitProcess(process, false, &result))
+			break;
+		if (*SDL_GetError())
+		{
+			platform_log("Select Game: wait failed: %s", SDL_GetError());
+			break;
+		}
+		SDL_Event event;
+		if (SDL_WaitEventTimeout(&event, 100) && event.type == SDL_EVENT_QUIT)
+		{
+			SDL_DestroyProcess(process);
+			exit(EXIT_SUCCESS);
+		}
+	}
+	SDL_DestroyProcess(process);
+	SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP);
+	SDL_ShowWindow(window);
+	SDL_RaiseWindow(window);
+	platform_log("Select Game: returned from %s (exit %d)", argument, result);
+	if (result)
+		set_status(COLOR_AMBER, "Game stopped unexpectedly. Check the game log.");
 }
 #endif
 

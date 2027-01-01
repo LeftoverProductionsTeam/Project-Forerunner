@@ -428,7 +428,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert "direct_mcc_files" not in component
                 if component["mode"] in ("halo2", "halo3"):
                     route = component["selected_route"]
-                    assert route in ("nightly", "preview_component")
+                    assert route in ("nightly", "preview_component") or (mode == "halo2" and route == "stable_component")
                     package = component if route == "nightly" else component[route]
                     assert component["route_verified"] is package["package_verified"]
                     if mode == "halo3":

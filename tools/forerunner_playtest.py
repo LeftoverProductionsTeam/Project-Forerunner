@@ -27,6 +27,7 @@ OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLi
 OPENXR_FILES = ("openxr_loader.dll", "OpenXR-LICENSE.txt")
 ARK_FILES = {"Ark/chupathingy.exe": "sha256", "Ark/SDL3.dll": "sdl_sha256",
              "Ark/LICENSE.txt": "license_sha256", "Ark/THIRD-PARTY-NOTICES.txt": "notices_sha256"}
+STABLE_FILES = ("Ark/halo2-stable.exe", "Ark/THIRD-PARTY-NOTICES-0.9.3a.txt")
 ODST_FILES = ("Ark/forerunner-odst.exe", "Ark/odst/THIRD-PARTY-NOTICES.txt")
 MAP_INDEX = "map_torrents.txt"
 OPTIONAL_FILES = (*OPENREMIX_FILES, *OPENXR_FILES, MAP_INDEX)
@@ -108,11 +109,12 @@ def require_idle_playtest(current):
     environment = dict(os.environ, FORERUNNER_LATEST_EXE=str(current / GAME_EXE),
                        FORERUNNER_CURRENT_EXE=str(current / "halo.exe"),
                        FORERUNNER_ARK_EXE=str(current / "Ark/chupathingy.exe"),
+                       FORERUNNER_STABLE_EXE=str(current / STABLE_FILES[0]),
                        FORERUNNER_ODST_EXE=str(current / ODST_FILES[0]))
     command = (
         "$ErrorActionPreference='Stop'; "
-        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_ARK_EXE,$env:FORERUNNER_ODST_EXE); "
-        "$active=Get-Process -Name halo,forerunner,forerunner-odst,chupathingy -ErrorAction SilentlyContinue | "
+        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_ARK_EXE,$env:FORERUNNER_ODST_EXE,$env:FORERUNNER_STABLE_EXE); "
+        "$active=Get-Process -Name halo,forerunner,forerunner-odst,chupathingy,halo2-stable -ErrorAction SilentlyContinue | "
         "Where-Object {$_.Path -in $paths}; if ($active) { exit 2 }; exit 0"
     )
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
@@ -646,6 +648,14 @@ def installed_ark(current, capabilities, *, odst_root=None):
                 component = dict(component, **alternate)
             if hashes[key] != component.get(key):
                 issues.append(f"Ark/{name} differs from the runtime pin")
+    if any(os.path.lexists(current / name) for name in STABLE_FILES):
+        stable = next((m.get("stable_component") for m in modes if m["mode"] == "halo2"), None) or {}
+        for name, key in zip(STABLE_FILES, ("sha256", "notices_sha256")):
+            path = current / name
+            if linked_path(path) or not path.is_file() or file_checksum(path) != stable.get(key):
+                issues.append(f"{name} missing or differs from the Halo 2 stable pin")
+            else:
+                hashes["stable_" + key] = stable[key]
     odst = next((mode for mode in modes if mode["mode"] == "halo3odst"), {})
     offline = odst.get("offline_component")
     if offline is not None and not isinstance(offline, dict):
@@ -898,7 +908,7 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
     require_idle_playtest(current)
     # Settings and saves alone do not constitute a runtime. Track absent
     # package files too, in case a recovery finishes during the smoke run.
-    ark_guard = dict.fromkeys((*ARK_FILES, *ODST_FILES))
+    ark_guard = dict.fromkeys((*ARK_FILES, *ODST_FILES, *STABLE_FILES))
     installed = {name for name in ark_guard if os.path.lexists(current / name)}
     has_odst = ODST_FILES[0] in installed
     if has_odst != (ODST_FILES[1] in installed):
@@ -982,6 +992,8 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                     for name, key in ARK_FILES.items():
                         # Older discovery catalogs omit documentation hashes.
                         ark_guard[name] = replacement.get(key) or file_checksum(current / name)
+                    ark_guard[STABLE_FILES[0]] = replacement.get("stable_sha256")
+                    ark_guard[STABLE_FILES[1]] = replacement.get("stable_notices_sha256")
                     if has_odst:
                         ark_guard[ODST_FILES[0]] = replacement["odst_sha256"]
                         ark_guard[ODST_FILES[1]] = replacement["odst_notices_sha256"]
@@ -1795,6 +1807,54 @@ ARK_ARCHIVE_SHA256 = "7e0d92144abcdd606e48d37dbc95f5a6acfde0d6d8c88d02f93c9ff96a
 ARK_LEGACY_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
 
 
+def install_ark_stable(current, archive):
+    """Attach the pinned upstream Halo 2 protocol without copying shared dependencies."""
+    from spark_runtime import discover
+    from tempfile import TemporaryDirectory
+    from zipfile import ZipFile
+    from io import BytesIO
+
+    root = current / "Ark"
+    exe, notices = (current / n for n in STABLE_FILES)
+    if os.name != "nt" or any(linked_path(n) for n in (current, root, archive, current / GAME_EXE)):
+        raise ValueError("Expected physical Windows installation and archive")
+    if any(os.path.lexists(n) for n in (exe, notices)):
+        raise ValueError("Existing stable component preserved")
+    require_idle_playtest(current)
+    identity = file_checksum(current / GAME_EXE)
+    catalog = discover(current / GAME_EXE)
+    if installed_ark(current, catalog)["status"] != "verified":
+        raise ValueError("Install the matching Ark package first")
+    stable = next(c.get("stable_component") for c in catalog["compatibility_components"] if c["mode"] == "halo2")
+    if not stable or (stable["path"], stable["notices"]) != STABLE_FILES:
+        raise ValueError("Runtime lacks Halo 2 stable support")
+    with archive.open("rb") as source:
+        data = source.read(55740096)
+    if hashlib.sha256(data).hexdigest() != "434b2a037a1fe544dd4ff53727872def2daf009d23d3d05ebff708c2d2dd3a11":
+        raise ValueError("Expected ChupathingyCE v0.9.3a Windows x64 archive")
+    with ZipFile(BytesIO(data)) as package, TemporaryDirectory(dir=root) as stage:
+        for name in ("SDL3.dll", "LICENSE.txt"):
+            if hashlib.sha256(package.read(name)).hexdigest() != file_checksum(root / name):
+                raise ValueError(f"Incompatible shared {name}")
+        for target, member, key in ((exe, "chupathingy.exe", "sha256"),
+                                    (notices, "THIRD-PARTY-NOTICES.txt", "notices_sha256")):
+            staged = Path(stage) / target.name
+            staged.write_bytes(package.read(member))
+            if file_checksum(staged) != stable[key]:
+                raise ValueError(f"Unexpected stable {member}")
+        require_idle_playtest(current)
+        if identity != file_checksum(current / GAME_EXE) or installed_ark(current, catalog)["status"] != "verified":
+            raise ValueError("Installation changed before activation")
+        (Path(stage) / notices.name).rename(notices)
+        try:
+            (Path(stage) / exe.name).rename(exe)
+        except OSError:
+            if not linked_path(notices) and file_checksum(notices) == stable["notices_sha256"]:
+                notices.unlink()
+            raise
+    return exe
+
+
 def install_ark_odst(current, folder):
     """Install the optional private ODST correction without replacing an Ark profile."""
     from spark_runtime import discover
@@ -1892,6 +1952,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path, nargs="?")
     parser.add_argument("sha256", nargs="?")
+    parser.add_argument("--install-ark-stable", type=Path, help="add Halo 2 stable network support from v0.9.3a")
     parser.add_argument("--install-ark-odst", type=Path, help="install the matching private ODST kit, or replace a verified kit with --update-windows64")
     parser.add_argument("--install-ark", type=Path, help="install the pinned Windows Project Ark archive beside Latest")
     parser.add_argument("--check-installed", action="store_true",
@@ -1943,13 +2004,13 @@ def main():
                 parser.error("--update-windows64 takes a Windows Ninja path and optional --install-ark-odst folder")
             update_windows64(ROOT, args.update_windows64, odst_payload=args.install_ark_odst)
             return
-        if args.install_ark or args.install_ark_odst:
-            option = "install_ark_odst" if args.install_ark_odst else "install_ark"
+        if args.install_ark or args.install_ark_odst or args.install_ark_stable:
+            option = "install_ark_stable" if args.install_ark_stable else "install_ark_odst" if args.install_ark_odst else "install_ark"
             if any(v for k, v in vars(args).items() if k != option):
                 parser.error("Install one local Ark component at a time")
             from net_compare import qa_batch
             with qa_batch(ROOT, "build"), scratch_admission(ROOT, GIB):
-                install = install_ark_odst if args.install_ark_odst else install_ark
+                install = install_ark_stable if args.install_ark_stable else install_ark_odst if args.install_ark_odst else install_ark
                 print(install(ROOT / "Latest", getattr(args, option)))
             return
         if args.check_installed:

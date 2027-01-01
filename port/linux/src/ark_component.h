@@ -7,6 +7,7 @@
 #ifdef _WIN64
 const char *ark_package_problem(const char *base, int companion);
 const char *ark_check_nightly(const char *base, int *legacy);
+int ark_stable_present(const char *base, int verify);
 int ark_companion_present(const char *base);
 #endif
 #define ARK_REVISION "245c9bff3cee5126653f16de5f2b6330d070bbf7"
@@ -19,6 +20,11 @@ int ark_companion_present(const char *base);
 /* Private Win64 build for offline ODST and optional Halo 2/3 Preview.
  * Keep the official Ark package for setup and default launches.
  * Build from this base plus tools/ark-patches in order. */
+#define ARK_STABLE_EXE "halo2-stable.exe"
+#define ARK_STABLE_NOTICES "THIRD-PARTY-NOTICES-0.9.3a.txt"
+#define ARK_STABLE_REVISION "273268a15d2ac705d204d6904a687f504f640412"
+#define ARK_STABLE_SHA256 "070e322be09640c044a0fd03229e5225dbae3f44ba53b8faf1fb5f485d5a8b8e"
+#define ARK_STABLE_NOTICES_SHA256 "58094b3841721fe143da79c39aa43d37fae5aacd5c3af6fc79bab5cf92f9ec03"
 #define ARK_ODST_REVISION "f901146bd0d360575d3b602ae7c751ab5a0723ca"
 /* Last numbered patch included in the verified executable pinned below.
  * Advance only with a qualified companion and matching notices. */

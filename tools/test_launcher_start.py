@@ -992,7 +992,7 @@ static int SDL_SetEnvironmentVariable(int env,const char *key,const char *p,bool
     strcpy(values[writes++],p);
     return 1;
 }
-static void prepare(int preview,int corrected,const char *mode) {
+static void prepare(int preview,int corrected,int stable,const char *mode) {
     struct { const char *mode; } ark_games[]={{mode}};
     int i,index=0,env=0;
     char path[256], root[]="D:/Game Files/Ark";
@@ -1002,12 +1002,12 @@ static void prepare(int preview,int corrected,const char *mode) {
 done: return;
 }
 int main(void) {
-    const char *modes[]={"halo2","halo3","halo3odst","halo2","halo3"};
-    const char *dirs[]={"","","odst/","preview/halo2/","preview/halo3/"};
+    const char *modes[]={"halo2","halo3","halo3odst","halo2","halo3","halo2"};
+    const char *dirs[]={"","","odst/","preview/halo2/","preview/halo3/","stable/"};
     const char *leaves[]={"","saves","config.toml","config.toml","","cache"};
-    for(int n=0;n<5;n++) {
+    for(int n=0;n<6;n++) {
         fail=0;
-        prepare(n>=3,n>=2,modes[n]);
+        prepare(n>=3 && n<5,n>=2 && n<5,n==5,modes[n]);
         assert(ready && writes==6 && created==(n>=2?3:0));
         for(int j=0;j<6;j++) {
             char want[256];
@@ -1015,7 +1015,7 @@ int main(void) {
             assert(!strcmp(values[j],want));
         }
         if(n>=2) for(fail=1;fail<=3;fail++) {
-            prepare(n>=3,1,modes[n]);
+            prepare(n>=3 && n<5,n<5,n==5,modes[n]);
             assert(!ready && created==fail);
         }
     }
