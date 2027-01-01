@@ -1461,6 +1461,19 @@ def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
     assert p.OPENREMIX_FILES[0] not in runs[-1][1]
 
 
+def test_filtered_provider_private_only():
+    import forerunner_playtest as p
+    import third_party_notices as notices
+
+    pins = {"remix.dll": p.PRIVATE_FILTERED_PROVIDER, **notices.OPENREMIX_0014_DOCUMENTS}
+    p.verify_openremix_notices(pins)
+    for name in notices.OPENREMIX_0014_DOCUMENTS:
+        with pytest.raises(ValueError, match="0015 notice mismatch"):
+            p.verify_openremix_notices({**pins, name: "0" * 64})
+    with pytest.raises(ValueError, match="pending rendered acceptance"):
+        p.verify_openremix_notices(pins, promotion=True)
+
+
 def test_private_trace_selection_and_staging(tmp_path, monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace

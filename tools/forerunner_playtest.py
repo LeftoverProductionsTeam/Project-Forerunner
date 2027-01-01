@@ -754,13 +754,20 @@ def built_openremix_files(build, provider_sha=None):
                                       checkout / "ThirdPartyLicenses.txt")))
 
 
-def verify_openremix_notices(pins):
+# Private comparison build. Keep out of the release list until rendered acceptance.
+PRIVATE_FILTERED_PROVIDER = "b17d7d4ce8ff5c79a656ad5961b54b1aab3a3b00a1f0085b25601ae5c13ac3cc"
+
+
+def verify_openremix_notices(pins, *, promotion=False):
     import third_party_notices as notices
 
-    if pins.get("remix.dll") == notices.OPENREMIX_0014_SHA256:
+    filtered = pins.get("remix.dll") == PRIVATE_FILTERED_PROVIDER
+    if filtered and promotion:
+        raise ValueError("OpenRemix 0015 is private pending rendered acceptance")
+    if filtered or pins.get("remix.dll") == notices.OPENREMIX_0014_SHA256:
         for name, digest in notices.OPENREMIX_0014_DOCUMENTS.items():
             if pins.get(name) != digest:
-                raise ValueError(f"OpenRemix 0014 notice mismatch: {name}")
+                raise ValueError(f"OpenRemix {'0015' if filtered else '0014'} notice mismatch: {name}")
 
 
 def stage_runtime_notices(current, stage, revision, provider_sha=None):
@@ -964,7 +971,7 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                 pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
                 if pins["remix.dll"].lower() != provider_pin:
                     raise ValueError("Staged OpenRemix DLL differs from the validated build")
-                verify_openremix_notices(pins)
+                verify_openremix_notices(pins, promotion=True)
                 import third_party_notices
                 if provider_pin == third_party_notices.OPENREMIX_0014_SHA256:
                     if source is None:

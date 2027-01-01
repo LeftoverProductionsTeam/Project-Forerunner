@@ -48,7 +48,7 @@ These changes and experiments may be ahead of the installed Windows playtest.
 
 - **Matchmaking.** Local tests cover reserved seats and countdowns. The Guide now keeps a reservation alive during an active map download and checks the original invite again before joining. A match through the live service still needs verification.
 - **Campaign co-op.** The network code rejects stale end-of-round transitions and incomplete round identifiers. A full campaign playthrough with reconnects remains open.
-- **Traced materials.** The optional [OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix) renderer now combines Custom Edition specular color with roughness filtering to reduce shimmer on distant surfaces. The shader stages passed validation. The visual comparison is pending.
+- **Traced materials.** The optional [OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix) renderer now combines Custom Edition specular color with roughness filtering to reduce shimmer on distant surfaces. In a private Vulkan build, we tested striped and white reflection masks from two fixed angles in both ray and path tracing. All four runs preserved the same four decoded lightmaps. We still need to check shimmer in motion.
 - **Project Ark.** Halo 2, Halo 3 and ODST use a separate experimental runtime. Finding MCC maps alone does not make them playable. The current managed playtest lacks the Ark executable.
 
 ## Where I'm taking it
