@@ -1367,7 +1367,17 @@ boolean game_state_port_coop_store(void const *guidance, char const *ce_map)
 		return FALSE;
 	}
 	if (riders)
+	{
+		/* A stale encounter or a short decode would make Continue
+		 * reject the replacement or misread the following vehicle homes. */
+		if (coop_enemies_profile_read(extra, riders, record->tick, FALSE) != riders)
+		{
+			free(record);
+			error(_error_silent, "co-op: invalid reinforcement queue. Previous host profile retained.");
+			return FALSE;
+		}
 		record->signature[7] = '2';
+	}
 	homes = coop_vehicles_saved_homes(extra + riders, HOST_HOME_BYTES - riders, global_scenario_get());
 	if (homes == NONE || !coop_vehicles_saved_homes_valid(extra + riders, homes, global_scenario_get(), record->tick))
 	{

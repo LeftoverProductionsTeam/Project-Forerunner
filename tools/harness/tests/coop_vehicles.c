@@ -595,6 +595,9 @@ static void rider_release(char const *name) {
   connection=0;rider_scenario.type=_scenario_type_solo;now=30;
   coop_enemies_set_battles(3);coop_enemies_update();now++;
   CHECK(!coop_enemies_local_checkpoint(header,NULL,0,FALSE),"lost passengers on short save");
+  coop_enemies.riders[0].squad_index=2;
+  CHECK(!coop_enemies_local_checkpoint(header,buf,sizeof(buf),FALSE),"invalid passenger saved");
+  coop_enemies.riders[0].squad_index=1;
   CHECK(coop_enemies_local_checkpoint(header,buf,sizeof(buf),FALSE),"local save failed");
   memset(&coop_enemies,0,sizeof(coop_enemies));
   coop_spread.encounter_index=42;

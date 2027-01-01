@@ -1667,7 +1667,7 @@ static int stubbs_mode_active(void){return 0;}
 static long game_time_get(void){return 400;}
 static long network_coop_guidance_size(void){return 4;}
 static void *global_scenario_get(void){return 0;}
-static int failed_home;
+static int failed_home,failed_rider;
 static long coop_vehicles_saved_homes(void *out,long n,void *base){
     if(failed_home==1)return NONE;
     memcpy(out,failed_home?"FAIL":"HOME",4);return 4;
@@ -1706,7 +1706,8 @@ static void coop_vehicles_saved_homes_load(void const *p,long n,void *base){
     assert(stage==3&&n==4&&!memcmp(p,"HOME",4));stage=4;
 }
 static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
-    assert(tick==400&&n==(apply?4:8)&&!memcmp(p,"SHIP",4));
+    assert(tick==400&&(n==4||(!apply&&n==8))&&!memcmp(p,"SHIP",4));
+    if(failed_rider)return failed_rider==1?NONE:2;
     if(apply){assert(stage==4);stage=5;}
     return 4;
 }
@@ -1782,6 +1783,12 @@ int main(int argc,char **argv){
     assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
     assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
     /* An unloadable replacement must never reach either writer path. */
+    game_state_globals.header->difficulty=3;
+    for(failed_rider=1;failed_rider<=2;failed_rider++){
+        assert(!game_state_port_coop_store("GOAL","custom@ce"));
+        assert(!host_write.thread&&!host_write.record);
+    }
+    failed_rider=0;
     game_state_globals.header->difficulty=0;
     assert(!game_state_port_coop_store("BAD!","custom@ce"));
     assert(!game_state_port_coop_store(NULL,"custom@ce"));

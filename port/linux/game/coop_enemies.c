@@ -3106,6 +3106,11 @@ boolean coop_enemies_local_checkpoint(long *header, void *storage, long availabl
 			platform_log("campaign: checkpoint too small for pending reinforcements, previous checkpoint retained");
 			return FALSE;
 		}
+		if (bytes && coop_enemies_profile_read(storage, bytes, game_time_get(), FALSE) != bytes)
+		{
+			platform_log("campaign: invalid reinforcement queue, previous checkpoint retained");
+			return FALSE;
+		}
 		header[0] = LOCAL_BATTLES_SIGNATURE;
 		header[1] = coop_enemies.multiplier;
 		header[2] = bytes;
