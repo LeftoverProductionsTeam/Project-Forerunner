@@ -6228,7 +6228,7 @@ static struct
 	long saved_profile;
 	char saved_directory[256];
 	char saved_ce[sizeof(((struct network_game *)0)->map.name)];
-	short saved_level, saved_difficulty;
+	short saved_level, saved_difficulty, fresh_difficulty;
 	boolean continuing;
 } map_list;
 
@@ -13515,16 +13515,16 @@ static wchar_t const *host_setup_help(short row)
 		if (hosting_cooperative())
 		{
 			if (map_list.saved_ce[0])
-				return map_list.continuing ? L"Continue this CE mission. Change difficulty to start fresh." :
-					L"Cycle past Legendary to continue this CE mission.";
+				return map_list.continuing ? L"Continue this CE mission. Select again to start fresh." :
+					L"Select this row to continue the saved CE mission.";
 			if (map_list.saved_level != NONE)
 			{
 				wchar_t mission[ROW_TEXT_LENGTH];
 
 				string_get("pc\\main_menu\\map_list", map_list.saved_level, mission);
 				usnprintf(with_status, NUMBEROF(with_status) - 1, map_list.continuing ?
-					L"%s (%s)\r\nChange difficulty to start fresh." :
-					L"Start fresh or cycle to CONTINUE.\r\n%s (%s)",
+					L"%s (%s)\r\nSelect again to start fresh." :
+					L"Select this row to continue.\r\n%s (%s)",
 					mission, host_difficulty_names[map_list.saved_difficulty]);
 				return with_status;
 			}
@@ -13654,8 +13654,20 @@ static boolean host_setup_change(short row, short direction)
 			 * choices still start fresh, including the saved difficulty. */
 			short choice = map_list.continuing ? NUMBER_OF_GAME_DIFFICULTY_LEVELS :
 				(short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1);
-			short difficulty = host_step(choice,
-				NUMBER_OF_GAME_DIFFICULTY_LEVELS + (map_list.saved_level != NONE || map_list.saved_ce[0]), direction);
+			boolean saved = map_list.saved_level != NONE || map_list.saved_ce[0];
+			short difficulty;
+
+			/* Selecting the row toggles Continue without starting the lobby. */
+			if (!direction)
+			{
+				if (!saved)
+					return TRUE;
+				difficulty = map_list.continuing ? map_list.fresh_difficulty : NUMBER_OF_GAME_DIFFICULTY_LEVELS;
+			}
+			else
+				difficulty = host_step(choice, NUMBER_OF_GAME_DIFFICULTY_LEVELS + saved, direction);
+			if (!map_list.continuing && difficulty == NUMBER_OF_GAME_DIFFICULTY_LEVELS)
+				map_list.fresh_difficulty = choice;
 
 			map_list.continuing = difficulty == NUMBER_OF_GAME_DIFFICULTY_LEVELS;
 			if (map_list.continuing)
@@ -14520,9 +14532,10 @@ static boolean host_row_a(struct widget_instance *row, boolean *widget_deleted)
 		host_rules_show(row->parent, TRUE);
 		return TRUE;
 	}
+	if (setup && shown == _host_row_game_type && hosting_cooperative())
+		return host_setup_change(shown, 0);
 #ifdef HALO_GAME_BROWSER
-	if (setup && shown == _host_row_game_type &&
-		(hosting_cooperative() || forerunner_map_mode == _ui_map_mode_regional_extraction))
+	if (setup && shown == _host_row_game_type && forerunner_map_mode == _ui_map_mode_regional_extraction)
 		return TRUE;
 	if (setup && shown == _host_row_game_type)
 	{

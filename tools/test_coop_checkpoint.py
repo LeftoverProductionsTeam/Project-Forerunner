@@ -2130,7 +2130,7 @@ enum {NONE=-1,FALSE=0,TRUE=1,NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
 #define PIN(n,a,b) ((n)<(a)?(a):((n)>(b)?(b):(n)))
 struct network_game { struct { char name[16]; } map; short difficulty; };
 static struct network_game game={{"b30"},3};
-static struct { int saved_level, saved_difficulty, continuing; char saved_ce[16]; } map_list;
+static struct { int saved_level, saved_difficulty, fresh_difficulty, continuing; char saved_ce[16]; } map_list;
 static int map_coop_read_checkpoint(char *n,short *d,const char *ce){*d=1;return !strcmp(ce,"test@ce");}
 #ifndef _WIN32
 #include <strings.h>
@@ -2155,6 +2155,7 @@ static int move(short direction){
 }
 int main(void){
     map_list.saved_level=NONE;
+    assert(move(0)&&!map_list.continuing&&game.difficulty==3);
     assert(move(1)&&!map_list.continuing&&game.difficulty==0);
     map_list.saved_level=4;map_list.saved_difficulty=1;
     assert(move(-1)&&map_list.continuing&&selected==1&&game.difficulty==1);
@@ -2169,6 +2170,10 @@ int main(void){
     assert(move(-1)&&!map_list.continuing&&game.difficulty==3);
     map_list.saved_level=NONE;strcpy(map_list.saved_ce,"test@ce");
     strcpy(game.map.name,"TEST@CE");
+    assert(move(-1)&&game.difficulty==2);
+    assert(move(0)&&map_list.continuing&&game.difficulty==1&&map_coop_start_valid());
+    assert(move(0)&&!map_list.continuing&&game.difficulty==2&&selected==2);
+    assert(move(1)&&game.difficulty==3);
     assert(move(1)&&map_list.continuing&&map_coop_start_valid());
     strcpy(game.map.name,"other@ce");assert(!map_coop_start_valid());
     return 0;
