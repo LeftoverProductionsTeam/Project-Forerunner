@@ -672,6 +672,10 @@ struct delta_peer_host_peer
 	delta_u32 session;
 	delta_u32 session_time;
 	delta_u32 agreed;
+	int has_match_ticket;
+	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
+	delta_u32 match_ticket_time;
+	unsigned int match_ticket_serial;
 	struct delta_wire_hello hello;
 	int has_profile;
 	struct delta_wire_profile profile;
@@ -802,6 +806,9 @@ struct delta_peer
 	unsigned char machine_index;
 	struct delta_wire_welcome welcome;
 	delta_u32 agreed;
+	int match_host, has_match_ticket, match_ticket_sent;
+	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
+	delta_u32 match_ticket_time;
 	struct delta_rate host_rate;
 	struct delta_peer_relay host_relay;
 	/* the host's map (MAP), and a number raised each time it changes (0:
@@ -953,6 +960,11 @@ void delta_peer_host_frame(struct delta_peer *peer, delta_u32 now, const struct 
 pregame, game or postgame), the host's address and Delta port, whether its
 advertisement says it speaks Delta (delta_peer_advertised_speaks_delta), this machine's index in the game
 (DELTA_WIRE_NO_MACHINE: not yet) and each player's machine */
+/* Match tickets: Milenko, ChupathingyCE #2491, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+void delta_peer_client_set_match_ticket(struct delta_peer *peer, const unsigned char *ticket);
+void delta_peer_set_match_host(struct delta_peer *peer, int on);
+int delta_peer_machine_match_ticket(const struct delta_peer *peer, int machine_index, unsigned char *ticket,
+	unsigned int *serial);
 void delta_peer_client_frame(struct delta_peer *peer, delta_u32 now, int joined, delta_u32 host_ipv4,
 	unsigned short host_port, int host_speaks_delta, unsigned char machine_index, const signed char *player_machines);
 /* leaving: BYE to whoever has a session, and everything forgotten */

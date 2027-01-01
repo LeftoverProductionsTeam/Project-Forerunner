@@ -264,6 +264,38 @@ static delta_u32 read_handshake_key(const unsigned char *data, struct delta_plat
 	return (raw & DELTA_FORERUNNER_FEATURES) ? 0 : local;
 }
 
+/* Match tickets: Milenko, ChupathingyCE #2491, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+/* ---------- MATCH_TICKET
+	0  the ticket (128, CMTK: docs/delta/peer.md, Match tickets) */
+
+int delta_wire_read_match_ticket(const unsigned char *payload, int size, unsigned char *ticket)
+{
+	int byte;
+
+	clear(ticket, DELTA_WIRE_MATCH_TICKET_SIZE);
+	if (!payload || size < DELTA_WIRE_MATCH_TICKET_SIZE || size > DELTA_WIRE_MAXIMUM_PAYLOAD)
+		return 0;
+	for (byte = 0; byte < DELTA_WIRE_MATCH_TICKET_SIZE; byte++)
+		ticket[byte] = payload[byte];
+	return 1;
+}
+
+int delta_wire_write_match_ticket(unsigned char *data, delta_u32 session, const unsigned char *ticket)
+{
+	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
+	int byte;
+
+	if (!ticket)
+		return 0;
+	for (byte = 0; byte < DELTA_WIRE_MATCH_TICKET_SIZE; byte++)
+		payload[byte] = ticket[byte];
+	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_match_ticket, DELTA_WIRE_MATCH_TICKET_SIZE, session);
+	return DELTA_WIRE_HEADER_SIZE + DELTA_WIRE_MATCH_TICKET_SIZE;
+}
+
+/* Upstream bit 29 occupies the raw word. Forerunner's private capabilities
+ * live only in marked key flags. Never send both encodings together. */
+#define MATCH_TICKET_BIT ((delta_u32)1 << 29)
 int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_wire_hello *hello)
 {
 	int length;
@@ -275,6 +307,7 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 	if (length > DELTA_WIRE_BUILD_SIZE || size < DELTA_WIRE_HELLO_SIZE + length)
 		return 0;
 	hello->capabilities = read_u32(payload);
+	hello->match_ticket = (hello->capabilities & MATCH_TICKET_BIT) != 0;
 	hello->legacy_version = read_u16(payload + 4);
 	hello->machine_index = payload[6];
 	hello->legacy_table_serial = read_u32(payload + 8);
@@ -320,6 +353,7 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	int length = text_length(hello->build);
 	delta_u32 capabilities = hello->capabilities & ~DELTA_FORERUNNER_FEATURES;
 
+	if (hello->match_ticket) capabilities |= MATCH_TICKET_BIT;
 	if (hello->vehicle_hijack)
 		capabilities &= ~DELTA_GAME_MODES_BIT;
 	write_u32(payload, capabilities);
@@ -327,7 +361,7 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	payload[6] = hello->machine_index;
 	payload[7] = (unsigned char)length;
 	write_u32(payload + 8, hello->legacy_table_serial);
-	write_handshake_key(payload + 12, &hello->key, hello->capabilities);
+	write_handshake_key(payload + 12, &hello->key, hello->match_ticket ? 0 : hello->capabilities);
 	write_text(payload + DELTA_WIRE_HELLO_SIZE, hello->build, length);
 	length += DELTA_WIRE_HELLO_SIZE;
 	/* Older boarding hosts require exactly FHJ1 after the optional
@@ -384,6 +418,7 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 		return 0;
 	welcome->capabilities = read_u32(payload);
 	welcome->agreed = read_u32(payload + 4);
+	welcome->match_ticket = (welcome->agreed & welcome->capabilities & MATCH_TICKET_BIT) != 0;
 	welcome->legacy_version = read_u16(payload + 8);
 	welcome->host_machine_index = payload[10];
 	welcome->legacy_table_serial = read_u32(payload + 12);
@@ -402,13 +437,13 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
 	int length = text_length(welcome->build);
 
-	write_u32(payload, welcome->capabilities & ~DELTA_FORERUNNER_FEATURES);
-	write_u32(payload + 4, welcome->agreed & ~DELTA_FORERUNNER_FEATURES);
+	write_u32(payload, (welcome->capabilities & ~DELTA_FORERUNNER_FEATURES) | (welcome->match_ticket ? MATCH_TICKET_BIT : 0));
+	write_u32(payload + 4, (welcome->agreed & ~DELTA_FORERUNNER_FEATURES) | (welcome->match_ticket ? MATCH_TICKET_BIT : 0));
 	write_u16(payload + 8, welcome->legacy_version);
 	payload[10] = welcome->host_machine_index;
 	payload[11] = (unsigned char)length;
 	write_u32(payload + 12, welcome->legacy_table_serial);
-	write_handshake_key(payload + 16, &welcome->key, welcome->capabilities & welcome->agreed);
+	write_handshake_key(payload + 16, &welcome->key, welcome->match_ticket ? 0 : welcome->capabilities & welcome->agreed);
 	write_text(payload + DELTA_WIRE_WELCOME_SIZE, welcome->build, length);
 	length += DELTA_WIRE_WELCOME_SIZE;
 	/* A legacy Forerunner client expects FRBS directly after the build. */

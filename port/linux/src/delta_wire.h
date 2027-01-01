@@ -528,7 +528,8 @@ enum delta_message_type
 	its game is played at, whenever it changes in the lobby (an MCC map's
 	game at 43, another's at the usual number) and every few seconds; the
 	client plays the host's next record and messages at it, without leaving */
-	_delta_message_host_number = 39
+	_delta_message_host_number = 39,
+	_delta_message_match_ticket = 43
 };
 
 /* voice's channels: who a player talks to (VOICE_UP, VOICE_DOWN); a number
@@ -677,6 +678,7 @@ struct delta_wire_header
 /* Prefixes and build strings remain identical for legacy peers. */
 struct delta_wire_hello
 {
+	int match_ticket; /* raw upstream bit 29, never a Forge flag */
 	/* capability bits (1 << _delta_capability_...) */
 	delta_u32 capabilities;
 	/* the OpenCE network version it plays (HALO_PORT_NETWORK_VERSION) */
@@ -699,6 +701,7 @@ struct delta_wire_hello
 
 struct delta_wire_welcome
 {
+	int match_ticket; /* raw upstream bit 29, never a Forge flag */
 	delta_u32 capabilities;
 	/* the bits both have: what this client and the host use */
 	delta_u32 agreed;
@@ -1174,6 +1177,11 @@ void delta_wire_write_header(unsigned char *data, int major, int type, int lengt
 /* a message's payload (the header's length): 1 if it holds the message.
 Text that is not printable ASCII is replaced by '?', and a roster's count
 is the entries it holds, at most DELTA_WIRE_MAXIMUM_ROSTER_ENTRIES */
+/* Match tickets: Milenko, ChupathingyCE #2491, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+enum { DELTA_WIRE_MATCH_TICKET_SIZE = 128 };
+int delta_wire_read_match_ticket(const unsigned char *payload, int size, unsigned char *ticket);
+int delta_wire_write_match_ticket(unsigned char *data, delta_u32 session, const unsigned char *ticket);
+
 int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_wire_hello *hello);
 int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta_wire_welcome *welcome);
 int delta_wire_read_roster(const unsigned char *payload, int size, struct delta_wire_roster *roster);

@@ -298,6 +298,9 @@ void delta_peer_stop(struct delta_peer *peer)
 		}
 	}
 	forget_all(peer);
+	/* A ticket belongs to one join. A new destination needs a fresh grant. */
+	delta_peer_client_set_match_ticket(peer, NULL);
+	peer->match_host = 0;
 	peer->mode = _mode_off;
 }
 
@@ -613,6 +616,10 @@ static int host_find_session(const struct delta_peer *peer, delta_u32 ipv4, delt
 	return -1;
 }
 
+/* Match tickets: Milenko, ChupathingyCE #2491, GPL-3.0. See THIRD_PARTY_NOTICES.md. */
+enum { DELTA_PEER_MATCH_TICKET_INTERVAL = 3000, DELTA_PEER_MATCH_TICKET_SOON = 500,
+	DELTA_PEER_MATCH_TICKET_QUICK = 4, DELTA_PEER_MATCH_TICKET_HOLD = 1000 };
+
 static void host_send_welcome(struct delta_peer *peer, int machine_index)
 {
 	struct delta_peer_host_peer const *client = &peer->peers[machine_index];
@@ -621,6 +628,7 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 	int index;
 
 	memset(&welcome, 0, sizeof(welcome));
+	welcome.match_ticket = peer->match_host && client->hello.match_ticket;
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
 	if (welcome.agreed & CAPABILITY(_delta_capability_game_modes))
@@ -2240,6 +2248,7 @@ static void host_hello(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4, u
 	client->session = header->session;
 	client->session_time = now;
 	client->hello = hello;
+	client->hello.match_ticket = peer->match_host && hello.match_ticket;
 	client->agreed = hello.capabilities & offered(peer);
 	relay_start(peer, &client->relay, now, hello.legacy_table_serial);
 	if (peer->table_in.active && peer->table_in.from == machine_index)
@@ -2408,6 +2417,37 @@ static void host_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4,
 			break;
 		}
 		host_team_request(peer, now, machine_index, &header, payload);
+		break;
+	}
+	case _delta_message_match_ticket:
+	{
+		int machine_index = host_find_session(peer, ipv4, header.session);
+		struct delta_peer_host_peer *client;
+		unsigned char ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
+
+		if (machine_index < 0 ||
+			!peer->match_host || !peer->peers[machine_index].hello.match_ticket ||
+			!delta_wire_read_match_ticket(payload, header.length, ticket))
+		{
+			peer->dropped++;
+			break;
+		}
+		client = &peer->peers[machine_index];
+		if (!client->has_match_ticket || memcmp(client->match_ticket, ticket, sizeof(ticket)))
+		{
+			/* (a change soon after the last one: dropped, the client sends it
+			again every DELTA_PEER_MATCH_TICKET_INTERVAL) */
+			if (client->match_ticket_serial &&
+				(delta_u32)(now - client->match_ticket_time) < (delta_u32)DELTA_PEER_MATCH_TICKET_HOLD)
+			{
+				break;
+			}
+			client->match_ticket_serial++;
+			client->match_ticket_time = now;
+			client->has_match_ticket = 1;
+			memcpy(client->match_ticket, ticket, sizeof(ticket));
+			say(peer, "Delta Peer: machine %d showed a match ticket", machine_index);
+		}
 		break;
 	}
 	case _delta_message_report:
@@ -3054,12 +3094,78 @@ void delta_peer_host_frame(struct delta_peer *peer, delta_u32 now, const struct 
 
 /* ---------- the client */
 
+static void client_send_match_ticket(struct delta_peer *peer, delta_u32 now)
+{
+	unsigned char data[DELTA_WIRE_HEADER_SIZE + DELTA_WIRE_MATCH_TICKET_SIZE];
+
+	if (!peer->has_match_ticket || !peer->welcome.match_ticket)
+		return;
+	peer_send(peer, peer->host_ipv4, peer->host_port, data, delta_wire_write_match_ticket(data, peer->session,
+		peer->match_ticket));
+	peer->match_ticket_time = now;
+	if (peer->match_ticket_sent < DELTA_PEER_MATCH_TICKET_QUICK)
+		peer->match_ticket_sent++;
+}
+
+void delta_peer_client_set_match_ticket(struct delta_peer *peer, const unsigned char *ticket)
+{
+	if (!ticket)
+	{
+		peer->has_match_ticket = 0;
+		memset(peer->match_ticket, 0, sizeof(peer->match_ticket));
+		return;
+	}
+	if (!peer->has_match_ticket || memcmp(peer->match_ticket, ticket, DELTA_WIRE_MATCH_TICKET_SIZE))
+	{
+		memcpy(peer->match_ticket, ticket, DELTA_WIRE_MATCH_TICKET_SIZE);
+		peer->has_match_ticket = 1;
+		/* (sent at the next frame) */
+		peer->match_ticket_sent = 0;
+	}
+}
+
+void delta_peer_set_match_host(struct delta_peer *peer, int on)
+{
+	int i;
+	if (!on && peer->match_host)
+	{
+		for (i = 0; i < DELTA_PEER_MAXIMUM_MACHINES; i++)
+		{
+			struct delta_peer_host_peer *client = &peer->peers[i];
+			client->has_match_ticket = 0;
+			client->hello.match_ticket = 0;
+			memset(client->match_ticket, 0, sizeof(client->match_ticket));
+		}
+	}
+	peer->match_host = on != 0;
+}
+
+int delta_peer_machine_match_ticket(const struct delta_peer *peer, int machine_index, unsigned char *ticket,
+	unsigned int *serial)
+{
+	const struct delta_peer_host_peer *client;
+
+	if (peer->mode != _mode_host || !valid_machine(machine_index))
+		return 0;
+	client = &peer->peers[machine_index];
+	if (!client->used || !client->has_match_ticket ||
+		!peer->match_host || !client->hello.match_ticket)
+	{
+		return 0;
+	}
+	memcpy(ticket, client->match_ticket, DELTA_WIRE_MATCH_TICKET_SIZE);
+	if (serial)
+		*serial = client->match_ticket_serial;
+	return 1;
+}
+
 static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 {
 	struct delta_wire_hello hello;
 	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
 
 	memset(&hello, 0, sizeof(hello));
+	hello.match_ticket = peer->has_match_ticket;
 	hello.capabilities = offered(peer);
 	if (hello.capabilities & CAPABILITY(_delta_capability_game_modes))
 		hello.modes = peer->local.modes;
@@ -3232,6 +3338,12 @@ void delta_peer_client_frame(struct delta_peer *peer, delta_u32 now, int joined,
 				memset(machine, 0, sizeof(*machine));
 		}
 		relay_frame(peer, &peer->host_relay, -1, now, peer->host_ipv4, peer->host_port, peer->session, NULL);
+		if (peer->has_match_ticket && (!peer->match_ticket_sent ||
+			elapsed(now, peer->match_ticket_time, peer->match_ticket_sent < DELTA_PEER_MATCH_TICKET_QUICK ?
+				DELTA_PEER_MATCH_TICKET_SOON : DELTA_PEER_MATCH_TICKET_INTERVAL)))
+		{
+			client_send_match_ticket(peer, now);
+		}
 		/* (the party tag: as it changes, and again now and then while in a
 		party) */
 		{
@@ -3548,6 +3660,8 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		}
 		relay_start(peer, &peer->host_relay, now, welcome.legacy_table_serial);
 		client_send_profile(peer);
+		peer->match_ticket_sent = 0;
+		client_send_match_ticket(peer, now);
 		client_send_party_tag(peer, now);
 		break;
 	}

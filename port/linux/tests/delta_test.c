@@ -3225,6 +3225,42 @@ static void test_regional_handshake(void)
 	CHECK(nodes[1].peer.welcome.regional_protocol == 1 && (nodes[1].peer.agreed & shared));
 }
 
+static void test_match_ticket_transport(void)
+{
+	int joined[2] = { 0, 1 };
+	unsigned char ticket[DELTA_WIRE_MATCH_TICKET_SIZE] = { 1 }, received[DELTA_WIRE_MATCH_TICKET_SIZE];
+	unsigned int serial = 0;
+	int step, enabled;
+	for (enabled = 0; enabled <= 1; enabled++)
+	{
+		node_start(0, HOST_IPV4, DELTA_PEER_PORT, PLATFORM_BIT | DELTA_FORERUNNER_FEATURES, _delta_platform_pc_windows, 0, 5);
+		node_start(1, 0x0300007F, 40001, PLATFORM_BIT | DELTA_FORERUNNER_FEATURES, _delta_platform_pc_linux, 0x11, 0);
+		game_reset();
+		game_add(1);
+		delta_peer_set_match_host(&nodes[0].peer, enabled);
+		delta_peer_client_set_match_ticket(&nodes[1].peer, ticket);
+		for (step = 0; step < 6; step++) frame(1000 + step * 300, 2, joined, 1);
+		CHECK(nodes[1].peer.client_state == _delta_peer_client_delta);
+		CHECK(!(nodes[1].peer.agreed & DELTA_FORERUNNER_FEATURES));
+		CHECK(!(nodes[0].peer.peers[1].agreed & DELTA_FORERUNNER_FEATURES));
+		CHECK(delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial) == enabled);
+		if (!enabled) continue;
+		CHECK(serial == 1 && !memcmp(ticket, received, sizeof(ticket)));
+		ticket[127] = 17;
+		delta_peer_client_set_match_ticket(&nodes[1].peer, ticket);
+		for (step = 0; step < 4; step++) frame(3000 + step * 300, 2, joined, 1);
+		CHECK(delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial));
+		CHECK(serial == 2 && !memcmp(ticket, received, sizeof(ticket)));
+		delta_peer_set_match_host(&nodes[0].peer, 0);
+		delta_peer_set_match_host(&nodes[0].peer, 1);
+		frame(8000, 2, joined, 1);
+		frame(8100, 2, joined, 1);
+		CHECK(!delta_peer_machine_match_ticket(&nodes[0].peer, 1, received, &serial));
+		delta_peer_stop(&nodes[1].peer);
+		CHECK(!nodes[1].peer.has_match_ticket && !nodes[1].peer.match_ticket[127]);
+	}
+}
+
 static void test_handshake(void)
 {
 	int joined[4] = { 0, 1, 1, 1 };
@@ -5688,6 +5724,7 @@ int main(int argc, char **argv)
 	test_regional_handshake();
 	test_wire_map();
 	test_rate();
+	test_match_ticket_transport();
 	test_handshake();
 	test_fallback();
 	test_limits();
