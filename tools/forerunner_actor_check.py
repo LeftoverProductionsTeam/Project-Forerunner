@@ -183,14 +183,11 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
                         "same_parent_position_max": 0.0, "attachment_mismatch_samples": 0,
                         "normalized_corpse_body_samples": 0, "raw_corpse_body_difference_max": 0.0}}
     available = []
-    scene = 0
-    client_scene = {}
-    for tick, sample in sorted(client.items()):
-        if sample.cinematic:
-            scene += 1
-        else:
+    client_index = {}
+    for index, (tick, sample) in enumerate(sorted(client.items())):
+        if not sample.cinematic:
             available.append(tick)
-            client_scene[tick] = scene
+            client_index[tick] = index
     cursor = 0
     runs, reported = {}, set()
     previous = None
@@ -205,14 +202,15 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
     def observe(role, identity, state, old):
         if not state["dead"] and state["tracked"]:
             living[role].add(identity)
-        if old and old["definition"] == state["definition"]:
+        if old and old["tracked"] and old["definition"] == state["definition"]:
             # Seat transforms and world positions are different coordinate frames.
-            if (not old["dead"] and not state["dead"] and old["tracked"] and state["tracked"]
+            if (not old["dead"] and not state["dead"] and state["tracked"]
                     and old["parent"] == state["parent"] and old["seat"] == state["seat"]):
                 if math.dist(old["position"], state["position"]) > 0.05:
                     moved[role].add(identity)
-            if not old["dead"] and (state["body"] < old["body"] - 0.00002 or
-                                    state["shield"] < old["shield"] - 0.00002):
+            if not old["dead"] and (state["tracked"] or state["dead"]) and (
+                    state["body"] < old["body"] - 0.00002 or
+                    state["shield"] < old["shield"] - 0.00002):
                 damaged[role].add(identity)
             if not old["dead"] and state["dead"]:
                 deaths[role].add(identity)
@@ -243,8 +241,8 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
         # Require adjacent paired observations for transitions. Never bridge
         # a missing actor, interrupted comparison, cinematic or region change.
         prior = previous
-        previous = (source, target, client_scene[client_tick])
-        if prior and (prior[0].bsp != source.bsp or prior[2] != client_scene[client_tick]):
+        previous = (source, target, client_index[client_tick])
+        if prior and (prior[0].bsp != source.bsp or prior[2] + 1 != client_index[client_tick]):
             prior = None
         result["stats"]["compared_snapshots"] += 1
         bad = set()

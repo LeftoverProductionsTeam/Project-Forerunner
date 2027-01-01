@@ -141,6 +141,41 @@ def test_discontinuous_coordinates_do_not_prove_movement(tmp_path, boundary):
     assert check.compare(host, client)["verdict"] == "PASS"
 
 
+def test_skipped_client_region_cannot_prove_a_transition(tmp_path):
+    paths = logs(tmp_path, records(moving=False), records("client", moving=False))
+    host, client = (check.parse_log(path, role) for path, role in zip(paths, ("host", "client")))
+    unit = 0x80010002
+    client[75] = copy.deepcopy(client[60])
+    client[75].tick = 75
+    client[75].bsp = 1
+    for peer in (host, client):
+        for tick in (90, 120, 150, 180):
+            actor = peer[tick].actors[unit]
+            actor["position"][0] = 25
+            actor["body"] = .5
+    result = check.compare(host, client, require_damage=True)
+    assert result["verdict"] == "ERROR"
+    for metric in ("moved_units", "damaged_units"):
+        assert result["stats"][metric] == {"host": 0, "client": 0, "common": 0}
+    del client[75]
+    assert check.compare(host, client, require_damage=True)["verdict"] == "PASS"
+
+
+def test_remembered_unit_only_proves_death_from_tracked_life(tmp_path):
+    paths = logs(tmp_path)
+    host, client = (check.parse_log(path, role) for path, role in zip(paths, ("host", "client")))
+    unit = 0x80010002
+    for peer in (host, client):
+        for tick in (90, 120, 150, 180):
+            peer[tick].actors[unit].update(tracked=False, body=.5, dead=tick >= 150)
+    result = check.compare(host, client, require_damage=True)
+    assert result["verdict"] == "ERROR"
+    assert result["stats"]["deaths"]["common"] == result["stats"]["damaged_units"]["common"] == 0
+    for peer in (host, client):
+        peer[120].actors[unit]["tracked"] = True
+    assert check.compare(host, client, require_damage=True)["stats"]["deaths"]["common"] == 1
+
+
 def test_actual_evidence_levels_are_distinct(tmp_path):
     paths = logs(tmp_path)
     assert compare_paths(paths)["verdict"] == "PASS"
