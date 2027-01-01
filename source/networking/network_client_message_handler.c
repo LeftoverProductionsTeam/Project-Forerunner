@@ -1936,7 +1936,11 @@ static boolean network_game_client_handle_message_server_game_over(
 					if (!game || message_size != 11) return FALSE;
 					round = ((unsigned long)tag[2] << 24) | ((unsigned long)tag[3] << 16) |
 						((unsigned long)tag[4] << 8) | tag[5];
-					if (round != (unsigned long)game->number_of_games_played)
+					/* The local server advances before its client drains game-over.
+					 * Remote peers must still match the exact active round. */
+					if (round != (unsigned long)game->number_of_games_played &&
+						(!global_network_game_server_get() ||
+						 round + 1UL != (unsigned long)game->number_of_games_played))
 						return FALSE;
 				}
 			}
@@ -2001,7 +2005,7 @@ static boolean network_game_client_handle_message_server_switch_to_pregame(
 				network_game_client_switch_to_postgame(client);
 			}
 
-			else if (game_in_progress() && network_coop_active())
+			else if (!global_network_game_server_get() && game_in_progress() && network_coop_active())
 			{
 				/* A delayed recovery copy must not end a later postgame.
 				 * Keep ordinary and legacy lobby resets unchanged. */

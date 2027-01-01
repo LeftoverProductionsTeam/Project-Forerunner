@@ -308,6 +308,7 @@ static long wire;
 static int decoded=1, transitions;
 #define network_event(...) ((void)0)
 #define network_game_client_address_matches_server(c,s) ((s)->host)
+#define global_network_game_server_get() (guest ? NULL : &session)
 #define network_game_client_get_state(c,p) ((c)->state)
 #ifndef CAMPAIGN_NATIVE_CODEC
 #define decode_network_game_message(out,data,size,...) (--*(size),(out)->campaign_completion=wire,decoded)
@@ -427,6 +428,11 @@ int main(void) {
     assert(!deliver() && c.state==2 && transitions==3);
     wire=0x43000203L;
     assert(deliver() && stock_wins==2 && transitions==4);
+    guest=0;c.state=1;++session.number_of_games_played;wire=0x46524303L;
+    tag[5]=1;assert(!finish(14) && c.state==1);
+    tag[5]=2;assert(finish(14) && c.state==2);
+    wire=0x43000203L;assert(deliver() && transitions==5 && stock_wins==2);
+    guest=1;--session.number_of_games_played;
     c.state=1;wire=0x46524303L;assert(finish(8) && stock_wins==3 && c.state==2);
     c.state=1;wire=0;
     assert(finish(8) && c.state==2 && stock_wins==3);
