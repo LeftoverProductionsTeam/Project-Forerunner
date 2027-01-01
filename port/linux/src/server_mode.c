@@ -498,8 +498,8 @@ static void print_spark_capabilities(void)
 
 			server_json_object_begin(&json, "frame_lighting");
 			server_json_string(&json, "picture_setting", "launcher.halo3_picture");
-			server_json_string(&json, "picture_default", "native");
-			server_json_string(&json, "picture_values", "native|super|classic");
+			server_json_string(&json, "picture_default", "classic");
+			server_json_string(&json, "picture_values", "classic|native|super");
 			server_json_string(&json, "bloom_setting", "launcher.halo3_bloom");
 			server_json_string(&json, "bloom_default", "original");
 			server_json_string(&json, "bloom_values", "original|half|off");

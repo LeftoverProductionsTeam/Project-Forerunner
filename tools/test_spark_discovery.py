@@ -516,6 +516,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert difficulty["environment_values"] == dict(easy="0", normal="1", heroic="2", legendary="3")
                     assert "Nightly" in difficulty["validation"] and "Restart Solo" in difficulty["readback"]
                     frame = component["frame_lighting"]
+                    if "picture_setting" in frame:
+                        assert frame["picture_setting"] == "launcher.halo3_picture"
+                        assert frame["picture_default"] == "classic"
+                        assert frame["picture_values"] == "classic|native|super"
                     assert frame["bloom_setting"] == "launcher.halo3_bloom" and frame["bloom_default"] == "original"
                     assert frame["bloom_values"] == "original|half|off"
                     assert frame["exposure_setting"] == "launcher.halo3_exposure" and frame["exposure_default"] == "auto"
