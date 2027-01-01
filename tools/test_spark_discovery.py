@@ -438,6 +438,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                         assert menu["mode"] == component["mode_mcc"]
                         assert menu["resume_action"] == "RESUME"
                         if "mission_choices" in menu:
+                            assert menu["mission_selector_route"] == "stable_component"
                             assert menu["mission_selector_setting"] == "launcher.halo2_all_levels"
                             choices = menu["mission_choices"]
                             assert len(choices) == len({m["scenario"] for m in choices}) == 15

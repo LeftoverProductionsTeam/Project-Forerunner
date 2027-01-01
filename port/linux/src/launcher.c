@@ -1612,12 +1612,20 @@ static void ark_halo2_graphics_row(const char *label, const char *key, const cha
 	snprintf(row->help, sizeof(row->help), "%s", tier ? help : "Use Ark's own graphics setting.");
 }
 
+/* Nightly 245c9bff3c replaces Select Level with New Campaign on a fresh
+   profile. Only the pinned Stable menu guarantees the level list. */
+static int h2_level_selector(void)
+{
+	return launcher.ark_stable_available && config_boolean("launcher.halo2_stable") &&
+		!config_boolean("launcher.ark_preview") && config_boolean("launcher.halo2_all_levels");
+}
+
 static const char *h2_campaign_path(int resume, char *path, size_t size)
 {
 	const char *id = h2_levels[launcher.h2_level].scenario;
 	if (resume)
 		return "campaign,resume_solo_campaign";
-	if (!id || !config_boolean("launcher.halo2_all_levels"))
+	if (!id || !h2_level_selector())
 		return "campaign";
 	snprintf(path, size, "campaign,restart_solo_campaign,scenarios\\solo\\%s\\%s", id, id);
 	return path;
@@ -1817,8 +1825,8 @@ static void build_rows(void)
 							snprintf(row->tag, sizeof(row->tag), "EXP");
 							snprintf(row->value, sizeof(row->value), "%s", config_boolean("launcher.ark_preview") ?
 								"Preview" : launcher.ark_stable_available && config_boolean("launcher.halo2_stable") ? "Stable" : "Nightly");
-							snprintf(row->help, sizeof(row->help), "Resume loads this build's checkpoint if available. Otherwise choose a mission in Campaign Options.");
-							if (config_boolean("launcher.halo2_all_levels"))
+							snprintf(row->help, sizeof(row->help), "Open Campaign Options. New profiles may need to finish the intro before Select Level appears. Resume uses this build's save.");
+							if (h2_level_selector())
 							{
 								row->cycles = 1;
 								snprintf(row->value, sizeof(row->value), "%s", h2_levels[launcher.h2_level].title);
@@ -4074,7 +4082,7 @@ static void play_ark(int index, int action)
 	}
 	if (h2_campaign && strcmp(ark_games[index].mode, "halo2"))
 		return;
-	if (action == _action_h2_campaign && launcher.h2_level && config_boolean("launcher.halo2_all_levels") &&
+	if (action == _action_h2_campaign && launcher.h2_level && h2_level_selector() &&
 		ark_h2_steam_scenario_matches(launcher.h2_level) == 0)
 	{
 		set_status(COLOR_AMBER, "Check MCC %s.map or select Options for other installations.", h2_levels[launcher.h2_level].scenario);

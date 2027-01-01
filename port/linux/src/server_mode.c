@@ -311,6 +311,7 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "action", "HALO 2 MCC CAMPAIGN");
 				server_json_string(&json, "resume_action", "RESUME");
 				server_json_string(&json, "save_validation", "Selected Halo 2 profile. Falls back to Campaign Options if unavailable.");
+				server_json_string(&json, "mission_selector_route", "stable_component");
 				server_json_string(&json, "mission_selector_setting", "launcher.halo2_all_levels");
 				server_json_string(&json, "mission_confirmation", "Halo 2 difficulty menu");
 				server_json_array_begin(&json, "mission_choices");
