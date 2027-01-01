@@ -4277,6 +4277,8 @@ boolean network_coop_vote_skip(
 	return TRUE;
 }
 
+static void coop_rebind_statistics(long slot, long previous, long current);
+
 /* A checkpoint holds gameplay players, but the session roster and the machine
 table live outside it. Keep the host's current membership when loading an older
 checkpoint: a departed player must not come back, nor a late joiner disappear.
@@ -4376,6 +4378,8 @@ void network_coop_restore_players(void)
 			continue;
 		}
 		player_index = distributed_player_from_byte((byte)slot);
+		for (local = 0; local < MAXIMUM_LOCAL_PLAYERS; local++)
+			coop_rebind_statistics(slot, live[member->machine_index][local], player_index);
 		if (network_game_player_is_local(member))
 			local_player_set_player_index(member->controller_index, player_index);
 	}
@@ -4430,14 +4434,23 @@ void network_coop_record_kill(
 	}
 }
 
-/* The session keeps the same slots across a revert. Only the scoreboard
-counts survive a failed attempt. */
+/* Carry scoreboard counts across a failed attempt only for the same
+player datum. A replacement may occupy the same absolute slot. */
 static struct
 {
 	boolean valid;
+	long player_index;
 	short kills;
 	short deaths;
 } reverting_statistics[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+
+/* Only a successful roster repair may change the saved identity. */
+static void coop_rebind_statistics(long slot, long previous, long current)
+{
+	if (previous != NONE && current != NONE && reverting_statistics[slot].valid &&
+		reverting_statistics[slot].player_index == previous)
+		reverting_statistics[slot].player_index = current;
+}
 
 /* A second revert may arrive before the first spawn. Carry the count into
 the next snapshot without changing the live player's first-spawn gate. */
@@ -4489,6 +4502,7 @@ void network_coop_reverting(
 		if (!player || player->quit_out_of_game)
 			continue;
 		reverting_statistics[slot].valid = TRUE;
+		reverting_statistics[slot].player_index = distributed_player_from_byte((byte)slot);
 		reverting_statistics[slot].kills = player->statistics.kills[0];
 		reverting_statistics[slot].deaths = player->statistics.deaths;
 	}
@@ -4504,7 +4518,8 @@ static void coop_restore_statistics(
 	{
 		struct player_datum *player = distributed_player(slot);
 
-		if (!reverting_statistics[slot].valid || !player || player->quit_out_of_game)
+		if (!reverting_statistics[slot].valid || !player || player->quit_out_of_game ||
+			reverting_statistics[slot].player_index != distributed_player_from_byte((byte)slot))
 			continue;
 		player->statistics.kills[0] = reverting_statistics[slot].kills;
 		/* players.c recognises a first spawn by no unit and no deaths. */
@@ -4512,7 +4527,7 @@ static void coop_restore_statistics(
 			player->statistics.deaths = reverting_statistics[slot].deaths;
 		else if (reverting_statistics[slot].deaths > 0)
 		{
-			pending_spawn_deaths[pending_spawn_count].player_index = distributed_player_from_byte((byte)slot);
+			pending_spawn_deaths[pending_spawn_count].player_index = reverting_statistics[slot].player_index;
 			pending_spawn_deaths[pending_spawn_count].deaths = reverting_statistics[slot].deaths;
 			pending_spawn_count++;
 		}

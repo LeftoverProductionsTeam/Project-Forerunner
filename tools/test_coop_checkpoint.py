@@ -2419,6 +2419,10 @@ typedef unsigned char byte;
 #define csmemset memset
 #define csmemcpy memcpy
 #define _error_silent 0
+static int repaired_scores;
+static void coop_rebind_statistics(long slot,long old,long current) {
+ if(old!=NONE && current!=NONE && (old&65535)==slot && (current&65535)==slot) repaired_scores++;
+}
 struct network_player {short name[12];int machine_index,controller_index,player_list_index;};
 struct player_datum {int identifier;short name[12];int local_player_index,unit_index,quit_out_of_game,quit_out_of_game_time;struct network_player network_player_data;};
 struct network_game {struct network_player players[8];};
@@ -2493,6 +2497,7 @@ int main(void){
  hosting=1;player_data->valid=0;network_coop_restore_players();assert(!spawned && !deleted);
  player_data->valid=1;network_coop_restore_players();
  assert(spawned==2 && deleted==4 && !errors);
+ assert(repaired_scores==2);
  assert(captures==1 && releases==4);
  coop_reading_profile=0;
  assert(players[0].unit_index==10 && players[3].unit_index==13);
