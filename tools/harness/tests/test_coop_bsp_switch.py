@@ -215,8 +215,11 @@ def generated(fault=None):
         ('bsp_sight.inc', structure(damage, 'distributed_sight_context') + '\n' +
             '\n'.join(function(damage, name) for name in ('distributed_sight_trace',
                 'distributed_report_terrain_clear', 'distributed_report_sight_clear', 'distributed_sight_test'))),
-        ('bsp_damage_owner.inc', mutated(function(coop, 'network_coop_player_authoritative_bsp'),
-            'network_coop_player_authoritative_bsp', 'runtime_network_coop_player_authoritative_bsp')),
+        ('bsp_damage_owner.inc', '\n'.join(function(coop, name) for name in (
+            'network_coop_player_authoritative_bsp', 'network_coop_acknowledge_player_bsp',
+            'network_coop_player_has_structure_bsp')).replace(
+                'network_coop_player_authoritative_bsp', 'runtime_network_coop_player_authoritative_bsp').replace(
+                'network_coop_player_has_structure_bsp', 'runtime_network_coop_player_has_structure_bsp')),
         ('bsp_damage_delivery.inc', '\n'.join(function(damage, name) for name in (
             'distributed_regional_damage_event_goes_to', 'distributed_send_kill_batch', 'distributed_send_kills_reliably'))),
         ('bsp_damage_history.inc', '\n'.join(structure(damage, name) for name in (

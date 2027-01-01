@@ -200,8 +200,10 @@ static long regional_test_root = NONE;
 static short regional_test_root_bsp = NONE;
 static long regional_test_other_root = NONE;
 static short regional_test_other_root_bsp = NONE;
+static boolean resolve_rider_partition;
 static short object_get_regional_bsp(long object)
 {
+    if (resolve_rider_partition) object=object_get_ultimate_parent(object);
     return object == regional_test_root ? regional_test_root_bsp :
         object == regional_test_other_root ? regional_test_other_root_bsp : NONE;
 }
@@ -2005,6 +2007,27 @@ int main(int argc,char **argv)
               (!shared || objects[1].object.parent_object_index == units[2]) &&
               objects[0].object.parent_object_index == units[2],
               "transfer disturbed another client's input readiness or unseated the rider");
+        if (shared)
+        {
+            resolve_rider_partition=TRUE;
+            people[1].local_player_index=NONE;
+            host_resend.scene_refresh=FALSE;
+            regional_test_root_bsp=NONE;
+            CHECK(!network_coop_acknowledge_player_bsp(players[1],old)&&
+                  !runtime_network_coop_player_has_structure_bsp(players[1])&&!host_resend.scene_refresh,
+                  "vehicle partition gap accepted old input");
+            regional_test_root_bsp=destination;
+            people[1].dead_unit_index=people[1].unit_index;
+            people[1].unit_index=NONE;
+            CHECK(runtime_network_coop_player_authoritative_bsp(players[1])==destination,
+                  "attached corpse lost destination");
+            people[1].dead_unit_index=NONE;
+            CHECK(!network_coop_acknowledge_player_bsp(players[1],old)&&host_player_bsp_pending[1],
+                  "retired rider returned to source");
+            CHECK(network_coop_acknowledge_player_bsp(players[1],destination)&&host_resend.scene_refresh&&
+                  runtime_network_coop_player_has_structure_bsp(players[1])&&host_player_bsp_pending[0],
+                  "guest did not recover independently from driver");
+        }
         return 0;
     }
     if (!strcmp(name, "regional-source-ownership"))

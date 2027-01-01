@@ -251,7 +251,25 @@ static void check_independent_bsp_inputs(void)
  update_server_handle_distributed_input(second,18,6,&held,buttons,2);
  CHECK(!update_server_prediction_matches_structure_bsp(second,17)&&update_server_prediction_matches_structure_bsp(second,18),
        "rider did not resume at the new destination tick");
+ /* A live passenger can exist while the vehicle is reconnecting to
+  * the destination partition. Its previous corpse is no longer relevant. */
+ remote[1].unit_index=1;
+ remote[1].dead_unit_index=0;
+ host_owned_bsp[1]=NONE;
+ host_resend.scene_refresh=FALSE;
  update_server_handle_distributed_input(second,19,0,&held,buttons,2);
+ CHECK(network_coop_player_authoritative_bsp(second)==6&&!network_coop_player_has_structure_bsp(second)&&
+       !host_resend.scene_refresh&&!update_server_prediction_matches_structure_bsp(second,19),
+       "temporarily disconnected passenger accepted foreground controls");
+ host_owned_bsp[1]=7;
+ update_server_handle_distributed_input(second,20,6,&held,buttons,2);
+ CHECK(!network_coop_player_has_structure_bsp(second)&&network_coop_player_authoritative_bsp(second)==7,
+       "retained partition overrode live vehicle");
+ update_server_handle_distributed_input(second,21,7,&held,buttons,2);
+ CHECK(update_server_prediction_matches_structure_bsp(second,21)&&host_resend.scene_refresh&&
+       network_coop_player_has_structure_bsp(first),"reconnected passenger failed to resume independently");
+ remote[1].unit_index=remote[1].dead_unit_index=NONE;
+ update_server_handle_distributed_input(second,22,0,&held,buttons,2);
  update_server_add_player(DATUM_INDEX_NEW(1,3));
  CHECK(network_coop_player_authoritative_bsp(DATUM_INDEX_NEW(1,3))==bsp,"new owner inherited pending region");
  CHECK(network_coop_player_has_structure_bsp(first)&&bsp==0,"second client changed the foreground scene");
