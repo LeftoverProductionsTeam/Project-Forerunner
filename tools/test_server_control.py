@@ -1174,6 +1174,16 @@ int main(void) {
     serial[2]++;
     admit(&game);
     assert(matchmaking.machines[2].admitted);
+    /* A new connection can occupy the same machine before another roster poll. */
+    server_matchmaking_machine_gone(2);
+    server_matchmaking_machine_gone(2);
+    serial[2] = 0;
+    admit(&game);
+    assert(!matchmaking.machines[2].admitted);
+    assert(!countdown_ready(&game, START_WAIT_MILLISECONDS, &slots, &players));
+    serial[2] = 1;
+    admit(&game);
+    assert(matchmaking.machines[2].admitted);
     /* Same roster update: release the old machine before reclaiming its seat. */
     game.players[1].machine_index = 1;
     serial[1]++;
@@ -1228,6 +1238,13 @@ int main(void) {
     host.game.players[0].machine_index = 2;
     serial[2]++;
     live_state = SERVER_STATE_INGAME;
+    /* Ticket arrived before the new player. A stale player flag must not
+       turn the prior disconnect into a finish. */
+    rows[0].quit_out_of_game = 0;
+    server_matchmaking_update();
+    keep_result(TRUE, NULL);
+    assert(strstr(matchmaking.result, "\"kills\": 4, \"deaths\": 0, \"quit\": true"));
+    matchmaking.state = _state_playing;
     row_count = 2;
     rows[1].datum = 65538;
     rows[1].network_player_data.machine_index = 2;

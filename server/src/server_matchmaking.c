@@ -689,6 +689,20 @@ static void note_room(
 		error(_error_silent, "matchmaking: the game is full and reserved places are still open");
 }
 
+/* A connection index can be reused before the next roster sample. */
+void server_matchmaking_machine_gone(long machine)
+{
+	if (machine < 0 || machine >= MAXIMUM_MACHINES || !matchmaking.machines[machine].present)
+		return;
+	if (matchmaking.machines[machine].admitted)
+	{
+		if (matchmaking.state == _state_playing)
+			matchmaking.slots[matchmaking.machines[machine].slot].quit = TRUE;
+		matchmaking.changed = TRUE;
+	}
+	csmemset(&matchmaking.machines[machine], 0, sizeof(matchmaking.machines[machine]));
+}
+
 /* each machine of the game let in by its ticket, or dropped */
 static void admit(
 	struct network_game *game)
@@ -705,19 +719,7 @@ static void admit(
 	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
 	{
 		if (!counts[machine])
-		{
-			if (matchmaking.machines[machine].present)
-			{
-				/* (it left: in a game under way, its player quit) */
-				if (matchmaking.machines[machine].admitted)
-				{
-					if (matchmaking.state == _state_playing)
-						matchmaking.slots[matchmaking.machines[machine].slot].quit = TRUE;
-					matchmaking.changed = TRUE;
-				}
-				csmemset(&matchmaking.machines[machine], 0, sizeof(matchmaking.machines[machine]));
-			}
-		}
+			server_matchmaking_machine_gone(machine);
 	}
 	/* (machines without a ticket that push out reserved players get no
 	wait; while the game is full with reserved places open, a short one) */
@@ -1012,7 +1014,8 @@ static void keep_result(
 				slot = matchmaking.player_slots[index].slot - 1;
 				if (matchmaking.player_slots[index].admission != matchmaking.slots[slot].last_played)
 					continue;
-				quit = player->quit_out_of_game || matchmaking.slots[slot].quit;
+				quit = player->quit_out_of_game || matchmaking.slots[slot].quit ||
+					matchmaking.player_slots[index].admission != matchmaking.slots[slot].admission;
 				reserved = reserved_of_slot(slot);
 				if (reserved == NONE || listed[slot] || (pass == 0) == quit)
 					continue;

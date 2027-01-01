@@ -7,6 +7,7 @@
 struct network_game;
 boolean server_matchmaking_active(void);
 void server_matchmaking_update(void);
+void server_matchmaking_machine_gone(long machine_index);
 boolean server_matchmaking_pregame(struct network_game *game);
 long server_matchmaking_status_json(char *text, long size);
 boolean server_matchmaking_status_changed(void);
