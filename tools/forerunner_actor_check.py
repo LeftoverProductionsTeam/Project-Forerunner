@@ -24,6 +24,40 @@ class Snapshot:
     bsp: int = -1
     # Local campaign only. Full unit handle -> (team, encounter, squad).
     squads: dict = field(default_factory=dict)
+    # Host/local only. Never treat a steering waypoint as the script's goal.
+    orders: dict = field(default_factory=dict)
+    navigation: dict = field(default_factory=dict)
+
+
+def _point(fields, label):
+    start = fields.index(label) + 1
+    point = tuple(float(x) for x in fields[start:start + 3])
+    if len(point) != 3 or not all(map(math.isfinite, point)):
+        raise ValueError(f"invalid AI {label}")
+    return point
+
+
+def _order(fields):
+    if len(fields) != 20 or fields[2:12:2] != ["list", "command", "finished", "destination", "surface"] or (
+            fields[12] != "point" or fields[16] != "radius" or fields[18] != "explicit"):
+        raise ValueError("invalid AI order layout")
+    radius = float(fields[17])
+    if not math.isfinite(radius) or radius <= 0 or any(fields[i] not in ("0", "1") for i in (7, 9, 19)):
+        raise ValueError("invalid AI order radius or flags")
+    point = _point(fields, "point")
+    return dict(list_index=int(fields[3]), command=int(fields[5]), finished=fields[7] == "1",
+                surface=int(fields[11]), point=point if fields[9] == "1" else None,
+                radius=radius, explicit=fields[19] == "1")
+
+
+def _navigation(fields):
+    path = fields[fields.index("path") + 1].split("/")
+    if len(path) != 3 or path[0] not in ("0", "1"):
+        raise ValueError("invalid AI path")
+    state = {key: int(fields[fields.index(key) + 1])
+             for key in ("active", "dormant", "action", "moving", "destination", "arrived")}
+    return dict(state, path_valid=path[0] == "1", step=int(path[1]), steps=int(path[2]),
+                target=_point(fields, "target"), throttle=_point(fields, "throttle"))
 
 
 def parse_log(path, role, *, controls=False, through_tick=None):
@@ -70,17 +104,26 @@ def _read_snapshots(stream, path, role, controls, through_tick=None):
         actor = "network test: actor " in line
         summary = "network test: actors " in line
         control = controls and "network test: ai control " in line
-        if not actor and not summary and not control:
+        order = controls and "network test: ai order " in line
+        if not actor and not summary and not control and not order:
             continue
         try:
-            if control:
-                fields = line.split("network test: ai control ", 1)[1].split()
+            if control or order:
+                marker = "network test: ai order " if order else "network test: ai control "
+                fields = line.split(marker, 1)[1].split()
                 sample = pending.get(int(fields[0]))
                 if sample is None or not HANDLE.fullmatch(fields[1]):
                     raise ValueError("orphan campaign AI control")
                 unit = int(fields[1], 16)
                 if unit not in sample.actors or unit in sample.squads:
                     raise ValueError("missing or repeated campaign unit")
+                if order:
+                    if unit in sample.orders:
+                        raise ValueError("duplicate AI order")
+                    sample.orders[unit] = _order(fields)
+                    continue
+                if "path" in fields or unit in sample.orders:
+                    sample.navigation[unit] = _navigation(fields)
                 sample.squads[unit] = tuple(int(fields[fields.index(key) + 1])
                                              for key in ("actor_team", "encounter", "squad"))
                 continue
@@ -112,6 +155,8 @@ def _read_snapshots(stream, path, role, controls, through_tick=None):
                 if int(parts[2]) != len(snapshot.actors):
                     raise ValueError("snapshot count differs from actual records")
                 snapshot.cinematic, snapshot.bsp = parts[4] == "1", int(parts[6])
+                if snapshot.orders.keys() - snapshot.navigation.keys():
+                    raise ValueError("AI order without matching control")
                 del pending[tick]
                 complete = through_tick is not None and tick >= through_tick
                 yield snapshot

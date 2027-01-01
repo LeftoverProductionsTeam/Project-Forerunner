@@ -48,6 +48,34 @@ def compare_paths(paths, **options):
     return check.compare(check.parse_log(paths[0], "host"), check.parse_log(paths[1], "client"), **options)
 
 
+def test_patrol_order_and_navigation_are_distinct(tmp_path):
+    order = ("network test: ai order 30 80010002 list 1 command 3 finished 0 destination 1 "
+             "surface 5 point -3 7 0.1 radius 0.300 explicit 1")
+    control = ("network test: ai control 30 80010002 active 1 dormant 0 action 11 default 2 squad 0 "
+               "moving 0 destination 1 arrived 1 path 0/0/0 distance 4 target -3.75 3 0 driver -1 "
+               "throttle 0 0 0 facing 1 0 0 actor_team 1 body_team 1 encounter 0")
+    rows = records("local", moving=False).splitlines()
+    path = tmp_path / "route.log"
+
+    def capture(*lines):
+        path.write_text("\n".join(rows[:3] + list(lines) + rows[3:]), encoding="utf8")
+        return list(check.local_campaign_snapshots(path))
+
+    samples = capture(order, control)
+    unit = 0x80010002
+    snapshot = samples[1][1]
+    assert snapshot.orders[unit]["point"] == (-3, 7, .1)
+    assert snapshot.orders[unit]["command"] == 3
+    assert snapshot.navigation[unit]["target"] == (-3.75, 3, 0)
+    assert not snapshot.navigation[unit]["path_valid"] and snapshot.navigation[unit]["arrived"]
+    assert not samples[2][1].orders
+    assert not capture(control)[1][1].orders  # older runtimes did not emit orders
+    for bad in [(order,), (order, order, control), (order.replace("0.300", "nan"), control),
+                (order.replace("80010002", "80020002"), control), (order, control.replace("0/0/0", "1/0"))]:
+        with pytest.raises(ValueError):
+            capture(*bad)
+
+
 def test_local_campaign_rewind_keeps_squad_counts_separate(tmp_path):
     capture = records("local").splitlines()
     control = "network test: ai control 30 80010002 active 1 squad 2 actor_team 3 body_team 3 encounter 16"
