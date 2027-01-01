@@ -1317,6 +1317,64 @@ int main(void) {
     assert(strstr(matchmaking.result, "\"score\": 2, \"kills\": 9, \"deaths\": 0, \"quit\": true"));
     assert(!strstr(matchmaking.result, "\"score\": 1"));
     exercise_settlement();
+    /* A profile-bound connection must not keep a seat or publish
+       its live score after another verified identity replaces it. */
+    memset(&matchmaking, 0, sizeof(matchmaking));
+    memset(&game, 0, sizeof(game));
+    matchmaking.active = 1;
+    matchmaking.state = _state_playing;
+    strcpy(matchmaking.match.id, "account-change");
+    matchmaking.match.player_count = 1;
+    matchmaking.match.players[0].players = 1;
+    memset(matchmaking.match.players[0].account, 7, 16);
+    game.maximum_players = 8;
+    game.player_count = game.players[0].valid = 1;
+    game.players[0].machine_index = 1;
+    profile[1] = 1;
+    serial[1]++;
+    proof[1] = 7;
+    refused[1] = 0;
+    admit(&game);
+    assert(matchmaking.machines[1].admitted);
+    row_count = 1;
+    rows[0].quit_out_of_game = 0;
+    rows[0].network_player_data.machine_index = 1;
+    keep_player_slots();
+    assert(matchmaking.player_slots[1].slot == 1);
+    proof[1] = 0; /* transient lack of proof is not a different binding */
+    admit(&game);
+    assert(matchmaking.machines[1].admitted && !refused[1]);
+    proof[1] = 9;
+    admit(&game);
+    assert(refused[1] && !matchmaking.machines[1].admitted && reserved_places_open() == 1);
+    proof[1] = 7;
+    admit(&game);
+    assert(!matchmaking.machines[1].admitted);
+    keep_result(TRUE, NULL);
+    assert(!strstr(matchmaking.result, "\"score\":") && matchmaking.slots[0].quit);
+    /* The original owner may rejoin on a fresh connection. Do not
+       attribute the old datum to that admission. */
+    matchmaking.state = _state_playing;
+    game.players[0].machine_index = 2;
+    profile[2] = 1;
+    serial[2]++;
+    proof[2] = 7;
+    admit(&game);
+    assert(matchmaking.machines[2].admitted && !reserved_places_open());
+    rows[0].network_player_data.machine_index = 2;
+    keep_player_slots();
+    assert(!matchmaking.player_slots[1].slot);
+    rows[0].datum += 65536;
+    keep_player_slots();
+    assert(matchmaking.player_slots[1].slot == 1);
+    /* An unlinked reservation has no mandatory profile binding. */
+    server_matchmaking_machine_gone(2);
+    profile[2] = 0;
+    serial[2]++;
+    admit(&game);
+    proof[2] = 9;
+    admit(&game);
+    assert(matchmaking.machines[2].admitted);
     /* Full reservation feed: one split-screen machine, one departed
        machine and one absent. Results are per account, not per screen. */
     memset(&matchmaking, 0, sizeof(matchmaking));

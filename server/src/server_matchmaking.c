@@ -160,6 +160,7 @@ static struct
 		boolean present;
 		unsigned long seen_time;
 		boolean admitted;
+		boolean profile_bound;
 		unsigned int serial;
 		int slot;
 		int team;
@@ -723,8 +724,29 @@ static void admit(
 	 * A reconnect can take a lower machine index in the same update. */
 	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
 	{
+		unsigned char verified[16];
 		if (!counts[machine])
 			server_matchmaking_machine_gone(machine);
+		else if (matchmaking.machines[machine].admitted && matchmaking.machines[machine].profile_bound &&
+			delta_peer_game_machine_verified_account((int)machine, verified) &&
+			csmemcmp(verified, matchmaking.machines[machine].account, sizeof(verified)))
+		{
+			int slot = matchmaking.machines[machine].slot;
+			long index;
+			/* Positive account replacement, not a transient proof gap.
+			 * Do not report mutable scores from a shared player datum.
+			 * Keep the datum itself marked until a fresh player spawns. */
+			for (index = 0; index < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; index++)
+				if (matchmaking.player_slots[index].slot == slot + 1 &&
+					matchmaking.player_slots[index].admission == matchmaking.slots[slot].admission)
+					matchmaking.player_slots[index].slot = 0;
+			if (matchmaking.state == _state_playing)
+				matchmaking.slots[slot].quit = TRUE;
+			matchmaking.machines[machine].admitted = FALSE;
+			matchmaking.changed = TRUE;
+			drop_machine(machine, "verified account changed after admission", TRUE);
+			counts[machine] = 0; /* A synchronous drop may already have cleared this machine. */
+		}
 	}
 	/* (machines without a ticket that push out reserved players get no
 	wait; while the game is full with reserved places open, a short one) */
@@ -791,6 +813,7 @@ static void admit(
 				drop(machine, "more players than its ticket");
 				continue;
 			}
+			matchmaking.machines[machine].profile_bound = profile != 0;
 			if (profile)
 			{
 				/* (a profile's slot: only that account, verified, takes it) */
