@@ -5211,7 +5211,8 @@ int main(int argc,char **argv)
    unsigned long generation=run(0)->gear.record.generation;
    touch(0,0);
    CHECK(control_updates[0]==1&&run(0)->gear.record.generation==generation,"duplicate deployment changed authored state or gear");
-   CHECK(local_notices==before_notice+1&&strstr(local_notice_history[before_notice%4],"DEPLOYMENT ACTIVE"),
+   CHECK(local_notices==before_notice+1&&strstr(local_notice_history[before_notice%4],"DEPLOYMENT ACTIVE")&&
+         strstr(local_notice_history[before_notice%4],extraction_field_objective(run(0))),
     "duplicate deployment did not explain why the terminal was inactive");
   }
   device_groups[0].flags|=FLAG(_device_group_can_change_only_once_bit);touch(0,1);
@@ -5789,14 +5790,32 @@ int main(int argc,char **argv)
    CHECK(run(1)->phase==_extraction_deployed&&run(1)->gear.session_only&&
     !run(1)->gear.record.reserved_count&&file_count==1,"new connection inherited the earlier stash");
   }
- } else if(!strcmp(case_name,"authority")) {
+ } else if(!strcmp(case_name,"authority")||!strcmp(case_name,"authority-retry")) {
+  byte owner[GEAR_ID_BYTES];
   client=TRUE; connection=_game_connection_network_client; advance(1); CHECK(!extraction_owns_map() && !file_count,"client storage access");
   client=FALSE; connection=_game_connection_network_server; profile=FALSE; verified=FALSE;
   touch(0,0); touch(0,1); CHECK(!file_count,"unidentified player opened storage");
   CHECK(strstr(local_notice_history[(local_notices-1)%4],"saved player profile"),"local player did not get the profile requirement");
   CHECK(strstr(last_remote_notice,"Share My Profile"),"guest did not get the account requirement");
   verified=TRUE; touch(0,1); CHECK(run(1)->phase==_extraction_deployed,"verified owner refused");
-  remote_account[0]++; advance(1); CHECK(run(1)->phase==_extraction_lost,"changed identity retained run");
+  a=pickup(1,1);
+  remote_account[0]++;
+  if(!strcmp(case_name,"authority-retry")){
+   fail_write=TRUE;advance(1);
+   CHECK(run(1)->phase==_extraction_losing,"loss did not wait for storage");
+   fail_write=FALSE;advance(TICKS_PER_SECOND);
+  }else advance(1);
+  CHECK(run(1)->phase==_extraction_lost,"changed identity retained run");
+  touch(0,1);
+  CHECK(run(1)->phase==_extraction_lost,"replacement deployed with the former owner's weapon");
+  touch(2,1);touch(0,1);
+  CHECK(run(1)->phase==_extraction_lost&&weapon_try_and_get(a),"loadout terminal bypassed ownership or deleted gear");
+  unit_handles[1]+=0x10000;players[1].unit_index=unit_handles[1];
+  for(short slot=0;slot<4;slot++)units[1].unit.weapon_object_indices[slot]=NONE;
+  advance(1);touch(0,1);
+  gear_account_owner(remote_account,owner);
+  CHECK(run(1)->phase==_extraction_deployed&&!memcmp(run(1)->owner,owner,GEAR_ID_BYTES),
+        "new body could not deploy under the replacement account");
  } else if(!strcmp(case_name,"stash-discard")) {
   touch(0,0);pickup(0,1);pickup(0,2);escape(0);
   touch(0,1);pickup(1,1);escape(1);

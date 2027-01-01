@@ -1098,6 +1098,15 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 		extraction_block(run, blocked);
 		return FALSE;
 	}
+	/* A new account may use the same player slot while the previous
+	 * deployment's inventory is still attached to its living biped.
+	 * Check before opening the bank as well as before direct deployment. */
+	if (run->phase == _extraction_lost && run->unit != NONE &&
+		run->unit == player->unit_index && memcmp(run->owner, owner, GEAR_ID_BYTES))
+	{
+		extraction_tell(run, "ACCOUNT CHANGED | Respawn before using the stash or deploying.");
+		return FALSE;
+	}
 	/* Account changes can reuse the same player datum. Close the old
 	 * session before clearing its squad and operation, so a pending
 	 * escape keeps the original owner's receipt and retry context. */
@@ -4890,7 +4899,12 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 				return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), GEAR_LOADOUT_WEAPONS);
 			}
 			if (run->phase == _extraction_deployed || run->phase == _extraction_activating || run->phase == _extraction_ready)
-				extraction_tell(run, extraction_field_objective(run));
+			{
+				char status[128];
+				if (!extraction_call_owner_current(run, player)) return TRUE;
+				snprintf(status, sizeof(status), "DEPLOYMENT ACTIVE | %s", extraction_field_objective(run));
+				extraction_tell(run, status);
+			}
 		}
 		return TRUE;
 	}
@@ -5789,7 +5803,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		if (run->gear.opened && !run->gear.session_only &&
 			(extraction_resolve_owner(player, run->player, owner) || memcmp(owner, run->owner, GEAR_ID_BYTES)))
 		{
-			long lost_body = extraction.survival && run->phase == _extraction_losing ? run->unit : NONE;
+			long lost_body = run->phase == _extraction_losing ? run->unit : NONE;
 			extraction_detach_owner(run);
 			/* Closing the old profile must not turn a delayed loss into
 			 * a fresh spawn for the new account. */
