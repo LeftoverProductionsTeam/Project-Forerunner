@@ -135,6 +135,29 @@ int main(int argc, char **argv)
 		CHECK(server_lobby_map_lost(&network_server, &game), "previous CE identity leaked");
 		return 0;
 	}
+	CASE("fallback-full")
+	{
+		char before[SERVER_ROTATION_MAXIMUM_TEXT + 1], after[sizeof(before)];
+		long index;
+		struct server_entry const *entry;
+		for (index = 0; index < SERVER_ROTATION_MAXIMUM_ENTRIES; index++)
+		{
+			char text[32];
+			snprintf(text, sizeof(text), "arena%ld:slayer", index);
+			CHECK(server_rotation_parse_entry(text, strlen(text), &server.rotation.entries[index]), "parse");
+			strcpy(server.rotation.entries[index].rejected, "missing");
+			server.rotation.count++;
+		}
+		server_rotation_text(&server.rotation, before, sizeof(before));
+		fallback_enabled = TRUE;
+		entry = server_lobby_entry(&index);
+		CHECK(entry && !strcmp(entry->text, "bloodgulch:slayer"), "full rotation prevented fallback");
+		server_rotation_text(&server.rotation, after, sizeof(after));
+		CHECK(!strcmp(before, after), "runtime fallback modified configured entries");
+		CHECK(server_lobby_entry(&index) == entry && fallback_checks == 1, "fallback duplicated");
+		CHECK(!strcmp(server.rotation.entries[63].rejected, "missing"), "last rejection lost");
+		return 0;
+	}
 	CASE("fallback-after-refusal")
 	{
 		long index;

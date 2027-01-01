@@ -319,7 +319,7 @@ void server_status_rotation(
 
 	server_json_integer(json, "index", server_director_index());
 	server_json_array_begin(json, "entries");
-	for (index = 0; index < rotation->count; index++)
+	for (index = 0; index < server_rotation_configured_count(rotation); index++)
 		server_status_entry(json, NULL, &rotation->entries[index]);
 	server_json_array_end(json);
 	server_status_entry(json, "next", server_director_next());
@@ -413,7 +413,7 @@ void server_status_write(
 		struct server_rotation const *rotation = server_director_rotation();
 
 		server_json_integer(json, "index", server_director_index());
-		server_json_integer(json, "count", rotation->count);
+		server_json_integer(json, "count", server_rotation_configured_count(rotation));
 		server_status_entry(json, "next", server_director_next());
 	}
 	server_json_object_end(json);

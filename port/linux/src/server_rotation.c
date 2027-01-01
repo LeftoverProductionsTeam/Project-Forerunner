@@ -615,6 +615,11 @@ void server_rotation_parse(const char *text, struct server_rotation *rotation)
 	}
 }
 
+int server_rotation_configured_count(struct server_rotation const *rotation)
+{
+	return rotation->count - (rotation->has_fallback && rotation->count > 0);
+}
+
 int server_rotation_playable(struct server_rotation const *rotation)
 {
 	int count = 0, index;
@@ -626,12 +631,12 @@ int server_rotation_playable(struct server_rotation const *rotation)
 
 void server_rotation_text(struct server_rotation const *rotation, char *text, int size)
 {
-	int length = 0, index;
+	int length = 0, index, count = server_rotation_configured_count(rotation);
 
 	if (size <= 0)
 		return;
 	text[0] = 0;
-	for (index = 0; index < rotation->count && length < size; index++)
+	for (index = 0; index < count && length < size; index++)
 		length += snprintf(text + length, (size_t)(size - length), "%s%s", index ? ", " : "", rotation->entries[index].text);
 }
 

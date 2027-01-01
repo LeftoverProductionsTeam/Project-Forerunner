@@ -644,7 +644,7 @@ static boolean command_rotation(char const *line, long count, char **words)
 	long index;
 	long playing = server_director_index();
 
-	for (index = 0; index < rotation->count; index++)
+	for (index = 0; index < server_rotation_configured_count(rotation); index++)
 	{
 		struct server_entry const *entry = &rotation->entries[index];
 
@@ -653,7 +653,7 @@ static boolean command_rotation(char const *line, long count, char **words)
 		if (entry->rejected[0])
 			say("      )");
 	}
-	if (!rotation->count)
+	if (!server_rotation_configured_count(rotation))
 		say("the rotation is empty");
 	return TRUE;
 }
@@ -1858,7 +1858,7 @@ static boolean command_rotation_del(char const *line, long count, char **words)
 	long index;
 
 	rotation = *server_director_rotation();
-	if (count < 2 || !parse_integer(words[1], 0, rotation.count - 1, &index))
+	if (count < 2 || !parse_integer(words[1], 0, server_rotation_configured_count(&rotation) - 1, &index))
 	{
 		say("%s: give an entry's number (sv_rotation lists them)", words[0]);
 		return FALSE;

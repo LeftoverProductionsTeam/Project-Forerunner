@@ -309,7 +309,8 @@ struct server_rotation const *server_director_rotation(
 long server_director_index(
 	void)
 {
-	return server.current_set && !server.current_is_interposed ? server.current_index : NONE;
+	return server.current_set && !server.current_is_interposed &&
+		server.current_index < server_rotation_configured_count(&server.rotation) ? server.current_index : NONE;
 }
 
 struct server_entry const *server_director_current(
@@ -461,7 +462,8 @@ static boolean server_rotation_fallback(struct server_rotation *rotation)
 	struct server_entry *entry;
 	long index;
 
-	if (!config_boolean("server.rotation_fallback") || rotation->count >= SERVER_ROTATION_MAXIMUM_ENTRIES)
+	if (!config_boolean("server.rotation_fallback") || rotation->has_fallback ||
+		rotation->count > SERVER_ROTATION_MAXIMUM_ENTRIES)
 		return FALSE;
 	for (index = 0; index < rotation->count; index++)
 		if (!csstrcasecmp(rotation->entries[index].text, fallback))
@@ -473,6 +475,7 @@ static boolean server_rotation_fallback(struct server_rotation *rotation)
 	server_gametype_check_entry(entry);
 	server_entry_check_custom_edition(entry);
 	rotation->count++;
+	rotation->has_fallback = TRUE;
 	return !entry->rejected[0];
 }
 
@@ -1812,7 +1815,7 @@ static boolean server_map_vote(
 	{
 		char map_names[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_MAP_SIZE];
 		char gametypes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
-		long candidates[SERVER_ROTATION_MAXIMUM_ENTRIES];
+		long candidates[SERVER_ROTATION_MAXIMUM_ENTRIES + 1];
 		long candidate_count = 0;
 		long wanted = PIN(config_integer("server.map_vote_choices"), 2, NETWORK_MAP_VOTE_MAXIMUM_CHOICES);
 		long seconds = PIN(config_integer("server.map_vote_seconds"), 5, 120);

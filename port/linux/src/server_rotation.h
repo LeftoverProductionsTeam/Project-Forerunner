@@ -122,7 +122,9 @@ struct server_entry
 
 struct server_rotation
 {
-	struct server_entry entries[SERVER_ROTATION_MAXIMUM_ENTRIES];
+	/* The last slot is reserved for a runtime-only recovery match. */
+	struct server_entry entries[SERVER_ROTATION_MAXIMUM_ENTRIES + 1];
+	int has_fallback;
 	int count;
 	/* entries past SERVER_ROTATION_MAXIMUM_ENTRIES, or text past
 	SERVER_ROTATION_MAXIMUM_TEXT, left out */
@@ -138,6 +140,7 @@ short server_rotation_coop_difficulty(const struct server_entry *entry, const ch
 /* the rotation's text read: every entry, rejected ones too */
 void server_rotation_parse(const char *text, struct server_rotation *rotation);
 /* the number of entries that are not rejected */
+int server_rotation_configured_count(struct server_rotation const *rotation);
 int server_rotation_playable(struct server_rotation const *rotation);
 /* the rotation as one text, entries separated by ", " */
 void server_rotation_text(struct server_rotation const *rotation, char *text, int size);
