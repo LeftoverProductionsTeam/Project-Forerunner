@@ -199,7 +199,7 @@ The preview network layout and ballot tests reference two OpenCE snapshots. ches
 | Paired CE ammo digit spacing and light attachment lifetime | chestahh, GulchCE [d3bfb70f70](https://github.com/chestahh/GulchCE/commit/d3bfb70f70911411ebb249774a9a3410233f37a9) and [9ddd5e05](https://github.com/chestahh/GulchCE/commit/9ddd5e052dd4a5fb846bf35aab95563cdb94b865). [Modern Hard reference snapshot](https://github.com/chestahh/GulchCE/commit/20c6faaf9ba4af77f443f3233932b963e0914a4c) |
 | D-pad behavior reference and free-camera easing | thelinkin3000, SlipstreamCE [643b8ed9](https://github.com/thelinkin3000/SlipstreamCE/commit/643b8ed9a6ba30f88280d021268e226ed3d83887) and [reviewed snapshot](https://github.com/thelinkin3000/SlipstreamCE/commit/75dd78a44c53703d6423abe751e5708f024da2fe). Carlos Pérez wrote the [camera routine](https://github.com/thelinkin3000/SlipstreamCE/commit/d56ff6c807b3f3290274a065b679c9b74cd6de45). Forerunner independently preserves movement on unassigned directions. |
 
-**[ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce)** · GPL-3.0-or-later for these port contributions. See [license history](README.md#license) for inherited code.
+**[ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce)** · GPL-3.0-or-later for these port contributions. See [license history](UPSTREAM_README.md#license) for inherited code.
 
 | Integrated work | Original contributors and sources |
 | --- | --- |
@@ -393,12 +393,12 @@ The Guilty Spark team developed its editor, compilation and private Play workflo
 
 ## Art, tools and references
 
-- **Aerocatia** and **Jessie** supplied the credited Halo PC Restored HUD art. **ugoboom** tested high-resolution HUD compatibility. **fizzy** created Cyborg Interface Gothic, and **snapchipper** supplied controller button art. [HUD notice](port/assets/hud/NOTICE.md) · [Inherited detailed credits](README.md#credits)
+- **Aerocatia** and **Jessie** supplied the credited Halo PC Restored HUD art. **ugoboom** tested high-resolution HUD compatibility. **fizzy** created Cyborg Interface Gothic, and **snapchipper** supplied controller button art. [HUD notice](port/assets/hud/NOTICE.md) · [Inherited detailed credits](UPSTREAM_README.md#credits)
 - **FractumSeraph**, **MrBruh**, **ORION**, **saulob** and **pugzysixtyfour** are credited for the inherited icon, controller, HUD and cursor artwork as itemized in the original [art authors record](AUTHORS.md).
 - **CMT, MMAMONSTERRR-D92209 and Teh lag** are credited for the CMT Elite FP Arms evaluated in private Black Echo builds. The archive readme names MMAMONSTERRR-D92209 and credits Teh lag. Redistribution permission is unverified. [Original listing](https://www.halomaps.org/hce/detail.cfm?fid=5764) · [Private validation record](SPARK_INTEGRATION_CONTRACT.md#first-person-arms-for-authored-characters)
 - **Watanoge** extended Forge and Firefight in Halo Content Evolved, building on Mota's work. The reviewed source is a compatibility reference. [Halo Content Evolved revision](https://github.com/Watanoge/halo-content-evolved/tree/aff7a5d1b8ef592eea1106b64713e2a5d0a74569)
 - **SnowyMouse** and the **Invader and Chimera contributors** provided separate CE tools and format references used in development. **Project Guilty Spark contributors** provide map authoring, asset and mission handoffs, including Black Echo. [Invader](https://github.com/SnowyMouse/invader) · [Chimera](https://github.com/SnowyMouse/chimera) · [Guilty Spark](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark)
-- Our thanks also go to Halo's mod creators, tool authors, researchers, tutorial writers, testers, server operators and archivists. The [inherited credits](README.md#credits), original file notices and Git history retain the detailed contributor roster.
+- Our thanks also go to Halo's mod creators, tool authors, researchers, tutorial writers, testers, server operators and archivists. The [inherited credits](UPSTREAM_README.md#credits), original file notices and Git history retain the detailed contributor roster.
 
 Keep original author names, notices and source revisions with imported work. Attribute separately authored changes in their own commits. Review standalone fixes for upstream contribution through the original project's process when publication is authorized. Use [Third-party notices](THIRD_PARTY_NOTICES.md) for component terms and distribution permissions.
 
