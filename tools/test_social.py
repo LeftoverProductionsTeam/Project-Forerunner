@@ -115,6 +115,8 @@ def test_guide_party_actions_are_sent():
 def matchmaking_fixture():
     """Use the actual Guide actions against a deterministic browser and client."""
     source = (ROOT / "port/linux/game/guide.c").read_text()
+    browser = (ROOT / "port/linux/game/browser_screen.c").read_text()
+    resume = browser.split("\n\t\tfollow_download();\n", 1)[1].split("\n\t}", 1)[0]
 
     def section(first, last):
         start = source.index(first)
@@ -161,6 +163,21 @@ boolean browser_screen_match_downloading(const char *id, const char *invite) {
 }
 boolean network_game_client_match_reached(void) { return reached; }
 int p2p_join_failure(void) { return failed; }
+#define HALO_GUIDE 1
+enum { _offer_none, _offer_failed };
+static struct {
+    int offer, connecting, offer_cancel_pending;
+    const char *connecting_match, *connecting_invite;
+} browser_screen = { _offer_none, 1, 0, "game", "abc" };
+static int granted;
+static int browser_match_grant(const char *id, const char *invite, unsigned char *grant) {
+    assert(!strcmp(id,"game") && !strcmp(invite,"abc"));
+    grant[0] = 1;
+    return granted;
+}
+static void finish_download(void) {
+""" + resume + r"""
+}
 static void activate(short action) {
     struct party_item item = {_party_item_action, action};
     switch (item.index) {
@@ -216,7 +233,34 @@ int main(void) {
     reached = 0;
     failed = 1;
     downloading = 1;
-    now = SOCIAL_MATCH_JOIN_TIME + 1;
+    /* A map finishing just before timeout must leave time to connect.
+     * Neither a different assignment nor a changed invite buys more time. */
+    failed = 0;
+    now = SOCIAL_MATCH_JOIN_TIME - 1;
+    guide_match_resume("other","abc");
+    guide_match_resume("game","abd");
+    finish_download(); /* expired grant */
+    granted = 1;
+    browser_screen.offer_cancel_pending = 1;
+    finish_download();
+    browser_screen.offer_cancel_pending = 0;
+    browser_screen.offer = _offer_failed;
+    finish_download();
+    assert(hopper.since == 0);
+    browser_screen.offer = _offer_none;
+    finish_download();
+    downloading = 0;
+    now += SOCIAL_MATCH_JOIN_TIME - 1;
+    match_update();
+    assert(hopper.joining[0]);
+    now++;
+    expected = "failed";
+    match_update();
+    assert(!expected && !hopper.joining[0]);
+    match_update();
+    activate(_party_action_join_match);
+    failed = downloading = 1;
+    now += SOCIAL_MATCH_JOIN_TIME + 1;
     match_update();
     assert(hopper.joining[0]);
     downloading = 0;

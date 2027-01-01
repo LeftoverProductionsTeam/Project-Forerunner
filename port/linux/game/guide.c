@@ -2408,6 +2408,15 @@ static void next_playlist(void)
 	}
 }
 
+/* The connection timeout starts when the browser resumes, not at the
+ * last periodic download check. The service still owns ticket expiry. */
+void guide_match_resume(const char *id, const char *invite)
+{
+	if (hopper.joining[0] && !hopper.reached && !strcmp(hopper.joining, id) &&
+		!strcmp(hopper.invite, invite))
+		hopper.since = system_milliseconds();
+}
+
 static void match_update(void)
 {
 	struct browser_social_result result;

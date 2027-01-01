@@ -141,6 +141,7 @@ boolean controls_screen_active(void);
 #endif
 #ifdef HALO_GUIDE
 boolean guide_active(void);
+void guide_match_resume(const char *id, const char *invite);
 /* guide.c's: the Guide opened on SETTINGS' row of a key (STEAM ACCOUNT, its QR up) */
 void guide_open_setting(char const *key);
 /* ... and on its Workshop page (the store link there) */
@@ -3458,7 +3459,19 @@ void browser_screen_process(
 	if (browser_screen.offer == _offer_asking && browser_screen.offer_workshop)
 		follow_workshop_check();
 	if (browser_screen.offer == _offer_downloading)
+	{
 		follow_download();
+#if defined(HALO_GUIDE) && !defined(HALO_CONSOLE_NO_GUIDE)
+		if (browser_screen.offer == _offer_none && browser_screen.connecting &&
+			!browser_screen.offer_cancel_pending && browser_screen.connecting_match[0])
+		{
+			unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+			if (browser_match_grant(browser_screen.connecting_match, browser_screen.connecting_invite, grant))
+				guide_match_resume(browser_screen.connecting_match, browser_screen.connecting_invite);
+			memset(grant, 0, sizeof(grant));
+		}
+#endif
+	}
 	/* (a Workshop fetch with a reason the player can act on waits for their
 	choice: the Guide's page, or back) */
 	else if (browser_screen.offer == _offer_failed && browser_screen.rejoin_pending &&
