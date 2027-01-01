@@ -393,8 +393,12 @@ async function rotationRequest(page, call, method) {
   page.rotationRequest = null;
   const current = entries === (page.rotation && page.rotation.entries);
   if (current && result.ok) {
-    page.rotation = result.data;
-    page.dirty = false;
+    if (method === 'PUT' && result.data.saved === false) {
+      page.dirty = true; // Keep the submitted draft available for retry.
+    } else {
+      page.rotation = result.data;
+      page.dirty = false;
+    }
   } else if (current && method === 'PUT' && result.error.code === 'rejected') {
     page.rotation.entries = markRejected(entries, result.error.rejected || result.data.rejected);
   }
@@ -1091,7 +1095,9 @@ function startPage(root) {
   listen('rotation-save', 'click', async () => {
     const reply = await rotationRequest(page, call, 'PUT');
     if (!reply) return;
-    if (reply.result.ok) toast(reply.current ? 'The rotation is saved.' : 'Saved. Newer changes still need saving.');
+    if (reply.result.ok && reply.result.data.saved === false) {
+      toast('Rotation active until restart only. Check config.toml write access and save again.', true);
+    } else if (reply.result.ok) toast(reply.current ? 'The rotation is saved.' : 'Saved. Newer changes still need saving.');
     else toast(errorText(reply.result), true);
     if (reply.current) renderRotation();
   });

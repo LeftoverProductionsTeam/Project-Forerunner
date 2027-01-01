@@ -90,8 +90,9 @@ ended at once if one runs; once the lobby's start was sent, after the game
 it starts): TRUE and when in reason, else FALSE and why */
 boolean server_director_interpose(char const *text, char *reason, long reason_size);
 /* the rotation replaced (sv_rotation_set, PUT /api/rotation): FALSE with
-the rejected entries said, and nothing changed */
-boolean server_director_set_rotation(char const *text, boolean write, struct server_json *rejected);
+the rejected entries said, and nothing changed. On success saved reports
+whether the live change also reached config.toml. */
+boolean server_director_set_rotation(char const *text, int *saved, struct server_json *rejected);
 /* the rotation's next game is the entry at index (sv_rotation_begin) */
 boolean server_director_rotation_begin(long index);
 /* the settings read again (sv_reload, SIGHUP) */

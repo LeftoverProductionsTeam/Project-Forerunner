@@ -49,7 +49,7 @@ void server_status_rotation(struct server_json *json);
 short server_director_state(void);
 char const *server_status_state_name(short state);
 char *server_commands_run(char const *line, int role, int origin, unsigned char *succeeded);
-int server_director_set_rotation_text(char const *text, struct server_json *rejected);
+int server_director_set_rotation_text(char const *text, int *saved, struct server_json *rejected);
 int server_commands_set_setting_text(char const *name, char const *value, int role, char *reason, long reason_size,
 	int *code);
 int server_commands_ban_address_text(char const *ip, char const *hwid, char const *discord_id, char const *names,
@@ -3472,14 +3472,16 @@ static void ticket_api(struct server_ticket *ticket)
 		else
 		{
 			struct server_json rejected;
+			int saved;
 
 			server_json_begin(&rejected);
 			server_json_object_begin(&rejected, NULL);
-			if (server_director_set_rotation_text(text, &rejected))
+			if (server_director_set_rotation_text(text, &saved, &rejected))
 			{
 				server_log(_server_log_info, "server", "rotation set by %s: %s", ticket->by, text);
 				server_json_object_begin(&json, NULL);
 				server_json_boolean(&json, "ok", 1);
+				server_json_boolean(&json, "saved", saved);
 				server_status_rotation(&json);
 				server_json_object_end(&json);
 				ticket_answer(ticket, 200, &json);

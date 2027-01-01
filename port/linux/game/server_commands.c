@@ -1799,6 +1799,16 @@ static boolean command_end_game(char const *line, long count, char **words)
 	return TRUE;
 }
 
+static boolean apply_rotation(char const *text, struct server_json *rejected)
+{
+	int saved;
+	if (!server_director_set_rotation(text, &saved, rejected))
+		return FALSE;
+	if (!saved)
+		say("Rotation active until restart only. Check config.toml write access and retry.");
+	return TRUE;
+}
+
 static boolean command_rotation_set(char const *line, long count, char **words)
 {
 	struct server_json json;
@@ -1812,7 +1822,7 @@ static boolean command_rotation_set(char const *line, long count, char **words)
 	}
 	server_json_begin(&json);
 	server_json_object_begin(&json, NULL);
-	set = server_director_set_rotation(text, TRUE, &json);
+	set = apply_rotation(text, &json);
 	server_json_object_end(&json);
 	if (!set)
 		say("sv_rotation_set: not changed: %s", server_json_text(&json));
@@ -1850,7 +1860,7 @@ static boolean command_rotation_add(char const *line, long count, char **words)
 			SERVER_ROTATION_MAXIMUM_ENTRIES, SERVER_ROTATION_MAXIMUM_TEXT);
 		return FALSE;
 	}
-	set = server_director_set_rotation(text, TRUE, NULL);
+	set = apply_rotation(text, NULL);
 	if (!set)
 		say("%s: %s cannot be played%s%s", words[0], parsed.text, parsed.rejected[0] ? ": " : "", parsed.rejected);
 	return set;
@@ -1872,7 +1882,7 @@ static boolean command_rotation_del(char const *line, long count, char **words)
 		sizeof(rotation.entries[0]) * (size_t)(rotation.count - index - 1));
 	rotation.count--;
 	server_rotation_text(&rotation, text, sizeof(text));
-	if (!server_director_set_rotation(text, TRUE, NULL))
+	if (!apply_rotation(text, NULL))
 	{
 		say("%s: the rotation would have nothing playable", words[0]);
 		return FALSE;

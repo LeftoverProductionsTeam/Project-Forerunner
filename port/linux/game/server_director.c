@@ -928,7 +928,7 @@ static void server_adopt_rotation(
 
 boolean server_director_set_rotation(
 	char const *text,
-	boolean write,
+	int *saved,
 	struct server_json *rejected)
 {
 	static struct server_rotation rotation;
@@ -956,12 +956,12 @@ boolean server_director_set_rotation(
 	if (!playable)
 		return FALSE;
 	server_adopt_rotation(&rotation);
-	if (write)
 	{
 		char joined[SERVER_ROTATION_MAXIMUM_TEXT + 1];
 
 		server_rotation_text(&server.rotation, joined, sizeof(joined));
-		if (!config_write("server.rotation", joined))
+		*saved = config_write("server.rotation", joined);
+		if (!*saved)
 			server_log(_server_log_warning, "server", "config.toml cannot be written: the rotation holds for this run");
 	}
 	server_log(_server_log_info, "server", "the rotation now has %d entries", rotation.count);
@@ -971,9 +971,10 @@ boolean server_director_set_rotation(
 /* (the web's: server_http.c) */
 int server_director_set_rotation_text(
 	char const *text,
+	int *saved,
 	struct server_json *rejected)
 {
-	return server_director_set_rotation(text, TRUE, rejected);
+	return server_director_set_rotation(text, saved, rejected);
 }
 
 boolean server_director_rotation_begin(

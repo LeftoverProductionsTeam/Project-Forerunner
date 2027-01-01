@@ -149,6 +149,20 @@ test('pending rotation loads and saves never overwrite newer edits or mark a dif
   }
 });
 
+test('a live-only rotation keeps the draft until a successful retry', async () => {
+  const entries = [{ text: 'wizard:slayer+score=50' }];
+  const page = { rotation: { entries }, dirty: true };
+  const submit = (saved) => app.rotationRequest(page, async (method, path, body) => {
+    assert.deepStrictEqual(body.entries, [entries[0].text]);
+    return { ok: true, data: { saved, entries: entries.slice() } };
+  }, 'PUT');
+  await submit(false);
+  assert.strictEqual(page.dirty, true);
+  assert.strictEqual(page.rotation.entries, entries);
+  await submit(true);
+  assert.strictEqual(page.dirty, false);
+});
+
 test('rotation replies honor request order and report errors for the submitted draft', async () => {
   const entry = app.makeCoopEntry('custom_maps\\mission', '', '');
   const page = { rotation: null, dirty: false };
