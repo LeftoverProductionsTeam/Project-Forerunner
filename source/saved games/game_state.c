@@ -1199,7 +1199,16 @@ static void host_save_signature(char *signature, char const *ce_map)
 	memcpy(signature, "FRCOOP01", 8);
 	if (ce_map)
 	{
-		key = crc32(0, (byte const *)ce_map, strlen(ce_map));
+		/* Wire names are case-insensitive. A menu rescan may spell the
+		 * same cache differently from the previous host session. */
+		key = 0;
+		while (*ce_map)
+		{
+			byte c = (byte)*ce_map++;
+			if (c >= 'A' && c <= 'Z')
+				c += 'a' - 'A';
+			key = crc32(key, &c, 1);
+		}
 		memcpy(signature, "FCE", 3);
 		memcpy(signature + 3, &key, 4);
 	}

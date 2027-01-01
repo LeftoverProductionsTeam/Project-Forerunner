@@ -1557,6 +1557,7 @@ def test_windows_host_save_writer(tmp_path):
     state = (ROOT / "source/saved games/game_state.c").read_text()
     header = (ROOT / "source/saved games/game_state.h").read_text()
     writer = state[state.index("enum { HOST_HOME_BYTES"):state.index("boolean game_state_port_coop_load(")]
+    reader = function(state, "game_state_header_valid") + "\n" + function(state, "game_state_port_coop_load")
     src = r'''
 #include <windows.h>
 #include <assert.h>
@@ -1608,10 +1609,56 @@ static long coop_enemies_profile_write(void *out,long n,long tick){
     if(game_state_globals.header->difficulty!=3)return 0;
     memcpy(out,"SHIP",4);return 4;
 }
-''' + _host_rules_source() + writer + r'''
+static int stage,player_spawn_count=2,cache_checksum=17;
+static char const *scenario="custom_scenario";
+#define tag_get_name(i) scenario
+#define csstrcmp strcmp
+#define match_vassert(...) assert(0)
+static int cache_files_get_checksum(void){return cache_checksum;}
+static int game_difficulty_level_get(void){return 3;}
+static int network_coop_guidance_valid(void const *p){return !memcmp(p,"GOAL",4);}
+static void game_state_note_event(char const *e){assert(!stage);}
+static void game_state_call_before_load_procs(void){assert(!stage);stage=1;}
+/* Stand in for allocation-table validation and gameplay callbacks only.
+   File I/O, CRCs, scenario, roster and cache checks use the engine code. */
+static int game_state_image_accept(void *p,long n){
+    assert(stage==1&&n==GAME_STATE_SIZE);
+    memcpy(image,p,n);stage=2;return TRUE;
+}
+static void network_coop_restore_guidance(void const *p){
+    assert(stage==2&&network_coop_guidance_valid(p));stage=3;
+}
+static void coop_vehicles_saved_homes_load(void const *p,long n,void *base){
+    assert(stage==3&&n==4&&!memcmp(p,"HOME",4));stage=4;
+}
+static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
+    assert(tick==400&&n==(apply?4:8)&&!memcmp(p,"SHIP",4));
+    if(apply){assert(stage==4);stage=5;}
+    return 4;
+}
+static void game_state_call_after_load_procs(void){assert(stage==5);stage=6;}
+''' + _host_rules_source() + writer + reader + r'''
 int main(int argc,char **argv){
     char name[256];short difficulty;int lock=-1;
     assert(argc==2);
+    if(!strcmp(argv[1],"reopen")){
+        char const *wire="CUSTOM_MAPS\\Custom";
+        assert(game_state_port_coop_saved_game(name,&difficulty,wire));
+        assert(!strcmp(name,scenario)&&difficulty==3);
+        assert(!game_state_port_coop_load("custom_maps\\other"));
+        assert(!game_state_port_coop_load(NULL));
+        cache_checksum++;assert(!game_state_port_coop_load(wire));cache_checksum--;
+        player_spawn_count--;assert(!game_state_port_coop_load(wire));player_spawn_count++;
+        assert(!stage&&!image[GAME_STATE_SIZE-1]);
+        assert(game_state_port_coop_load(wire)&&stage==6);
+        assert(image[GAME_STATE_SIZE-1]==88&&!strcmp(game_state_globals.header->map_name,scenario));
+        stage=0;scenario="b30";
+        assert(game_state_port_coop_load(NULL)&&stage==6);
+        assert(image[GAME_STATE_SIZE-1]==31&&!strcmp(game_state_globals.header->map_name,scenario));
+        return 0;
+    }
+    game_state_globals.header->player_count=2;
+    game_state_globals.header->cache_file_checksum=17;
     strcpy(game_state_globals.header->map_name,"b30");
     game_state_globals.header->allocation_size_checksum=7;
     game_state_globals.header->difficulty=atoi(argv[1]);
@@ -1648,10 +1695,10 @@ int main(int argc,char **argv){
         posix_gear_unlock(lock);
     }else assert(host_write.written&&difficulty==atoi(argv[1]));
     strcpy(game_state_globals.header->map_name,"custom_scenario");
-    game_state_port_coop_store("GOAL","maps_ce\\custom.ce");
-    assert(game_state_port_coop_saved_game(name,&difficulty,"maps_ce\\custom.ce"));
+    game_state_port_coop_store("GOAL","custom_maps\\custom");
+    assert(game_state_port_coop_saved_game(name,&difficulty,"custom_maps\\custom"));
     assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
-    assert(!game_state_port_coop_saved_game(name,&difficulty,"maps_ce\\other.ce"));
+    assert(!game_state_port_coop_saved_game(name,&difficulty,"custom_maps\\other"));
     assert(game_state_port_coop_saved_game(name,&difficulty,NULL)&&!strcmp(name,"b30"));
     return 0;
 }
@@ -1681,6 +1728,8 @@ int main(int argc,char **argv){
         previous = digest
         del data
         assert not (tmp_path / "coop-host.bin.new").exists()
+        assert not (tmp_path / "coop-ce.bin.new").exists()
+    subprocess.run([str(exe), "reopen"], cwd=tmp_path, timeout=10, check=True)
 
 
 def test_offline_host_checkpoint_record(tmp_path):
@@ -1925,6 +1974,10 @@ struct network_game { struct { char name[16]; } map; short difficulty; };
 static struct network_game game={{"b30"},3};
 static struct { int saved_level, saved_difficulty, continuing; char saved_ce[16]; } map_list;
 static int map_coop_read_checkpoint(char *n,short *d,const char *ce){*d=1;return !strcmp(ce,"test.ce");}
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
 static int selected=3, disk_level=4, disk_difficulty=1, failed;
 static int hosting_cooperative(void){return TRUE;}
 static short main_get_difficulty(void){return selected;}
@@ -1958,6 +2011,7 @@ int main(void){
     assert(move(-1)&&!map_list.continuing&&game.difficulty==3);
     map_list.saved_level=NONE;strcpy(map_list.saved_ce,"test.ce");
     strcpy(game.map.name,"test.ce");
+    strcpy(game.map.name,"TEST.CE");
     assert(move(1)&&map_list.continuing&&map_coop_start_valid());
     strcpy(game.map.name,"other.ce");assert(!map_coop_start_valid());
     return 0;

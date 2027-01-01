@@ -7404,7 +7404,7 @@ static boolean map_coop_start_valid(void)
 		char name[256];
 		if (!game_cooperative(game) || game->difficulty != map_list.saved_difficulty ||
 			(map_list.saved_ce[0] ?
-				(strcmp(game->map.name, map_list.saved_ce) ||
+				(_stricmp(game->map.name, map_list.saved_ce) ||
 				 !map_coop_read_checkpoint(name, &difficulty, map_list.saved_ce)) :
 				(map_list.saved_level == NONE || main_get_solo_level_from_name(game->map.name) != map_list.saved_level ||
 				 map_coop_checkpoint(&difficulty) != map_list.saved_level)) ||
