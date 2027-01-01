@@ -2194,6 +2194,7 @@ enum {NONE=-1,TRUE=1,FALSE=0,_error_silent=2};
 static int coop_continue_requested,coop_allow_profile_save,coop_reading_profile;
 static long coop_continue_profile=NONE;
 static boolean coop_profile_claimed;
+static boolean coop_restore_failed;
 static char coop_profile_directory[256];
 static const char *directory="profile-a";
 static boolean player_ui_get_path_to_local_player_profile_directory(short slot,char *out){
@@ -2254,6 +2255,9 @@ int main(void){
     strcpy(game.map.name,"b30");network_coop_continue_request(TRUE);profile=4;network_coop_game_started();
     assert(errors==1&&!coop_allow_profile_save&&!loads);
     reading=0;START();assert(errors==2&&loads==1&&!coop_allow_profile_save&&!writes);
+    /* After a rejected image the fallback session can still advance.
+       An automatic restart must not silently unlock the saved slot. */
+    network_coop_game_started();assert(!coop_allow_profile_save&&loads==1&&!writes);
     reading=1;START();assert(loads==2&&restores==1&&writes==1&&coop_allow_profile_save);
     assert(coop_continue_profile==4&&!coop_continue_requested&&coop_profile_matches());
     directory="profile-b";assert(!coop_profile_matches());
@@ -2281,11 +2285,15 @@ int main(void){
     strcpy(game.map.name,"test@cex");START();assert(!coop_allow_profile_save&&loads==3);
     strcpy(game.map.name,"test@ce");START();
     assert(loads==4&&coop_allow_profile_save&&!strcmp(coop_ce_checkpoint,"test@ce"));
+    reading=0;START();assert(!coop_allow_profile_save&&loads==5);
+    strcpy(game.map.name,"next@ce");network_coop_game_started();
+    assert(!coop_allow_profile_save&&loads==5);
+    strcpy(game.map.name,"test@ce");reading=1;
     /* A missing directory at selection cannot hand credit or the next
        mission's checkpoint to whoever later occupies the profile slot. */
     directory=NULL;START();
     directory="profile-b";network_coop_game_started();
-    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0)&&loads==4);
+    assert(!coop_allow_profile_save&&!network_coop_profile_can_credit(0)&&loads==5);
     network_coop_continue_request(FALSE);network_coop_game_started();
     assert(coop_allow_profile_save&&network_coop_profile_can_credit(0));
     network_coop_continue_request(FALSE);directory=NULL;network_coop_game_started();

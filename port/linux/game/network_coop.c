@@ -2627,6 +2627,7 @@ static boolean coop_reading_profile;
 static long coop_continue_profile = NONE;
 /* An unavailable owner must not look like a new, unclaimed lobby. */
 static boolean coop_profile_claimed;
+static boolean coop_restore_failed;
 static char coop_profile_directory[256];
 static boolean coop_allow_profile_save;
 static char coop_ce_checkpoint[sizeof(((struct network_game *)0)->map.name)];
@@ -2702,6 +2703,7 @@ void network_coop_continue_request(boolean enable)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	coop_continue_requested = enable;
+	coop_restore_failed = FALSE;
 	coop_profile_claimed = enable;
 	coop_bind_profile(enable ? player_ui_get_active_player_profile_index(0) : NONE);
 	coop_allow_profile_save = FALSE;
@@ -2749,6 +2751,9 @@ void network_coop_game_started(void)
 		boolean loaded;
 		coop_reading_profile = coop_profile_matches();
 		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
+		/* A rejected disk image stays protected across restarts and
+		 * automatic mission changes until a new lobby selection. */
+		coop_restore_failed = coop_reading_profile && !loaded;
 		coop_reading_profile = FALSE;
 		if (!loaded)
 		{
@@ -2765,6 +2770,8 @@ void network_coop_game_started(void)
 	}
 	/* Automatic mission changes reuse the lobby. Only a new selection
 	 * or server teardown releases its owner, even after a failed handoff. */
+	if (coop_restore_failed)
+		return;
 	if (coop_profile_claimed)
 	{
 		if (!coop_profile_matches())
