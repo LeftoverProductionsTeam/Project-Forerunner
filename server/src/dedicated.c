@@ -77,6 +77,9 @@ played instead of HALO_DEDICATED's until HALO_DEDICATED is changed.
 #include "networking/network_server_manager.h"
 #include "mcc_ui_network.h" /* (an MCC map whose package check failed: mcc_ui_network_map_refused) */
 #include "dedicated.h"
+#ifdef HALO_SERVER
+#include "server_matchmaking.h"
+#endif
 #include "command_line.h"
 #include "server_admin.h"
 #include "server_conduct.h"
@@ -229,6 +232,7 @@ static struct
 	long postgame_seconds;
 	boolean skip_lobby;
 	boolean skip_lobby_now;
+	boolean hold_countdown;
 	/* the playlist's order shuffled each time it starts over (HALO_DEDICATED_PLAYLIST_SHUFFLE) */
 	boolean playlist_shuffle;
 	unsigned long shuffle_state;
@@ -764,6 +768,13 @@ static void initialize(
 	server up), and refetched hourly after this */
 	map_repo_game_refresh_wait(3000);
 	dedicated.active = dedicated.entry_count > 0;
+#ifdef HALO_SERVER
+	if (dedicated.active && server_matchmaking_active())
+	{
+		dedicated.public_game = FALSE;
+		dedicated.hold_countdown = TRUE;
+	}
+#endif
 }
 
 /* whether an entry's game type is played in teams */
@@ -1188,6 +1199,9 @@ void dedicated_server_update(
 	/* the commands that came in (the console's, the control API's), here on
 	the main thread */
 	server_commands_update();
+#ifdef HALO_SERVER
+	server_matchmaking_update();
+#endif
 
 	server = global_network_game_server_get();
 	if (!server)
@@ -1231,6 +1245,8 @@ void dedicated_server_update(
 				settings.set[SERVER_SETTING_PUBLIC])
 			{
 				dedicated.public_game = settings.values[SERVER_SETTING_PUBLIC] ? TRUE : FALSE;
+				if (server_matchmaking_active())
+					dedicated.public_game = FALSE;
 			}
 			error(_error_silent, "dedicated: the first-run setup is finished: hosting %s game",
 				dedicated.public_game ? "a public" : "an unlisted");
@@ -1318,7 +1334,9 @@ void dedicated_server_update(
 			/* the countdown, started once it may (enough players, teams): a
 			lobby's players start it, and the server has none of its own */
 			network_game_server_pause_countdown(server,
-				!game || game->player_count < dedicated.minimum_players);
+				dedicated.hold_countdown || !game || game->player_count < dedicated.minimum_players);
+			if (dedicated.hold_countdown)
+				return;
 			/* (after a carnage report, with the lobby skipped: the next game at
 			once if enough players stayed, else the lobby as always) */
 			if (dedicated.skip_lobby_now)
@@ -1531,6 +1549,39 @@ static void next_game_now(
 	if (state != DEDICATED_SERVER_STATE_POSTGAME)
 		dedicated.end_requested = TRUE;
 }
+
+#ifdef HALO_SERVER
+boolean dedicated_server_can_play(char const *map, char const *variant, char *reason, long size)
+{
+	struct game_variant resolved;
+	struct game_variant_options options;
+	char path[DEDICATED_MAP_SIZE];
+	if (!map[0] || !variant[0] || strlen(variant) >= DEDICATED_VARIANT_SIZE)
+	{
+		snprintf(reason, (size_t)size, "invalid map or game type");
+		return FALSE;
+	}
+	level_path(map, path);
+	return map_playable_here(path, reason, size) &&
+		server_gametype_resolve(variant, &resolved, &options, reason, size);
+}
+
+/* A pending sv_map is visible in status before the lobby has loaded it. */
+boolean dedicated_server_match_ready(char const *map, char const *variant)
+{
+	char path[DEDICATED_MAP_SIZE];
+	level_path(map, path);
+	return dedicated.entry_set && dedicated.chosen_playing && !dedicated.chosen_pending &&
+		!strcmp(path, dedicated.chosen_map) && !strcmp(variant, dedicated.chosen_variant);
+}
+
+void dedicated_server_hold_countdown(boolean hold)
+{
+	dedicated.hold_countdown = hold;
+	if (hold)
+		dedicated.skip_lobby_now = FALSE;
+}
+#endif
 
 void dedicated_server_play(
 	char const *map,

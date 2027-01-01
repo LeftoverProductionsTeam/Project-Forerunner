@@ -3939,6 +3939,21 @@ void p2p_new_invite_if_listed(void)
 	}
 }
 
+#ifdef HALO_SERVER
+/* Rotate only the private route. Never copy match invites to the clipboard. */
+void p2p_new_match_invite(void)
+{
+	pthread_mutex_lock(&p2p_lock);
+	if (p2p.has_token)
+	{
+		make_invite();
+		if (p2p.hosting)
+			p2p_signal_host(p2p.token);
+	}
+	pthread_mutex_unlock(&p2p_lock);
+}
+#endif
+
 void p2p_new_invite_for_password(const unsigned char *join_key)
 {
 	p2p.has_join_key = join_key != NULL;

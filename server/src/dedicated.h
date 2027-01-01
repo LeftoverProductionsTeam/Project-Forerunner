@@ -85,6 +85,11 @@ void dedicated_server_set_maximum_players(long maximum_players);
 void dedicated_server_set_minimum_players(long minimum_players);
 /* the lobby's game started after a short countdown, once it may run */
 void dedicated_server_start_soon(void);
+#ifdef HALO_SERVER
+boolean dedicated_server_can_play(char const *map, char const *variant, char *reason, long size);
+boolean dedicated_server_match_ready(char const *map, char const *variant);
+void dedicated_server_hold_countdown(boolean hold);
+#endif
 void dedicated_server_set_idle_limit(long idle_limit);
 void dedicated_server_set_name(char const *name);
 void dedicated_server_set_name_filter(boolean name_filter);

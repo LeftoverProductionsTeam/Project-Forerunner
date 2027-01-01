@@ -70,6 +70,7 @@ types only) */
 #include "server_conduct.h"
 #include "server_config.h"
 #include "server_moderation.h"
+#include "server_matchmaking.h"
 #include "server_names.h"
 #include "host_evidence.h"
 /* (the Steam link and Workshop downloads: plain types) */
@@ -3059,7 +3060,15 @@ static void link_status(
 		command_output_printf(&output, ", \"moderator_key_verified\": %s}",
 			server_moderation_machine_key(player->machine_index, key) ? "true" : "false");
 	}
-	command_output_printf(&output, "]}");
+	command_output_printf(&output, "]");
+	if (server_matchmaking_active())
+	{
+		static char match[12 * 1024];
+		if (!server_matchmaking_status_json(match, sizeof(match)))
+			return;
+		command_output_printf(&output, ", %s", match);
+	}
+	command_output_printf(&output, "}");
 	if (!output.truncated)
 		server_link_set_status(text);
 	(void)game;
@@ -3337,7 +3346,7 @@ void server_commands_update(
 			server_link_finish_command(id, ok ? 1 : 0, server_command_output);
 		}
 		/* the server's state, for the site, every few seconds */
-		if (system_milliseconds() - server_commands_globals.link_status_time >= 5000 ||
+		if (server_matchmaking_status_changed() || system_milliseconds() - server_commands_globals.link_status_time >= 5000 ||
 			!server_commands_globals.link_status_time)
 		{
 			server_commands_globals.link_status_time = system_milliseconds();

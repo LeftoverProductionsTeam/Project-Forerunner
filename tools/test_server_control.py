@@ -864,3 +864,130 @@ def test_session_password_checks_are_limited(harness):
     refused = http(harness, "POST", "/v1/account/totp/disable", moderator,
                    {"password": "orange team forever", "code": "123456"})
     assert refused.status == 429 and b"wrong passwords" in refused.body, refused.body
+
+
+def match_admission_fixture():
+    """Exercise the native director with synthetic network seats and verified identities."""
+    director = (ROOT / "server/src/server_matchmaking.c").read_text()
+    rules = (ROOT / "server/platform/control_link_protocol.c").read_text()
+    return r"""
+#include <assert.h>
+#include <string.h>
+#include <time.h>
+#include "server_link.h"
+#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 8
+#define HALO_PORT_MAXIMUM_NETWORK_MACHINES 8
+#define TRUE 1
+#define FALSE 0
+#define boolean int
+#define csmemset memset
+#define csmemcmp memcmp
+#define csmemcpy memcpy
+#define error(...) ((void)0)
+struct network_player { int machine_index, valid, team_index; };
+struct network_game {
+    int player_count, maximum_players;
+    struct network_player players[8];
+    struct { struct { int teams; } universal_variant; } variant;
+};
+#define network_player_is_valid(p) ((p)->valid)
+static unsigned int clock_ms, serial[8];
+static int profile[8], proof[8], refused[8];
+static unsigned long system_milliseconds(void) { return clock_ms; }
+static int refused_before(int machine) { return refused[machine]; }
+static int drop_machine(int machine, const char *why, int remember) {
+    (void)why; (void)remember;
+    refused[machine]++;
+    return 1;
+}
+static int drop(int machine, const char *why) { return drop_machine(machine,why,0); }
+static int delta_peer_game_machine_match_ticket(int i, unsigned char *ticket, unsigned int *seen) {
+    *seen = serial[i]; *ticket = i; return !!*seen;
+}
+static int delta_peer_game_machine_verified_account(int i, unsigned char *account) {
+    memset(account, proof[i], 16);
+    return proof[i] != 0;
+}
+int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsigned char *account,
+        int *slot, int *team, int *players, int *linked, const char **why) {
+    (void)now; (void)why;
+    memset(account, 7, 16);
+    *slot = 0; *team = 1; *players = 1; *linked = profile[*ticket];
+    return 0;
+}
+""" + rules[rules.index("int control_link_match_ticket_wait("):rules.index("int control_link_match_grows(")] + \
+        director[director.index("enum\n{"):director.index("static void initialize(")] + \
+        director[director.index("static void machine_players("):director.index("static void keep_player_slots(")] + \
+        director[director.index("boolean server_matchmaking_pregame("):director.index("long server_matchmaking_status_json(")].replace(
+            "server_matchmaking_active()", "matchmaking.active") + r"""
+int main(void) {
+    struct network_game game = {0};
+    game.maximum_players = 8;
+    game.player_count = 1;
+    game.players[0].valid = 1;
+    game.players[0].machine_index = 1;
+    game.variant.universal_variant.teams = 1;
+    matchmaking.active = 1;
+    matchmaking.state = _state_waiting;
+    matchmaking.match.player_count = 1;
+    matchmaking.match.players[0].players = 1;
+    clock_ms = 1;
+    admit(&game);
+    assert(!refused[1] && !matchmaking.machines[1].admitted);
+    clock_ms += CONTROL_LINK_MATCH_TICKET_WAIT;
+    admit(&game);
+    assert(refused[1]);
+    game.players[0].valid = 0;
+    admit(&game);
+    game.players[0].valid = 1;
+    refused[1] = 0;
+    profile[1] = serial[1] = 1;
+    admit(&game);
+    assert(matchmaking.machines[1].pending && !matchmaking.machines[1].admitted);
+    clock_ms += CONTROL_LINK_MATCH_IDENTITY_WAIT;
+    serial[1]++;
+    admit(&game);
+    assert(refused[1]);
+    game.players[0].valid = 0;
+    admit(&game);
+    game.players[0].valid = 1;
+    proof[1] = 3;
+    refused[1] = 0;
+    admit(&game);
+    assert(refused[1] && !matchmaking.machines[1].admitted);
+    game.players[0].valid = 0;
+    admit(&game);
+    game.players[0].valid = 1;
+    proof[1] = 7;
+    admit(&game);
+    assert(matchmaking.machines[1].admitted && server_matchmaking_pregame(&game));
+    assert(game.players[0].team_index == 1 && !server_matchmaking_pregame(&game));
+    game.players[1].valid = 1;
+    game.players[1].machine_index = 2;
+    serial[2] = 1;
+    admit(&game);
+    assert(refused[2] && !matchmaking.machines[2].admitted);
+    game.players[0].valid = 0;
+    admit(&game);
+    serial[2]++;
+    admit(&game);
+    assert(matchmaking.machines[2].admitted);
+    game.players[0].valid = 1;
+    game.players[0].machine_index = 2;
+    refused[2] = 0;
+    admit(&game);
+    assert(refused[2]);
+    return 0;
+}
+"""
+
+
+def test_native_match_admission(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "admit.c"
+    source.write_text(match_admission_fixture(), encoding="utf-8")
+    binary = tmp_path / "admit"
+    subprocess.run([cc, "-std=c11", "-I", str(ROOT / "server/src"), str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True, timeout=15)
