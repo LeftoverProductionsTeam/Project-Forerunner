@@ -3017,7 +3017,7 @@ a moderator key; never an address or a hardware id */
 static void link_status(
 	void)
 {
-	static char text[16 * 1024];
+	static char text[SERVER_LINK_STATUS_SIZE];
 	static struct server_player players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 	struct command_output output;
 	struct network_game_server *server = global_network_game_server_get();
@@ -3049,15 +3049,15 @@ static void link_status(
 		char const *team = !teams ? NULL : player->team_index == 0 ? "red" : player->team_index == 1 ? "blue" : NULL;
 		unsigned char key[32];
 
-		command_output_printf(&output, "%s{\"number\": %ld, \"name\": ", index ? ", " : "", player->number);
+		command_output_printf(&output, "%s{\"number\":%ld,\"name\":", index ? "," : "", player->number);
 		command_output_json_string(&output, player->name);
-		command_output_printf(&output, ", \"team\": %s%s%s, \"score\": ", team ? "\"" : "", team ? team : "null",
+		command_output_printf(&output, ",\"team\":%s%s%s,\"score\":", team ? "\"" : "", team ? team : "null",
 			team ? "\"" : "");
 		if (player->scored)
 			command_output_printf(&output, "%ld", player->score);
 		else
 			command_output_printf(&output, "null");
-		command_output_printf(&output, ", \"moderator_key_verified\": %s}",
+		command_output_printf(&output, ",\"moderator_key_verified\":%s}",
 			server_moderation_machine_key(player->machine_index, key) ? "true" : "false");
 	}
 	command_output_printf(&output, "]");

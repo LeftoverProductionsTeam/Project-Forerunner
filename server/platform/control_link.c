@@ -69,7 +69,7 @@ enum
 	STATUS_SECONDS = 3,
 	/* the poll's room: an answer, and the status sent */
 	ANSWER_SIZE = 512 * 1024,
-	STATUS_SIZE = 24 * 1024,
+	STATUS_SIZE = SERVER_LINK_STATUS_SIZE,
 	/* the commands waiting for the main thread, and the results waiting to
 	be sent, at most */
 	MAXIMUM_PENDING = 16,

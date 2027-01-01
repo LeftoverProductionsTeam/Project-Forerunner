@@ -877,8 +877,8 @@ def match_admission_fixture():
 #include <stdio.h>
 #include "../platform/control_link_protocol.h"
 #include "server_link.h"
-#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 8
-#define HALO_PORT_MAXIMUM_NETWORK_MACHINES 8
+#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 128
+#define HALO_PORT_MAXIMUM_NETWORK_MACHINES 128
 #define TRUE 1
 #define FALSE 0
 #define boolean int
@@ -889,12 +889,12 @@ def match_admission_fixture():
 struct network_player { int machine_index, valid, team_index; };
 struct network_game {
     int player_count, maximum_players, minimum_players;
-    struct network_player players[8];
+    struct network_player players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
     struct { struct { int teams; } universal_variant; } variant;
 };
 #define network_player_is_valid(p) ((p)->valid)
-static unsigned int clock_ms, serial[8];
-static int profile[8], proof[8], refused[8];
+static unsigned int clock_ms, serial[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+static int profile[HALO_PORT_MAXIMUM_NETWORK_MACHINES], proof[HALO_PORT_MAXIMUM_NETWORK_MACHINES], refused[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static unsigned long system_milliseconds(void) { return clock_ms; }
 static int refused_before(int machine) { return refused[machine]; }
 static int drop_machine(int machine, const char *why, int remember) {
@@ -936,7 +936,7 @@ struct player_datum {
     struct { int kills[1], deaths; } statistics;
 };
 struct data_iterator { int index, datum_index; };
-static struct player_datum rows[2], *player_data = rows;
+static struct player_datum rows[HALO_PORT_MAXIMUM_NETWORK_PLAYERS], *player_data = rows;
 static int row_count, live_state;
 #define data_iterator_new(it,data) ((it)->index = 0)
 static struct player_datum *data_iterator_next(struct data_iterator *it) {
@@ -1269,9 +1269,103 @@ int main(void) {
     assert(strstr(matchmaking.result, "\"score\": 2, \"kills\": 9, \"deaths\": 0, \"quit\": true"));
     assert(!strstr(matchmaking.result, "\"score\": 1"));
     exercise_settlement();
+    /* Full reservation feed: one split-screen machine, one departed
+       machine and one absent. Results are per account, not per screen. */
+    memset(&matchmaking, 0, sizeof(matchmaking));
+    memset(rows, 0, sizeof(rows));
+    matchmaking.active = matchmaking.waited = 1;
+    matchmaking.state = _state_playing;
+    matchmaking.match.player_count = SERVER_LINK_MATCH_PLAYERS;
+    strcpy(matchmaking.match.id, "full");
+    row_count = SERVER_LINK_MATCH_PLAYERS;
+    for (int i = 0; i < row_count; ++i) {
+        matchmaking.match.players[i].slot = i;
+        matchmaking.match.players[i].team = -1;
+        matchmaking.match.players[i].players = i ? 1 : 2;
+        memset(matchmaking.match.players[i].account, i+1, 16);
+        if (i < row_count-1) {
+            assert(admit_machine(i, matchmaking.match.players[i].account, i, -1, i ? 1 : 2));
+            matchmaking.machines[i].present = 1;
+        }
+        rows[i].datum = 65536 + i;
+        rows[i].network_player_data.machine_index = i == row_count-1 ? 0 : i;
+        rows[i].statistics.kills[0] = i + 1;
+    }
+    keep_player_slots();
+    server_matchmaking_machine_gone(1);
+    keep_result(TRUE, NULL);
+    char full[12 * 1024];
+    assert(server_matchmaking_status_json(full, sizeof(full)));
+    printf("{%s}\n", full);
     return 0;
 }
 """
+
+
+def link_status_fixture():
+    """Exercise the native status writer with the PC roster limit, without a service."""
+    commands = (ROOT / "server/src/server_commands.c").read_text()
+    start = commands.index("static void link_status(\n\tvoid)\n{")
+    return r"""
+#include "command_line.h"
+#include "server_link.h"
+#include <stdio.h>
+#include <string.h>
+#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 128
+#define NETWORK_GAME_SERVER_NAME_TEXT_SIZE 16
+#define NUMBEROF(x) (sizeof(x)/sizeof((x)[0]))
+#define TRUE 1
+#define boolean int
+struct dedicated_status {
+    char name[64], map[64], variant[64], playlist[64];
+    long state, maximum_players;
+    unsigned long uptime_seconds;
+};
+#define dedicated_server_get_status(s) (*(s)=(struct dedicated_status){"Dedicated","wizard","slayer","ffa",1,128,12345})
+#define global_network_game_server_get() NULL
+#define network_game_server_get_game(s) NULL
+#define game_has_teams(g) 1
+#define updater_version() "test"
+#define state_name(s,b) "in_game"
+#define map_display_name(m) (m)
+#define host_rules_joins_locked() 0
+#define host_rules_host_late_join_hold() 0
+#define server_moderation_machine_key(i,k) ((void)(k),0)
+#define server_matchmaking_active() 0
+#define server_matchmaking_status_json(m,n) 0
+void server_link_set_status(const char *json) { puts(json); }
+""" + commands[commands.index("struct server_player\n{"):commands.index("/* ---------- prototypes */")] + r"""
+static long get_players(struct server_player *players, long count) {
+    for (long i=0; i<count; ++i) {
+        players[i].number=i+1;
+        players[i].team_index=1;
+        players[i].scored=1;
+        players[i].score=-2147483647L;
+        memset(players[i].name, '"', sizeof(players[i].name)-1);
+    }
+    return count;
+}
+""" + commands[start:commands.index("\n}\n", start)+3] + """
+int main(void) { link_status(); return 0; }
+"""
+
+
+def test_full_server_link_status(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "status.c"
+    source.write_text(link_status_fixture(), encoding="utf-8")
+    binary = tmp_path / "status"
+    src = ROOT / "server/src"
+    subprocess.run([cc, "-std=c11", "-I", str(src), str(source), str(src / "command_line.c"),
+                    "-o", str(binary)], check=True)
+    result = subprocess.check_output([str(binary)], timeout=15)
+    assert result, "full status silently discarded"
+    status = json.loads(result)
+    assert len(status["players"]) == status["player_count"] == 128
+    assert status["players"][-1] == {"number": 128, "name": '"' * 15, "team": "blue",
+                                     "score": -2147483647, "moderator_key_verified": False}
 
 
 def test_native_match_admission(tmp_path):
@@ -1282,4 +1376,10 @@ def test_native_match_admission(tmp_path):
     source.write_text(match_admission_fixture(), encoding="utf-8")
     binary = tmp_path / "admit"
     subprocess.run([cc, "-std=c11", "-I", str(ROOT / "server/src"), str(source), "-o", str(binary)], check=True)
-    subprocess.run([str(binary)], check=True, timeout=15)
+    status = json.loads(subprocess.check_output([str(binary)], timeout=15))
+    players = status["match"]["result"]["players"]
+    by_slot = {row["slot"]: row for row in players}
+    assert len(players) == len(by_slot) == 16
+    assert by_slot[0]["kills"] == 1
+    assert by_slot[1]["quit"] and by_slot[1]["kills"] == 2
+    assert not by_slot[15]["arrived"] and by_slot[15]["no_show"]

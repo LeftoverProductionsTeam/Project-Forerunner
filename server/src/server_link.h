@@ -37,6 +37,7 @@ int server_link_linked(void);
 
 /* (the main thread's, now and then) the server's state for the site: a JSON
 object */
+enum { SERVER_LINK_STATUS_SIZE = 24 * 1024 };
 void server_link_set_status(const char *json);
 
 /* the server's badge (docs/server-badges.md): server_badge.cert in the data
