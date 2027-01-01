@@ -1,10 +1,10 @@
 # PROJECT FORERUNNER
 
-I've been modding Halo 1 since the MacGamingMods days, and I've always had this OCD obsession with trying to combine everything Halo into one place. I did it with my old Halo modding packs back in the day, I'm doing it with Guilty Spark now, and Forerunner is the engine side of that same idea.
+**A community-built Halo: Combat Evolved runtime for PC.** Play classic maps, build custom encounters in Guilty Spark, or try optional rendering and VR features.
 
-**I want one Halo 1 engine that brings together the best work from across the community.** Keep classic Halo running great on older hardware, add the newer stuff, support the maps and mods we've built over the years, and see how far we can push the game.
+**Windows playtest in development.** You'll need your own Halo game files. The downloads in the original upstream documentation belong to those projects.
 
-**I'm still working on this.** There's a lot happening in the code, but Forerunner isn't ready for a full release. Most of the newer features have been tested on Windows so far, and I've still got plenty more to do. You'll need your own Halo game files.
+[Play on Windows](#playing-the-windows-build) | [Tested features](#tested-features) | [Work in progress](#in-development) | [Build from source](#building-from-source) | [Credits](#the-community-this-builds-on)
 
 ## Playing the Windows build
 
@@ -20,7 +20,7 @@ Use your own game data. Keep each map with the matching version of its resource 
 
 Working from a checkout? See [Building from source](#building-from-source). The download links in the [upstream documentation](#original-upstream-readme-and-documentation) are for other projects.
 
-## What's working so far
+## Tested features
 
 These results span several development builds. Two clients on one PC verify local multiplayer behavior. Public matchmaking and large online sessions still need separate testing.
 
@@ -38,20 +38,22 @@ These results span several development builds. Two clients on one PC verify loca
 | **HaloScript, AI and engine fixes** | We're improving scripting, AI, physics and performance while keeping credit with the Chupathingy and other upstream developers whose fixes we use. |
 | **Guilty Spark integration** | [Guilty Spark](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark) can exchange Forge layouts and native map work with Forerunner. Existing workflows use native capability discovery and exact build validation. On a private build, Spark launched two Blood Gulch players, changed the score limit from 50 to 60 and restarted both clients with the new rules. Live editing coverage is still partial. |
 
-The managed Windows **Latest** playtest contains the released MegaWorld ground
-preview. In a separate full-world LAN trial, the UNSC host completed a field call,
-returned to base and banked gear. A separate compact candidate passed both ways
-on foot at the repaired Ice Fields and Carousel seams. Covenant banking and
-compact vehicle travel remain open. Both candidates are private playtests.
+**MegaWorld** is a ground preview in the managed Windows playtest. In a private LAN trial, the UNSC host completed a field call, returned to base and banked gear. In a separate test, players crossed the Ice Fields and Carousel connections on foot in both directions. Covenant banking and vehicle crossings on the compact map still need verification.
 
 If you want to dig into the details, check the [development notes](FORERUNNER_MASTER_LEDGER.md), [test results](TEST_EVIDENCE.md), [Spark integration notes](SPARK_INTEGRATION_CONTRACT.md) and [compatibility matrix](COMPATIBILITY_MATRIX.md).
 
 ### In development
 
-- **Matchmaking.** The Guide and dedicated server are being connected to Chupathingy’s matchmaking work. Local tests cover reserved seats and countdowns. A live service match is still pending.
+These changes and experiments may be ahead of the installed Windows playtest.
+
+- **Matchmaking.** Local tests cover reserved seats and countdowns. The Guide now keeps a reservation alive during an active map download and checks the original invite again before joining. A match through the live service still needs verification.
+- **Campaign co-op.** The network code rejects stale end-of-round transitions and incomplete round identifiers. A full campaign playthrough with reconnects remains open.
+- **Traced materials.** The optional [OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix) renderer now combines Custom Edition specular color with roughness filtering to reduce shimmer on distant surfaces. The shader stages passed validation. The visual comparison is pending.
 - **Project Ark.** Halo 2, Halo 3 and ODST use a separate experimental runtime. Finding MCC maps alone does not make them playable. The current managed playtest lacks the Ark executable.
 
 ## Where I'm taking it
+
+I've been modding Halo 1 since the MacGamingMods days. I used to bring my favorite mods together in map packs. Now I'm working on both sides of that idea. Guilty Spark is where you build, and Forerunner is where you play.
 
 - **Keep classic Halo alive.** I want it to run great on older PCs with the original gameplay and maps intact. Better graphics shouldn't mean leaving old hardware behind.
 - **Bring the forks together.** Keep improving multiplayer compatibility with Chupathingy, OpenCE and other Halo engines. There are differences in their networking and game features, and I'm working through those.
@@ -71,6 +73,7 @@ A lot of people deserve credit for making Halo 1 what it is today. Forerunner wo
 - **[Milenko and the ChupathingyCE team](https://github.com/ChupathingyCE/chupathingyce)** — Delta, the classic rendering and port work, original Forge and the HMV layout format. We have reused their Forge implementation and preserved original authorship, including **BirchWood** for upstream HaloScript and physics fixes.
 - **[Open Community Edition](https://github.com/OpenCommunityEdition/OpenCE)** and its contributors — engine, networking, co-op, map support and much of the shared foundation.
 - **[OpenH1 / GOAT H1](https://github.com/OpenH1/goath1)** and contributors including **goatbutt, startupfoundry and pastudan** — graphics, input and VR work I'm learning from and adapting where it fits.
+- **The OpenRemix contributors** for the optional Vulkan renderer and **Paul Hontz** for the [GoatH1 roughness filtering work](https://github.com/OpenH1/goath1/commit/46132fec037061a2757b3c58b2182e9dac7a) adapted for Forerunner's traced materials.
 - **[Mota / OpenCE-Forge](https://github.com/SutlabSol/OpenCE-Forge)**, **[OpenCE-Faber](https://github.com/SutlabSol/OpenCE-Faber)** and **[Watanoge's Halo Content Evolved](https://github.com/Watanoge/halo-content-evolved)** — multiplayer Forge, Firefight and other creator-system foundations and references.
 - **[GulchCE](https://github.com/chestahh/GulchCE)**, **[Invader](https://github.com/SnowyMouse/invader)**, **[Chimera](https://github.com/SnowyMouse/chimera)** and the modders, artists, testers and tool authors who kept Halo moving forward.
 
@@ -101,6 +104,9 @@ The source uses [AGPL-3.0](LICENSE), with additional [third-party notices](THIRD
 ## Original upstream README and documentation
 
 **I'm keeping FractumSeraph's original README below, with its links and credits.** Those downloads and services belong to the original project, not Forerunner. Everything above is about what we're building here.
+
+<details>
+<summary>Expand the original upstream guides, downloads and acknowledgments</summary>
 
 # Halo in the browser and on every platform (FractumSeraph's fork)
 
@@ -1445,8 +1451,6 @@ with their authors credited in each commit.
 - Sabriel, roundzabout and Mega: Grifball playtesting and the bugs and
   tweaks it turned up.
 
-</details>
-
 ## Where it came from
 
 Chupathingy is a port of the Halo: Combat Evolved decompilation ([punpckhdq/halo](https://github.com/punpckhdq/halo) and [bnunu/halo-1](https://github.com/bnunu/halo-1)). It began as a fork of OpenCE, an earlier port of that decompilation (the code is theirs up to October 9, 2026), and has had its own code, releases and community since.
@@ -1590,3 +1594,4 @@ Each game prints PASS or FAIL. A FAIL names the first player, tick and
 value that differ. Refer to "Comparing two builds" in
 [port/linux/NETCODE.md](port/linux/NETCODE.md).
 
+</details>
