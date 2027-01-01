@@ -1334,6 +1334,13 @@ boolean game_state_port_coop_store(void const *guidance, char const *ce_map)
 		error(_error_silent, "co-op: invalid campaign scaling. Previous profile checkpoint retained.");
 		return FALSE;
 	}
+	/* Validate against the active scenario before queuing the frozen copy.
+	 * The writer thread cannot safely consult live HUD or scenario tags. */
+	if (!guidance || !network_coop_guidance_valid(guidance))
+	{
+		error(_error_silent, "co-op: invalid objective or waypoint. Previous profile checkpoint retained.");
+		return FALSE;
+	}
 	if (!host_save_path(host_write.path, ce_map))
 		return FALSE;
 	record = malloc(sizeof(*record) + GAME_STATE_SIZE + hud_size + HOST_HOME_BYTES);

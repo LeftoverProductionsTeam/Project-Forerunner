@@ -1781,6 +1781,13 @@ int main(int argc,char **argv){
     assert(game_state_port_coop_store("GOAL","custom@ce"));
     assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
     assert(!strcmp(name,"custom_scenario")&&difficulty==atoi(argv[1]));
+    /* An unloadable replacement must never reach either writer path. */
+    game_state_globals.header->difficulty=0;
+    assert(!game_state_port_coop_store("BAD!","custom@ce"));
+    assert(!game_state_port_coop_store(NULL,"custom@ce"));
+    assert(!host_write.thread&&!host_write.record);
+    assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
+    assert(difficulty==atoi(argv[1]));
     assert(!game_state_port_coop_saved_game(name,&difficulty,"other@ce",TRUE));
     assert(game_state_port_coop_saved_game(name,&difficulty,NULL,TRUE)&&!strcmp(name,"b30"));
     return 0;
