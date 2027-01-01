@@ -6227,6 +6227,7 @@ static struct
 	 * the choice local to setup until START, including while editing rules. */
 	long saved_profile;
 	char saved_directory[256];
+	unsigned long saved_checkpoint;
 	char saved_ce[sizeof(((struct network_game *)0)->map.name)];
 	short saved_level, saved_difficulty, fresh_difficulty;
 	boolean continuing;
@@ -6248,6 +6249,7 @@ static void map_coop_reset(void)
 	map_list.continuing = FALSE;
 	map_list.saved_profile = player_ui_get_active_player_profile_index(0);
 	map_list.saved_directory[0] = 0;
+	map_list.saved_checkpoint = 0;
 	map_list.saved_ce[0] = 0;
 	map_list.saved_level = NONE;
 }
@@ -6255,6 +6257,7 @@ static void map_coop_reset(void)
 static boolean map_coop_read_checkpoint(char *name, short *difficulty, char const *ce_map)
 {
 	char directory[256];
+	unsigned long identity;
 
 	if (!map_list.hosting || stubbs_mode_active() || map_list.play_mode != _ui_map_mode_unspecified ||
 		forerunner_map_mode != _ui_map_mode_unspecified || forerunner_infection_chooser ||
@@ -6263,11 +6266,14 @@ static boolean map_coop_read_checkpoint(char *name, short *difficulty, char cons
 		map_list.saved_profile == NONE || player_ui_get_active_player_profile_index(0) != map_list.saved_profile ||
 		!player_ui_get_path_to_local_player_profile_directory(0, directory) || !directory[0] ||
 		(map_list.saved_directory[0] && strcmp(directory, map_list.saved_directory)) ||
-		!game_state_port_coop_saved_game(name, difficulty, ce_map, map_list.continuing) ||
+		!game_state_port_coop_saved_game(name, difficulty, ce_map, map_list.continuing, &identity) ||
+		(map_list.continuing && identity != map_list.saved_checkpoint) ||
 		*difficulty < 0 || *difficulty >= NUMBER_OF_GAME_DIFFICULTY_LEVELS)
 		return FALSE;
 	/* A recycled slot can have the same mission and difficulty. Keep the
 	 * directory that supplied the displayed Continue choice until reset. */
+	/* The same profile can replace the slot on this mission while setup is open. */
+	map_list.saved_checkpoint = identity;
 	strcpy(map_list.saved_directory, directory);
 	return TRUE;
 }
@@ -7454,7 +7460,7 @@ static boolean server_start(void)
 #endif
 	if (!global_network_game_server_get())
 		return FALSE;
-	network_coop_host_selected(hosting_cooperative(), map_list.continuing);
+	network_coop_host_selected(hosting_cooperative(), map_list.continuing, map_list.saved_checkpoint);
 	map_list.continuing = FALSE;
 	return TRUE;
 }
@@ -13766,7 +13772,7 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	if (!ui_widget_port_open(widget, HOST_LOBBY_SCREEN, widget_deleted))
 		return FALSE;
-	network_coop_host_selected(hosting_cooperative(), map_list.continuing);
+	network_coop_host_selected(hosting_cooperative(), map_list.continuing, map_list.saved_checkpoint);
 	map_list.continuing = FALSE;
 	return TRUE;
 }

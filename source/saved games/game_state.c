@@ -1410,7 +1410,7 @@ boolean game_state_port_coop_store(void const *guidance, char const *ce_map)
 
 /* Menu discovery reads only a fixed-size prefix. The full record, map
  * checksum and internal image are checked again on the loaded level. */
-boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload)
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload, unsigned long *identity)
 {
 	struct host_save_header record;
 	char path[1024];
@@ -1465,10 +1465,12 @@ boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char 
 	}
 	csmemcpy(map_name, record.game.map_name, sizeof(record.game.map_name));
 	*difficulty = record.game.difficulty;
+	if (identity)
+		*identity = record.header_crc;
 	return TRUE;
 }
 
-boolean game_state_port_coop_load(char const *ce_map)
+boolean game_state_port_coop_load(char const *ce_map, unsigned long const *expected)
 {
 	struct host_save_header *record;
 	char path[1024];
@@ -1485,7 +1487,9 @@ boolean game_state_port_coop_load(char const *ce_map)
 	image = (byte *)(record + 1);
 	guidance = image + GAME_STATE_SIZE;
 	if (posix_gear_read(path, record, capacity, &size) == 1 && size >= sizeof(*record) &&
-		host_save_header_valid(record, size, ce_map) && record->payload_crc == crc32(0, image, size - sizeof(*record)) &&
+		host_save_header_valid(record, size, ce_map) &&
+		(!expected || record->header_crc == *expected) &&
+		record->payload_crc == crc32(0, image, size - sizeof(*record)) &&
 		offset >= 0 && offset <= GAME_STATE_SIZE - (long)sizeof(record->game) &&
 		!memcmp(&record->game, image + offset, sizeof(record->game)) &&
 		record->game.difficulty == game_difficulty_level_get() && game_state_header_valid(&record->game, FALSE) &&
@@ -1529,7 +1533,7 @@ boolean game_state_port_coop_load(char const *ce_map)
 	return loaded;
 }
 #else
-boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload)
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char const *ce_map, boolean verify_payload, unsigned long *identity)
 {
 	map_name[0] = 0;
 	return FALSE;

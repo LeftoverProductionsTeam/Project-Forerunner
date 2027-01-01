@@ -2642,6 +2642,7 @@ void network_coop_new_game(
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 void players_coop_continue_starts(boolean capture);
 static boolean coop_continue_requested;
+static unsigned long coop_selected_checkpoint;
 static boolean coop_reading_profile;
 static long coop_continue_profile = NONE;
 /* An unavailable owner must not look like a new, unclaimed lobby. */
@@ -2722,6 +2723,7 @@ void network_coop_continue_request(boolean enable)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	coop_continue_requested = enable;
+	coop_selected_checkpoint = 0;
 	coop_restore_failed = FALSE;
 	coop_profile_claimed = enable;
 	coop_bind_profile(enable ? player_ui_get_active_player_profile_index(0) : NONE);
@@ -2732,10 +2734,12 @@ void network_coop_continue_request(boolean enable)
 /* Fresh campaign launches spend time in the lobby too. Capture slot zero
  * before loading so replacement profiles cannot inherit saves or credit.
  * A menu reset alone must still release the previous session's owner. */
-void network_coop_host_selected(boolean campaign, boolean resume)
+void network_coop_host_selected(boolean campaign, boolean resume, unsigned long identity)
 {
 	network_coop_continue_request(campaign && resume);
 #ifdef HALO_HOST_CAMPAIGN_SAVE
+	if (campaign && resume)
+		coop_selected_checkpoint = identity;
 	if (campaign && !resume && !network_game_is_splitscreen_local() && !network_game_forge_hosting())
 	{
 		coop_profile_claimed = TRUE;
@@ -2800,7 +2804,7 @@ void network_coop_game_started(void)
 			host_send_device_states(FALSE, TRUE);
 			host_send_device_groups(FALSE, TRUE);
 		}
-		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
+		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL, &coop_selected_checkpoint);
 		if (loaded)
 			host_send_device_groups(FALSE, TRUE);
 		coop_reading_profile = FALSE;

@@ -1510,6 +1510,7 @@ static boolean network_test_continue_host(struct network_game_server *server)
 {
 	struct network_game const *selected = server ? network_game_server_get_game(server) : NULL;
 	char saved_map[256];
+	unsigned long identity;
 	short difficulty;
 	char const *ce_map = NULL;
 
@@ -1519,7 +1520,7 @@ static boolean network_test_continue_host(struct network_game_server *server)
 	if (map_family_parse(selected->map.name, NULL, 0) == _map_family_custom_edition)
 		ce_map = selected->map.name;
 #endif
-	if (!game_state_port_coop_saved_game(saved_map, &difficulty, ce_map, TRUE))
+	if (!game_state_port_coop_saved_game(saved_map, &difficulty, ce_map, TRUE, &identity))
 		return FALSE;
 	if (!ce_map)
 	{
@@ -1533,7 +1534,7 @@ static boolean network_test_continue_host(struct network_game_server *server)
 		return FALSE;
 	main_set_difficulty(difficulty);
 	platform_log("network test: host Continue on %s difficulty %d", saved_map, difficulty);
-	network_coop_continue_request(TRUE);
+	network_coop_host_selected(TRUE, TRUE, identity);
 	return TRUE;
 }
 #endif
