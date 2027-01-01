@@ -173,6 +173,7 @@ enum
 	_action_inspect_halo2,
 	_action_play_ark,
 	_action_h2_campaign,
+	_action_h2_resume,
 	_action_ark_mission,
 	_action_ark_arena,
 	_action_ark_join,
@@ -1805,7 +1806,7 @@ static void build_rows(void)
 							snprintf(row->tag, sizeof(row->tag), "EXP");
 							snprintf(row->value, sizeof(row->value), "%s", config_boolean("launcher.ark_preview") ?
 								"Preview" : launcher.ark_stable_available && config_boolean("launcher.halo2_stable") ? "Stable" : "Nightly");
-							snprintf(row->help, sizeof(row->help), "Open Campaign Options with this build's own saves and unlocked missions.");
+							snprintf(row->help, sizeof(row->help), "Resume loads this build's checkpoint if available. Otherwise choose a mission in Campaign Options.");
 						}
 						int pick = launcher.ark_join_pick[game];
 						if (!ark_games[game].join_label)
@@ -2670,6 +2671,10 @@ static void draw_prompts(void)
 	else if (row && row->action == _action_ark_join)
 	{
 		prompt_add(UI_BUTTON_X, "THIS PC", 1, _button_x);
+	}
+	else if (row && row->action == _action_h2_campaign)
+	{
+		prompt_add(UI_BUTTON_X, "RESUME", 1, _button_x);
 	}
 	if (row && (launcher.screen == _screen_settings || launcher.screen == _screen_setting_keys ||
 		(launcher.screen == _screen_play && row->action == _action_setting_key)))
@@ -3963,7 +3968,8 @@ static int ark_preview_environment(SDL_Environment *env, const char *mode)
 
 static void play_ark(int index, int action)
 {
-	int h2_campaign = action == _action_h2_campaign;
+	int h2_resume = action == _action_h2_resume;
+	int h2_campaign = action == _action_h2_campaign || h2_resume;
 	int campaign = action == _action_ark_mission;
 	int arena = action == _action_ark_arena ? launcher.ark_arena : -1;
 	int local_join = action == _action_ark_local_join;
@@ -4158,13 +4164,14 @@ static void play_ark(int index, int action)
 		goto done;
 	if (preview && !ark_preview_environment(env, ark_games[index].mode))
 		goto done;
-	/* Milenko, ChupathingyCE 370dbf6d28, h2_menu.c. Select only
-	 * Campaign Options. Never choose a profile, level or restart. */
+	/* Milenko, ChupathingyCE 370dbf6d28, h2_menu.c. Only the explicit Resume
+	 * action requests the profile-validated save. Never select a restart. */
 	if (h2_campaign &&
 		(!SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) ||
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true) ||
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_START_SCREEN", "0", true) ||
-		 !SDL_SetEnvironmentVariable(env, "HALO_H2_MENU_PATH", "campaign", true)))
+		 !SDL_SetEnvironmentVariable(env, "HALO_H2_MENU_PATH",
+			h2_resume ? "campaign,resume_solo_campaign" : "campaign", true)))
 		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3 && !ark_preference_environment(env))
 		goto done;
@@ -4778,6 +4785,11 @@ static void input(int button)
 		break;
 	case _button_x:
 #ifdef _WIN64
+		if (row && row->action == _action_h2_campaign)
+		{
+			play_ark(row->argument, _action_h2_resume);
+			break;
+		}
 		if (row && row->action == _action_ark_join)
 		{
 			play_ark(row->argument, _action_ark_local_join);

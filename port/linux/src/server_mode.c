@@ -306,6 +306,14 @@ static void print_spark_capabilities(void)
 			int h2 = !strcmp(ark_games[game].mode, "halo2");
 			if (h2)
 			{
+				server_json_object_begin(&json, "campaign_menu");
+				server_json_string(&json, "mode", "halo2_mcc");
+				server_json_string(&json, "action", "HALO 2 MCC CAMPAIGN");
+				server_json_string(&json, "resume_action", "RESUME");
+				server_json_string(&json, "save_validation", "Selected Halo 2 profile. Falls back to Campaign Options if unavailable.");
+				server_json_boolean(&json, "direct_mission", FALSE);
+				server_json_boolean(&json, "live_edit", FALSE);
+				server_json_object_end(&json);
 				server_json_object_begin(&json, "stable_component");
 				server_json_boolean(&json, "package_verified", stable_verified);
 				server_json_string(&json, "setting", "launcher.halo2_stable");

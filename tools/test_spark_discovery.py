@@ -433,6 +433,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert component["route_verified"] is package["package_verified"]
                     if mode == "halo3":
                         assert route == component["direct_campaign_players"]["selected_route"]
+                    if mode == "halo2" and "campaign_menu" in component:
+                        menu = component["campaign_menu"]
+                        assert menu["mode"] == component["mode_mcc"]
+                        assert menu["resume_action"] == "RESUME"
+                        assert not menu["direct_mission"] and not menu["live_edit"]
                     assert component["experimental_join_action"] == f"JOIN {component['title'].upper()} BY IP"
                     assert component["join_input"] == "clipboard_ipv4_or_hostname_with_port"
                     preview = component["preview_component"]
