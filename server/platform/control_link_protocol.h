@@ -124,8 +124,136 @@ struct control_link_role
 	uint8_t account[16];
 };
 
+/* ChupathingyCE, Milenko, GPL-3.0, a2010d3263ce. See THIRD_PARTY_NOTICES.md. */
+/* ---------- matchmaking (the site's reservations: docs/delta/control.md,
+Matchmaking)
+
+A pool server (HALO_DEDICATED_MATCHMAKING) is given a match by the site in
+its poll's answer: the match's ID, playlist, map, game type, its players'
+places (account, slot, team, how many players on the machine) and the key
+that signs their tickets. The site cancels one that has not started
+(match_cancel) and acknowledges a finished one's result (match_done). */
+
+enum
+{
+	CONTROL_LINK_MATCH_PLAYERS = 16,
+	CONTROL_LINK_MATCH_ID_SIZE = 33,
+	CONTROL_LINK_MATCH_TEXT_SIZE = 64,
+	/* a veto's next picks, at most (Halo 3's hopper picks four games) */
+	CONTROL_LINK_MATCH_PICKS = 3,
+	/* the ticket (CMTK: docs/delta/peer.md, Match tickets) */
+	CONTROL_LINK_TICKET_BYTES = 128,
+	CONTROL_LINK_TICKET_SIGNED = 64,
+	/* a ticket's team for a game without teams */
+	CONTROL_LINK_TICKET_NO_TEAM = 255,
+	/* seconds a ticket is still taken past its expiry, for clocks a little
+	apart (the server checks by the site's clock where the site said it:
+	the reservation's "now") */
+	CONTROL_LINK_TICKET_SKEW = 30,
+};
+
+struct control_link_match_player
+{
+	uint8_t account[16];
+	int slot;
+	/* 0 red, 1 blue, -1 none */
+	int team;
+	int players;
+	/* the slot is a profile's (its machine must be that account, verified):
+	"kind": "profile"; 0 a guest's, or a site that doesn't say */
+	int profile;
+};
+
+struct control_link_match
+{
+	char id[CONTROL_LINK_MATCH_ID_SIZE];
+	char playlist[CONTROL_LINK_MATCH_TEXT_SIZE];
+	char map[CONTROL_LINK_MATCH_TEXT_SIZE];
+	char game_type[CONTROL_LINK_MATCH_TEXT_SIZE];
+	/* (newer sites) the players' starting weapons over the game type's:
+	"br" the battle rifle start (Halo 2, Halo 3); "" the game type's own */
+	char loadout[CONTROL_LINK_MATCH_TEXT_SIZE];
+	int teams;
+	int minimum_players;
+	/* (newer sites) the bots the server adds to the match's people, a match
+	started short of its playlist's least: 0 none (an older site) */
+	int bots;
+	uint64_t expires;
+	/* the site's clock when it answered (Unix seconds; 0: it didn't say) */
+	uint64_t site_time;
+	uint8_t ticket_key[32];
+	int player_count;
+	struct control_link_match_player players[CONTROL_LINK_MATCH_PLAYERS];
+	/* (newer sites) the playlist's veto: the vetoes allowed (0: none, an
+	older site's, or a playlist without), its seconds and the share of the
+	players that passes it, and the picks that replace a vetoed one, in
+	turn */
+	int vetoes;
+	int veto_seconds;
+	int veto_percent;
+	int pick_count;
+	char pick_maps[CONTROL_LINK_MATCH_PICKS][CONTROL_LINK_MATCH_TEXT_SIZE];
+	char pick_game_types[CONTROL_LINK_MATCH_PICKS][CONTROL_LINK_MATCH_TEXT_SIZE];
+};
+
+/* a ticket's fields, as control_link_check_ticket read them */
+struct control_link_ticket
+{
+	int players;
+	/* 0 red, 1 blue, -1 none */
+	int team;
+	int slot;
+	uint32_t issued;
+	uint32_t expires;
+	uint8_t match[16];
+	uint8_t server[8];
+	uint8_t account[16];
+	/* (the reservation's) the slot is a profile's */
+	int profile;
+};
+
+enum control_link_ticket_check
+{
+	CONTROL_LINK_TICKET_GOOD = 0,
+	/* not a ticket of this format */
+	CONTROL_LINK_TICKET_MALFORMED,
+	/* not signed by the reservation's ticket key */
+	CONTROL_LINK_TICKET_NOT_SIGNED,
+	/* for another match, or another server */
+	CONTROL_LINK_TICKET_OTHER_MATCH,
+	CONTROL_LINK_TICKET_OTHER_SERVER,
+	CONTROL_LINK_TICKET_EXPIRED,
+	/* its account and slot not the reservation's */
+	CONTROL_LINK_TICKET_NOT_RESERVED,
+};
+
+/* a ticket (CONTROL_LINK_TICKET_BYTES) checked for the match, this server
+(its ID as the site gives it: "s" and 16 hex digits) and the time now
+(Unix seconds): CONTROL_LINK_TICKET_GOOD and its fields in ticket, else
+why not */
+int control_link_check_ticket(const uint8_t *bytes, const struct control_link_match *match, const char *server_id,
+	uint32_t now, struct control_link_ticket *ticket);
+/* (tests) a ticket's bytes signed with seed, as the site makes them */
+void control_link_sign_ticket(const struct control_link_ticket *ticket, const uint8_t seed[32],
+	uint8_t bytes[CONTROL_LINK_TICKET_BYTES]);
+/* a check's result in a few words, for the log */
+const char *control_link_ticket_check_name(int check);
+
+/* matchmaking's admission rules: port/linux/host/server_match_rules.h (plain
+types: the game's units read it too) */
+#include "../src/server_match_rules.h"
+
+
 struct control_link_poll
 {
+	/* (matchmaking sites) a reservation, a cancel and a result taken (their
+	match IDs); a reservation that is not right is left out (match_refused:
+	why, for the log), never the whole answer */
+	int has_match;
+	struct control_link_match match;
+	const char *match_refused;
+	char match_cancel[CONTROL_LINK_MATCH_ID_SIZE];
+	char match_done[CONTROL_LINK_MATCH_ID_SIZE];
 	int command_count;
 	struct control_link_command commands[CONTROL_LINK_COMMANDS];
 	int has_roles;

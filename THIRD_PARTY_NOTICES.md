@@ -2,6 +2,10 @@
 
 Forerunner's combined source and builds use [AGPL-3.0-or-later](LICENSE). The original [GPL-3.0 text](LICENSE.GPL-3.0), source-file notices and upstream licenses accompany inherited code. Keep each contribution's original terms, attribution and corresponding source requirements. The [runtime provenance matrix](UPSTREAM_FEATURE_MATRIX.md) identifies reviewed revisions and what was reused.
 
+## Dedicated server matchmaking protocol
+
+Reservation decoding, CMTK ticket checks, admission rules and native tests adapted from Milenko and the [ChupathingyCE contributors](https://github.com/ChupathingyCE/chupathingyce/tree/a2010d3263cec19f5c69e2a6875fb2f82185fc86), [GPL-3.0](LICENSE.GPL-3.0). Source snapshot a2010d3263cec19f5c69e2a6875fb2f82185fc86, server/platform/control_link_protocol.c and .h, port/linux/host/server_match_rules.h and server/tests/control_test.c. Original server integration [#2491](https://github.com/ChupathingyCE/chupathingyce/pull/2491) [3470e439a1](https://github.com/ChupathingyCE/chupathingyce/commit/3470e439a1113281272dae3bf5835180c17cd6ce) and late-fill rules [#4540](https://github.com/ChupathingyCE/chupathingyce/pull/4540) [41374fd3bf](https://github.com/ChupathingyCE/chupathingyce/commit/41374fd3bf85a8cec0ebc109fb7659d5b47154f9). Forerunner uses its existing control link and server/src layout. No donated-server deployment code included.
+
 ## CE co-op headings and dedicated tick handling
 
 The co-op script-facing event is original Forerunner code using the
