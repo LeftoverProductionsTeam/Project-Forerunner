@@ -116,6 +116,8 @@ def matchmaking_fixture():
     """Use the actual Guide actions against a deterministic browser and client."""
     source = (ROOT / "port/linux/game/guide.c").read_text()
     browser = (ROOT / "port/linux/game/browser_screen.c").read_text()
+    worker = (ROOT / "port/linux/src/browser.c").read_text()
+    keep = worker[worker.index("static void match_keep("):worker.index("static void update_match(void)\n{")]
     resume = browser.split("\n\t\tfollow_download();\n", 1)[1].split("\n\t}", 1)[0]
 
     def section(first, last):
@@ -146,7 +148,17 @@ static void guide_close(void) { closed++; }
 static int p2p_joined_invite(char *invite, int size) {
     social_copy_text(invite, size, code); return 1;
 }
-static int browser_match_act(const char *action, const char *value, int n, const char *name) {
+enum { BROWSER_SOCIAL_DONE = 20 };
+static struct {
+    struct social_match match;
+    int action_wanted, polling, serial;
+    char action[12], value[SOCIAL_MATCH_ID_SIZE];
+    struct browser_social_result result;
+} matchmaking;
+""" + keep + r"""
+static int browser_match_act(const char *action, const char *value, int n, const char *name, const char *invite) {
+    if (!strcmp(action,"joined") || !strcmp(action,"failed")) assert(!strcmp(invite,"abc"));
+    else assert(!invite);
     assert(expected && !strcmp(expected,action) && n == 1 && name == guide.name);
     if (!strcmp(action,"search")) assert(!strcmp(value,"ffa"));
     if (!strcmp(action,"joined") || !strcmp(action,"failed")) assert(!strcmp(value,"game"));
@@ -271,6 +283,28 @@ int main(void) {
     expected = "failed";
     match_update();
     assert(!expected && !hopper.joining[0]);
+    match_update();
+    activate(_party_action_join_match);
+    service.has_state = 1;
+    matchmaking.match = service;
+    matchmaking.action_wanted = 1;
+    strcpy(matchmaking.action,"joined");
+    strcpy(matchmaking.value,"game");
+    match_keep(&service);
+    assert(matchmaking.action_wanted);
+    /* Same match ID, new host while the old connection reports success. */
+    strcpy(service.join,"halo://join/abd");
+    state++;
+    reached = 1;
+    match_update();
+    assert(!hopper.joining[0] && !hopper.reached);
+    match_keep(&service);
+    assert(!matchmaking.action_wanted && matchmaking.result.state == BROWSER_SOCIAL_DONE);
+    strcpy(matchmaking.action,"failed");
+    matchmaking.action_wanted = 1;
+    strcpy(service.match,"other");
+    match_keep(&service);
+    assert(!matchmaking.action_wanted);
     return 0;
 }
 """

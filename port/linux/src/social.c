@@ -1581,6 +1581,12 @@ int social_match_fields(char *fields, int size, const char *action, const char *
 	return length < 0 || length >= size ? -1 : length;
 }
 
+int social_match_target(const struct social_match *m, const char *id, const char *invite)
+{
+	return m && id && *id && invite && *invite && m->state == SOCIAL_MATCH_FOUND &&
+		!strcmp(m->match, id) && !strncmp(m->join, "halo://join/", 12) && !strcmp(m->join + 12, invite);
+}
+
 int social_match_grant(const struct social_match *m, const char *id, const char *invite, long long now, unsigned char *out)
 {
 	unsigned char ticket[SOCIAL_MATCH_TICKET_BYTES];
@@ -1589,9 +1595,8 @@ int social_match_grant(const struct social_match *m, const char *id, const char 
 	if (!out)
 		return 0;
 	memset(out, 0, sizeof(ticket));
-	if (!m || !id || !invite || now <= 0 || m->state != SOCIAL_MATCH_FOUND ||
-		strlen(id) != 32 || strcmp(m->match, id) || strncmp(m->join, "halo://join/", 12) ||
-		strcmp(m->join + 12, invite) || !social_presence_invite_valid(invite) ||
+	if (now <= 0 || !social_match_target(m, id, invite) ||
+		strlen(id) != 32 || !social_presence_invite_valid(invite) ||
 		(m->expires && now >= m->expires))
 		return 0;
 	/* Only a parsed assignment reaches here. Recheck the CMTK deadline

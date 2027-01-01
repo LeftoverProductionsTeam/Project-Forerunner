@@ -2443,6 +2443,12 @@ static void match_update(void)
 	{
 		char invite[160];
 		unsigned long elapsed = system_milliseconds() - hopper.since;
+		if (hopper.known && !social_match_target(&hopper.data, hopper.joining, hopper.invite))
+		{
+			hopper.joining[0] = hopper.invite[0] = 0;
+			hopper.reached = FALSE;
+			return;
+		}
 		if (network_game_client_match_reached() && p2p_joined_invite(invite, sizeof(invite)) &&
 			!strcmp(hopper.invite, invite))
 			hopper.reached = TRUE;
@@ -2455,7 +2461,7 @@ static void match_update(void)
 				hopper.since = system_milliseconds();
 				return;
 			}
-			if (hopper.known && !browser_match_act(hopper.reached ? "joined" : "failed", hopper.joining, 1, guide.name))
+			if (hopper.known && !browser_match_act(hopper.reached ? "joined" : "failed", hopper.joining, 1, guide.name, hopper.invite))
 				return;
 			hopper.joining[0] = hopper.invite[0] = 0;
 			hopper.busy = hopper.known;
@@ -2891,7 +2897,7 @@ static void party_activate(void)
 		if (!hopper.busy && !hopper.joining[0])
 		{
 			boolean search = item.index == _party_action_search;
-			hopper.busy = browser_match_act(search ? "search" : "cancel", search ? hopper.selected : "", 1, guide.name);
+			hopper.busy = browser_match_act(search ? "search" : "cancel", search ? hopper.selected : "", 1, guide.name, NULL);
 			if (!hopper.busy)
 				party_message_set("Matchmaking unavailable.");
 		}

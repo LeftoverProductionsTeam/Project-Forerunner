@@ -887,6 +887,8 @@ the party's, and the map sets this copy has ("xbox,ce"; a name that is not
 one left out); -1 when something is not what the site could take */
 int social_match_fields(char *fields, int size, const char *action, const char *value, int players, const char *name,
 	const char *platform, const char *has);
+/* Identity only. An outcome may arrive after a valid ticket was consumed. */
+int social_match_target(const struct social_match *m, const char *id, const char *invite);
 /* Revalidate a parsed assignment against the pending join and both deadlines. */
 int social_match_grant(const struct social_match *m, const char *id, const char *invite, long long now, unsigned char *out);
 /* a ticket's hexadecimal digits as its SOCIAL_MATCH_TICKET_BYTES bytes: 1,

@@ -4116,6 +4116,15 @@ static void match_keep(struct social_match *read)
 			read->playlist_count = matchmaking.match.playlist_count;
 			memcpy(read->playlists, matchmaking.match.playlists, sizeof(read->playlists));
 		}
+		/* A poll may have been in flight when the Guide queued an outcome.
+		 * Never send that outcome for the replacement assignment. */
+		if (matchmaking.action_wanted &&
+			(!strcmp(matchmaking.action, "joined") || !strcmp(matchmaking.action, "failed")) &&
+			!social_match_target(read, matchmaking.value, matchmaking.match.join + 12))
+		{
+			matchmaking.action_wanted = 0;
+			matchmaking.result.state = BROWSER_SOCIAL_DONE;
+		}
 		matchmaking.match = *read;
 		matchmaking.polling = read->state == SOCIAL_MATCH_SEARCHING || read->state == SOCIAL_MATCH_FOUND;
 	}
@@ -4323,7 +4332,7 @@ void browser_match_set_has(const char *has)
 	pthread_mutex_unlock(&browser_lock);
 }
 
-int browser_match_act(const char *action, const char *value, int players, const char *name)
+int browser_match_act(const char *action, const char *value, int players, const char *name, const char *invite)
 {
 	int taken = 0;
 
@@ -4333,6 +4342,12 @@ int browser_match_act(const char *action, const char *value, int players, const 
 	pthread_mutex_lock(&browser_lock);
 	if (matchmaking.known == 1 && matchmaking.result.state != BROWSER_SOCIAL_BUSY)
 	{
+		if ((!strcmp(action, "joined") || !strcmp(action, "failed")) &&
+			!social_match_target(&matchmaking.match, value, invite))
+		{
+			pthread_mutex_unlock(&browser_lock);
+			return 0;
+		}
 		matchmaking.result.serial++;
 		matchmaking.result.state = BROWSER_SOCIAL_BUSY;
 		matchmaking.result.message[0] = 0;
