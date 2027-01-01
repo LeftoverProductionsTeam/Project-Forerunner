@@ -4130,7 +4130,7 @@ static void play_ark(int index, int action)
 	}
 	if (!ark_local_difficulty_environment(env, corrected ? ARK_ODST_PATCH_LEVEL : 0, odst, mission))
 		goto done;
-	if (odst && !ark_offline_environment(env))
+	if ((odst || local_join) && !ark_offline_environment(env))
 		goto done;
 	if (mission)
 	{

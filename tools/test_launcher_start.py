@@ -922,6 +922,17 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_ark_this_pc_is_private_and_preserves_clipboard():
+    launch = body("static void play_ark(int index, int action)")
+    assert 'int local_join = action == _action_ark_local_join;' in launch
+    assert 'int joining = action == _action_ark_join || local_join;' in launch
+    assert 'local_join ? SDL_strdup("127.0.0.1:5150") : SDL_GetClipboardText()' in launch
+    assert 'ark_join_address(text, address, sizeof(address))' in launch
+    assert 'ark_join_environment(env, joining ? address : NULL)' in launch
+    assert 'if ((odst || local_join) && !ark_offline_environment(env))' in launch
+    assert 'SDL_SetClipboardText' not in launch
+
+
 def test_ark_preview_controls_and_isolation():
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     rows = body("static void build_rows(void)")
