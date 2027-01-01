@@ -1627,6 +1627,7 @@ def test_windows_host_save_writer(tmp_path):
     threads = (ROOT / "source/bungie_net/common/thread_win32.c").read_text()
     state = (ROOT / "source/saved games/game_state.c").read_text()
     header = (ROOT / "source/saved games/game_state.h").read_text()
+    cache = (ROOT / "source/cache/cache_files.c").read_text()
     writer = state[state.index("enum { HOST_HOME_BYTES"):state.index("boolean game_state_port_coop_load(")]
     reader = function(state, "game_state_header_valid") + "\n" + function(state, "game_state_port_coop_load")
     src = r'''
@@ -1647,6 +1648,24 @@ typedef unsigned short word;
 enum { NONE=-1, GAME_STATE_SIZE=HALO_PORT_GAME_STATE_SIZE, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4 };
 ''' + threads[threads.index("enum\n{"):threads.index("boolean create_mutex(")] + function(threads, "get_thread_from_pool") + \
         structure(header, "game_state_header") + r'''
+#define HALO_CUSTOM_EDITION 1
+#define CACHE_FILE_HEADER_SIGNATURE 'head'
+#define CACHE_FILE_FOOTER_SIGNATURE 'foot'
+#define CACHE_FILE_VERSION_IS_PC(v) ((v)==609||(v)==7)
+enum { _map_family_custom_edition=1 };
+static int map_family_parse(char const *wire,char *file,int size){
+    assert(!_stricmp(wire,"custom@ce"));strcpy(file,"custom");return 1;
+}
+static int map_family_find(int family,char const *file,char *path,int size){
+    assert(family==1&&!strcmp(file,"custom"));strcpy(path,"custom.map");return 1;
+}
+''' + structure(cache, "cache_file_header") + function(cache, "cache_files_ce_checkpoint_matches") + r'''
+static void write_map(long checksum,int length){
+    struct cache_file_header h={0};
+    h.header_signature='head';h.footer_signature='foot';h.version=609;h.checksum=checksum;
+    FILE *f=fopen("custom.map","wb");assert(f);
+    assert(fwrite(&h,1,length,f)==length);assert(!fclose(f));
+}
 static byte image[GAME_STATE_SIZE];
 static struct { struct game_state_header *header; byte *base_address; unsigned long allocation_size_checksum; }
     game_state_globals = {(void *)image, image, 7};
@@ -1717,6 +1736,7 @@ static void game_state_call_after_load_procs(void){assert(stage==5);stage=6;}
 int main(int argc,char **argv){
     char name[256];short difficulty;int lock=-1;
     assert(argc==2);
+    write_map(17,2048);
     if(!strcmp(argv[1],"damaged")){
         assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",FALSE));
         assert(!game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
@@ -1728,6 +1748,15 @@ int main(int argc,char **argv){
         char const *wire="Custom@CE";
         assert(game_state_port_coop_saved_game(name,&difficulty,wire,TRUE));
         assert(!strcmp(name,scenario)&&difficulty==3);
+        write_map(18,2048);
+        assert(!game_state_port_coop_saved_game(name,&difficulty,wire,FALSE)&&!name[0]);
+        assert(!game_state_port_coop_saved_game(name,&difficulty,wire,TRUE));
+        write_map(17,128);
+        assert(!game_state_port_coop_saved_game(name,&difficulty,wire,TRUE));
+        assert(DeleteFileA("custom.map"));
+        assert(!game_state_port_coop_saved_game(name,&difficulty,wire,FALSE));
+        write_map(17,2048);
+        assert(game_state_port_coop_saved_game(name,&difficulty,wire,TRUE));
         assert(!game_state_port_coop_load("other@ce"));
         assert(!game_state_port_coop_load(NULL));
         cache_checksum++;assert(!game_state_port_coop_load(wire));cache_checksum--;

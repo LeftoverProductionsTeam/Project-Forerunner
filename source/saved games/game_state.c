@@ -1431,6 +1431,14 @@ boolean game_state_port_coop_saved_game(char *map_name, short *difficulty, char 
 			record.game.allocation_size_checksum, (unsigned long)game_state_globals.allocation_size_checksum);
 		valid = FALSE;
 	}
+#ifdef HALO_CUSTOM_EDITION
+	if (valid && ce_map && !cache_files_ce_checkpoint_matches(ce_map, record.game.cache_file_checksum))
+	{
+		fclose(file);
+		error(_error_silent, "co-op: Continue requires the saved revision of %s. Checkpoint retained.", ce_map);
+		return FALSE;
+	}
+#endif
 	/* The picker reads only metadata. Check the payload on the same handle
 	 * before admitting guests. The loader still validates the actual image. */
 	if (valid && verify_payload)

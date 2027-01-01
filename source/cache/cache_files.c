@@ -1363,6 +1363,31 @@ boolean cache_files_map_host_refused(
 #endif
 }
 
+#ifdef HALO_CUSTOM_EDITION
+/* Continue stores the loaded cache header checksum, not the network file
+ * hash. Read only the selected header without replacing the active map. */
+boolean cache_files_ce_checkpoint_matches(char const *map_name, unsigned long checksum)
+{
+	char file[64], path[256];
+	struct cache_file_header header;
+	unsigned long bytes = 0;
+	HANDLE handle;
+	boolean match;
+
+	if (map_family_parse(map_name, file, sizeof(file)) != _map_family_custom_edition ||
+		!map_family_find(_map_family_custom_edition, file, path, sizeof(path)))
+		return FALSE;
+	handle = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (handle == INVALID_HANDLE_VALUE)
+		return FALSE;
+	match = ReadFile(handle, &header, sizeof(header), &bytes, NULL) && bytes == sizeof(header) &&
+		header.header_signature == CACHE_FILE_HEADER_SIGNATURE && header.footer_signature == CACHE_FILE_FOOTER_SIGNATURE &&
+		CACHE_FILE_VERSION_IS_PC(header.version) && header.checksum == checksum;
+	CloseHandle(handle);
+	return match;
+}
+#endif
+
 /* port: the version of the map a network game is on, which the host sends
 in its game record's map version (which the Xbox game left 0): a Custom
 Edition map's hash's first 32 bits (port/linux/game/map_share.h, network

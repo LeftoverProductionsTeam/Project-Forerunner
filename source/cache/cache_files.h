@@ -111,6 +111,7 @@ unsigned long cache_files_map_version(
 tags Halo PC's engine let be what the Xbox's asserts against; FALSE in a
 build without them */
 #ifdef HALO_CUSTOM_EDITION
+boolean cache_files_ce_checkpoint_matches(char const *map_name, unsigned long checksum);
 boolean cache_file_tags_are_ce(void);
 #define CACHE_FILE_TAGS_ARE_CE() cache_file_tags_are_ce()
 #else
