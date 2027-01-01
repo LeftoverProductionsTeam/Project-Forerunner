@@ -1785,6 +1785,15 @@ int main(int argc,char **argv){
     game_state_globals.header->difficulty=0;
     assert(!game_state_port_coop_store("BAD!","custom@ce"));
     assert(!game_state_port_coop_store(NULL,"custom@ce"));
+    game_state_globals.header->difficulty=NUMBER_OF_GAME_DIFFICULTY_LEVELS;
+    assert(!game_state_port_coop_store("GOAL","custom@ce"));
+    game_state_globals.header->difficulty=0;
+    game_state_globals.header->map_name[0]=0;
+    assert(!game_state_port_coop_store("GOAL","custom@ce"));
+    strcpy(game_state_globals.header->map_name,"b30");
+    game_state_globals.header->allocation_size_checksum ^= 1;
+    assert(!game_state_port_coop_store("GOAL",NULL));
+    game_state_globals.header->allocation_size_checksum ^= 1;
     assert(!host_write.thread&&!host_write.record);
     assert(game_state_port_coop_saved_game(name,&difficulty,"custom@ce",TRUE));
     assert(difficulty==atoi(argv[1]));

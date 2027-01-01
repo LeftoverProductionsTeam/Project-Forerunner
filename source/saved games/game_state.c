@@ -1376,6 +1376,15 @@ boolean game_state_port_coop_store(void const *guidance, char const *ce_map)
 		return FALSE;
 	}
 	record->home_bytes = riders + homes;
+	/* Check the frozen metadata against Continue's admission rules before
+	 * replacing a playable save. The worker seals it again after payload CRC. */
+	record->header_crc = host_save_header_crc(record);
+	if (!host_save_header_valid(record, sizeof(*record) + GAME_STATE_SIZE + hud_size + record->home_bytes, ce_map))
+	{
+		free(record);
+		error(_error_silent, "co-op: invalid campaign metadata. Previous host profile retained.");
+		return FALSE;
+	}
 	host_write.record = record;
 	host_write.written = FALSE;
 	if (!create_thread(FLAG(1), host_save_write, record, &host_write.thread))
