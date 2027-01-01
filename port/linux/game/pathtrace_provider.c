@@ -1036,24 +1036,22 @@ static void upload_texture(struct preview_texture *texture)
 }
 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
-/* Halo stores a tangent-space normal in linear RGB. Increase moderate
- * slopes before mip generation while avoiding grazing/backfacing normals
- * that the tracer would discard. Never apply this to detail or lightmaps. */
-static void strengthen_environment_bump(pixel32 *pixels, unsigned int count)
+/* Paul Hontz, OpenH1/goath1 e2414b3175, pbr_decode_dx_normal_tbn.
+ * Decode around byte 128 without exaggerating authored slopes. The provider
+ * owns tangent handedness and expects ordinary unsigned normalized RGB. */
+static void prepare_environment_bump(pixel32 *pixels, unsigned int count)
 {
 	unsigned int i;
 
 	for (i = 0; i < count; ++i)
 	{
 		pixel32 p = pixels[i];
-		float x = ((p >> 16) & 255) * (2.0f / 255.0f) - 1.0f;
-		float y = ((p >> 8) & 255) * (2.0f / 255.0f) - 1.0f;
-		float z = (p & 255) * (2.0f / 255.0f) - 1.0f;
+		float x = ((p >> 16) & 255) - 128.0f;
+		float y = ((p >> 8) & 255) - 128.0f;
+		float z = (p & 255) - 128.0f;
 		float length;
 
-		x *= 1.35f;
-		y *= 1.35f;
-		z = MAX(z, 0.35f);
+		z = MAX(z, 0.001f * 127.0f);
 		length = sqrtf(x*x + y*y + z*z);
 		pixels[i] = (p & 0xff000000u) |
 			((pixel32)((x / length + 1.0f) * 127.5f + 0.5f) << 16) |
@@ -1064,7 +1062,7 @@ static void strengthen_environment_bump(pixel32 *pixels, unsigned int count)
 
 /* The same native page can serve multiple purposes. Irradiance is
  * scaled by the fixture mix, detail uses generated mips and normals
- * get slope adjustment. Only identical transformations may share. */
+ * get tangent-space normalization. Only identical transformations may share. */
 static unsigned int find_data_bitmap(const struct bitmap_data *bitmap, enum preview_bitmap_role role)
 {
 	unsigned int i;
@@ -1148,7 +1146,7 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, enum preview_bitmap_
 	if (uploaded)
 	{
 		if (normal_map)
-			strengthen_environment_bump(pixels, info.dataSize / sizeof(*pixels));
+			prepare_environment_bump(pixels, info.dataSize / sizeof(*pixels));
 		uploaded = status(preview.api.CreateTexture(&info, &detail_bitmap->handle), "upload native material bitmap");
 	}
 	free(pixels);

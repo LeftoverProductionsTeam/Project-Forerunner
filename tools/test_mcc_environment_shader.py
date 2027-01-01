@@ -255,6 +255,27 @@ int main(void) {
 """)
 
 
+def test_traced_environment_normal_slopes(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <math.h>
+#define MAX(x,y) ((x)>(y)?(x):(y))
+typedef unsigned int pixel32;
+""" + function(provider, "prepare_environment_bump") + r"""
+int main(void) {
+    pixel32 p[] = {0x428080ffu,0x11bc80d0u,0x224480d0u,0x33808080u};
+    prepare_environment_bump(p,4);
+    assert(p[0]==0x428080ffu && p[3]==0x338080ffu);
+    /* Mirrored 3:4 slopes, no extra gain. */
+    assert(p[1]==0x11cc80e6u && p[2]==0x223380e6u);
+    return 0;
+}
+""")
+
+
 def test_traced_native_highlights(tmp_path):
     from harness import function
     from test_hud_button_style import run_c
