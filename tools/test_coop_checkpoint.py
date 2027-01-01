@@ -804,6 +804,9 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
                 if dropship and continuing:
                     env["HALO_NETWORK_TEST_ITEMS"] = "1"
                 if copy is host:
+                    if ce_map:
+                        # Restart at the Normal default. Only the saved profile can restore Heroic.
+                        env["HALO_NETWORK_TEST_COOP_HEROIC"] = "0" if continuing else "1"
                     if dropship:
                         # Two players at 200% allow one replacement. AI stays at static 2x.
                         env.update(HALO_NET_COOP_VEHICLES="per_player", HALO_NET_COOP_ENEMIES="200")
@@ -1032,6 +1035,9 @@ def run_host_continue(work, executable, data_root, net, *, ce_map=None, scaled=F
         assert checkpoint.stat().st_size > 0 and not list(guest["saves"].rglob(checkpoint.name))
         if ce_map:
             _check_ce_continue(text(debug[0]), ce_map, continuing)
+            if continuing:
+                selected = re.findall(r"network test: host Continue on (.+?) difficulty (\d+)", text(logs[0]))
+                assert selected and all(d == "2" for _, d in selected), selected
             assert not any(list(machine["saves"].rglob("coop-host.bin")) for machine in (host, guest))
         assert hashlib.sha256(solo.read_bytes()).hexdigest() == solo_hash, f"Solo save changed during {phase}"
         if multiple:

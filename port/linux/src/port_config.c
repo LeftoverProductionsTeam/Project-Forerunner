@@ -3139,6 +3139,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"display.medals on. Leave it empty for none." },
 	{ "debug.network_test_profile", _config_boolean, "false", "HALO_NETWORK_TEST_PROFILE", _environment_value,
 		_platform_desktop, "Test only. Load player one's last profile for local matches, offline hosts or loopback LAN guests with a disposable save root." },
+	{ "debug.network_test_coop_heroic", _config_boolean, "false", "HALO_NETWORK_TEST_COOP_HEROIC", _environment_value,
+		_platform_desktop, "Test only. Start an offline cooperative mission on Heroic before testing Continue." },
 	{ "debug.network_test_coop_continue", _config_boolean, "false", "HALO_NETWORK_TEST_COOP_CONTINUE", _environment_value,
 		_platform_desktop, "Test only. Select Continue for the isolated offline host's next campaign game." },
 	{ "debug.network_test_local_players", _config_integer, "1", "HALO_NETWORK_TEST_LOCAL_PLAYERS", _environment_value,

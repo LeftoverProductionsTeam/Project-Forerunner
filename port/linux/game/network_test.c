@@ -2766,10 +2766,13 @@ static void network_test_select_game(char const *path)
 		extern boolean ui_widget_port_cooperative_level_choose(char const *map_name, short difficulty);
 		extern boolean ui_widget_port_mcc_cooperative_level_choose(char const *map_name, short difficulty);
 
+		short difficulty = !config_boolean("network.online") && config_boolean("debug.network_test_coop_heroic") ?
+			_game_difficulty_level_hard : _game_difficulty_level_normal;
+
 		/* Exercise the same independent MCC route as its campaign menu. */
 		if (!(mcc_level_name(path) ?
-			ui_widget_port_mcc_cooperative_level_choose(path, _game_difficulty_level_normal) :
-			ui_widget_port_cooperative_level_choose(path, _game_difficulty_level_normal)))
+			ui_widget_port_mcc_cooperative_level_choose(path, difficulty) :
+			ui_widget_port_cooperative_level_choose(path, difficulty)))
 		{
 			platform_log("network test: cannot start co-op on %s", path);
 			exit(2);
