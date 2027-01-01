@@ -1130,6 +1130,12 @@ void server_matchmaking_update(
 			go_idle();
 		}
 	}
+	/* Unlink wipes the feed. A later control poll can also replace
+	 * a cancellation notification before this frame sees it. The
+	 * accepted roster, not a remembered notification, owns the lobby. */
+	if ((matchmaking.state == _state_reserved || matchmaking.state == _state_waiting) &&
+		state == SERVER_STATE_PREGAME && !server_link_has_match())
+		go_idle();
 	if (news & SERVER_LINK_MATCH_NEW)
 		take_match(&heard);
 	now = system_milliseconds();

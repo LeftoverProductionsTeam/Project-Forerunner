@@ -874,6 +874,8 @@ def match_admission_fixture():
 #include <assert.h>
 #include <string.h>
 #include <time.h>
+#include <stdio.h>
+#include "../platform/control_link_protocol.h"
 #include "server_link.h"
 #define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 8
 #define HALO_PORT_MAXIMUM_NETWORK_MACHINES 8
@@ -915,7 +917,7 @@ int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsi
     *slot = 0; *team = 1; *players = 1; *linked = profile[*ticket];
     return 0;
 }
-""" + rules[rules.index("int control_link_match_ticket_wait("):rules.index("int control_link_match_grows(")] + \
+""" + rules[rules.index("int control_link_match_ticket_wait("):rules.index("void control_match_receive(")] + \
         director[director.index("enum\n{"):director.index("static void initialize(")] + \
         director[director.index("static void machine_players("):director.index("static void keep_player_slots(")] + \
         director[director.index("static boolean countdown_ready("):director.index("static void put(")] + \
@@ -928,8 +930,80 @@ static void keep_result(int completed, const char *reason) {
     assert(!completed && !strcmp(reason, "no_players"));
     ended++;
 }
-static void clear_game(void) { holds = 1; }
+static void clear_game(void);
 """ + director[director.index("static void update_match_countdown("):director.index("boolean server_matchmaking_active(")] + r"""
+""" + rules[rules.index("void control_match_receive("):] + r"""
+typedef unsigned short word;
+struct network_game_server { struct network_game game; };
+static struct network_game_server host;
+static struct control_match_feed feed;
+static int ready, rotated, selected, removed;
+#define network_game_server_drop_machine(m,r) (++removed)
+struct dedicated_status { int maximum_players; };
+#define server_matchmaking_active() matchmaking.active
+#define global_network_game_server_get() (&host)
+#define network_game_server_get_game(s) (&(s)->game)
+#define network_game_server_get_state(s,p) SERVER_STATE_PREGAME
+#define network_game_server_game_is_loading(s) 0
+#define network_game_server_lobby_is_open(s) 1
+#define network_game_server_send_game_data_pregame(s) ((void)0)
+#define dedicated_server_match_ready(m,v) ready
+#define dedicated_server_can_play(m,v,r,n) ((void)(r),1)
+#define dedicated_server_play(m,v) (++selected)
+#define dedicated_server_get_status(s) ((s)->maximum_players = 8)
+#define p2p_new_match_invite() (++rotated)
+#define p2p_hosting_invite(i,n) (strcpy(i,"private"),1)
+#define keep_player_slots() ((void)0)
+#define server_link_has_match() feed.has_match_taken
+#define server_link_take_match(m,c,d) control_match_take(&feed,m,c,d)
+#define server_link_use_match(id,g,c) control_match_use(&feed,id,g,c,1000)
+""" + director[director.index("static void set_state("):director.index("static void hex(")] + \
+        director[director.index("static void forget_machines("):director.index("static unsigned long long mark_of(")] + \
+        director[director.index("static void clear_game("):director.index("static boolean drop_machine(")] + \
+        director[director.index("void server_matchmaking_update("):director.index("boolean server_matchmaking_pregame(")] + r"""
+static void exercise_reservations(void) {
+    static struct control_link_poll poll;
+    memset(&matchmaking, 0, sizeof(matchmaking));
+    removed = rotated = 0;
+    matchmaking.active = 1;
+    strcpy(matchmaking.playlists, "ffa");
+    strcpy(poll.match.id, "11111111111111111111111111111111");
+    strcpy(poll.match.playlist, "ffa");
+    strcpy(poll.match.map, "wizard");
+    strcpy(poll.match.game_type, "slayer");
+    poll.has_match = poll.match.player_count = poll.match.minimum_players = 1;
+    poll.match.players[0].players = 1;
+    poll.match.players[0].team = -1;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_reserved && !matchmaking.invite[0] && selected == 1);
+    ready = 1;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting && !strcmp(matchmaking.invite,"private"));
+    host.game.players[0].valid = 1;
+    strcpy(poll.match_cancel, poll.match.id);
+    control_match_receive(&feed, &poll, 1000);
+    poll.match_cancel[0] = 0;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && selected == 1 && !feed.has_match_taken);
+    assert(removed == 1 && rotated == 2 && holds && !matchmaking.invite[0]);
+    host.game.players[0].valid = 0;
+    poll.match.id[0] = '2';
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_waiting && selected == 2);
+    poll.unlinked = 1;
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && !feed.has_match_taken);
+    poll.unlinked = 0;
+    poll.match.id[0] = '3';
+    strcpy(poll.match_done, poll.match.id);
+    control_match_receive(&feed, &poll, 1000);
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_idle && selected == 2);
+}
 int main(void) {
     struct network_game game = {0};
     long slots, players;
@@ -1023,6 +1097,7 @@ int main(void) {
     assert(refused[2]);
     update_match_countdown(&game, START_WAIT_MILLISECONDS);
     assert(holds && ended == 1 && !matchmaking.started);
+    exercise_reservations();
     return 0;
 }
 """

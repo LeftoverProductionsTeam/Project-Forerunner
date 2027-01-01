@@ -1697,7 +1697,10 @@ void control_match_receive(struct control_match_feed *feed, const struct control
 		memset(feed, 0, sizeof(*feed));
 		return;
 	}
-	if (poll->has_match)
+	/* A repeat poll may carry the old offer while the game thread
+	 * processes cancellation or settlement. Never re-offer that ID. */
+	if (poll->has_match && strcmp(poll->match.id, feed->match_cancel) &&
+		strcmp(poll->match.id, feed->match_done))
 	{
 		feed->match_heard = poll->match;
 		feed->match_heard_offset = poll->match.site_time ? (long long)poll->match.site_time - now : 0;
@@ -1715,6 +1718,8 @@ void control_match_receive(struct control_match_feed *feed, const struct control
 	{
 		memcpy(feed->match_done, poll->match_done, sizeof(feed->match_done));
 		feed->match_news |= SERVER_LINK_MATCH_DONE;
+		if (!strcmp(feed->match_done, feed->match_heard.id)) feed->match_news &= ~SERVER_LINK_MATCH_NEW;
+		if (!strcmp(feed->match_done, feed->offered.id)) feed->offered.id[0] = 0;
 	}
 }
 
