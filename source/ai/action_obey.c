@@ -1746,7 +1746,8 @@ static long action_obey_ce_ground_surface(
 	if (!structure || structure->collision_bsp.count <= 0 || structure->pathfinding_surfaces.count <= 0)
 		return NONE;
 	origin.z += 0.0625f;
-	if (!collision_bsp_test_vector(FLAG(_collision_test_front_facing_surfaces_bit),
+	if (!collision_bsp_test_vector(FLAG(_collision_test_front_facing_surfaces_bit) |
+		FLAG(_collision_test_ignore_breakable_surfaces_bit),
 		TAG_BLOCK_GET_ELEMENT(&structure->collision_bsp, 0, struct collision_bsp),
 		0, NULL, &origin, &down, 1.f, &hit) ||
 		!VALID_INDEX(hit.surface_index, structure->pathfinding_surfaces.count))

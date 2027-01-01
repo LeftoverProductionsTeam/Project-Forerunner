@@ -211,6 +211,7 @@ static long objects_client_has[8];
 static struct {long object_index,tick;} client_body_motion[8];
 #define HALO_CUSTOM_EDITION 1
 #define _collision_test_front_facing_surfaces_bit 1
+#define _collision_test_ignore_breakable_surfaces_bit 2
 struct collision_bsp {int id;};
 struct collision_bsp_test_vector_result {long surface_index;};
 struct structure_bsp {struct tag_block collision_bsp,pathfinding_surfaces;};
@@ -224,7 +225,7 @@ static short actor_get_navigation_bsp(struct actor_datum const *actor){(void)act
 static struct structure_bsp const *scenario_structure_bsp_try_and_get(short bsp){return bsp==2?&room:NULL;}
 static boolean collision_bsp_test_vector(long flags,struct collision_bsp *bsp,int root,void *ignore,
  real_point3d const *origin,real_vector3d const *vector,real limit,struct collision_bsp_test_vector_result *hit){
- CHECK(flags==2 && bsp==&floor_bsp && !root && !ignore && limit==1,"wrong patrol BSP query");
+ CHECK(flags==(FLAG(_collision_test_front_facing_surfaces_bit)|FLAG(_collision_test_ignore_breakable_surfaces_bit)) && bsp==&floor_bsp && !root && !ignore && limit==1,"wrong patrol BSP query");
  CHECK(origin->x==64 && origin->y==-125 && origin->z>.87f && origin->z+vector->k<.87f,"probe missed point");
  hit->surface_index=floor_hit;
  return floor_hit!=NONE;
