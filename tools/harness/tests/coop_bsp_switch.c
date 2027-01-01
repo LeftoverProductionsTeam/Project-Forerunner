@@ -691,7 +691,7 @@ static short objects_client_retried_inventory_count;
 static struct {long time,vehicle_index;} objects_client_own_vehicles[MAXIMUM_LOCAL_PLAYERS][OWN_VEHICLE_POSITION_TICKS];
 static boolean host_player_bsp_pending[2];
 static short host_player_structure_bsps[2]={NONE,NONE};
-static struct {boolean scene_refresh,refresh;} host_resend;
+static struct {boolean scene_refresh,refresh,joined;} host_resend;
 #define NUMBEROF(array) (sizeof(array) / sizeof(array[0]))
 #define VALID_INDEX(index, count) (index>=0 && index<count)
 #define csmemset memset
@@ -1369,6 +1369,32 @@ static void send_to_clients(struct distributed_coop_object_transforms_message *m
     edit_sends++;
 }
 #include "scene_edits.inc"
+enum {MAXIMUM_DEVICE_GROUPS=1024,DEVICE_GROUP_SENDS=3,DEVICE_GROUP_REFRESHES_PER_TICK=8,
+      _distributed_message_coop_device_groups=999};
+#include "device_groups.inc"
+static real switch_value;
+static int switch_sends;
+static boolean switch_animated;
+static short device_group_entries(struct distributed_coop_device_group *entries,short *indices,boolean named)
+{
+    for(short i=0;i<100;i++){
+        entries[i]=(struct distributed_coop_device_group){.group_index=i,.value=i==99?switch_value:0.f};
+        indices[i]=i;
+    }
+    return 100;
+}
+static void send_groups(struct distributed_coop_device_groups_message *message,int type,int count,int size)
+{
+    CHECK(type==_distributed_message_coop_device_groups&&count<=64,"invalid group message");
+    for(int i=0;i<count;i++)if(message->groups[i].group_index==99){
+        CHECK(message->groups[i].value==switch_value,"incorrect switch value");
+        switch_sends++;
+        switch_animated=message->groups[i].changed;
+    }
+}
+#define send_to_clients send_groups
+#include "group_send.inc"
+#undef send_to_clients
 #include "device_states.inc"
 static struct distributed_coop_device_state last_device;
 static int device_sends;
@@ -3953,6 +3979,23 @@ int main(int argc,char **argv)
         CHECK(!unit_snapshots_applied,"loaded region accepted pre-announcement sample");
         distributed_handle_unit_states(90,&state,&state+1,1);
         CHECK(unit_snapshots_applied==1,"post-load samples did not resume");
+        return 0;
+    }
+    if(!strcmp(name,"campaign-group-restore"))
+    {
+        host_send_device_groups(FALSE,TRUE);
+        switch_value=1.f;
+        host_send_device_groups(FALSE,TRUE);
+        CHECK(!switch_sends&&!host_devices.refresh_next,"capture sent or advanced rotation");
+        host_send_device_groups(FALSE,FALSE);
+        CHECK(switch_sends==1&&!switch_animated,"saved switch delayed or replayed");
+        host_resend.joined=TRUE;
+        host_send_device_groups(FALSE,FALSE);
+        CHECK(switch_sends==2&&!switch_animated,"guest missed saved switch");
+        switch_value=0.f;
+        host_resend.joined=FALSE;
+        host_send_device_groups(FALSE,FALSE);
+        CHECK(switch_sends==3&&switch_animated,"ordinary gameplay switch did not animate");
         return 0;
     }
     if(!strcmp(name,"campaign-device-restore"))

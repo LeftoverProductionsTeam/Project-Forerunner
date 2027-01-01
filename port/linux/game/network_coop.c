@@ -1014,7 +1014,7 @@ moved since the map loaded. A late joiner loaded the same map, so those are
 the ones it lacks, and a level's few moved devices (a light bridge) reach it
 within a tick or two instead of after a pass through hundreds. */
 static void host_send_device_groups(
-	boolean named_only)
+	boolean named_only, boolean capture_only)
 {
 	static short group_indices[MAXIMUM_DEVICE_GROUPS];
 	struct distributed_coop_device_group *entries = host_devices.message.groups;
@@ -1038,12 +1038,19 @@ static void host_send_device_groups(
 			/* clients loaded the same map, so the starting state isn't sent */
 			if (host_devices.started)
 			{
-				host_devices.sends[group_index] = DEVICE_GROUP_SENDS;
+				/* A restored value is a snapshot. Mark it for fast refresh
+				 * without asking guests to animate a new switch press. */
+				host_devices.sends[group_index] = capture_only ? 0 : DEVICE_GROUP_SENDS;
 				host_devices.moved[group_index] = TRUE;
 			}
 		}
 		if (host_devices.moved[group_index])
 			moved_count++;
+	}
+	if (capture_only)
+	{
+		host_devices.started = TRUE;
+		return;
 	}
 	if (host_devices.refresh_next >= count)
 		host_devices.refresh_next = 0;
@@ -2765,8 +2772,11 @@ void network_coop_game_started(void)
 			 * saved image replaces it, without publishing the fresh scene. */
 			host_send_object_transforms(TRUE);
 			host_send_device_states(FALSE, TRUE);
+			host_send_device_groups(FALSE, TRUE);
 		}
 		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
+		if (loaded)
+			host_send_device_groups(FALSE, TRUE);
 		coop_reading_profile = FALSE;
 		if (!loaded)
 		{
@@ -4725,7 +4735,7 @@ void network_coop_host_tick(
 		if (regional || authored_multiplayer_device_sync())
 		{
 			host_resend_update();
-			host_send_device_groups(!regional);
+			host_send_device_groups(!regional, FALSE);
 			host_send_device_states(!regional, FALSE);
 			host_resend.scene_refresh = FALSE;
 		}
@@ -4750,7 +4760,7 @@ void network_coop_host_tick(
 	host_count_skip_votes();
 	host_presentation(&message.presentation);
 	send_to_clients(&message, _distributed_message_coop_presentation, 1, sizeof(message.presentation));
-	host_send_device_groups(FALSE);
+	host_send_device_groups(FALSE, FALSE);
 	if (host_resend.joined || game_time_get() % OBJECT_NAMES_INTERVAL_TICKS == 0)
 		host_send_object_names();
 	host_send_object_transforms(FALSE);

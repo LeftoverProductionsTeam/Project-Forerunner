@@ -60,6 +60,10 @@ def generated(fault=None):
     network = read('port/linux/game/network_distributed.c')
     damage = read('port/linux/game/network_damage.c')
     return (
+        ('device_groups.inc', structure(coop, 'distributed_coop_device_group') + '\n' +
+                              coop[coop.index('#define MAXIMUM_DEVICE_GROUPS_PER_MESSAGE'):coop.index('/* one bit per scenario object name')] +
+                              coop[coop.index('/* host: each device group as last sent'):coop.index('} host_devices;')+len('} host_devices;')]),
+        ('group_send.inc', function(coop, 'host_send_device_groups')),
         ('device_states.inc', coop[coop.index('struct distributed_coop_device_state\n'):
                                    coop.index('/* host: the structure BSP each client')]),
         ('device_send.inc', function(coop, 'device_state_connected') + '\n' + function(coop, 'host_send_device_states')),
@@ -230,7 +234,7 @@ def generated(fault=None):
 
 @pytest.mark.parametrize('case', [
     'regional-inventory-boundary',
-    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'regional-ready-retry', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'campaign-scene-edit', 'campaign-device-restore', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
+    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'regional-ready-retry', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'campaign-scene-edit', 'campaign-device-restore', 'campaign-group-restore', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
     'verify-refused', 'split-refused', 'reverse-refused',
     'mcc-map-geometry-preflight', 'mcc-neighbor-geometry', 'mcc-neighbor-visibility', 'mcc-neighbor-truncated', 'mcc-neighbor-range',
     'mcc-prepare-space-above', 'mcc-prepare-space-below', 'mcc-prepare-cold-crossing', 'mcc-prepare-cold-regional-clearance', 'mcc-prepare-cold-vehicle-clearance',
