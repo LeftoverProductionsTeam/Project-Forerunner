@@ -893,6 +893,7 @@ struct network_game {
     struct { struct { int teams; } universal_variant; } variant;
 };
 #define network_player_is_valid(p) ((p)->valid)
+static int ticket_expired;
 static unsigned int clock_ms, serial[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static int profile[HALO_PORT_MAXIMUM_NETWORK_MACHINES], proof[HALO_PORT_MAXIMUM_NETWORK_MACHINES], refused[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static unsigned long system_milliseconds(void) { return clock_ms; }
@@ -909,7 +910,8 @@ static int delta_peer_game_machine_verified_account(int i, unsigned char *accoun
 }
 int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsigned char *account,
         int *slot, int *team, int *players, int *linked, const char **why) {
-    (void)now; (void)why;
+    (void)now;
+    if (ticket_expired) { *why = "expired"; return -1; }
     memset(account, 7, 16);
     *slot = 0; *team = 1; *players = 1; *linked = profile[*ticket];
     return 0;
@@ -1132,6 +1134,18 @@ int main(void) {
     game.players[0].valid = 0;
     admit(&game);
     game.players[0].valid = 1;
+    /* Proof arrives after the ticket expires, without a new serial. */
+    refused[1] = proof[1] = 0;
+    admit(&game);
+    assert(matchmaking.machines[1].pending);
+    ticket_expired = 1;
+    proof[1] = 7;
+    admit(&game);
+    assert(refused[1] && !matchmaking.machines[1].admitted && reserved_places_open() == 1);
+    server_matchmaking_machine_gone(1);
+    ticket_expired = refused[1] = proof[1] = 0;
+    admit(&game);
+    assert(matchmaking.machines[1].pending);
     proof[1] = 7;
     admit(&game);
     assert(matchmaking.machines[1].admitted && server_matchmaking_pregame(&game));

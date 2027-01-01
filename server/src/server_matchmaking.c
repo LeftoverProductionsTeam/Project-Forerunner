@@ -737,6 +737,7 @@ static void admit(
 		unsigned char ticket[SERVER_LINK_TICKET_SIZE];
 		unsigned char verified[16];
 		unsigned int serial = 0;
+		boolean has_ticket, verified_now;
 		unsigned long wait;
 
 		if (!counts[machine])
@@ -767,8 +768,13 @@ static void admit(
 			drop(machine, "no match is being played here");
 			continue;
 		}
-		if (delta_peer_game_machine_match_ticket((int)machine, ticket, &serial) &&
-			serial != matchmaking.machines[machine].serial)
+		has_ticket = delta_peer_game_machine_match_ticket((int)machine, ticket, &serial);
+		/* Proof can arrive after expiry or after the match was withdrawn.
+		 * Recheck the retained ticket on that frame, not every waiting tick. */
+		verified_now = has_ticket && (matchmaking.machines[machine].pending ||
+			serial != matchmaking.machines[machine].serial) &&
+			delta_peer_game_machine_verified_account((int)machine, verified);
+		if (has_ticket && (serial != matchmaking.machines[machine].serial || verified_now))
 		{
 			unsigned char account[16];
 			int slot = 0, team = -1, players = 0, profile = 0;
@@ -813,7 +819,7 @@ static void admit(
 				drop(machine, "more players than its ticket");
 				continue;
 			}
-			int verified_now, action;
+			int action;
 
 			/* (its slot taken by another machine meanwhile: nothing to wait
 			for) */
@@ -825,7 +831,6 @@ static void admit(
 					break;
 				}
 			}
-			verified_now = other == MAXIMUM_MACHINES && delta_peer_game_machine_verified_account((int)machine, verified);
 			/* (verified holds the account from here: admit_machine copies it
 			into the machine's) */
 			action = control_link_match_pending(other < MAXIMUM_MACHINES, verified_now, verified_now &&
