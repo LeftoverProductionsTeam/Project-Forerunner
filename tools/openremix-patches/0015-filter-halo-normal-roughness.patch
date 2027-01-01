@@ -29,9 +29,10 @@
    outAlbedo=vec4(albedo.rgb+self,albedo.a);
 --- a/src/native/pathtrace/shaders/pathtrace.comp
 +++ b/src/native/pathtrace/shaders/pathtrace.comp
-@@ -270,5 +270,5 @@
+@@ -269,6 +269,6 @@
        vertexNormal(s.vertices.v[s.indices.i[tri+1]])*w.y+vertexNormal(s.vertices.v[s.indices.i[tri+2]])*w.z;
      normal=shadingNormal(transpose(mat3(rayQueryGetIntersectionWorldToObjectEXT(query,true)))*normal,hit.ng,hit.wo);
+     hit.specularMask=materialSpecularMask(s,uv,dot(normal,hit.wo)); // Forerunner
 -    hit.n=materialNormal(s,uv,materialBasis(normal,model*vec4(b-a,0),model*vec4(c-a,0),ub-ua,uc-ua),hit.wo);
 +    hit.n=materialNormal(s,uv,materialBasis(normal,model*vec4(b-a,0),model*vec4(c-a,0),ub-ua,uc-ua),hit.wo,hit.rm.x);
    }

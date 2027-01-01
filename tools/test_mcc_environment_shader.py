@@ -441,6 +441,57 @@ int main(void) {
 """)
 
 
+def test_roughness_applies_after_specular_tint():
+    """The ray-hit hunk must consume the preceding patch's actual output."""
+    patches = ROOT / "tools/openremix-patches"
+    tint = patches / "0014-preserve-view-dependent-specular-colors.patch"
+    rough = patches / "0015-filter-halo-normal-roughness.patch"
+
+    def hit_lines(patch, side):
+        shader = patch.read_text().split("+++ b/src/native/pathtrace/shaders/pathtrace.comp\n")[1]
+        hunk = shader.rsplit("@@\n", 1)[1]
+        return "\n".join(line[1:] for line in hunk.splitlines() if line.startswith((" ", side)))
+
+    before = hit_lines(rough, "-")
+    assert "hit.n=materialNormal" in before
+    assert before in hit_lines(tint, "+")
+
+
+def test_repeated_normal_roughness(tmp_path):
+    """Exercise the shared primary and secondary hit filter from patch 0015."""
+    from test_hud_button_style import run_c
+    patch = ROOT / "tools/openremix-patches/0015-filter-halo-normal-roughness.patch"
+    added = "\n".join(line[1:] for line in patch.read_text().splitlines()
+                      if line.startswith("+") and not line.startswith("+++"))
+    start = added.index("  if(s.pbr.z")
+    body = added[start:added.index("\n  }", start) + 4]
+    run_c(tmp_path, r"""
+#include <math.h>
+#include <assert.h>
+typedef struct { float x,y,z; } vec3;
+#define dot(a,b) ((a).x*(b).x+(a).y*(b).y+(a).z*(b).z)
+#define min(a,b) fminf(a,b)
+#define clamp(x,a,b) min(fmaxf(x,a),b)
+#define inversesqrt(x) (1.f/sqrtf(x))
+static float filter(float roughness, unsigned slot, float enabled, vec3 local) {
+    struct { vec3 pbr; struct { unsigned x,y; } textureState; } s = {{0,0,enabled},{0,slot}};
+""" + body + r"""
+    return roughness;
+}
+int main(void) {
+    vec3 flat={0,0,1}, filtered={0,0,.8f}, cancelled={0,0,.001f};
+    assert(filter(.3f,1,1,flat)==.3f);
+    assert(fabsf(filter(.3f,1,1,filtered)-sqrtf(.34f))<1e-5f);
+    assert(fabsf(filter(.3f,1,1,cancelled)-.91f)<1e-5f);
+    assert(filter(.98f,1,1,cancelled)==.98f);
+    assert(filter(.3f,0x80000001u,1,filtered)==.3f);
+    assert(filter(.3f,0,1,filtered)==.3f);
+    assert(filter(.3f,1,0,filtered)==.3f);
+    return 0;
+}
+""")
+
+
 def test_specular_tint_transport(tmp_path):
     """Run the patch's packing, flag handling and shader math on the CPU."""
     from test_hud_button_style import run_c
