@@ -73,8 +73,10 @@ static int ReadFile(HANDLE file,void *out,unsigned long size,unsigned long *got,
 ''' + function(storage, "game_state_read_core_header") + r'''
 
 ''' + function(storage[storage.index("boolean game_state_read_core("):], "game_state_read_core") + r'''
-static boolean game_state_image_accept(void *image,long size)
-{if(rejected)return FALSE;memcpy(live,image,size);return TRUE;}
+static boolean game_state_image_validate(void *image,long size)
+{return image && size==GAME_STATE_SIZE && !rejected && !before && !after;}
+static boolean game_state_image_publish(void *image,long size)
+{if(before!=1||after)return FALSE;memcpy(live,image,size);return TRUE;}
 static void game_state_note_event(char const *name) {(void)name;events++;}
 static void game_state_call_before_load_procs(void) {before++;}
 static void game_state_call_after_load_procs(void) {after++;}
@@ -106,7 +108,7 @@ int main(int argc,char **argv) {
     memcpy(saved,&incoming,sizeof(incoming));
     game_state_load_core("test");
     if(partial||swapped||rejected) {
-        if(assertions||diagnostics||reads!=1||before!=rejected||after!=rejected)return 1;
+        if(assertions||diagnostics||reads!=1||before||after)return 1;
     } else if(assertions!=expected_assertions || diagnostics!=!valid || reads!=valid || before!=valid || after!=valid)return 1;
     if(success!=valid||events!=valid)return 1;
     if(valid ? memcmp(live,saved,sizeof(live))!=0 : memcmp(live,(unsigned char[GAME_STATE_SIZE]){0},sizeof(live))!=0)return 1;
@@ -166,7 +168,7 @@ def checkpoint_tool(tmp_path_factory):
     funcs = "\n".join(function(native, name) for name in
                       ("game_state_nav_point_storage", "game_state_capture_nav_points",
                        "game_state_save", "game_state_save_core", "game_state_image_hs_globals_valid",
-                       "game_state_image_accept"))
+                       "game_state_image_validate", "game_state_image_publish", "game_state_image_accept"))
     data_source = (ROOT / "source/memory/data.c").read_text()
     objects = (ROOT / "source/objects/objects.c").read_text()
     grenades = (ROOT / "port/linux/game/mcc_grenades.c").read_text()

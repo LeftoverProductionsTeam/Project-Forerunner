@@ -1692,7 +1692,10 @@ static void game_state_note_event(char const *e){assert(!stage);}
 static void game_state_call_before_load_procs(void){assert(!stage);stage=1;}
 /* Stand in for allocation-table validation and gameplay callbacks only.
    File I/O, CRCs, scenario, roster and cache checks use the engine code. */
-static int game_state_image_accept(void *p,long n){
+static int game_state_image_validate(void *p,long n){
+    assert(!stage&&p&&n==GAME_STATE_SIZE);return TRUE;
+}
+static int game_state_image_publish(void *p,long n){
     assert(stage==1&&n==GAME_STATE_SIZE);
     memcpy(image,p,n);stage=2;return TRUE;
 }
@@ -1840,7 +1843,8 @@ static void game_state_note_event(char const *e){}
 static void game_state_call_before_load_procs(void){before++;}
 static void game_state_call_after_load_procs(void){after++;}
 static void *global_scenario_get(void){return &disk;}
-static int game_state_image_accept(void *bytes,long n){assert(n==GAME_STATE_SIZE);return !((byte *)bytes)[819];}
+static int game_state_image_validate(void *bytes,long n){assert(before==after&&n==GAME_STATE_SIZE);return !((byte *)bytes)[819];}
+static int game_state_image_publish(void *bytes,long n){assert(before==after+1&&n==GAME_STATE_SIZE&&!((byte *)bytes)[819]);return TRUE;}
 static int passengers;
 #define error(...) assert(0)
 static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
@@ -1902,16 +1906,16 @@ int main(void){
     assert(!before&&!after&&!restored&&!homes);
     disk.payload[GAME_STATE_SIZE+16]=21;
     disk.payload[819]=1;seal();assert(!game_state_port_coop_load(NULL));
-    assert(before==1&&after==1&&!restored&&!homes);
+    assert(before==0&&after==0&&!restored&&!homes);
     disk.payload[819]=0;seal();assert(game_state_port_coop_load(NULL));
-    assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
+    assert(before==1&&after==1&&restored==1&&homes==1&&!passengers);
     r->signature[7]='2';seal();assert(!game_state_port_coop_load(NULL));
-    assert(before==2&&after==2&&!passengers);
+    assert(before==1&&after==1&&!passengers);
     memcpy(disk.payload+GAME_STATE_SIZE+16,"SHIP",4);
     disk.payload[GAME_STATE_SIZE+20]=22;seal();assert(!game_state_port_coop_load(NULL));
-    assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
+    assert(before==1&&after==1&&restored==1&&homes==1&&!passengers);
     disk.payload[GAME_STATE_SIZE+20]=21;seal();assert(game_state_port_coop_load(NULL));
-    assert(before==3&&after==3&&restored==2&&homes==2&&passengers==1);
+    assert(before==2&&after==2&&restored==2&&homes==2&&passengers==1);
     strcpy(r->game.map_name,"custom");
     host_save_signature(r->signature,"custom.ce");r->signature[7]='2';seal();
     assert(!game_state_port_coop_load(NULL)&&!game_state_port_coop_load("other@ce"));

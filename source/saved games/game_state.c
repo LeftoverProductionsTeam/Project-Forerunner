@@ -1061,7 +1061,7 @@ static boolean game_state_image_hs_globals_valid(
 	return image_count == external_count + scenario_count;
 }
 
-boolean game_state_image_accept(
+static boolean game_state_image_validate(
 	void *image,
 	long size)
 {
@@ -1114,6 +1114,14 @@ boolean game_state_image_accept(
 			return FALSE;
 		}
 	}
+	return TRUE;
+}
+
+/* Only publish the exact image that passed game_state_image_validate. */
+static boolean game_state_image_publish(
+	void *image,
+	long size)
+{
 	/* (the console reads straight into the game state: nothing to copy) */
 	if (image != game_state_globals.base_address)
 		csmemcpy(game_state_globals.base_address, image, size);
@@ -1135,6 +1143,13 @@ boolean game_state_image_accept(
 	error(_error_silent, "the saved game is taken");
 
 	return TRUE;
+}
+
+boolean game_state_image_accept(
+	void *image,
+	long size)
+{
+	return game_state_image_validate(image, size) && game_state_image_publish(image, size);
 }
 
 #ifdef HALO_HOST_CAMPAIGN_SAVE
@@ -1405,9 +1420,16 @@ boolean game_state_port_coop_load(char const *ce_map)
 			free(record);
 			return FALSE;
 		}
+		/* A valid envelope can still contain incompatible allocation tables
+		 * or scripts. Reject those before disturbing the live session. */
+		if (!game_state_image_validate(image, GAME_STATE_SIZE))
+		{
+			free(record);
+			return FALSE;
+		}
 		game_state_note_event("host co-op continue");
 		game_state_call_before_load_procs();
-		loaded = game_state_image_accept(image, GAME_STATE_SIZE);
+		loaded = game_state_image_publish(image, GAME_STATE_SIZE);
 		if (loaded)
 		{
 			network_coop_restore_guidance(guidance);
@@ -1608,10 +1630,10 @@ void game_state_load_core(
 		void *image = malloc(GAME_STATE_SIZE);
 		boolean loaded = FALSE;
 		if (image && game_state_read_core(name, image, GAME_STATE_SIZE) &&
-			!memcmp(image, &header, sizeof(header)))
+			!memcmp(image, &header, sizeof(header)) && game_state_image_validate(image, GAME_STATE_SIZE))
 		{
 			game_state_call_before_load_procs();
-			loaded = game_state_image_accept(image, GAME_STATE_SIZE);
+			loaded = game_state_image_publish(image, GAME_STATE_SIZE);
 			game_state_call_after_load_procs();
 		}
 		free(image);
