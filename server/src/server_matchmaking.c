@@ -1172,6 +1172,8 @@ void server_matchmaking_update(
 			network_game_server_send_game_data_pregame(server);
 		if (state == SERVER_STATE_INGAME)
 		{
+			/* Bind the first live roster before a disconnect can retire its machine. */
+			keep_player_slots();
 			set_state(_state_playing);
 			break;
 		}

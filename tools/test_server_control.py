@@ -923,13 +923,34 @@ int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsi
         director[director.index("static boolean countdown_ready("):director.index("static void put(")] + \
         director[director.index("boolean server_matchmaking_pregame("):director.index("long server_matchmaking_status_json(")].replace(
             "server_matchmaking_active()", "matchmaking.active") + r"""
-static int holds, starts, ended;
+static int holds, starts;
 static void dedicated_server_hold_countdown(int hold) { holds = hold; }
 static void dedicated_server_start_soon(void) { starts++; }
-static void keep_result(int completed, const char *reason) {
-    assert(!completed && !strcmp(reason, "no_players"));
-    ended++;
+#include <stdarg.h>
+#define NONE (-1)
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(d) ((d) & 65535)
+#define _get_score_individual 0
+struct player_datum {
+    int datum, quit_out_of_game, team_index;
+    struct network_player network_player_data;
+    struct { int kills[1], deaths; } statistics;
+};
+struct data_iterator { int index, datum_index; };
+static struct player_datum rows[2], *player_data = rows;
+static int row_count, live_state;
+#define data_iterator_new(it,data) ((it)->index = 0)
+static struct player_datum *data_iterator_next(struct data_iterator *it) {
+    if (it->index >= row_count) return NULL;
+    it->datum_index = rows[it->index].datum;
+    return &rows[it->index++];
 }
+static long score(int datum, int mode) { (void)mode; return datum & 65535; }
+static struct engine { long (*get_player_score)(int,int); } engine = {score}, *game_engine = &engine;
+static long game_engine_get_team_score(int team) { return 3 + team; }
+static void set_state(int state);
+""" + director[director.index("static void hex("):director.index("static void forget_machines(")] + \
+        director[director.index("static void keep_player_slots("):director.index("static boolean countdown_ready(")] + \
+        director[director.index("static void put("):director.index("static void update_match_countdown(")] + r"""
 static void clear_game(void);
 """ + director[director.index("static void update_match_countdown("):director.index("boolean server_matchmaking_active(")] + r"""
 """ + rules[rules.index("void control_match_receive("):] + r"""
@@ -943,7 +964,7 @@ struct dedicated_status { int maximum_players; };
 #define server_matchmaking_active() matchmaking.active
 #define global_network_game_server_get() (&host)
 #define network_game_server_get_game(s) (&(s)->game)
-#define network_game_server_get_state(s,p) SERVER_STATE_PREGAME
+#define network_game_server_get_state(s,p) live_state
 #define network_game_server_game_is_loading(s) 0
 #define network_game_server_lobby_is_open(s) 1
 #define network_game_server_send_game_data_pregame(s) ((void)0)
@@ -953,7 +974,6 @@ struct dedicated_status { int maximum_players; };
 #define dedicated_server_get_status(s) ((s)->maximum_players = 8)
 #define p2p_new_match_invite() (++rotated)
 #define p2p_hosting_invite(i,n) (strcpy(i,"private"),1)
-#define keep_player_slots() ((void)0)
 #define server_link_has_match() feed.has_match_taken
 #define server_link_take_match(m,c,d) control_match_take(&feed,m,c,d)
 #define server_link_use_match(id,g,c) control_match_use(&feed,id,g,c,1000)
@@ -1059,7 +1079,7 @@ int main(void) {
     assert(starts == 1 && !holds && matchmaking.started);
     game.players[1].valid = 0;
     update_match_countdown(&game, 3);
-    assert(holds && !matchmaking.started && !ended);
+    assert(holds && !matchmaking.started && matchmaking.state != _state_done);
     game.players[1].valid = 1;
     update_match_countdown(&game, 4);
     assert(starts == 2 && !holds && matchmaking.started);
@@ -1096,8 +1116,51 @@ int main(void) {
     admit(&game);
     assert(refused[2]);
     update_match_countdown(&game, START_WAIT_MILLISECONDS);
-    assert(holds && ended == 1 && !matchmaking.started);
+    assert(holds && matchmaking.state == _state_done && !matchmaking.started);
+    assert(strstr(matchmaking.result, "\"completed\": false, \"reason\": \"no_players\""));
     exercise_reservations();
+    /* Disconnect immediately after the first game frame. The retained
+       datum must still identify its reservation after the machine leaves. */
+    memset(&matchmaking, 0, sizeof(matchmaking));
+    memset(&host, 0, sizeof(host));
+    matchmaking.active = 1;
+    matchmaking.state = _state_waiting;
+    strcpy(matchmaking.match.id, "round");
+    matchmaking.match.player_count = 1;
+    memset(matchmaking.match.players[0].account, 7, 16);
+    matchmaking.match.players[0].team = 1;
+    matchmaking.match.players[0].players = 1;
+    host.game.maximum_players = 8;
+    host.game.player_count = host.game.players[0].valid = 1;
+    host.game.players[0].machine_index = 1;
+    refused[1] = 0;
+    proof[1] = 7;
+    serial[1]++;
+    row_count = 1;
+    rows[0].datum = 65537;
+    rows[0].network_player_data.machine_index = 1;
+    rows[0].statistics.kills[0] = 4;
+    live_state = SERVER_STATE_INGAME;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_playing && matchmaking.machines[1].admitted);
+    host.game.player_count = host.game.players[0].valid = 0;
+    rows[0].quit_out_of_game = 1;
+    live_state = SERVER_STATE_POSTGAME;
+    server_matchmaking_update();
+    assert(matchmaking.state == _state_done && !strcmp(matchmaking.done_id, "round"));
+    assert(strstr(matchmaking.result, "\"score\": 1, \"kills\": 4, \"deaths\": 0, \"quit\": true"));
+    /* A returning seat supersedes its old quit row. */
+    matchmaking.machines[2].admitted = 1;
+    matchmaking.slots[0].quit = 0;
+    row_count = 2;
+    rows[1].datum = 65538;
+    rows[1].network_player_data.machine_index = 2;
+    keep_result(TRUE, NULL);
+    assert(strstr(matchmaking.result, "\"score\": 2") && !strstr(matchmaking.result, "\"score\": 1"));
+    rows[1].datum += 65536;
+    matchmaking.machines[2].admitted = 0;
+    keep_result(TRUE, NULL);
+    assert(!strstr(matchmaking.result, "\"score\": 2"));
     return 0;
 }
 """
