@@ -176,6 +176,9 @@ static boolean gear_record_valid(struct gear_record const *record)
 		record->reserved_count < 0 || record->reserved_count > GAME_MODES_INVENTORY_WEAPONS ||
 		record->escrow_count < 0 || record->escrow_count > GAME_MODES_INVENTORY_WEAPONS ||
 		record->count + record->escrow_count > GEAR_CAPACITY ||
+		/* Until the native grant is confirmed, a restart must be able
+		 * to restore every reservation to this same bank. */
+		(record->phase == _gear_reserved && record->count + record->reserved_count > GEAR_CAPACITY) ||
 		(record->phase == _gear_idle && (record->reserved_count || record->escrow_count)) ||
 		(record->phase != _gear_idle && !gear_nonzero(record->run)) ||
 		!gear_items_valid(record->items, record->count) || !gear_items_valid(record->reserved, record->reserved_count) ||
@@ -183,6 +186,7 @@ static boolean gear_record_valid(struct gear_record const *record)
 	for (index = 0; index < 2; index++)
 		if (record->grenades[index] < 0 || record->reserved_grenades[index] < 0 || record->escrow_grenades[index] < 0 ||
 			record->grenades[index] > SHORT_MAX - record->escrow_grenades[index] ||
+			(record->phase == _gear_reserved && record->grenades[index] > SHORT_MAX - record->reserved_grenades[index]) ||
 			(record->phase == _gear_idle && (record->reserved_grenades[index] || record->escrow_grenades[index])) ||
 			(record->phase != _gear_escrow && record->escrow_grenades[index])) return FALSE;
 	if (record->overshields < 0 || record->escrow_overshields < 0 ||

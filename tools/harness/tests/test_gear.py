@@ -31,7 +31,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', ['authority', 'ammo-bank', 'escape-reopen', 'loss', 'uncertain', 'corrupt', 'cache',
-                                'reserve-reopen', 'confirm-failure', 'confirm-uncertain',
+                                'reserve-reopen', 'refund-weapons', 'refund-grenades', 'confirm-failure', 'confirm-uncertain',
                                 'choice-reopen', 'choice-failure', 'choice-cancel', 'choice-recovery', 'choice-cache',
                                 'discard', 'discard-unavailable', 'discard-uncertain', 'discard-state', 'shared-cache', 'sale-write', 'supply-debit', 'panel-loadout'])
 def test_transactions(case):

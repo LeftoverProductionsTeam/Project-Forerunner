@@ -551,6 +551,27 @@ int main(int argc, char **argv)
   publish_failure = FALSE;
   CHECK(gear_finish_escape(&session) && session.record.count == 2, "pending settlement could not recover");
   CHECK(gear_finish_escape(&session) && session.record.count == 2, "retry awarded twice");
+ } else if (!strcmp(case_name,"refund-weapons")||!strcmp(case_name,"refund-grenades")) {
+  struct gear_record next;
+  short i;
+  earn(2);
+  session.grenade_room[0]=session.grenade_room[1]=4;
+  CHECK(gear_reserve(&session,TRUE)&&session.record.reserved_count==2,"missing reserved pair");
+  next=session.record;
+  next.count=GEAR_CAPACITY-2;
+  for(i=0;i<=next.count;i++){
+   next.items[i]=next.reserved[0];
+   next.items[i].id[0]^=(byte)(i+1);
+   if(!memcmp(next.items[i].id,next.reserved[1].id,GEAR_ID_BYTES))next.items[i].id[1]^=1;
+  }
+  next.grenades[1]=SHORT_MAX-next.reserved_grenades[1];
+  CHECK(gear_commit(&session,&next),"exactly refundable record refused");
+  if(!strcmp(case_name,"refund-weapons"))next.count++;
+  else next.grenades[1]++;
+  CHECK(!gear_commit(&session,&next),"unrefundable reservation replaced valid bank");
+  gear_close(&session);
+  CHECK(gear_open(&session,owner)&&session.record.count==GEAR_CAPACITY&&
+        session.record.grenades[1]==SHORT_MAX&&session.record.phase==_gear_idle,"boundary refund lost gear");
  } else if (!strcmp(case_name,"reserve-reopen")) {
   byte ids[2][GEAR_ID_BYTES];unsigned long generation;short i;
   earn(2);for(i=0;i<2;i++)memcpy(ids[i],session.record.items[i].id,GEAR_ID_BYTES);
