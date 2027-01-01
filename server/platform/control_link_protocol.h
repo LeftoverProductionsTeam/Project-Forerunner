@@ -404,6 +404,6 @@ struct control_match_feed
 struct server_link_match;
 void control_match_receive(struct control_match_feed *feed, const struct control_link_poll *poll, long long now);
 int control_match_take(struct control_match_feed *feed, struct server_link_match *match, char *cancel, char *done);
-void control_match_use(struct control_match_feed *feed, const char *id);
+int control_match_use(struct control_match_feed *feed, const char *id, int growing, int capacity, long long now);
 
 #endif

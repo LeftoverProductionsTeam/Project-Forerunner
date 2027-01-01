@@ -128,7 +128,9 @@ until the server's status shows it */
 int server_link_take_match(struct server_link_match *match, char *cancel, char *done);
 /* the reservation the server took (its ID; "" or NULL: none), whose tickets
 server_link_check_ticket checks */
-void server_link_use_match(const char *id);
+/* Set growing only while open to late arrivals. Count split-screen seats in capacity.
+ * A refused offer returns zero and leaves the current tickets valid. */
+int server_link_use_match(const char *id, int growing, int capacity);
 /* a machine's ticket (SERVER_LINK_TICKET_SIZE bytes) checked against that
 reservation, this server and now (Unix seconds, this server's: checked by
 the site's clock where the reservation said it): 0 and its account (16

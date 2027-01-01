@@ -1251,11 +1251,13 @@ int server_link_take_match(struct server_link_match *match, char *cancel, char *
 	return news;
 }
 
-void server_link_use_match(const char *id)
+int server_link_use_match(const char *id, int growing, int capacity)
 {
+	int accepted;
 	pthread_mutex_lock(&link_mutex);
-	control_match_use(&link_state.feed, id);
+	accepted = control_match_use(&link_state.feed, id, growing, capacity, now_seconds());
 	pthread_mutex_unlock(&link_mutex);
+	return accepted;
 }
 
 int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsigned char *account, int *slot,

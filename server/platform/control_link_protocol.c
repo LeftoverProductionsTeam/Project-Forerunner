@@ -1709,7 +1709,7 @@ void control_match_receive(struct control_match_feed *feed, const struct control
 		feed->match_news |= SERVER_LINK_MATCH_CANCEL;
 		if (!strcmp(feed->match_cancel, feed->match_heard.id)) feed->match_news &= ~SERVER_LINK_MATCH_NEW;
 		if (!strcmp(feed->match_cancel, feed->offered.id)) feed->offered.id[0] = 0;
-		if (!strcmp(feed->match_cancel, feed->match_taken.id)) control_match_use(feed, NULL);
+		if (!strcmp(feed->match_cancel, feed->match_taken.id)) control_match_use(feed, NULL, 0, 0, now);
 	}
 	if (poll->match_done[0])
 	{
@@ -1773,18 +1773,55 @@ int control_match_take(struct control_match_feed *feed, struct server_link_match
 	return news;
 }
 
-void control_match_use(struct control_match_feed *feed, const char *id)
+int control_match_use(struct control_match_feed *feed, const char *id, int growing, int capacity, long long now)
 {
-	feed->has_match_taken = id && id[0] && !strcmp(id, feed->offered.id);
-	if (feed->has_match_taken)
+	struct control_link_match *taken = &feed->match_taken;
+	const struct control_link_match *next = &feed->offered;
+	int i, seats = 0;
+
+	if (!id || !*id)
 	{
-		feed->match_taken = feed->offered;
-		feed->match_offset = feed->offered_offset;
-	}
-	else
-	{
-		memset(&feed->match_taken, 0, sizeof(feed->match_taken));
+		memset(taken, 0, sizeof(*taken));
 		feed->match_offset = 0;
+		feed->has_match_taken = 0;
+		return 1;
 	}
+	if (strcmp(id, next->id) || !!growing != !!feed->has_match_taken ||
+		next->player_count < 1 || next->player_count > CONTROL_LINK_MATCH_PLAYERS ||
+		(next->expires && now + feed->offered_offset >= (long long)next->expires)) return 0;
+	for (i = 0; i < next->player_count; i++)
+	{
+		int count = next->players[i].players;
+		if (count < 1 || count > CONTROL_LINK_MATCH_ROOM_SLOTS - seats) return 0;
+		seats += count;
+	}
+	if (seats > capacity) return 0;
+
+	/* Milenko, ChupathingyCE #4540 and #4877. Refresh the ticket roster
+	 * only after all previously accepted machines and game rules agree. */
+	if (growing)
+	{
+		int same = !strcmp(taken->id, next->id) && !strcmp(taken->playlist, next->playlist) &&
+			!strcmp(taken->map, next->map) && !strcmp(taken->game_type, next->game_type) &&
+			!strcmp(taken->loadout, next->loadout) && taken->teams == next->teams &&
+			!memcmp(taken->ticket_key, next->ticket_key, sizeof(taken->ticket_key));
+		for (i = 0; i < taken->player_count && i < next->player_count; i++)
+		{
+			const struct control_link_match_player *a = &taken->players[i], *b = &next->players[i];
+			if (a->slot != b->slot || a->team != b->team || a->players != b->players ||
+				a->profile != b->profile || memcmp(a->account, b->account, sizeof(a->account))) break;
+		}
+		if (!control_link_match_grows(growing, same, i, taken->player_count, next->player_count,
+			seats, capacity)) return 0;
+		memcpy(taken->players, next->players, sizeof(taken->players));
+		taken->player_count = next->player_count;
+		taken->bots = next->bots;
+		taken->expires = next->expires;
+		taken->site_time = next->site_time;
+	}
+	else *taken = *next;
+	feed->match_offset = feed->offered_offset;
+	feed->has_match_taken = 1;
 	feed->offered.id[0] = 0;
+	return 1;
 }

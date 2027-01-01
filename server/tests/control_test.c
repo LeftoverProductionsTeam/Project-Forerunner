@@ -2346,13 +2346,31 @@ static void test_link_match(int rounds)
 		CHECK(offer.player_count == 1 && offer.expires == poll.match.expires - 7);
 		poll.match.player_count = 2;
 		control_match_receive(&feed, &poll, poll.match.site_time - 9);
-		control_match_use(&feed, offer.id);
+		CHECK(!control_match_use(&feed, offer.id, 1, 3, 1791168600));
+		CHECK(!control_match_use(&feed, offer.id, 0, 1, 1791168600));
+		CHECK(control_match_use(&feed, offer.id, 0, 3, 1791168600));
 		CHECK(feed.has_match_taken && feed.match_offset == 7);
 		CHECK(control_link_check_ticket(later, &feed.match_taken, "s0123456789abcdef", 1791168010, &read) ==
 			CONTROL_LINK_TICKET_NOT_RESERVED);
 		CHECK(control_match_take(&feed, &offer, cancel, done) & SERVER_LINK_MATCH_NEW);
 		CHECK(offer.player_count == 2 && feed.match_taken.player_count == 1);
-		control_match_use(&feed, offer.id);
+		CHECK(!control_match_use(&feed, "stale", 1, 3, 1791168600));
+		CHECK(!control_match_use(&feed, offer.id, 0, 3, 1791168600));
+		CHECK(!control_match_use(&feed, offer.id, 1, 2, 1791168600));
+		CHECK(!control_match_use(&feed, offer.id, 1, 3, offer.expires));
+		feed.offered.map[0] ^= 1;
+		CHECK(!control_match_use(&feed, offer.id, 1, 3, 1791168600));
+		feed.offered.map[0] ^= 1;
+		feed.offered.players[0].account[0] ^= 1;
+		CHECK(!control_match_use(&feed, offer.id, 1, 3, 1791168600));
+		feed.offered.players[0].account[0] ^= 1;
+		feed.offered.ticket_key[0] ^= 1;
+		CHECK(!control_match_use(&feed, offer.id, 1, 3, 1791168600));
+		feed.offered.ticket_key[0] ^= 1;
+		CHECK(feed.match_offset == 7 && feed.match_taken.player_count == 1);
+		CHECK(control_link_check_ticket(bytes, &feed.match_taken, "s0123456789abcdef", 1791168010, &read) ==
+			CONTROL_LINK_TICKET_GOOD);
+		CHECK(control_match_use(&feed, offer.id, 1, 3, 1791168600));
 		CHECK(feed.has_match_taken && feed.match_offset == 9);
 		CHECK(control_link_check_ticket(later, &feed.match_taken, "s0123456789abcdef", 1791168010, &read) ==
 			CONTROL_LINK_TICKET_GOOD && read.slot == 1);
@@ -2363,7 +2381,7 @@ static void test_link_match(int rounds)
 		strcpy(poll.match_cancel, offer.id);
 		control_match_receive(&feed, &poll, poll.match.site_time);
 		CHECK(!feed.has_match_taken);
-		control_match_use(&feed, offer.id);
+		CHECK(!control_match_use(&feed, offer.id, 0, 3, 1791168600));
 		CHECK(!feed.has_match_taken);
 		CHECK((control_match_take(&feed, &offer, cancel, done) & (SERVER_LINK_MATCH_NEW | SERVER_LINK_MATCH_CANCEL)) ==
 			SERVER_LINK_MATCH_CANCEL && !strcmp(cancel, poll.match.id));
