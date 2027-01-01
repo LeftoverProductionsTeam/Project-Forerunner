@@ -202,6 +202,7 @@ static struct
 	const struct structure_bsp *structure;
 	char map[128];
 	short bsp, sky;
+	struct render_sky_outdoor_lighting sky_lighting;
 	long last_tick;
 	unsigned long long mesh_generation, history_generation;
 	unsigned long camera_epoch;
@@ -2026,9 +2027,9 @@ static float traced_sky_exposure(const struct render_sky_outdoor_lighting *sky, 
 
 /* The provider's direct API takes one sun and one dome per frame. Explicit
  * zero-radiance entries prevent a prior BSP's lighting carrying forward. */
-static int upload_sky(short sky)
+static int upload_sky(short sky, int available, const struct render_sky_outdoor_lighting *lighting)
 {
-	struct render_sky_outdoor_lighting native;
+	struct render_sky_outdoor_lighting native = *lighting;
 	remixapi_LightInfo light = {0};
 	remixapi_LightInfoDistantEXT distant = {0};
 	remixapi_LightInfoDomeEXT dome = {0};
@@ -2038,7 +2039,7 @@ static int upload_sky(short sky)
 	if (preview.ambient) preview.api.DestroyLight(preview.ambient);
 	preview.sunlight = preview.ambient = NULL;
 	preview.sky = sky;
-	preview.sky_available = render_sky_get_outdoor_lighting(sky, &native);
+	preview.sky_available = available;
 	if (preview.sky_available && preview.baked_scene)
 	{
 		/* The original lightmap already contains the full sky contribution.
@@ -2293,9 +2294,16 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		return pathtrace_provider_no_sky;
 	}
 	preview.last_tick = tick;
-	new_sky = new_scene || sky != preview.sky;
-	if (new_sky && !upload_sky(sky))
-		return pathtrace_provider_error;
+	/* Live edits can retain the sky index. Compare the zero-initialized
+	 * native sample before the baked-light attenuation in upload_sky. */
+	new_sky = new_scene || sky != preview.sky || outdoor_lighting != preview.sky_available ||
+		memcmp(&outdoor, &preview.sky_lighting, sizeof(outdoor));
+	if (new_sky)
+	{
+		if (!upload_sky(sky, outdoor_lighting, &outdoor))
+			return pathtrace_provider_error;
+		preview.sky_lighting = outdoor;
+	}
 	prepare_local_lights();
 	if (!preview.mesh && (!preview.scene_unlit || preview.sky_available || preview.local_light_count) && !upload_bsp(structure))
 		return pathtrace_provider_error;

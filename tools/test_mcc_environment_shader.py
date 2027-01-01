@@ -246,7 +246,9 @@ def test_traced_history_after_native_fallback(tmp_path):
 #define status(call, message) 1
 #define retire_bsp() ((void)0)
 #define prepare_local_lights() ((void)0)
-#define upload_sky(s) (preview.sky=(s),1)
+static struct sky_sample { float direction, sun, ambient, diameter; } outdoor;
+static int outdoor_lighting, sky_uploads;
+#define upload_sky(s,...) (preview.sky=(s),preview.sky_available=outdoor_lighting,++sky_uploads,1)
 #define upload_bsp(s) 1
 enum { pathtrace_provider_no_sky=-1, pathtrace_provider_error=-2, REMIXAPI_STRUCT_TYPE_CAMERA_TEMPORAL_EXT };
 static struct {
@@ -254,6 +256,7 @@ static struct {
     int structure,bsp,native_only,scene_unlit,fsr_reported,sky,mesh,sky_available,local_light_count;
     int emitter_count,baked_sections,camera_epoch,history_generation,mesh_generation,temporal_readback_frames;
     int history_pending;
+    struct sky_sample sky_lighting;
     char map[16],samples_setting[4];
 } preview;
 static int draw(int tick,int use_baked,int camera_epoch) {
@@ -278,6 +281,21 @@ int main(void) {
     preview.native_only=0;
     assert(draw(10,0,1)==4 && draw(11,0,1)==4);
     assert(draw(1,0,1)==5);
+    assert(sky_uploads==1);
+    /* A live edit can keep the BSP, camera and sky index unchanged. */
+    outdoor_lighting=1; outdoor.sun=2;
+    assert(draw(2,0,1)==6 && sky_uploads==2);
+    outdoor.direction=0.25f;
+    assert(draw(3,0,1)==7 && draw(4,0,1)==7 && sky_uploads==3);
+    outdoor.ambient=0.75f;
+    assert(draw(5,0,1)==8 && sky_uploads==4);
+    outdoor.diameter=0.5f;
+    assert(draw(6,0,1)==9 && sky_uploads==5);
+    outdoor_lighting=0; memset(&outdoor,0,sizeof(outdoor));
+    preview.local_light_count=0;
+    assert(draw(7,0,1)==-1 && sky_uploads==6);
+    outdoor_lighting=1; outdoor.sun=3;
+    assert(draw(8,0,1)==10 && draw(9,0,1)==10 && sky_uploads==7);
     return 0;
 }
 """)
