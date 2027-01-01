@@ -1,5 +1,21 @@
 # Forerunner upstream feature matrix
 
+## Ascension source references (review only)
+
+[MrMilenko](https://github.com/MrMilenko) opened the following ChupathingyCE PRs. These are PR head identities, not imports or verified runtime support. Main observed a2010d3263cec19f5c69e2a6875fb2f82185fc86, nightly ref ba05a4accb7671959846c559c9cab58c5b3d4b15.
+
+- [#4877](https://github.com/ChupathingyCE/chupathingyce/pull/4877) 225740b62a663bf61040cafc33ada672398ab68e Refresh link ticket roster after match growth
+- [#4880](https://github.com/ChupathingyCE/chupathingyce/pull/4880) b4e14d132999f97f021e831eb381b7aca2bec821 H2/H3 build stamp 7
+- [#4702](https://github.com/ChupathingyCE/chupathingyce/pull/4702) 87350e97edc9f6b442fbeffeabe38934cf174ac3 Send scheduling and tolerances
+- [#4701](https://github.com/ChupathingyCE/chupathingyce/pull/4701) 28c7c3cdd9344f526b7c2553594f250c71984f16 Flashlight and weapon heat replication
+- [#4699](https://github.com/ChupathingyCE/chupathingyce/pull/4699) d1da75fe395fc6f69770c262b3f0dd528ee0ba93 Multiplayer devices and appearance
+- [#4691](https://github.com/ChupathingyCE/chupathingyce/pull/4691) 60b29bd7de084378a1219c1fddbd126311ddce91 Synchronized shot spread
+- [#4865](https://github.com/ChupathingyCE/chupathingyce/pull/4865) 53d5a357246e05b619361caa1747640607ef321c Mixed bot difficulty
+- [#4671](https://github.com/ChupathingyCE/chupathingyce/pull/4671) 7e254080e5350b49a79b31ce7269d77bda06be51 H2 sword lunge
+- [#4887](https://github.com/ChupathingyCE/chupathingyce/pull/4887) 30bcad9fb90b8a0f9399d7f805573140b6dabb39 H2 carrier gravity lifts
+
+#4877 calls server_link_use_match after grow_match updates the roster. The host matchmaking module is absent here. Do not change client ticket checks or advertise stamp 7 without matching protocol support. GoatH1 master remains at Paul Hontz's af139068780e66d85a6f53fe79944521b836cf9b, see existing integration entries below.
+
 ## CE enemy vehicle entry on version 45
 
 Protocol reference [Milenko, ChupathingyCE 78422126](https://github.com/ChupathingyCE/chupathingyce/commit/784221266fc344486d0552b025ad3d8951c790dd)
