@@ -1,0 +1,38 @@
+--- a/src/native/pathtrace/shaders/scene.glsl
++++ b/src/native/pathtrace/shaders/scene.glsl
+@@ -290,7 +290,15 @@
+   return vec3(local.xy,max(local.z,.001));
+ }
+-vec3 materialNormal(Surface s,vec2 uv,mat3 basis,vec3 wo) {
++vec3 materialNormal(Surface s,vec2 uv,mat3 basis,vec3 wo,inout float roughness) {
+   vec3 local=materialLocalNormal(s,uv);
+   if(local==vec3(0))return basis[2];
++  // Forerunner Toksvig filter. Reference: Paul Hontz, OpenH1/goath1 46132fec0370
++  // forerunner_arch_bake.glsl. Only repeated CE normals store unit vectors.
++  // Recover variance before normalization, excluding RGB masks and other maps.
++  if(s.pbr.z!=0 && s.textureState.y!=0u && (s.textureState.y&0x80000000u)==0u) {
++    float spread=inversesqrt(clamp(dot(local,local),.25,1.))-1.;
++    if(spread>0. && roughness<.91)
++      roughness=sqrt(min(.91*.91,fma(roughness,roughness,spread)));
++  }
+   vec3 n=normalize(basis*local);
+   // A backfacing mapped normal cannot define a reflective hemisphere for wo.
+--- a/src/native/pathtrace/shaders/gbuffer.frag
++++ b/src/native/pathtrace/shaders/gbuffer.frag
+@@ -92,6 +92,6 @@
+   vec3 b=cross(smoothNormal,t);
+   if(dot(b,bitangent)<0)b=-b;
+-  outNormal=vec4(materialNormal(s,uv,mat3(t,b,smoothNormal),normalize(-direction)),(decalSurface(s)?4:blendedAtAlpha(s,albedo.a)?((s.state.w&32)!=0?3:2):1)+((draw.stableDepth&2u)!=0u?8:0));
+   vec2 rm=materialParameters(s,uv,albedo.rgb,gloss);
++  outNormal=vec4(materialNormal(s,uv,mat3(t,b,smoothNormal),normalize(-direction),rm.x),(decalSurface(s)?4:blendedAtAlpha(s,albedo.a)?((s.state.w&32)!=0?3:2):1)+((draw.stableDepth&2u)!=0u?8:0));
+   outPbr=vec4(s.pbr.z!=0?rm.x:-1,rm.y,encodeGeometricNormal(n));
+   outAlbedo=vec4(albedo.rgb+self,albedo.a);
+--- a/src/native/pathtrace/shaders/pathtrace.comp
++++ b/src/native/pathtrace/shaders/pathtrace.comp
+@@ -270,5 +270,5 @@
+       vertexNormal(s.vertices.v[s.indices.i[tri+1]])*w.y+vertexNormal(s.vertices.v[s.indices.i[tri+2]])*w.z;
+     normal=shadingNormal(transpose(mat3(rayQueryGetIntersectionWorldToObjectEXT(query,true)))*normal,hit.ng,hit.wo);
+-    hit.n=materialNormal(s,uv,materialBasis(normal,model*vec4(b-a,0),model*vec4(c-a,0),ub-ua,uc-ua),hit.wo);
++    hit.n=materialNormal(s,uv,materialBasis(normal,model*vec4(b-a,0),model*vec4(c-a,0),ub-ua,uc-ua),hit.wo,hit.rm.x);
+   }
+   hit.decal=enableDecals&&decalSurface(s);hit.decalMode=(s.state.w>>7)&3u;hit.blendedDraw=(s.state.w&2)!=0;hit.blended=blendedAtAlpha(s,hit.color.a);hit.cacheable=(s.state.w&16)!=0;

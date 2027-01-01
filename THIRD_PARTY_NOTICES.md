@@ -88,7 +88,15 @@ provider extension, packing and shading independently from the native
 CE color stops. The LT2 color response was checked against g0atbutt's
 [g0atbutt / OpenH1/goath1 e00ec7c2f0b8c41bbf997615c707fc4fe2b95464](https://github.com/OpenH1/goath1/commit/e00ec7c2f0b8c41bbf997615c707fc4fe2b95464)
 ([PR 1763](https://github.com/OpenH1/goath1/pull/1763), AGPL-3.0-or-later).
-No OpenH1 code was copied into OpenRemix.
+Patch 0014 contains no copied OpenH1 code.
+
+[Patch 0015](tools/openremix-patches/0015-filter-halo-normal-roughness.patch)
+implements Toksvig roughness filtering for repeated CE normal maps in
+the primary and ray-hit shaders. Credit to Paul Hontz for the variance
+model and finish limit in [OpenH1/goath1 Wave 46](https://github.com/OpenH1/goath1/commit/46132fec037061a2757b3c58b2182e9dac7a617a)
+([AGPL-3.0](https://github.com/OpenH1/goath1/blob/46132fec037061a2757b3c58b2182e9dac7a617a/LICENSE)).
+Forerunner computes the correction at sampling time in OpenRemix.
+No architecture bake assets or shader files were imported.
 
 These are local modifications. Retain the original notices and modified-file credits.
 
