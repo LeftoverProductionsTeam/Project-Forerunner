@@ -3822,9 +3822,9 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 		extraction_tell(run, "DEPLOYMENT BLOCKED | Bank enough compatible weapons for the selected reserves.");
 		return FALSE;
 	}
-	/* Authored aircraft can hold the entire crew aboard until everyone banks.
-	 * Leave room for the largest native inventory while stash controls are reachable. */
-	if (managed_transport)
+	/* Neither a managed flight nor Survival's automatic result screen
+	 * can rely on players dropping surplus equipment before settlement. */
+	if (managed_transport || extraction.survival)
 	{
 		short type;
 		int shortfall = run->gear.record.count - weapons_to_reserve + GAME_MODES_INVENTORY_WEAPONS - GEAR_CAPACITY;
@@ -3833,7 +3833,9 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 			char notice[128];
 			snprintf(notice, sizeof(notice), "STASH FULL | Free %d stash slot%s at loadout or bring compatible stored gear.",
 				shortfall, shortfall == 1 ? "" : "s");
-			extraction_tell(run, notice);
+			if (extraction.survival)
+				extraction_block(run, "STASH FULL | Survival banking paused. Free weapon slots at HQ before playing.");
+			else extraction_tell(run, notice);
 			return FALSE;
 		}
 		/* The native grant adds grenades to what the player already has.
@@ -3846,7 +3848,9 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 			int maximum = unit_get(player->unit_index)->unit.grenade_counts[type] + room;
 			if (banked - reserved > SHORT_MAX - maximum)
 			{
-				extraction_tell(run, type ? "PLASMA BANK FULL | Use carried plasma grenades and deploy with banked gear." :
+				if (extraction.survival)
+					extraction_block(run, "GRENADE BANK FULL | Survival banking paused. Make room at HQ before playing.");
+				else extraction_tell(run, type ? "PLASMA BANK FULL | Use carried plasma grenades and deploy with banked gear." :
 					"FRAG BANK FULL | Use carried frag grenades and deploy with banked gear.");
 				return FALSE;
 			}

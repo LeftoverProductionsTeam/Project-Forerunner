@@ -5510,6 +5510,29 @@ int main(int argc,char **argv)
   CHECK(extraction.survival && !extraction_owns_map(),"gear policy stole Firefight map/lives ownership");
   CHECK(run(0)->phase==_extraction_deployed && run(1)->phase==_extraction_deployed,"Survival gear not reserved at live spawn");
   a=pickup(0,1); pickup(1,2);
+  if(!strcmp(case_name,"survival-full-bank")||!strcmp(case_name,"survival-full-grenades")){
+   boolean explosives=!strcmp(case_name,"survival-full-grenades");
+   short capacity=explosives?1:GEAR_CAPACITY;
+   struct gear_record filled;
+   firefight.phase=4;firefight.victory=TRUE;advance(1);
+   filled=run(0)->gear.record;
+   CHECK(filled.count==1,"missing initial Survival stash");
+   for(a=1;a<capacity;a++){
+    filled.items[a]=filled.items[0];
+    filled.items[a].id[0]^=(byte)a;
+   }
+   filled.count=capacity;
+   if(explosives)filled.grenades[0]=SHORT_MAX;
+   CHECK(gear_commit(&run(0)->gear,&filled),"full stash seed failed");
+   extraction_reset();players[1].quit_out_of_game=TRUE;
+   if(explosives)units[0].unit.grenade_counts[0]=1;
+   before=weapon_count;firefight.phase=1;firefight.victory=FALSE;advance(2);
+   CHECK(run(0)->blocked&&run(0)->gear.record.phase==_gear_idle&&
+         run(0)->gear.record.count==capacity&&weapon_count==before,"unbankable Survival loadout issued");
+   firefight.phase=4;firefight.victory=TRUE;firefight.deadline=tick;advance(1);finish_round(tick);
+   CHECK(lobby_transitions==1&&run(0)->gear.record.count==capacity,"full bank trapped victory or lost gear");
+   extraction_reset();return 0;
+  }
   if(!strcmp(case_name,"survival-refund-win")||!strcmp(case_name,"survival-refund-loss")||
      !strcmp(case_name,"survival-refund-disconnect")||!strcmp(case_name,"survival-issued-disconnect")) {
    boolean issued=!strcmp(case_name,"survival-issued-disconnect");
