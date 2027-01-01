@@ -559,6 +559,30 @@ void bipeds_initialize(
 #include "halo2/h2_player_physics.inc"
 #endif
 
+struct biped_dimensions
+{
+	real standing, crouching, radius;
+};
+
+static struct biped_dimensions biped_dimensions_for(long index, const struct biped_definition *definition)
+{
+	struct biped_dimensions size = {definition->biped.collision_height_standing,
+		definition->biped.collision_height_crouching, definition->biped.collision_radius};
+#ifdef _WIN64
+	if (h2_motion_active(index) && h2_motion.radius > 0 &&
+		!TEST_FLAG(definition->biped.flags, _biped_pill_centered_at_origin_bit) &&
+		!TEST_FLAG(definition->biped.flags, _biped_spherical_bit))
+	{
+		size.radius = h2_motion.radius;
+		size.standing = h2_motion.standing;
+		size.crouching = h2_motion.crouching;
+	}
+#else
+	(void)index;
+#endif
+	return size;
+}
+
 void bipeds_initialize_for_new_map(
 	void)
 {
@@ -640,24 +664,25 @@ void biped_get_physics_pill(
 	struct biped_datum *biped = biped_get(biped_index);
 	struct biped_definition *definition = biped_definition_get(biped->definition_index);
 
+	struct biped_dimensions dimensions = biped_dimensions_for(biped_index, definition);
 	object_get_origin(biped_index, base);
 	if (!TEST_FLAG(definition->biped.flags, _biped_pill_centered_at_origin_bit))
-		base->z += definition->biped.collision_radius;
+		base->z += dimensions.radius;
 
 	if (!TEST_FLAG(definition->biped.flags, _biped_spherical_bit) &&
 		(biped->unit.player_index!=NONE ||
 		TEST_FLAG(biped->object.flags, _object_movie_star_bit)))
 	{
-		*height = definition->biped.collision_height_standing +
-			(definition->biped.collision_height_crouching -
-			definition->biped.collision_height_standing)*biped->biped.crouch -
-			2.f*definition->biped.collision_radius;
+		*height = dimensions.standing +
+			(dimensions.crouching -
+			dimensions.standing)*biped->biped.crouch -
+			2.f*dimensions.radius;
 	}
 	else
 	{
 		*height = 0.f;
 	}
-	*width = definition->biped.collision_radius;
+	*width = dimensions.radius;
 
 	return;
 }
@@ -1306,7 +1331,8 @@ static boolean biped_fix_position_internal(
 						definition->biped.flags,
 						_biped_pill_centered_at_origin_bit))
 					{
-						fixed_position.z -= definition->biped.collision_radius;
+						struct biped_dimensions dimensions = biped_dimensions_for(biped_index, definition);
+						fixed_position.z -= dimensions.radius;
 					}
 
 					if (avoid_player_support && biped_spawn_over_player(biped_index, &fixed_position, pill_width))
@@ -2536,7 +2562,7 @@ static void biped_update_physics(
 		physics->new_velocity.j = velocity_change.j + physics->velocity.j;
 #ifdef _WIN64
 		if (h2_motion_active(physics->biped_index))
-			physics->new_velocity.k = physics->velocity.k - 4.1712594f / (TICKS_PER_SECOND * TICKS_PER_SECOND);
+			physics->new_velocity.k = physics->velocity.k - h2_motion_gravity();
 		else
 #endif
 #ifdef HALO_GAME_BROWSER
@@ -3223,7 +3249,8 @@ static void biped_update_physics(
 			if (!TEST_FLAG(definition->biped.flags, _biped_pill_centered_at_origin_bit) &&
 				!TEST_FLAG(definition->biped.flags, _biped_spherical_bit))
 			{
-				real radius = definition->biped.collision_height_standing * 0.5f;
+				struct biped_dimensions dimensions = biped_dimensions_for(physics->biped_index, definition);
+				real radius = dimensions.standing * 0.5f;
 				real_point3d center = physics->new_position;
 				struct collision_feature_list features;
 
@@ -3236,7 +3263,7 @@ static void biped_update_physics(
 					&center,
 					radius,
 					0.f,
-					definition->biped.collision_radius,
+					dimensions.radius,
 					physics->biped_index,
 					&features))
 				{
@@ -3245,8 +3272,8 @@ static void biped_update_physics(
 
 					scale_vector3d(
 						global_up3d,
-						definition->biped.collision_height_standing -
-							2.f * definition->biped.collision_radius,
+						dimensions.standing -
+							2.f * dimensions.radius,
 						&standing_vector);
 					if (collision_features_test_vector(
 						&features,
@@ -4160,9 +4187,10 @@ static void biped_update_moving(
 		if (fabs(crouch_delta) > 0.01f &&
 			TEST_FLAG(biped->biped.flags, _biped_airborne_bit))
 		{
+			struct biped_dimensions dimensions = biped_dimensions_for(biped_index, definition);
 			physics.crouch_velocity =
-				(definition->biped.collision_height_standing -
-					definition->biped.collision_height_crouching) * crouch_delta;
+				(dimensions.standing -
+					dimensions.crouching) * crouch_delta;
 		}
 	}
 

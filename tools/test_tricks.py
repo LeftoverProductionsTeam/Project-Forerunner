@@ -287,6 +287,7 @@ def test_ark_spartan_motion(tmp_path):
                "HALO_DETERMINISM_POSITIONS": str(path)}
         if enabled:
             env["FORERUNNER_H2_MOVEMENT_MAPS"] = h2
+            env["FORERUNNER_H2_CONTACTS"] = "1"
             env["HALO_H2_SPARTAN_MOTION"] = "true"
         test_determinism.play(binary, maps, str(tmp_path), name, "record" if recording else "replay",
                               str(idle if recording else inputs), DEFAULT_MAP, 210, SEED,
@@ -312,8 +313,13 @@ def test_ark_spartan_motion(tmp_path):
         print(label, rise, track[69][:3], track[179][:3])
         assert alive and abs(track[179][2] - track[69][2]) < 0.001
         assert abs(rise - (1.086 if label == "spartan" else 0.653)) < 0.01
-    assert classic[69][:3] == spartan[69][:3]
-    assert "H2 movement: Lockout bipd" in (tmp_path / "spartan/out.log").read_text(errors="replace")
+    # A wider capsule settles slightly higher or lower on sloped ground.
+    assert max(abs(a-b) for a,b in zip(classic[69][:3], spartan[69][:3])) < 0.0002
+    log = (tmp_path / "spartan/out.log").read_text(errors="replace")
+    assert "H2 movement: Lockout bipd" in log
+    assert "capsule standing 0.72500 crouching 0.50000 radius 0.17500" in log
+    assert "Lockout surfaces 3162 starts 66 collected 66 landed 66 " in log
+    assert "H2 movement:" not in (tmp_path / "server/out.log").read_text(errors="replace")
 
 
 def test_tricks(tmp_path):

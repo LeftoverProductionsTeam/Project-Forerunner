@@ -13,6 +13,7 @@
 
 static struct
 {
+	real standing, crouching, radius;
 	real jump, downhill, uphill, normal, down0, down1, up0, up1;
 } h2_motion;
 
@@ -31,6 +32,13 @@ static boolean h2_motion_local(void)
 		 network_game_port_hosting_local());
 }
 
+static real h2_motion_gravity(void)
+{
+	return 4.1712594f / (TICKS_PER_SECOND * TICKS_PER_SECOND);
+}
+
+#include "h2_surface_motion.inc"
+
 static void h2_motion_load(void)
 {
 	const char *maps = getenv("FORERUNNER_H2_MOVEMENT_MAPS");
@@ -41,7 +49,7 @@ static void h2_motion_load(void)
 	const byte *data;
 	extern void platform_log(const char *, ...);
 
-	h2_motion.jump = 0;
+	memset(&h2_motion, 0, sizeof(h2_motion));
 	if (!h2_motion_local() || game_time_menu_scene() || !config_boolean("game.h2_spartan_motion"))
 		return;
 	char directory[H2_CACHE_NAME_SIZE], installed[H2_CACHE_NAME_SIZE];
@@ -72,6 +80,18 @@ static void h2_motion_load(void)
 		(data = h2_cache_at(cache, tag.address, 0x2cc)) != NULL)
 	{
 		real jump = h2_motion_read(data, 0x1f8);
+		/* BirchWoodGod's bipd physics block at 0x264. Heights include both caps. */
+		real standing = h2_motion_read(data, 0x268);
+		real crouching = h2_motion_read(data, 0x26c);
+		real radius = h2_motion_read(data, 0x270);
+		if (radius > .05f && radius < .5f && crouching > 2*radius &&
+			crouching <= standing && standing < 2.f)
+		{
+			h2_motion.standing = standing;
+			h2_motion.crouching = crouching;
+			h2_motion.radius = radius;
+			platform_log("H2 movement: capsule standing %.5f crouching %.5f radius %.5f", standing, crouching, radius);
+		}
 		h2_motion.downhill = h2_motion_read(data, 0x2b0);
 		h2_motion.uphill = h2_motion_read(data, 0x2b4);
 		h2_motion.normal = h2_motion_read(data, 0x2b8);
@@ -89,6 +109,8 @@ static void h2_motion_load(void)
 	}
 	else
 		platform_log("H2 movement: no readable Spartan biped");
+	if (h2_motion.jump && h2_motion.radius && getenv("FORERUNNER_H2_CONTACTS") && !strcmp(getenv("FORERUNNER_H2_CONTACTS"), "1"))
+		h2_surface_probe(cache);
 	h2_cache_close(cache);
 }
 
