@@ -788,18 +788,14 @@ static long object_find(
 	object = object_try_and_get_and_verify_type(object_index, type_mask);
 	if (!object && name_index == NONE)
 	{
-		struct object_iterator iterator;
-		struct object_datum *candidate;
-
-		object_iterator_new(&iterator, type_mask, 0);
-		while (!object && (candidate = object_iterator_next(&iterator)) != NULL)
-		{
-			if ((iterator.index & 0xFFFF) == (object_index & 0xFFFF))
-			{
-				object = candidate;
-				object_index = iterator.index;
-			}
-		}
+		/* The object table accepts an unsalted absolute index. Resolve
+		 * just this slot and return its local handle, never the wire salt. */
+		long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+		struct object_header_datum const *header = object_header_try_and_get(slot);
+		if (!header)
+			return NONE;
+		object_index = DATUM_INDEX_NEW(slot, (unsigned long)(unsigned short)header->identifier);
+		object = object_try_and_get_and_verify_type(object_index, type_mask);
 	}
 	if (!object || object->definition_index != definition_index ||
 		(name_index == NONE && object->object.name_index != NONE))

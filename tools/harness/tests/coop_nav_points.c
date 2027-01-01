@@ -63,12 +63,17 @@ static struct distributed_coop_event *event_new(byte kind)
 #define hud_globals (&hud_definition)
 static void *object_try_and_get_and_verify_type(long index,int mask)
 {int i;for(i=0;i<3;i++)if(index==players[i].unit_index)return &object;
+ if(mask==_object_mask_all&&index==0x1234002a&&!deleted)return &object;
  if(mask==_object_mask_all&&index>=0x9100&&index<0x9100+MAXIMUM_NAV_POINTS)return &object;
  return mask!=_object_mask_unit&&(mask!=_object_mask_item||item_replica)&&!deleted&&index==0x9001?&object:NULL;}
-struct object_iterator {long index;};
+#define DATUM_INDEX_NEW(index,salt) ((long)((index)|((salt)<<16)))
+static struct object_header_datum {short identifier;} local_header={0x1234};
+static int header_reads;
+static struct object_header_datum *object_header_try_and_get(long slot) {
+ header_reads++;
+ return slot==42&&!deleted?&local_header:NULL;
+}
 static long object_index_from_name_index(short name){return name==7&&!deleted&&!item_replica?0x9001:NONE;}
-static void object_iterator_new(struct object_iterator *it,unsigned long mask,int flags){it->index=NONE;}
-static struct object_datum *object_iterator_next(struct object_iterator *it){return NULL;}
 static long player_index_from_unit_index(long unit)
 {int i;for(i=0;i<3;i++)if(unit==players[i].unit_index)return player_handles[i];return NONE;}
 static void error(int level,char const *text,...){(void)level;CHECK(!strncmp(text,"co-op: reverted",15)||!strncmp(text,"co-op: objective",16),"unexpected native HUD error: %s",text);}
@@ -323,6 +328,18 @@ int main(int argc,char **argv)
  if(!strncmp(name,"ordering-",9)){
   struct distributed_coop_event event={_coop_nav_point_team_object,0,3,0x9001,{1.f},NONE,NONE};
   role=2;
+  if(!strcmp(name+9,"slot")){
+   long wire=0x5678002a,tag=object.definition_index;
+   CHECK(object_find(NONE,wire,tag,_object_mask_all)==0x1234002a&&header_reads==1,"different salt lost local handle");
+   CHECK(object_find(NONE,wire,tag+1,_object_mask_all)==NONE,"wrong tag accepted");
+   CHECK(object_find(NONE,wire,tag,_object_mask_unit)==NONE,"wrong type accepted");
+   CHECK(object_find(NONE,wire+1,tag,_object_mask_all)==NONE,"different slot accepted");
+   object.object.name_index=7;
+   CHECK(object_find(NONE,wire,tag,_object_mask_all)==NONE,"named replacement accepted");
+   deleted=TRUE;
+   CHECK(object_find(NONE,wire,tag,_object_mask_all)==NONE,"empty slot accepted");
+   return 0;
+  }
   if(!strcmp(name+9,"named")){
    object.object.name_index=7;event.object_index=0xa001;event.name_index=7;event.definition_index=object.definition_index;
    client_apply_nav_point(&event);
