@@ -339,7 +339,7 @@ def test_native_squad_negative_control(before, after, case):
     'transport-dead', 'transport-disembark', 'transport-team-change', 'transport-replaced',
     'transport-crash-pending', 'transport-crash-silent', 'transport-crash-no-statistics', 'transport-crash-hub',
     'transport-callback-other', 'transport-callback-field', 'transport-callback-crew',
-    'transport-callback-pending', 'transport-callback-disconnect', 'transport-callback-escrow-disconnect',
+    'transport-callback-pending', 'transport-callback-disconnect', 'transport-callback-escrow-disconnect', 'transport-callback-escrow-outage', 'transport-callback-spirit-escrow-outage',
     'transport-callback-aborted', 'transport-callback-aborted-loss',
     'transport-callback-recording', 'transport-callback-aborted-recording',
     'transport-callback-signature', 'transport-callback-replaced', 'transport-callback-stale-receipt',

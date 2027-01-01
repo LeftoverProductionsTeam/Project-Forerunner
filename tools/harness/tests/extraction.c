@@ -3165,7 +3165,8 @@ int main(int argc,char **argv)
   return 0;
  }
  if(!strncmp(case_name,"transport-",10)) {
-  short faction=!strcmp(case_name,"transport-covenant")?1:0;
+  short faction=!strcmp(case_name,"transport-covenant")||
+                !strcmp(case_name,"transport-callback-spirit-escrow-outage")?1:0;
   long craft=dropship_handles[faction],loot;
   boolean split_routes=!strncmp(case_name,"transport-called-split",22);
   boolean managed_call=!strcmp(case_name,"transport-called-managed-detour");
@@ -4656,6 +4657,7 @@ int main(int argc,char **argv)
    boolean field=aborted||!strcmp(case_name,"transport-callback-field");
    boolean disconnect=!strcmp(case_name,"transport-callback-disconnect");
    boolean escrow_disconnect=!strcmp(case_name,"transport-callback-escrow-disconnect");
+   boolean outage=faction||!strcmp(case_name,"transport-callback-escrow-outage");
    boolean pending=!strcmp(case_name,"transport-callback-pending")||disconnect;
    boolean stale_receipt=!strcmp(case_name,"transport-callback-stale-receipt");
    short i;
@@ -4663,15 +4665,16 @@ int main(int argc,char **argv)
     strcpy(transport_scripts[i].name,i==0?"forerunner_pelican_complete":i==1?"forerunner_spirit_complete":"forerunner_extraction_complete");
     transport_scripts[i].script_type=_hs_script_dormant;transport_scripts[i].return_type=_hs_type_void;
    }
+   if(outage)strcpy(transport_scripts[1-faction].name,faction?"forerunner_spirit_aborted":"forerunner_pelican_aborted");
    if(!strcmp(case_name,"transport-callback-signature"))transport_scripts[0].script_type=_hs_script_startup;
    if(!strcmp(case_name,"transport-callback-continuous"))transport_scripts[0].script_type=_hs_script_continuous;
    scenario.hs_scripts.count=3;scenario.hs_scripts.address=transport_scripts;
-   units[1].object.owner_team_index=other?_game_team_covenant:_game_team_player;
+   units[1].object.owner_team_index=(other||faction)?_game_team_covenant:_game_team_player;
    touch(0,1);pickup(1,2);units[1].object.position.x=20;
    if(!field) {
     touch(1,1);advance(300);
-    units[1].object.parent_object_index=dropship_handles[other?1:0];units[1].unit.parent_seat_index=1;advance(1);
-    CHECK(run(1)->dropship==dropship_handles[other?1:0],"second crew member did not board natively");
+    units[1].object.parent_object_index=dropship_handles[(other||faction)?1:0];units[1].unit.parent_seat_index=1;advance(1);
+    CHECK(run(1)->dropship==dropship_handles[(other||faction)?1:0],"second crew member did not board natively");
    }
    CHECK(!transport_wakes[0]&&!transport_wakes[1]&&!completion_wakes,"boarding alone released a transport");
    if(aborted) {
@@ -4701,7 +4704,7 @@ int main(int argc,char **argv)
     advance(60);CHECK(transport_aborts[0]==1&&!transport_aborts[1],"same abandoned arrival repeated or released the other faction");
     extraction_reset();return 0;
    }
-   dropships[0].object.position.x=0;
+   dropships[faction].object.position.x=0;
    native_cinematic=TRUE;advance(1);
    CHECK(!transport_wakes[0]&&!transport_wakes[1],"transport released during cinematic");
    native_cinematic=FALSE;
@@ -4739,10 +4742,43 @@ int main(int argc,char **argv)
      extraction_reset();return 0;
     }
     fail_write=FALSE;advance(30);
-   } else if(escrow_disconnect) {
+   } else if(escrow_disconnect||outage) {
     publish_failure=TRUE;advance(1);
     CHECK(run(0)->phase==_extraction_settling&&run(1)->phase==_extraction_settling&&
-     !transport_wakes[0],"uncertain escrow published a transport callback");
+     !transport_wakes[0]&&!transport_wakes[1],"uncertain escrow published a transport callback");
+    if(outage){
+     byte receipts[2][GEAR_ID_BYTES];
+     for(i=0;i<2;i++){
+      memcpy(receipts[i],run(i)->gear.run,GEAR_ID_BYTES);
+      players[i].quit_out_of_game=TRUE;
+     }
+     advance(2);
+     CHECK(!run(0)->gear.opened&&!run(1)->gear.opened&&transport_aborts[faction]==1&&
+           !transport_wakes[0]&&!transport_wakes[1]&&!completion_wakes,"unconfirmed crew released a success callback");
+     publish_failure=FALSE;
+     for(i=0;i<2;i++){
+      players[i].quit_out_of_game=FALSE;
+      player_handles[i]+=0x10000;units[i].unit.player_index=player_handles[i];
+      unit_handles[i]+=0x10000;players[i].unit_index=unit_handles[i];
+      units[i].object.parent_object_index=NONE;units[i].unit.parent_seat_index=NONE;
+      units[i].object.position.x=0;
+     }
+     remote_account[0]++;touch(2,1);
+     CHECK(run(1)->gear.opened&&!run(1)->gear.record.count&&!run(1)->gear.record.extractions,
+           "replacement inherited an escaped passenger's bank");
+     remote_account[0]--;
+     for(i=1;i>=0;i--){
+      touch(2,i);advance(1);
+      CHECK(run(i)->gear.opened&&run(i)->gear.record.extractions==1&&run(i)->gear.record.count==1&&
+            !memcmp(receipts[i],run(i)->gear.record.settled_run,GEAR_ID_BYTES),"lost passenger %d receipt",i);
+      long balance=run(i)->gear.record.credits;
+      touch(2,i);advance(30);
+      CHECK(run(i)->gear.record.credits==balance&&run(i)->gear.record.extractions==1,
+            "duplicate payout for passenger %d",i);
+     }
+     CHECK(!transport_wakes[0]&&!transport_wakes[1]&&!completion_wakes&&transport_aborts[faction]==1,"late receipt released the old aircraft twice");
+     extraction_reset();return 0;
+    }
     publish_failure=FALSE;players[0].quit_out_of_game=players[1].quit_out_of_game=TRUE;
     advance(1);CHECK(transport_wakes[0]==1&&!completion_wakes,
      "durable escrow banking on close lost its physical transport receipt");
