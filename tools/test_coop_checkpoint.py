@@ -2229,7 +2229,15 @@ enum {_map_family_xbox, _map_family_custom_edition, _map_family_md, _map_family_
 static int map_pack_id_valid(const char *s,long n){return n>0;}
 static char coop_ce_checkpoint[16];
 ''' + table + "\n" + function(families,"map_family_parse") + r'''
+static int scene_baseline;
+static void host_send_object_transforms(boolean capture){
+    assert(capture && coop_reading_profile && !scene_baseline);scene_baseline=1;
+}
+static void host_send_device_states(boolean named,boolean capture){
+    assert(!named && capture && coop_reading_profile && scene_baseline==1);scene_baseline=2;
+}
 static int game_state_port_coop_load(const char *ce){assert(coop_reading_profile);
+    assert(scene_baseline==2);scene_baseline=0;
     assert(ce?!strcmp(ce,"test@ce"):strcmp(game.map.name,"test@ce"));loads++;return reading;}
 static void players_coop_continue_starts(int capture){assert(!capture&&!coop_reading_profile&&restores==1&&!notes);}
 static int game_time_get(void){return 132;}

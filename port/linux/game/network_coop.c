@@ -1153,7 +1153,7 @@ static boolean device_state_connected(long object_index, struct device_datum con
 /* host, each tick: the devices that moved or changed power (and, with the
 resent state, all that ever have) */
 static void host_send_device_states(
-	boolean named_only)
+	boolean named_only, boolean capture_only)
 {
 	struct distributed_coop_device_states_message message;
 	struct object_iterator iterator;
@@ -1174,7 +1174,7 @@ static void host_send_device_states(
 			continue;
 		if (!device_state_connected(iterator.index, device, independent_regions))
 			continue;
-		if (host_sent_devices[absolute_index].object_index != iterator.index)
+		if (capture_only || host_sent_devices[absolute_index].object_index != iterator.index)
 		{
 			/* (as the map placed it, on every machine) */
 			host_sent_devices[absolute_index].object_index = iterator.index;
@@ -1215,6 +1215,7 @@ static struct
 	long object_index;
 	boolean moved;
 	boolean edited;
+	boolean before_restore;
 	real_point3d position;
 	real_vector3d forward;
 	real_vector3d up;
@@ -1234,7 +1235,7 @@ void network_coop_note_scenery_move(long object_index)
 /* host, each tick: the scenery and machines that moved (and, every
 OBJECT_REFRESH_TICKS, all that ever have) */
 static void host_send_object_transforms(
-	void)
+	boolean capture_only)
 {
 	struct distributed_coop_object_transforms_message message;
 	struct object_iterator iterator;
@@ -1250,22 +1251,27 @@ static void host_send_object_transforms(
 
 		if (object->object.parent_object_index != NONE || absolute_index < 0 || absolute_index >= MAXIMUM_OBJECTS_PER_MAP)
 			continue;
-		if (host_sent_transforms[absolute_index].object_index != iterator.index)
+		if (capture_only || host_sent_transforms[absolute_index].object_index != iterator.index)
 		{
 			/* an object seen for the first time is where the map placed it, on
 			every machine, so there is nothing to send yet */
 			host_sent_transforms[absolute_index].object_index = iterator.index;
 			host_sent_transforms[absolute_index].moved = FALSE;
 			host_sent_transforms[absolute_index].edited = FALSE;
+			host_sent_transforms[absolute_index].before_restore = capture_only;
 			host_sent_transforms[absolute_index].position = object->object.position;
 			host_sent_transforms[absolute_index].forward = object->object.forward;
 			host_sent_transforms[absolute_index].up = object->object.up;
 			continue;
 		}
+		/* A saved Live Link move can be smaller than the motion threshold. */
 		moving = host_sent_transforms[absolute_index].edited ||
+			(host_sent_transforms[absolute_index].before_restore &&
+			 distance_squared3d(&host_sent_transforms[absolute_index].position, &object->object.position) > 0.f) ||
 			distance_squared3d(&host_sent_transforms[absolute_index].position, &object->object.position) >= 0.0001f ||
 			dot_product3d(&host_sent_transforms[absolute_index].forward, &object->object.forward) <= 0.9999f ||
 			dot_product3d(&host_sent_transforms[absolute_index].up, &object->object.up) <= 0.9999f;
+		host_sent_transforms[absolute_index].before_restore = FALSE;
 		if (!moving && !((host_resend.refresh || host_resend.scene_refresh) && host_sent_transforms[absolute_index].moved))
 			continue;
 		host_sent_transforms[absolute_index].edited = FALSE;
@@ -2753,6 +2759,13 @@ void network_coop_game_started(void)
 	{
 		boolean loaded;
 		coop_reading_profile = coop_profile_matches();
+		if (coop_reading_profile)
+		{
+			/* Guests start from the map. Capture that baseline before the
+			 * saved image replaces it, without publishing the fresh scene. */
+			host_send_object_transforms(TRUE);
+			host_send_device_states(FALSE, TRUE);
+		}
 		loaded = coop_reading_profile && game_state_port_coop_load(coop_ce_checkpoint[0] ? coop_ce_checkpoint : NULL);
 		coop_reading_profile = FALSE;
 		if (!loaded)
@@ -4713,7 +4726,7 @@ void network_coop_host_tick(
 		{
 			host_resend_update();
 			host_send_device_groups(!regional);
-			host_send_device_states(!regional);
+			host_send_device_states(!regional, FALSE);
 			host_resend.scene_refresh = FALSE;
 		}
 		if (regional)
@@ -4740,8 +4753,8 @@ void network_coop_host_tick(
 	host_send_device_groups(FALSE);
 	if (host_resend.joined || game_time_get() % OBJECT_NAMES_INTERVAL_TICKS == 0)
 		host_send_object_names();
-	host_send_object_transforms();
-	host_send_device_states(FALSE);
+	host_send_object_transforms(FALSE);
+	host_send_device_states(FALSE, FALSE);
 	host_resend.scene_refresh = FALSE;
 	host_send_object_looks();
 	host_send_screen_effect();

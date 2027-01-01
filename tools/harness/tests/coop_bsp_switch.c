@@ -73,6 +73,7 @@ struct object_datum {
         real_vector3d forward,up,translational_velocity,angular_velocity;short name_index;
         unsigned long flags,damage_flags;struct location location;} object;
     long definition_index,weapon;short ammunition;
+    struct {real position,power,position_velocity;} device;
     struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];unsigned long flags;
         real_vector3d desired_facing_vector,desired_aiming_vector,desired_looking_vector;} unit;
 };
@@ -1368,6 +1369,20 @@ static void send_to_clients(struct distributed_coop_object_transforms_message *m
     edit_sends++;
 }
 #include "scene_edits.inc"
+#include "device_states.inc"
+static struct distributed_coop_device_state last_device;
+static int device_sends;
+static void send_devices(struct distributed_coop_device_states_message *message,int type,int count,int size)
+{
+    CHECK(type==_distributed_message_coop_device_states&&count==1&&size==sizeof(last_device),"bad device batch");
+    last_device=message->states[0];
+    device_sends++;
+}
+#define device_datum object_datum
+#define send_to_clients send_devices
+#include "device_send.inc"
+#undef send_to_clients
+#undef device_datum
 
 static void prepare_mcc_destination(short destination)
 {
@@ -3940,6 +3955,25 @@ int main(int argc,char **argv)
         CHECK(unit_snapshots_applied==1,"post-load samples did not resume");
         return 0;
     }
+    if(!strcmp(name,"campaign-device-restore"))
+    {
+        struct object_datum *door=&objects[2];
+        door->object.type=_object_type_machine;
+        door->object.name_index=7;
+        door->device.power=1.f;
+        host_send_device_states(FALSE,TRUE);
+        CHECK(!device_sends,"initial device capture leaked");
+        door->device.position=1.f;
+        door->device.power=0.f;
+        host_send_device_states(FALSE,FALSE);
+        host_send_device_states(FALSE,FALSE);
+        CHECK(device_sends==1&&last_device.name_index==7&&last_device.position==1.f&&
+              last_device.power==0.f,"restored device state lost or duplicated");
+        host_resend.scene_refresh=TRUE;
+        host_send_device_states(TRUE,FALSE);
+        CHECK(device_sends==2&&last_device.position==1.f,"restored door not refreshed");
+        return 0;
+    }
     if(!strcmp(name,"campaign-scene-edit"))
     {
         struct object_datum *prop=&objects[2];
@@ -3949,37 +3983,52 @@ int main(int argc,char **argv)
         prop->object.name_index=7;
         prop->object.position.x=0.002f;
         network_coop_note_scenery_move(units[2]);
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==1&&last_edit.name_index==7&&last_edit.position.x==0.002f,"missed early edit");
         prop->object.position.x=0.004f;
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==1,"ordinary motion became noisy");
         network_coop_note_scenery_move(units[2]);
-        host_send_object_transforms();
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==2&&last_edit.position.x==0.004f,"small edit missed or duplicated");
         host_resend.scene_refresh=TRUE;
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==3&&last_edit.position.x==0.004f,"missing scene refresh");
         network_coop_note_scenery_move(units[2]);
         units[2]+=0x10000;
-        host_send_object_transforms();
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==3,"replacement inherited edit");
         host_resend.scene_refresh=FALSE;
         prop->object.up.k=0;
         prop->object.up.j=1;
-        host_send_object_transforms();
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==4&&last_edit.up.j==1&&last_edit.up.k==0,"roll missed or duplicated");
         host_resend.scene_refresh=TRUE;
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==5&&last_edit.up.j==1,"late join missed roll");
         host_resend.scene_refresh=FALSE;
         prop->object.up.j=0;
         prop->object.up.k=1;
-        host_send_object_transforms();
+        host_send_object_transforms(FALSE);
         CHECK(edit_sends==6&&last_edit.up.k==1,"return to initial orientation missed");
+        prop->object.position.x=5.f;
+        host_send_object_transforms(TRUE);
+        CHECK(edit_sends==6,"fresh scene leaked before restore");
+        prop->object.position.x=5.002f;
+        host_send_object_transforms(FALSE);
+        CHECK(edit_sends==7&&last_edit.position.x==5.002f,"restored sub-threshold move missed");
+        prop->object.position.x=5.004f;
+        host_send_object_transforms(FALSE);
+        CHECK(edit_sends==7,"restore disabled normal motion tolerance");
+        host_resend.scene_refresh=TRUE;
+        host_send_object_transforms(FALSE);
+        CHECK(edit_sends==8,"restored pose missing on late join");
+        host_send_object_transforms(TRUE);
+        host_send_object_transforms(FALSE);
+        CHECK(edit_sends==8,"unchanged scenery republished after restore");
         return 0;
     }
     if(!strcmp(name,"regional-inventory-boundary"))
