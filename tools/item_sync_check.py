@@ -342,8 +342,12 @@ def map_spawns(path, gametype=None):
     return rows
 
 
-def scenery_impacts(lines, tag, partitions):
-    """Compare a single process's impacts with Spark physics.compiledSurfaceMaterials."""
+def scenery_impacts(lines, tag, partitions, scenery_id=None):
+    """Check one process-local scenery instance against Spark compiledSurfaceMaterials."""
+    if scenery_id is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{8}", scenery_id) or scenery_id.lower() == "ffffffff":
+            raise ValueError("Expected a live eight-digit hexadecimal scenery ID")
+        scenery_id = scenery_id.lower()
     faces = {}
     for row in partitions:
         key = row["node"], row["partition"]
@@ -380,7 +384,19 @@ def scenery_impacts(lines, tag, partitions):
         point = [float(v) for v in pending[4].split(",")]
         if len(point) != 3 or not all(math.isfinite(v) for v in point):
             raise ValueError("Invalid scenery impact point")
-        hits.append(dict(tick=int(part[1]), node=key[0], partition=key[1], surface=surface,
+        # The same tag can be placed multiple times or recreated in a reused slot.
+        # Never combine material coverage across different salted object handles.
+        instance = pending[2].lower()
+        if scenery_id is not None and instance != scenery_id:
+            pending = None
+            continue
+        if hits and instance != hits[0]["scenery_id"]:
+            raise ValueError("Multiple scenery instances in log. Select one with --scenery-id")
+        tick = int(part[1])
+        if hits and tick < hits[-1]["tick"]:
+            raise ValueError("Impact timeline restarted. Supply one continuous run")
+        hits.append(dict(tick=tick, scenery_id=instance, projectile_id=pending[3].lower(),
+                         node=key[0], partition=key[1], surface=surface,
                          point=point, material=material, material_index=int(part[7]), resolved=int(pending[7]),
                          response=int(pending[8]), effect=pending[9]))
         missing.discard(material)
@@ -412,12 +428,13 @@ def main():
     impacts = sub.add_parser("impacts", help="Check one native log against Spark compiledSurfaceMaterials")
     impacts.add_argument("log")
     impacts.add_argument("tag")
+    impacts.add_argument("--scenery-id", help="Full eight-digit local scenery ID for one placement")
     impacts.add_argument("partitions", type=json.loads, help="JSON array from the matching compiled scenery report")
     args = parser.parse_args()
     if args.command == "impacts":
         try:
             with open(args.log, encoding="utf-8", errors="replace") as log:
-                print(json.dumps(scenery_impacts(log, args.tag, args.partitions), allow_nan=False))
+                print(json.dumps(scenery_impacts(log, args.tag, args.partitions, args.scenery_id), allow_nan=False))
         except (KeyError, TypeError, ValueError, OSError) as exc:
             parser.error(str(exc))
         return 0

@@ -344,7 +344,19 @@ int main(void) {
     with pytest.raises(ValueError, match="mismatch"):
         scenery_impacts(lines, "sign", partitions)
     lines[2] = lines[2].replace("material=5", "material=31")
-    assert scenery_impacts(lines, "sign", partitions)[1]["material"] == 31
+    checked = scenery_impacts(lines, "sign", partitions)
+    assert checked[1]["material"] == 31
+    assert checked[1]["scenery_id"] == "00012345" and checked[1]["projectile_id"] == "00000008"
+    reused = [line.replace("00012345", "00022345") for line in lines]
+    split = lines[:2] + reused[2:]
+    with pytest.raises(ValueError, match="Multiple scenery"):
+        scenery_impacts(split, "sign", partitions)
+    for instance in ("00012345", "00022345", "00032345"):
+        with pytest.raises(ValueError, match="unhit"):
+            scenery_impacts(split, "sign", partitions, instance)
+    assert scenery_impacts(lines + reused, "sign", partitions, "00012345") == checked
+    with pytest.raises(ValueError, match="timeline"):
+        scenery_impacts(lines[:2] + [line.replace("301 ", "300 ") for line in lines[2:]], "sign", partitions)
     for broken in (lines[:2], lines[:-1], lines[::-1], lines + lines[:1],
                    [lines[0], lines[1].replace("301 ", "302 "), *lines[2:]],
                    [lines[0], lines[1].replace("00000008", "00000009"), *lines[2:]]):
