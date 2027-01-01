@@ -465,6 +465,13 @@ int main(int argc,char **argv)
 		native_actor.control.path.path.valid=FALSE;
 		now+=TICKS_PER_SECOND;
 		CHECK(action_obey_path_expired(&native_actor,&control),"unreachable patrol never released");
+		native_actor.control.path.path.valid=TRUE;
+		control.last_route_tick=now;
+		native_actor.control.path.at_destination=TRUE;
+		now+=TICKS_PER_SECOND-1;
+		CHECK(!action_obey_path_expired(&native_actor,&control),"stale endpoint skipped retry window");
+		now++;
+		CHECK(action_obey_path_expired(&native_actor,&control),"stale endpoint renewed retry forever");
 		order->destination_surface_index=NONE;
 		CHECK(!action_obey_ground_route(&native_actor,order),"invalid surface retried");
 		order->destination_surface_index=1;

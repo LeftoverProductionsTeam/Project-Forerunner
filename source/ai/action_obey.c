@@ -1728,7 +1728,9 @@ static boolean action_obey_path_expired(
 	struct obey_individual_simple_control *control)
 {
 	long now = game_time_get();
-	if (actor->control.path.path.valid)
+	/* The caller already rejected physical arrival. A completed path
+	 * to an old or adjusted endpoint cannot renew the retry window. */
+	if (actor->control.path.path.valid && !actor->control.path.at_destination)
 		control->last_route_tick = now;
 	return (unsigned long)now - (unsigned long)control->last_route_tick >= TICKS_PER_SECOND;
 }

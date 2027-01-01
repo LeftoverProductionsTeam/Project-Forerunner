@@ -59,7 +59,7 @@ Departed and recycled player records no longer delay a shared switch. A connecte
 
 ## Patrol command sequence
 
-Win64 action_obey compiled with the initial byte sentinel explicit. Native ground-command-sequence exercised the production dispatcher and selected command branches for radius 0.30, stop, pause 0.25 and stop. A rejected second request stayed active until simulated navigation recovered and the actor reached point two. Removing recovery in the generated test copy failed the sequence as expected. Grounded aircraft halt passed. Position and navigation were supplied by the fixture. Live Blood Gulch remains open.
+Win64 action_obey compiled with the initial byte sentinel explicit. Native ground-command-sequence exercised the production dispatcher and selected command branches for radius 0.30, stop, pause 0.25 and stop. A rejected second request stayed active until simulated navigation recovered and the actor reached point two. Removing recovery in the generated test copy failed the sequence as expected. Grounded aircraft halt passed. Position and navigation were supplied by the fixture. After 159a4a318d, completed paths outside the authored radius no longer renew retries indefinitely. Win64 object compiled, three native ground-command cases passed and restoring the old condition failed recovery. Live Blood Gulch remains open.
 
 ## Ground patrol path recovery
 

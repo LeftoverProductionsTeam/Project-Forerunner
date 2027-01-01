@@ -16,6 +16,8 @@ CASES = ['motion-period', 'host-control', 'host-world', 'client-world', 'remembe
          'plane-parked-look', 'plane-parked-rest',
          'scripted-actor-team']
 CONTROLS = {
+    'stale-patrol': ('if (actor->control.path.path.valid && !actor->control.path.at_destination)',
+                     'if (actor->control.path.path.valid)', 'ground-command-recovery'),
     'skip-rejected-patrol': ('if (!result && unit_index == actor->meta.unit_index && action_obey_ground_route(actor, complex_control))',
                              'if (FALSE)', 'ground-command-sequence'),
     'client-ai-state': ('if ((host || local) && actor_data && unit->unit.actor_index != NONE)',
