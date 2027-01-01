@@ -80,8 +80,7 @@ enum
 	by up to MACHINE_MARKS marks) */
 	MAXIMUM_REFUSED = 128,
 	MACHINE_MARKS = 2,
-	/* the match starts with whoever is in (at least its minimum) this long
-	after its invite was made, else it ends unplayed */
+	/* Roster deadline. Existing ticket holders may finish account proof. */
 	START_WAIT_MILLISECONDS = 45000,
 	/* a reservation whose lobby isn't up this long after it was taken is
 	refused */
@@ -925,6 +924,43 @@ static boolean countdown_ready(struct network_game *game, unsigned long now, lon
 		(*slots == matchmaking.match.player_count || now - matchmaking.state_time >= START_WAIT_MILLISECONDS);
 }
 
+/* Only defer a no-show result if outstanding proofs can reach both
+ * minima. Never count these machines toward starting the game. */
+static boolean pending_can_fill(struct network_game *game, unsigned long now, long players)
+{
+	short counts[MAXIMUM_MACHINES];
+	short seats[CONTROL_LINK_MATCH_ROOM_SLOTS] = {0};
+	long machine;
+
+	if (!game || now - matchmaking.state_time >= START_WAIT_MILLISECONDS + IDENTITY_WAIT_MILLISECONDS)
+		return FALSE;
+	machine_players(game, counts);
+	/* A later machine can win a pending slot in this same update. */
+	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
+	{
+		long slot = matchmaking.machines[machine].slot;
+		if (matchmaking.machines[machine].admitted && slot >= 0 && slot < CONTROL_LINK_MATCH_ROOM_SLOTS)
+			seats[slot] = -1;
+	}
+	for (machine = 0; machine < MAXIMUM_MACHINES; machine++)
+	{
+		long slot = matchmaking.machines[machine].slot;
+		unsigned long since = matchmaking.machines[machine].pending_time;
+		if (!counts[machine] || !matchmaking.machines[machine].pending || matchmaking.machines[machine].told ||
+			slot < 0 || slot >= CONTROL_LINK_MATCH_ROOM_SLOTS || counts[machine] > matchmaking.machines[machine].players ||
+			since - matchmaking.state_time >= START_WAIT_MILLISECONDS ||
+			now - since >= (unsigned long)control_link_match_identity_wait(refused_before(machine)))
+			continue;
+		/* Two connections presenting the same reservation share one claim. */
+		if (seats[slot] >= 0 && counts[machine] > seats[slot])
+		{
+			players += counts[machine] - seats[slot];
+			seats[slot] = counts[machine];
+		}
+	}
+	return players >= matchmaking.match.minimum_players && players >= game->minimum_players;
+}
+
 static void put(
 	char *text,
 	long size,
@@ -1105,7 +1141,8 @@ static void update_match_countdown(struct network_game *game, unsigned long now)
 			matchmaking.started = FALSE;
 		}
 		if (now - matchmaking.state_time >= START_WAIT_MILLISECONDS &&
-			(!game || players < matchmaking.match.minimum_players || players < game->minimum_players))
+			(!game || players < matchmaking.match.minimum_players || players < game->minimum_players) &&
+			!pending_can_fill(game, now, players))
 		{
 			matchmaking.waited = TRUE;
 			keep_result(FALSE, "no_players");
