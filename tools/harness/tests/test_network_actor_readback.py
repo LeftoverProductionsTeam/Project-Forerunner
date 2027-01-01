@@ -20,7 +20,7 @@ CONTROLS = {
                        'if (ground_stop)', 'ground-command-facing'),
     'skip-authored-floor': ('destination_point->surface_index == NONE || !complex_control->destination_radius_valid',
                             'destination_point->surface_index == NONE', 'ground-command-authored-floor'),
-    'stale-patrol': ('if (actor->control.path.path.valid && !actor->control.path.at_destination)',
+    'stale-patrol': ('if (actor->control.path.path.valid && !actor->control.path.at_destination && !actor->control.movement_complete)',
                      'if (actor->control.path.path.valid)', 'ground-command-recovery'),
     'skip-rejected-patrol': ('if (!result && unit_index == actor->meta.unit_index && action_obey_ground_route(actor, complex_control))',
                              'if (FALSE)', 'ground-command-sequence'),

@@ -1786,7 +1786,7 @@ static boolean action_obey_path_expired(
 	long now = game_time_get();
 	/* The caller already rejected physical arrival. A completed path
 	 * to an old or adjusted endpoint cannot renew the retry window. */
-	if (actor->control.path.path.valid && !actor->control.path.at_destination)
+	if (actor->control.path.path.valid && !actor->control.path.at_destination && !actor->control.movement_complete)
 		control->last_route_tick = now;
 	return (unsigned long)now - (unsigned long)control->last_route_tick >= TICKS_PER_SECOND;
 }
@@ -2731,7 +2731,8 @@ static boolean action_obey_command_perform(
 					 * leg. Only a live path can authorize the wider pass-by radius. */
 					else if (distance_squared < (tolerance + 0.5f) * (tolerance + 0.5f) &&
 						(!action_obey_ground_route(actor, complex_control) ||
-						 (actor->control.path.path.valid && !actor->control.path.at_destination)))
+						 (actor->control.path.path.valid && !actor->control.path.at_destination &&
+						  !actor->control.movement_complete)))
 					{
 						struct unit_datum *unit = unit_get(actor->meta.unit_index);
 

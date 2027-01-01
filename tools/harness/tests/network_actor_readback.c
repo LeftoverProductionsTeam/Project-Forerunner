@@ -493,7 +493,9 @@ int main(int argc,char **argv)
 			commands[3].atom_modifier=_ai_atom_go_to_modifier_keep_moving;
 			points[1].position.y=-124.4f;
 			unit_get(native_actor.meta.unit_index)->object.translational_velocity.j=-.1f;
-			finish_tick=10;
+			/* A consumed route can retain a valid buffer until the next
+			 * steering update. Its old momentum cannot clear this point. */
+			finish_tick=11;
 		}
 		patrol=TRUE;
 		for(int tick=0;tick<=finish_tick;tick++,now++){
@@ -502,7 +504,9 @@ int main(int argc,char **argv)
 				native_actor.input.position.body_position=points[tick==1?0:1].position;
 				native_actor.control.path.at_destination=TRUE;
 			}
+			if(tick==11)native_actor.control.movement_complete=FALSE;
 			if(tick==10){
+				native_actor.control.movement_complete=TRUE;
 				native_actor.control.path.path.valid=TRUE;
 				native_actor.control.path.at_destination=FALSE;
 			}
@@ -537,6 +541,10 @@ int main(int argc,char **argv)
 		CHECK(!action_obey_path_expired(&native_actor,&control),"stale endpoint skipped retry window");
 		now++;
 		CHECK(action_obey_path_expired(&native_actor,&control),"stale endpoint renewed retry forever");
+		native_actor.control.path.at_destination=FALSE;
+		native_actor.control.movement_complete=TRUE;
+		CHECK(action_obey_path_expired(&native_actor,&control),"consumed route renewed retry forever");
+		native_actor.control.movement_complete=FALSE;
 		order->destination_surface_index=NONE;
 		CHECK(!action_obey_ground_route(&native_actor,order),"invalid surface retried");
 		order->destination_surface_index=1;
