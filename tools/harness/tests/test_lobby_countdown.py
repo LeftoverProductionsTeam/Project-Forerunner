@@ -19,7 +19,7 @@ CASES = [
     "start-alone-second-player", "two-machines-start-now", "two-machines-team-game-needs-both-teams", "playerless-machine-keeps-countdown",
     "playerless-machine-starts-countdown", "split-screen-team-game-one-team",
     "dedicated-one-team-starts", "dedicated-both-teams-waits", "dedicated-below-minimum-waits",
-    "dedicated-minimum-clamped", "dedicated-director-refuses",
+    "dedicated-minimum-clamped", "dedicated-director-refuses", "dedicated-map-readiness",
     "dedicated-start-now-five-seconds",
     "host-start-now-starts", "host-start-now-ends-countdown",
     "split-screen-host-start-now-starts", "client-start-now-five-seconds", "host-start-now-team-game-needs-both-teams",

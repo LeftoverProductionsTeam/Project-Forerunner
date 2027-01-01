@@ -91,7 +91,11 @@ static void network_game_server_countdown_started(struct network_game_server *s)
 every machine having the map) */
 static boolean network_game_solo_game(void) { return start_with_one_player; }
 static void network_event(char const *format, ...) { (void)format; }
-static boolean map_share_machine_needs_map(long machine_index) { (void)machine_index; return FALSE; }
+static int downloading = NONE, regional_host, regional_ready_for_all;
+static boolean map_share_machine_needs_map(long machine_index) { return machine_index == downloading; }
+#define HALO_REGIONAL_EXTRACTION_PREVIEW 1
+static int ui_map_list_hosting_regional_extraction(void) { return regional_host; }
+int delta_peer_game_room_independent_bsp(void) { return regional_ready_for_all; }
 
 /* a dedicated server (port/linux/game/server_director.c): its settings, and
 its director's state (test_lobby_countdown.py names it director: this
@@ -323,6 +327,26 @@ int main(int argc, char **argv)
 		add_player(1, 0);
 		add_player(2, 0);
 		CHECK(server_ok_to_countdown(&server), "a dedicated server's players of one team may not count down");
+		return 0;
+	}
+	CASE("dedicated-map-readiness")
+	{
+		dedicated = 1;
+		lobby(3);
+		add_player(1, 0);
+		downloading = 1;
+		CHECK(!server_ok_to_countdown(&server), "started with no player holding the map");
+		add_player(2, 1);
+		CHECK(server_ok_to_countdown(&server), "downloading peer held a ready match");
+		downloading = NONE;
+		regional_host = 1;
+		CHECK(!server_ok_to_countdown(&server), "started regional match without independent BSP support");
+		regional_ready_for_all = 1;
+		CHECK(server_ok_to_countdown(&server), "regional handshake did not release countdown");
+		regional_ready_for_all = 0;
+		CHECK(!server_ok_to_countdown(&server), "lost compatibility did not hold countdown");
+		regional_host = 0;
+		CHECK(server_ok_to_countdown(&server), "ordinary match inherited regional restriction");
 		return 0;
 	}
 	CASE("dedicated-both-teams-waits")

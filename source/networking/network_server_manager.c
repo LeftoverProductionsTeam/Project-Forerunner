@@ -4945,18 +4945,14 @@ boolean server_ok_to_countdown(
 	if (ui_map_list_hosting_regional_extraction())
 		regional_ready = delta_peer_game_room_independent_bsp();
 #endif
-	boolean ok = enough_machines && teams_full && enough_players && bomb_ready && map_ready && regional_ready;
-
-	/* port: a dedicated server's lobby, whose own machine has no player:
-	its director's rules, server.min_players and server.team_start
-	(port/linux/game/server_director.c), in place of the players' and teams'
-	(port, this fork: the Bomb handshakes still hold it; a player with the map
-	is the director's own rule, as a machine has players only once it has the
-	map, and its minimum is at least one) */
+	/* Dedicated lobbies replace only the player and team policy. A player
+	 * record can survive a map change while its machine downloads the cache.
+	 * All hosts need one ready player and the selected mode's handshakes. */
+	boolean ready = enough_machines && bomb_ready && map_ready && regional_ready;
+	boolean ok = ready && teams_full && enough_players;
 	if (halo_server_mode())
 	{
-		ok = enough_machines && bomb_ready &&
-			server_director_ok_to_countdown(server->game.player_count, server_needs_more_teams(server));
+		ok = ready && server_director_ok_to_countdown(server->game.player_count, server_needs_more_teams(server));
 	}
 
 	/* port: a host nobody watches leaves no trace of why its lobby does not
