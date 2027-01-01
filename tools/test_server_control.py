@@ -1049,15 +1049,17 @@ static void exercise_reservations(void) {
     ready = 1;
     server_matchmaking_update();
     assert(matchmaking.state == _state_waiting && !strcmp(matchmaking.invite,"private"));
-    host.game.players[0].valid = 1;
+    /* Two local seats share one transport. A third seat is independent. */
+    host.game.players[0].valid = host.game.players[1].valid = host.game.players[2].valid = 1;
+    host.game.players[2].machine_index = 2;
     strcpy(poll.match_cancel, poll.match.id);
     control_match_receive(&feed, &poll, 1000);
     poll.match_cancel[0] = 0;
     control_match_receive(&feed, &poll, 1000);
     server_matchmaking_update();
     assert(matchmaking.state == _state_idle && selected == 1 && !feed.has_match_taken);
-    assert(removed == 1 && rotated == 2 && holds && !matchmaking.invite[0]);
-    host.game.players[0].valid = 0;
+    assert(removed == 2 && rotated == 2 && holds && !matchmaking.invite[0]);
+    host.game.players[0].valid = host.game.players[1].valid = host.game.players[2].valid = 0;
     poll.match.id[0] = '2';
     control_match_receive(&feed, &poll, 1000);
     server_matchmaking_update();
@@ -1271,8 +1273,15 @@ int main(void) {
     rows[0].datum = 65537;
     rows[0].network_player_data.machine_index = 1;
     rows[0].statistics.kills[0] = 4;
+    /* The host enters play before the director sees the last lobby poll. */
+    struct control_link_poll late_cancel = {0};
+    strcpy(late_cancel.match_cancel, matchmaking.match.id);
+    control_match_receive(&feed, &late_cancel, 1000);
+    assert(feed.match_news & SERVER_LINK_MATCH_CANCEL);
+    int before_play = removed;
     live_state = SERVER_STATE_INGAME;
     server_matchmaking_update();
+    assert(removed == before_play);
     assert(matchmaking.state == _state_playing && matchmaking.machines[1].admitted);
     host.game.player_count = host.game.players[0].valid = 0;
     rows[0].quit_out_of_game = 1;

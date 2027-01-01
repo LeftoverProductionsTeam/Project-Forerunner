@@ -330,6 +330,8 @@ static void clear_game(
 	struct network_game_server *server = global_network_game_server_get();
 	struct network_game *game = server ? network_game_server_get_game(server) : NULL;
 	long index;
+	/* Multiple local seats share the same transport. */
+	boolean dropped[MAXIMUM_MACHINES] = { FALSE };
 
 	if (game)
 	{
@@ -337,8 +339,12 @@ static void clear_game(
 		{
 			struct network_player *player = &game->players[index];
 
-			if (network_player_is_valid(player))
-				(void)network_game_server_drop_machine(player->machine_index, _rejection_code_game_is_closed);
+			long machine = player->machine_index;
+			if (network_player_is_valid(player) && machine >= 0 && machine < MAXIMUM_MACHINES && !dropped[machine])
+			{
+				dropped[machine] = TRUE;
+				(void)network_game_server_drop_machine(machine, _rejection_code_game_is_closed);
+			}
 		}
 	}
 	forget_machines();
@@ -1218,7 +1224,10 @@ void server_matchmaking_update(
 	}
 	if (news & SERVER_LINK_MATCH_CANCEL && matchmaking.state != _state_idle && !strcmp(cancel, matchmaking.match.id))
 	{
-		if (matchmaking.state == _state_playing || matchmaking.state == _state_done)
+		/* The network server enters play before this update binds its first
+		 * roster. Apply the in-game cancellation policy on that frame too. */
+		if (matchmaking.state == _state_playing || matchmaking.state == _state_done ||
+			(matchmaking.state == _state_waiting && state == SERVER_STATE_INGAME))
 			error(_error_silent, "matchmaking: the site cancelled the match, but its game is under way: played on");
 		else
 		{
