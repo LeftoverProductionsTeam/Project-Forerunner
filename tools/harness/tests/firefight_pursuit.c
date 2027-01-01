@@ -280,7 +280,8 @@ static boolean firefight_check_defeat(long now) {return FALSE;}
 static void firefight_try_evacuation(long now) {}
 static void firefight_equipment_reports(void) {}
 static void firefight_resupply_players(void) {resupplies++;}
-static boolean extraction_survival_settlement_pending(void) {return FALSE;}
+static boolean settlement_wait;
+static boolean extraction_survival_settlement_pending(void) {return settlement_wait;}
 #ifndef PIN
 #define PIN(n,a,b) MAX((a),MIN((b),(n)))
 #endif
@@ -435,6 +436,33 @@ static void test_progression(void)
 int main(int argc,char **argv) {
  definitions[1].unit.seats=(struct tag_block){3,seats};
  firefight.spawn_bsp=active_bsp;
+ if(argc==2&&(!strcmp(argv[1],"settlement-flight")||!strcmp(argv[1],"settlement-rider"))){
+  boolean occupied=!strcmp(argv[1],"settlement-rider");
+  struct firefight_drop *d=&firefight.drop[occupied?0:1];
+  CHECK(firefight_bind_groups(),"fixture group bindings");
+  firefight.enabled=TRUE;firefight.phase=4;firefight.wave=2;firefight.queued=3;
+  firefight.victory=!occupied;firefight.deadline=100;settlement_wait=TRUE;
+  *d=(struct firefight_drop){.phase=ff_unloading,.ship=0x20000,.outbound=4,.deadline=300};
+  self.object.up.k=1;hover=1;clock_tick=95;riders=occupied;
+  firefight_update();
+  CHECK(firefight.phase==4&&firefight.queued==3&&firefight.deadline==100,"outcome or roster changed");
+  if(occupied){
+   CHECK(!departed&&!deleted&&!unloaded,"end of match moved an occupied vehicle");
+   riders=0;clock_tick++;firefight_update();
+  }
+  CHECK(departed&&d->phase==ff_outbound,"empty transport stranded during settlement");
+  clock_tick+=119;firefight_update();
+  CHECK(!deleted&&!coop_ends&&firefight.phase==4,"flight or settlement ended early");
+  playing=0;clock_tick++;riders=occupied;firefight_update();
+  if(occupied){
+   CHECK(!deleted&&!notices&&!coop_ends,"late rider deleted or changed outcome");
+   riders=0;clock_tick++;firefight_update();
+  }
+  CHECK(deleted==1&&!d->phase&&!coop_ends&&firefight.victory==!occupied,"outbound cleanup corrupted result");
+  settlement_wait=FALSE;clock_tick++;firefight_update();firefight_update();
+  CHECK(coop_ends==1&&deleted==1&&firefight.phase==5,"settlement or cleanup repeated");
+  return 0;
+ }
  boolean away=argc==2&&!strcmp(argv[1],"region-return");
  if(away||(argc==2&&!strcmp(argv[1],"flight-recovery"))){
   struct firefight_drop *d=&firefight.drop[1];
