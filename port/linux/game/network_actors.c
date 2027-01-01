@@ -781,14 +781,16 @@ void network_actors_log_units(
 				{
 					struct obey_state_data const *state = &actor->state.action_data.obey;
 					struct obey_individual_complex_control const *order = &state->complex_control;
-					platform_log("network test: ai order %ld %08lx list %d command %d finished %d destination %d surface %ld point %.3f %.3f %.3f radius %.3f explicit %d",
+					platform_log("network test: ai order %ld %08lx list %d command %d finished %d destination %d surface %ld point %.3f %.3f %.3f radius %.3f explicit %d timeslice %d refreshed %d thwarted %d complete %d",
 						now, (unsigned long)units[index], (int)state->command_list_index,
 						(int)state->simple_control.current_command_index, (int)state->finished, (int)order->destination_valid,
 						order->destination_valid ? (long)order->destination_surface_index : -1L,
 						order->destination_valid ? order->destination_point.x : 0.f,
 						order->destination_valid ? order->destination_point.y : 0.f,
 						order->destination_valid ? order->destination_point.z : 0.f,
-						actor_destination_tolerance(unit->unit.actor_index), (int)order->destination_radius_valid);
+						actor_destination_tolerance(unit->unit.actor_index), (int)order->destination_radius_valid,
+						(int)actor->meta.timeslice, (int)actor->control.path.refreshed_this_tick,
+						(int)actor->control.movement_thwarted, (int)actor->control.movement_complete);
 				}
 				platform_log("network test: ai control %ld %08lx active %d dormant %d action %d default %d squad %d moving %d destination %d arrived %d path %d/%d/%d distance %.3f target %.3f %.3f %.3f driver %d throttle %.3f %.3f %.3f facing %.3f %.3f %.3f actor_team %d body_team %d encounter %ld",
 					now, (unsigned long)units[index], (int)actor->meta.active, (int)actor->meta.dormant,

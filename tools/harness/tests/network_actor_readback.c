@@ -54,12 +54,12 @@ static struct scenario *global_scenario_get(void) {return &pilot_scenario;}
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) ((type *)(block)->data + (index))
 static int actor_data=1;
 static struct actor_datum {
- struct {long unit_index,swarm_cache_index,swarm_unit_index,encounter_index;short active,dormant,squad_index,team_index;boolean frozen,swarm;} meta;
+ struct {long unit_index,swarm_cache_index,swarm_unit_index,encounter_index;short active,dormant,squad_index,team_index;boolean frozen,swarm,timeslice;} meta;
  struct {short action,default_state; boolean flying;
   struct {struct obey_state_data obey;} action_data;
  } state;
- struct {boolean moving;real_point3d moving_towards_point;
-  struct {boolean at_destination;real destination_distance;struct {boolean valid;short step_index,step_count;} path;
+ struct {boolean moving,movement_thwarted,movement_complete;real_point3d moving_towards_point;
+  struct {boolean at_destination,refreshed_this_tick;real destination_distance;struct {boolean valid;short step_index,step_count;} path;
    struct actor_destination {short destination_type;boolean keep_moving;} destination_orders;
   } path;} control;
  struct {struct {struct actor_destination destination;} move;} orders;
@@ -673,7 +673,11 @@ int main(int argc,char **argv)
 		expect("ai order 30 12340000 list 1 command 2 finished 0 destination 1 surface 4 point -3.000 7.000 0.100 radius 0.500 explicit 0");
 		clear_output();state->complex_control.destination_radius_valid=TRUE;
 		state->complex_control.destination_radius=.1f;
-		network_actors_log_units();expect("radius 0.200 explicit 1");
+		native_actor.meta.timeslice=native_actor.control.movement_thwarted=TRUE;
+		network_actors_log_units();expect("radius 0.200 explicit 1 timeslice 1 refreshed 0 thwarted 1 complete 0");
+		clear_output();native_actor.meta.timeslice=native_actor.control.movement_thwarted=FALSE;
+		native_actor.control.path.refreshed_this_tick=native_actor.control.movement_complete=TRUE;
+		network_actors_log_units();expect("timeslice 0 refreshed 1 thwarted 0 complete 1");
 		clear_output();native_actor.meta.unit_index+=0x10000;network_actors_log_units();
 		CHECK(!strstr(output,"ai control"),"reused unit ownership emitted stale AI state");
 		clear_output();native_actor.meta.unit_index=world_ids[0];world[0].unit.actor_index+=0x10000;network_actors_log_units();

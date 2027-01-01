@@ -38,6 +38,13 @@ def _point(fields, label):
 
 
 def _order(fields):
+    trace = {}
+    if len(fields) > 20:
+        if fields[20::2] != ["timeslice", "refreshed", "thwarted", "complete"] or (
+                len(fields) != 28 or any(flag not in ("0", "1") for flag in fields[21::2])):
+            raise ValueError("invalid AI movement flags")
+        trace = {key: flag == "1" for key, flag in zip(fields[20::2], fields[21::2])}
+        fields = fields[:20]
     if len(fields) != 20 or fields[2:12:2] != ["list", "command", "finished", "destination", "surface"] or (
             fields[12] != "point" or fields[16] != "radius" or fields[18] != "explicit"):
         raise ValueError("invalid AI order layout")
@@ -47,7 +54,7 @@ def _order(fields):
     point = _point(fields, "point")
     return dict(list_index=int(fields[3]), command=int(fields[5]), finished=fields[7] == "1",
                 surface=int(fields[11]), point=point if fields[9] == "1" else None,
-                radius=radius, explicit=fields[19] == "1")
+                radius=radius, explicit=fields[19] == "1", **trace)
 
 
 def _navigation(fields):

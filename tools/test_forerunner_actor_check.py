@@ -70,7 +70,12 @@ def test_patrol_order_and_navigation_are_distinct(tmp_path):
     assert not snapshot.navigation[unit]["path_valid"] and snapshot.navigation[unit]["arrived"]
     assert not samples[2][1].orders
     assert not capture(control)[1][1].orders  # older runtimes did not emit orders
-    for bad in [(order,), (order, order, control), (order.replace("0.300", "nan"), control),
+    assert "refreshed" not in snapshot.orders[unit]
+    detailed = order + " timeslice 1 refreshed 0 thwarted 1 complete 0"
+    flags = capture(detailed, control)[1][1].orders[unit]
+    assert flags["timeslice"] and flags["thwarted"]
+    assert not flags["refreshed"] and not flags["complete"]
+    for bad in [(detailed[:-2], control), (detailed[:-1] + "2", control), (order,), (order, order, control), (order.replace("0.300", "nan"), control),
                 (order.replace("80010002", "80020002"), control), (order, control.replace("0/0/0", "1/0"))]:
         with pytest.raises(ValueError):
             capture(*bad)
