@@ -1582,11 +1582,14 @@ def test_material_views_require_both_positions_in_order(tmp_path, monkeypatch):
     (tmp_path / "frame00600.bmp").write_bytes(frame)
     second_frame = tmp_path / "frame01500.bmp"
 
-    def check(first, second):
+    def check(first, second, middle=-4.6):
+        for index in (1020, 1080, 1140):
+            (tmp_path / f"frame{index:05d}.bmp").write_bytes(frame)
         (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + "".join(
             f"network test: tick {tick} player 0: | local 0 camera ({x} 18.2 -1.3)\n"
             f"bgfx: screenshot {tmp_path}/frame{index:05d}.bmp\n"
-            for tick, x, index in ((360, first, 600), (1200, second, 1500))))
+            for tick, x, index in ((360, first, 600), (810, -4.1, 1020),
+                                   (870, middle, 1080), (930, -5.1, 1140), (1200, second, 1500))))
         p.record_playtest_result(tmp_path, tmp_path, "vulkan", False, 0,
                                  standalone=True, material_views=True)
 
@@ -1596,6 +1599,8 @@ def test_material_views_require_both_positions_in_order(tmp_path, monkeypatch):
     for pair in ((-5.5, -3.7), (-3.7, -3.7), (0, -5.5)):
         with pytest.raises(RuntimeError, match="Missing fixed material camera"):
             check(*pair)
+    with pytest.raises(RuntimeError, match="ordered material camera sweep"):
+        check(-3.7, -5.5, -3.9)
     check(-3.7, -5.5)
 
 

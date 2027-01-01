@@ -1391,6 +1391,8 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                            require_rgb_masks=False, require_specular_tints=False, material_views=False):
     actual = None
     camera_ticks = {}
+    sweep = []
+    sweep_x = None
     camera_sample = None
     view_frames = {"qa_overhead": "frame00600.bmp", "qa_grazing": "frame01500.bmp"}
     last_tick = 0
@@ -1447,14 +1449,24 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
                 last_tick = max(last_tick, int(tick[1]))
                 camera_sample = None
+                sweep_x = None
                 if material_views and (camera := re.search(r" local 0 camera \(([^)]+)\)", line)):
                     xyz = camera[1].split()
+                    if (720 <= int(tick[1]) <= 1050 and len(xyz) == 3
+                            and -5.45 < float(xyz[0]) < -3.75
+                            and abs(float(xyz[1]) - 18.2) <= .051
+                            and abs(float(xyz[2]) + 1.3) <= .051):
+                        sweep_x = float(xyz[0])
                     for name, x, low, high in (("qa_overhead", -3.66, 150, 600),
                                                 ("qa_grazing", -5.52, 820, 1500)):
                         if low <= int(tick[1]) <= high and len(xyz) == 3 and all(
                                 abs(float(value) - target) <= 0.051
                                 for value, target in zip(xyz, (x, 18.2, -1.3))):
                             camera_sample = name
+            if sweep_x is not None and "bgfx: screenshot " in line:
+                sample = re.search(r"(frame[0-9]{5}\.bmp)$", line.strip())
+                if sample and complete_native_frame(logs / sample[1]):
+                    sweep.append((last_tick, sweep_x, sample[1]))
             if material_views and camera_sample and "bgfx: screenshot " in line:
                 if line.strip().replace("\\", "/").endswith("/" + view_frames[camera_sample]):
                     camera_ticks[camera_sample] = last_tick
@@ -1469,6 +1481,11 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
     problems = []
     if material_views:
         result["materialCameraTicks"] = camera_ticks
+        result["materialSweep"] = sweep
+        if (len(sweep) < 3 or sweep[0][1] - sweep[-1][1] < .6
+                or any(a[0] >= b[0] or a[1] < b[1] or a[2] >= b[2]
+                       for a, b in zip(sweep, sweep[1:]))):
+            problems.append("Missing ordered material camera sweep between fixed views")
         if len(camera_ticks) != 2:
             problems.append("Missing fixed material camera at screenshot time. Check qa_overhead and qa_grazing.")
         for name, filename in view_frames.items():
@@ -1712,9 +1729,11 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                     # Two missed 30 Hz intervals. Enable native CPU, Vulkan and
                     # provider diagnostics only in the fixed-camera capture.
                     environment["HALO_FRAME_HITCHES"] = "67"
+                    # Keep frames 600 and 1500, sampling the ten-second move in between.
+                    environment.update(HALO_SCREENSHOT_EVERY="60", HALO_SCREENSHOT_LIMIT="31")
                     environment["HALO_NETWORK_TEST_CUES"] = (
                         "1 (camera_control true)|1 (camera_set qa_overhead 0)|"
-                        "24 (camera_set qa_grazing 0)")
+                        "24 (camera_set qa_grazing 300)")
             if standalone or (watch and watch.compact):
                 environment.update(HALO_WINDOW_SIZE="640x480", HALO_DISPLAY_MODE="windowed",
                                    HALO_FULLSCREEN="0", HALO_MAX_FPS="30", HALO_NO_VSYNC="1")
