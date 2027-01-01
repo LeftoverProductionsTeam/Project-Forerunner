@@ -5397,10 +5397,18 @@ int main(int argc,char **argv)
    } else if(!strcmp(case_name,"medical-bleed")) {
     advance(841); CHECK(native_kills && (units[1].object.damage_flags&FLAG(_object_die_act_of_god_bit)),"bleedout did not request actual native death");
     treat(150,FALSE); CHECK(!units[1].object.body_vitality,"pending native death was medically resurrected");
+    CHECK(native_kills==1,"bleedout repeated a pending death");
     units[1].object.damage_flags |= FLAG(_object_dead_bit); treat(150,FALSE);
     CHECK(!units[1].object.body_vitality,"dead Spartan was medically revived");
    } else if(!strcmp(case_name,"medical-restore")) {
-    extraction_restored(); advance(1);
+    units[1].unit.player_index=player_handles[0];advance(1);
+    CHECK(!native_kills && !medical_players[1].downed,"prior owner's rescue state killed a reassigned biped");
+    units[1].unit.player_index=player_handles[1];
+    extraction_restored();
+    units[0].object.body_vitality=-.1f;
+    units[0].unit.player_index=NONE;
+    advance(2);
+    CHECK(native_kills==1 && !extraction_unit_pending_death(&units[0]) && extraction_unit_pending_death(&units[1]),"restore killed a foreign body or repeated pending death");
     CHECK(native_kills && !extraction_medical_host()&&!medical_markers(0),"saved critical body bypassed operation failure/quarantine or retained guidance");
    } else if(!strcmp(case_name,"medical-gear")) {
     /* Downed remains alive and owns the same native items until actual death. */

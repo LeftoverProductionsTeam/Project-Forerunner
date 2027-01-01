@@ -6938,6 +6938,11 @@ static void extraction_medical_update(void)
 			medical_players[index].downed = FALSE; continue;
 		}
 		if (network_game_distributed_client()) continue;
+		if (unit->unit.player_index != NONE && unit->unit.player_index != medical_players[index].player)
+		{
+			medical_players[index].downed = FALSE;
+			continue;
+		}
 		/* An authored native repair may help a living Spartan too. It never
 		 * clears the dead bit or permits this body another free incapacitation. */
 		if (unit->object.body_vitality > 0.f)
@@ -6948,8 +6953,11 @@ static void extraction_medical_update(void)
 			unit->unit.player_index != medical_players[index].player || now >= medical_players[index].deadline || medical_restored)
 		{
 			if (!extraction_unit_pending_death(unit))
+			{
 				platform_log("medical: player %ld pending native death; revive refused", index);
-			unit_kill(medical_players[index].unit); continue; /* Native death/loot, never resurrect a corpse. */
+				unit_kill(medical_players[index].unit);
+			}
+			continue;
 		}
 		/* Host-clock reminders use existing private notices, not a client
 		 * countdown or another replicated medical timer. */
@@ -7003,7 +7011,11 @@ static void extraction_medical_update(void)
 		while ((player = data_iterator_next(&iterator)) != NULL)
 		{
 			struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
-			if (unit && unit->object.body_vitality <= 0.f && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit)) unit_kill(player->unit_index);
+			/* A restored player reference can outlive ownership of its biped.
+			 * Native death is deferred and quarantine can span multiple ticks. */
+			if (unit && unit->unit.player_index == iterator.datum_index && unit->object.body_vitality <= 0.f &&
+				!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !extraction_unit_pending_death(unit))
+				unit_kill(player->unit_index);
 		}
 		if (medical_resume) medical_restored = medical_resume = FALSE;
 	}
