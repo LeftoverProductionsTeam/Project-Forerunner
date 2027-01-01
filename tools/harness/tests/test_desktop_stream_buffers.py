@@ -9,7 +9,7 @@ from harness import build, constant, function, read, run
 
 
 @pytest.mark.parametrize("case", [
-    "rotate", "overflow", "nvidia", "mesa", "unknown",
+    "rotate", "overflow", "disabled", "driver", "long", "short", "missing", "timeout",
     "first-vertex", "first-index", "extra-vertex", "last-index",
 ])
 def test_desktop_stream_buffers(case):
@@ -18,6 +18,7 @@ def test_desktop_stream_buffers(case):
     assert present.index("frame_pacing_wait();") < present.index("stream_buffers_advance();")
     assert present.index("host_gl_fence_frame(") < present.index("device.buffer_ring =") < present.index("host_gl_wait_frame(")
     code = "\n".join([
+        function(renderer, "frame_pacing_wait"),
         function(renderer, "stream_buffer_allocate"),
         function(renderer, "stream_buffers_initialize"),
         function(renderer, "stream_buffers_advance"),

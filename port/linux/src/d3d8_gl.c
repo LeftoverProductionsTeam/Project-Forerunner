@@ -1583,7 +1583,7 @@ struct gl_device
 	unsigned long buffer_ring;
 #endif
 #ifdef DESKTOP_STREAM_PAIRS
-	int stream_buffer_count;
+	int stream_buffer_count, stream_unused;
 #endif
 	unsigned long stream_offset;
 	GLuint index_buffer;
@@ -1817,6 +1817,7 @@ static struct
 	long limit;
 	GLsync fences[MAXIMUM_FRAMES_IN_FLIGHT];
 	long next;
+	BOOL completed;
 } frame_pacing;
 #endif
 
@@ -3159,9 +3160,8 @@ static BOOL visibility_readback_gl_ok(const char *phase);
 #ifdef DESKTOP_STREAM_PAIRS
 /* OpenCE, chestahh 78e37ab7fa, 04867ef46f and c737af7fe7. The AMD
  * desktop driver can stall on replacing both stores every frame. Keep
- * single-pair orphaning on other drivers, including Apple's unsynchronized
- * mapped writes. Desktop buffer_upload uses synchronized glBufferSubData
- * even when the user queues more frames than the ring holds. */
+ * single-pair orphaning for Apple's unsynchronized mapped writes,
+ * driver-managed queues and queues longer than the ring. */
 static BOOL stream_buffer_allocate(GLenum target, GLuint buffer, GLint size)
 {
 	GLint bytes = 0;
@@ -3181,9 +3181,11 @@ static BOOL stream_buffers_initialize(void)
 	device.stream_buffer_count = 1;
 #ifndef __APPLE__
 	{
-		const char *vendor = (const char *)glGetString(GL_VENDOR);
+		/* Milenko, ChupathingyCE #4736. Our existing frame fence covers
+		 * the returning pair only when the queue fits in the ring. */
+		long limit = config_integer("display.frames_in_flight");
 
-		if (vendor && !strcmp(vendor, "ATI Technologies Inc."))
+		if (limit > 0 && limit <= DESKTOP_STREAM_PAIRS && config_boolean("display.gl_buffer_ring"))
 			device.stream_buffer_count = DESKTOP_STREAM_PAIRS;
 	}
 #endif
@@ -3211,6 +3213,7 @@ static BOOL stream_buffers_initialize(void)
 	}
 	device.stream_buffer = device.stream_buffers[0];
 	device.index_buffer = device.index_buffers[0];
+	device.stream_unused = device.stream_buffer_count - 1;
 	return TRUE;
 }
 
@@ -3220,9 +3223,18 @@ static void stream_buffers_advance(void)
 		device.buffer_ring = 0;
 	device.stream_buffer = device.stream_buffers[device.buffer_ring];
 	device.index_buffer = device.index_buffers[device.buffer_ring];
-	/* A single pair starts full so its first uploads orphan it. */
-	device.stream_offset = device.stream_buffer_count == 1 ? STREAM_BUFFER_SIZE : 0;
-	device.index_offset = device.stream_buffer_count == 1 ? INDEX_BUFFER_SIZE : 0;
+	/* Missing or timed-out fences require fresh storage on first use. */
+	if (device.stream_unused || (device.stream_buffer_count > 1 && frame_pacing.completed))
+	{
+		if (device.stream_unused)
+			device.stream_unused--;
+		device.stream_offset = device.index_offset = 0;
+	}
+	else
+	{
+		device.stream_offset = STREAM_BUFFER_SIZE;
+		device.index_offset = INDEX_BUFFER_SIZE;
+	}
 }
 #endif
 
@@ -10551,6 +10563,7 @@ static void frame_pacing_wait(void)
 {
 	GLsync *slot;
 
+	frame_pacing.completed = FALSE;
 	if (!frame_pacing.limit)
 		return;
 	frame_pacing.fences[frame_pacing.next] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -10558,7 +10571,8 @@ static void frame_pacing_wait(void)
 	slot = &frame_pacing.fences[frame_pacing.next];
 	if (*slot)
 	{
-		glClientWaitSync(*slot, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
+		GLenum status = glClientWaitSync(*slot, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
+		frame_pacing.completed = status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED;
 		glDeleteSync(*slot);
 		*slot = NULL;
 	}

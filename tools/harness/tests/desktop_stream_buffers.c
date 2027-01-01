@@ -24,18 +24,22 @@ typedef unsigned int GLenum;
 typedef int GLint;
 typedef int BOOL;
 
-static const char *vendor;
-
-static const char *glGetString(int name)
-{
-    CHECK(name == GL_VENDOR, "expected driver vendor");
-    return vendor;
-}
+typedef void *GLsync;
+#define GL_ALREADY_SIGNALED 1
+#define GL_CONDITION_SATISFIED 2
+static struct { int limit, next, completed; GLsync fences[8]; } frame_pacing;
+static int enabled = 1, missing;
+static GLenum result = GL_ALREADY_SIGNALED;
+#define glFenceSync(a,b) (missing ? NULL : (void *)&frame_pacing)
+#define glClientWaitSync(a,b,c) result
+#define glDeleteSync(a) ((void)0)
+#define config_integer(key) frame_pacing.limit
+#define config_boolean(key) enabled
 
 static struct
 {
     unsigned int stream_buffers[DESKTOP_STREAM_PAIRS], index_buffers[DESKTOP_STREAM_PAIRS];
-    int stream_buffer_count;
+    int stream_buffer_count, stream_unused;
     unsigned int stream_buffer, index_buffer, buffer_ring;
     unsigned long stream_offset, index_offset;
 } device;
@@ -103,17 +107,19 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "first-index")) fail_at = 2;
     if (!strcmp(argv[1], "extra-vertex")) fail_at = 3;
     if (!strcmp(argv[1], "last-index")) fail_at = 2 * DESKTOP_STREAM_PAIRS;
-    if (fail_at) vendor = "ATI Technologies Inc.";
+    frame_pacing.limit = 3;
+    if (!strcmp(argv[1], "short")) frame_pacing.limit = 1;
+    if (!strcmp(argv[1], "long")) frame_pacing.limit = 4;
+    if (!strcmp(argv[1], "driver")) frame_pacing.limit = 0;
+    if (!strcmp(argv[1], "disabled")) enabled = 0;
     if (fail_at && fail_at <= 2)
     {
         CHECK(!stream_buffers_initialize(), "accepted an incomplete first pair");
         CHECK(deleted == generated, "leaked buffers after initialization failed");
         return 0;
     }
-    if (fail_at || !strcmp(argv[1], "nvidia") || !strcmp(argv[1], "mesa") || !strcmp(argv[1], "unknown"))
+    if (fail_at || !enabled || !frame_pacing.limit || frame_pacing.limit > DESKTOP_STREAM_PAIRS)
     {
-        if (!strcmp(argv[1], "nvidia")) vendor = "NVIDIA Corporation";
-        if (!strcmp(argv[1], "mesa")) vendor = "AMD";
         CHECK(stream_buffers_initialize(), "could not use the first pair");
         CHECK(generated - deleted == 2, "expected just one pair");
         if (!fail_at) CHECK(allocations == 2, "allocated extra pairs on another driver");
@@ -127,7 +133,6 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    vendor = "ATI Technologies Inc.";
     CHECK(stream_buffers_initialize(), "could not allocate the ring");
     initial = allocations;
     CHECK(initial == 2 * DESKTOP_STREAM_PAIRS, "expected one allocation per buffer");
@@ -151,14 +156,18 @@ int main(int argc, char **argv)
             CHECK(allocations == initial + 2, "replace only full buffers");
             initial = allocations;
         }
-        else CHECK(!strcmp(argv[1], "rotate"), "unknown case");
         for (slot = 0; slot < DESKTOP_STREAM_PAIRS && slot <= frame; slot++)
         {
             unsigned int previous = frame - slot;
             CHECK(storage[vertices[previous % DESKTOP_STREAM_PAIRS]][0] == previous + 1 &&
                   storage[indices[previous % DESKTOP_STREAM_PAIRS]][0] == previous + 1, "queued draw overwritten");
         }
+        missing = frame == 0 && !strcmp(argv[1], "missing");
+        result = frame == 3 && !strcmp(argv[1], "timeout") ? 0 :
+            (frame & 1 ? GL_CONDITION_SATISFIED : GL_ALREADY_SIGNALED);
+        frame_pacing_wait();
         stream_buffers_advance();
+        if (!result || (frame == 2 && !strcmp(argv[1], "missing"))) initial += 2;
     }
     return 0;
 }
