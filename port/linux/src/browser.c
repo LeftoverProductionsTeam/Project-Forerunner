@@ -4199,6 +4199,7 @@ static void match_list_unavailable(int status)
 		(status <= 0 || status == 408 || status == 429 || status >= 500))
 		return;
 	matchmaking.known = -1;
+	matchmaking.search_checks = 0;
 	if (status == 404)
 		matchmaking.absent = 1;
 	if (matchmaking.action_wanted)
@@ -4229,11 +4230,23 @@ static int match_poll_due(int party)
 	{
 		if (!elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL))
 			return 0;
-		if (matchmaking.search_checks)
-			matchmaking.search_checks--;
 		return 1;
 	}
 	return party && elapsed(matchmaking.poll_time, SOCIAL_MATCH_POLL_PARTY);
+}
+
+/* Keep Find Game disabled until even the final check returns. Cancellation
+ * remains available and the browser lock also protects stale Guide input. */
+static void match_poll_finished(void)
+{
+	if (matchmaking.search_checks)
+		matchmaking.search_checks--;
+}
+
+static int match_action_available(const char *action)
+{
+	return strcmp(action, "search") || (!matchmaking.search_checks &&
+		matchmaking.match.state != SOCIAL_MATCH_SEARCHING && matchmaking.match.state != SOCIAL_MATCH_FOUND);
 }
 
 static void update_match(void)
@@ -4283,6 +4296,8 @@ static void update_match(void)
 			matchmaking.list_wanted = 0;
 			match_list_unavailable(0);
 		}
+		if (polling && owner == match_owner)
+			match_poll_finished();
 		matchmaking.poll_time = matchmaking.listed_time = p2p_now();
 		pthread_mutex_unlock(&browser_lock);
 		return;
@@ -4327,7 +4342,10 @@ static void update_match(void)
 	{
 		pthread_mutex_lock(&browser_lock);
 		if (polling && owner == match_owner)
+		{
+			match_poll_finished();
 			matchmaking.poll_time = p2p_now();
+		}
 		if (wanted && owner == match_owner)
 		{
 			matchmaking.result.state = BROWSER_SOCIAL_REFUSED;
@@ -4349,6 +4367,8 @@ static void update_match(void)
 		return;
 	}
 	matchmaking.poll_time = p2p_now();
+	if (polling)
+		match_poll_finished();
 	if (parsed && read.has_state)
 		match_keep(&read);
 	else if (polling && status >= 400 && status < 500 && status != 408 && status != 429)
@@ -4405,7 +4425,7 @@ int browser_match_grant(const char *id, const char *invite, unsigned char *ticke
 	return ok;
 }
 
-int browser_match_get(struct social_match *match, int *serial)
+int browser_match_get(struct social_match *match, int *serial, int *checking)
 {
 	int known;
 
@@ -4417,6 +4437,7 @@ int browser_match_get(struct social_match *match, int *serial)
 		*serial = matchmaking.serial;
 	}
 	known = matchmaking.known == 1;
+	*checking = known && matchmaking.search_checks > 0;
 	pthread_mutex_unlock(&browser_lock);
 	return known;
 }
@@ -4459,7 +4480,8 @@ int browser_match_act(const char *action, const char *value, int players, const 
 		return 0;
 	pthread_once(&browser_once, start_thread);
 	pthread_mutex_lock(&browser_lock);
-	if (matchmaking.known == 1 && matchmaking.result.state != BROWSER_SOCIAL_BUSY)
+	if (matchmaking.known == 1 && matchmaking.result.state != BROWSER_SOCIAL_BUSY &&
+		match_action_available(action))
 	{
 		if ((!strcmp(action, "joined") || !strcmp(action, "failed")) &&
 			!social_match_target(&matchmaking.match, value, invite))

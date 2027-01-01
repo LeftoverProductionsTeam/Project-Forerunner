@@ -585,7 +585,7 @@ int browser_party_act(const char *action, const char *value, const char *name);
 void browser_party_result(struct browser_social_result *result);
 struct social_match;
 int browser_match_grant(const char *id, const char *invite, unsigned char *ticket);
-int browser_match_get(struct social_match *match, int *serial);
+int browser_match_get(struct social_match *match, int *serial, int *checking);
 /* the playlists asked for again soon (the Guide opened), or at once (a
 matchmaking screen opened with none this copy can play) */
 void browser_match_list(void);

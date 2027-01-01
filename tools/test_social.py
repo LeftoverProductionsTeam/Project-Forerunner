@@ -138,7 +138,9 @@ static int state, closed, reached, failed, response, requests, downloading;
 static unsigned long now;
 static const char *expected, *code;
 static struct social_match service;
-static int browser_match_get(struct social_match *m, int *serial) {
+static int checking_status;
+static int browser_match_get(struct social_match *m, int *serial, int *checking) {
+    *checking=checking_status;
     *m = service; *serial = state; return 1;
 }
 static void browser_match_result(struct browser_social_result *r) { r->state = response; }
@@ -166,7 +168,7 @@ static int unlocks;
 #define pthread_mutex_unlock(lock) (++unlocks)
 #define p2p_now() 42
 static void poll_reply(unsigned long owner, struct social_match read) {
-    int parsed = 1;
+    int parsed = 1, polling = 1;
 """ + reply + r"""
 }
 static int browser_match_act(const char *action, const char *value, int n, const char *name, const char *invite) {
@@ -358,6 +360,15 @@ int main(void) {
     match_list_unavailable(503);
     assert(matchmaking.known==-1 && !matchmaking.absent);
     matchmaking.polling=0;
+    service.state=SOCIAL_MATCH_IDLE;
+    match_keep(&service);
+    checking_status=1;
+    match_update();
+    assert(hopper.checking && !hopper.busy);
+    activate(_party_action_search);
+    expected="cancel";
+    activate(_party_action_cancel_search);
+    assert(!expected && hopper.busy);
     matchmaking.poll_time=now=100;
     match_search_reply(0,0,0);
     for(int i=0;i<3;i++){
@@ -365,8 +376,11 @@ int main(void) {
         assert(!match_poll_due(0));
         now++;
         assert(match_poll_due(0) && !matchmaking.action_wanted);
+        assert(!match_action_available("search") && match_action_available("cancel"));
+        match_poll_finished();
         matchmaking.poll_time=now;
     }
+    assert(match_action_available("search"));
     now+=SOCIAL_MATCH_POLL_PARTY;
     assert(!match_poll_due(0) && match_poll_due(1));
     match_search_reply(0,429,0);
@@ -378,6 +392,7 @@ int main(void) {
     service.state=SOCIAL_MATCH_FOUND;
     match_keep(&service);
     assert(!matchmaking.search_checks && matchmaking.polling);
+    assert(!match_action_available("search") && match_action_available("joined"));
     service.state=SOCIAL_MATCH_IDLE;
     match_keep(&service);
     match_search_reply(0,408,0);

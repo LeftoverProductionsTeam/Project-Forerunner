@@ -2356,7 +2356,7 @@ static void party_invite_answer(struct browser_social_result const *result)
 static struct
 {
 	struct social_match data;
-	int serial, started, open, known, busy, reached;
+	int serial, started, open, known, busy, reached, checking;
 	char has[SOCIAL_MATCH_HAS_SIZE], selected[SOCIAL_MATCH_ID_SIZE];
 	char joining[SOCIAL_MATCH_ID_SIZE], invite[SOCIAL_PARTY_LINK_SIZE];
 	unsigned long since;
@@ -2423,7 +2423,7 @@ static void match_update(void)
 	int old = hopper.serial;
 	if (!hopper.started)
 		return;
-	hopper.known = browser_match_get(&hopper.data, &hopper.serial);
+	hopper.known = browser_match_get(&hopper.data, &hopper.serial, &hopper.checking);
 	if (old != hopper.serial)
 	{
 		const struct social_match_playlist *p = social_match_playlist(&hopper.data, hopper.selected);
@@ -2537,7 +2537,7 @@ static short party_items(struct party_item *items)
 	if (hopper.open && main_menu_is_active())
 	{
 		action_count = 0;
-		if (hopper.data.state == SOCIAL_MATCH_FOUND || hopper.data.state == SOCIAL_MATCH_SEARCHING)
+		if (hopper.checking || hopper.data.state == SOCIAL_MATCH_FOUND || hopper.data.state == SOCIAL_MATCH_SEARCHING)
 		{
 			if (hopper.data.state == SOCIAL_MATCH_FOUND)
 				actions[action_count++] = _party_action_join_match;
@@ -2897,6 +2897,8 @@ static void party_activate(void)
 		if (!hopper.busy && !hopper.joining[0])
 		{
 			boolean search = item.index == _party_action_search;
+			if (search && hopper.checking)
+				break;
 			hopper.busy = browser_match_act(search ? "search" : "cancel", search ? hopper.selected : "", 1, guide.name, NULL);
 			if (!hopper.busy)
 				party_message_set("Matchmaking unavailable.");
@@ -4707,6 +4709,7 @@ static void render_party(void)
 			hopper.data.playlist[0] ? hopper.data.playlist : hopper.selected);
 		const char *status = hopper.busy ? "Sending..." : !hopper.known ?
 			(hopper.serial ? "Playlists unavailable" : "Loading playlists...") :
+			hopper.checking ? "Checking match status..." :
 			hopper.data.state == SOCIAL_MATCH_FOUND ? "Game found" :
 			hopper.data.state == SOCIAL_MATCH_SEARCHING ? "Searching..." :
 			guide.party.has && !guide.party.leader ? "Waiting for party leader" :
