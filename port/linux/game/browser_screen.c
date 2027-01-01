@@ -3072,6 +3072,25 @@ boolean browser_screen_join_link(
 }
 
 #ifndef HALO_CONSOLE_NO_GUIDE
+boolean browser_screen_match_downloading(const char *id, const char *invite)
+{
+	unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];
+	if (!browser_screen.active || browser_screen.offer != _offer_downloading ||
+		browser_screen.offer_cancel_pending || !browser_screen.connecting_match[0] ||
+		strcmp(id, browser_screen.connecting_match) || strcmp(invite, browser_screen.connecting_invite))
+		return FALSE;
+	if (browser_screen.rejoin_pending)
+	{
+		if (strcmp(invite, browser_screen.rejoin_invite)) return FALSE;
+	}
+	else if (!browser_screen.connecting) return FALSE;
+
+	/* Download time never extends the service assignment or ticket. */
+	if (!browser_match_grant(id, invite, grant)) return FALSE;
+	memset(grant, 0, sizeof(grant));
+	return TRUE;
+}
+
 boolean browser_screen_join_match(const struct social_match *match)
 {
 	unsigned char grant[SOCIAL_MATCH_TICKET_BYTES];

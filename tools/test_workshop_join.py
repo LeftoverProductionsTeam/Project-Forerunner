@@ -276,9 +276,12 @@ def test_reserved_map_rejoin(tmp_path):
 #define system_milliseconds() 1
 #define csstrncpy strncpy
 static struct {
+ int active, offer, offer_cancel_pending;
  int connecting, connecting_time, connecting_map_checked, rejoin_pending, offer_workshop;
  char connecting_match[33], connecting_invite[65], rejoin_invite[65], rejoin_host[13];
 } browser_screen;
+typedef int boolean;
+enum { _offer_downloading=1 };
 static int errors, ordinary, reserved, valid;
 static const char original[]="0123456789abcdef0123456789abcdef0123456789ab";
 static int browser_match_grant(const char *id,const char *invite,unsigned char *grant){
@@ -292,7 +295,7 @@ long network_game_client_join_match_host(const char *invite,const unsigned char 
 static long network_game_client_join_invite_host(const char *invite){
  assert(!strcmp(invite,browser_screen.rejoin_host));return ++ordinary;
 }
-""" + function(browser, "rejoin") + r"""
+""" + function(browser, "browser_screen_match_downloading") + function(browser, "rejoin") + r"""
 static void dispatch(void){
  long joined;
 #ifndef HALO_CONSOLE_NO_GUIDE
@@ -304,6 +307,21 @@ int main(void){
  strcpy(browser_screen.connecting_invite,original);
  strcpy(browser_screen.rejoin_invite,original);
  strcpy(browser_screen.connecting_match,"match");
+ valid=1;
+ browser_screen.active=browser_screen.connecting=1;
+ browser_screen.offer=_offer_downloading;
+ assert(browser_screen_match_downloading("match",original));
+ assert(!browser_screen_match_downloading("other",original));
+ browser_screen.offer_cancel_pending=1;
+ assert(!browser_screen_match_downloading("match",original));
+ browser_screen.offer_cancel_pending=browser_screen.connecting=0;
+ browser_screen.rejoin_pending=1;
+ assert(browser_screen_match_downloading("match",original));
+ browser_screen.rejoin_invite[43]='c';
+ assert(!browser_screen_match_downloading("match",original));
+ strcpy(browser_screen.rejoin_invite,original);
+ valid=0;
+ assert(!browser_screen_match_downloading("match",original));
  valid=1; rejoin(); dispatch();
  assert(reserved==1 && !ordinary && !errors);
  valid=0; rejoin(); dispatch();

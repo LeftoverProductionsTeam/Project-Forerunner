@@ -128,7 +128,7 @@ typedef int boolean;
 enum { TRUE = 1, FALSE = 0, BROWSER_SOCIAL_BUSY, BROWSER_SOCIAL_REFUSED };
 struct browser_social_result { int state; char message[80]; };
 static struct { int party_kept, row[32]; char name[48]; } guide;
-static int state, closed, reached, failed, response, requests;
+static int state, closed, reached, failed, response, requests, downloading;
 static unsigned long now;
 static const char *expected, *code;
 static struct social_match service;
@@ -155,6 +155,10 @@ static int browser_match_act(const char *action, const char *value, int n, const
         "static struct\n{\n\tstruct social_match data;", "static short party_actions("
     ) + r"""
 boolean browser_screen_join_match(const struct social_match *m) { return m == &hopper.data; }
+boolean browser_screen_match_downloading(const char *id, const char *invite) {
+    assert(!strcmp(id,"game") && !strcmp(invite,"abc"));
+    return downloading;
+}
 boolean network_game_client_match_reached(void) { return reached; }
 int p2p_join_failure(void) { return failed; }
 static void activate(short action) {
@@ -211,7 +215,12 @@ int main(void) {
     activate(_party_action_join_match);
     reached = 0;
     failed = 1;
-    now = SOCIAL_MATCH_JOIN_SETTLE - 1;
+    downloading = 1;
+    now = SOCIAL_MATCH_JOIN_TIME + 1;
+    match_update();
+    assert(hopper.joining[0]);
+    downloading = 0;
+    now += SOCIAL_MATCH_JOIN_SETTLE - 1;
     match_update();
     assert(hopper.joining[0]);
     now++;

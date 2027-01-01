@@ -2363,6 +2363,7 @@ static struct
 } hopper;
 
 boolean browser_screen_join_match(const struct social_match *match);
+boolean browser_screen_match_downloading(const char *id, const char *invite);
 boolean network_game_client_match_reached(void);
 int p2p_join_failure(void);
 
@@ -2438,6 +2439,13 @@ static void match_update(void)
 			hopper.reached = TRUE;
 		if (hopper.reached || elapsed >= SOCIAL_MATCH_JOIN_TIME || (elapsed >= SOCIAL_MATCH_JOIN_SETTLE && p2p_join_failure()))
 		{
+			/* Map acquisition has its own cancellation and expiry. Do not
+			 * report a failed connection while that transfer is still valid. */
+			if (!hopper.reached && browser_screen_match_downloading(hopper.joining, hopper.invite))
+			{
+				hopper.since = system_milliseconds();
+				return;
+			}
 			if (hopper.known && !browser_match_act(hopper.reached ? "joined" : "failed", hopper.joining, 1, guide.name))
 				return;
 			hopper.joining[0] = hopper.invite[0] = 0;
