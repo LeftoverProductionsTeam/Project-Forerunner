@@ -9771,6 +9771,44 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 /* ---------- presentation */
 
 #if !defined(HALO_GLES) && !defined(HALO_SERVER)
+static GLenum read_back_buffer_bgra(struct render_target_entry *target, void *pixels, int pitch)
+{
+	unsigned int drained;
+	unsigned long width = target->target.gl_width, height = target->target.gl_height;
+	GLint framebuffer, draw_framebuffer, pack_buffer, alignment, row_length, skip_rows, skip_pixels;
+	GLenum error;
+
+	/* Read the render target before the display blit's vertical flip. Its
+	row zero is the top of the image. Preserve the caller's readback state.
+	Errors left by earlier calls are drained first (a few: a lost context
+	reports one for ever), so only the readback's own fail it. */
+	for (drained = 0; drained < 16 && glGetError() != GL_NO_ERROR; drained++)
+		;
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &framebuffer);
+	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_framebuffer);
+	glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack_buffer);
+	glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+	glGetIntegerv(GL_PACK_ROW_LENGTH, &row_length);
+	glGetIntegerv(GL_PACK_SKIP_ROWS, &skip_rows);
+	glGetIntegerv(GL_PACK_SKIP_PIXELS, &skip_pixels);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_get(target->target.texture, 0));
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+	glPixelStorei(GL_PACK_ROW_LENGTH, pitch / 4);
+	glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+	glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+	glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_BGRA, GL_UNSIGNED_BYTE, pixels);
+	error = glGetError();
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw_framebuffer);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, pack_buffer);
+	glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+	glPixelStorei(GL_PACK_ROW_LENGTH, row_length);
+	glPixelStorei(GL_PACK_SKIP_ROWS, skip_rows);
+	glPixelStorei(GL_PACK_SKIP_PIXELS, skip_pixels);
+	return error;
+}
+
 /* the screenshot key's PNG (controls.screenshot; the Android guest has none
 of the SDL calls it takes, the browser no folder to write it to, and the
 dedicated server no window, key or SDL to take it with) */
@@ -9780,9 +9818,8 @@ static void write_key_screenshot(struct render_target_entry *target)
 	SDL_Time now;
 	SDL_DateTime date;
 	SDL_Surface *surface = NULL;
-	unsigned int collision, drained;
+	unsigned int collision;
 	unsigned long width = target->target.gl_width, height = target->target.gl_height;
-	GLint framebuffer, draw_framebuffer, pack_buffer, alignment, row_length, skip_rows, skip_pixels;
 	GLenum error;
 	unsigned long row, column;
 
@@ -9819,34 +9856,7 @@ static void write_key_screenshot(struct render_target_entry *target)
 	if (!surface)
 		goto failed;
 
-	/* Read the render target before the display blit's vertical flip. Its
-	row zero is the top of the image. Preserve the caller's readback state.
-	Errors left by earlier calls are drained first (a few: a lost context
-	reports one for ever), so only the readback's own fail it. */
-	for (drained = 0; drained < 16 && glGetError() != GL_NO_ERROR; drained++)
-		;
-	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &framebuffer);
-	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_framebuffer);
-	glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack_buffer);
-	glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
-	glGetIntegerv(GL_PACK_ROW_LENGTH, &row_length);
-	glGetIntegerv(GL_PACK_SKIP_ROWS, &skip_rows);
-	glGetIntegerv(GL_PACK_SKIP_PIXELS, &skip_pixels);
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_get(target->target.texture, 0));
-	glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-	glPixelStorei(GL_PACK_ALIGNMENT, 4);
-	glPixelStorei(GL_PACK_ROW_LENGTH, surface->pitch / 4);
-	glPixelStorei(GL_PACK_SKIP_ROWS, 0);
-	glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
-	glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_BGRA, GL_UNSIGNED_BYTE, surface->pixels);
-	error = glGetError();
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw_framebuffer);
-	glBindBuffer(GL_PIXEL_PACK_BUFFER, pack_buffer);
-	glPixelStorei(GL_PACK_ALIGNMENT, alignment);
-	glPixelStorei(GL_PACK_ROW_LENGTH, row_length);
-	glPixelStorei(GL_PACK_SKIP_ROWS, skip_rows);
-	glPixelStorei(GL_PACK_SKIP_PIXELS, skip_pixels);
+	error = read_back_buffer_bgra(target, surface->pixels, surface->pitch);
 	if (error != GL_NO_ERROR)
 	{
 		SDL_SetError("OpenGL screenshot readback failed (%04x)", (unsigned)error);
@@ -10809,6 +10819,24 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 #if !defined(HALO_GLES) && !defined(HALO_SERVER)
 		if (platform_screenshot_take_request())
 			write_key_screenshot(back_buffer);
+#ifdef HALO_HALO2
+		{
+			int h3_front_frame_wanted(void);
+			void h3_front_frame_taken(unsigned char const *, long, long, int);
+
+			if (h3_front_frame_wanted())
+			{
+				unsigned long w = back_buffer->target.gl_width, h = back_buffer->target.gl_height;
+				if (w && h && w <= INT_MAX / 4 && h <= (size_t)-1 / (4 * w) && h <= INT_MAX)
+				{
+					unsigned char *pixels = malloc((size_t)w * h * 4);
+					if (pixels && read_back_buffer_bgra(back_buffer, pixels, (int)(w * 4)) == GL_NO_ERROR)
+						h3_front_frame_taken(pixels, (long)w, (long)h, TRUE);
+					free(pixels);
+				}
+			}
+		}
+#endif
 #endif
 #ifdef HALO_CAPTURE
 		/* (a clip's frame: the game's, the HUD in it, before the overlay goes

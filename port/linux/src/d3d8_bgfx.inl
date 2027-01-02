@@ -533,7 +533,7 @@ static struct
 	unsigned long capture_width, capture_height;
 	unsigned char *capture_pixels;
 	uint32_t capture_ready;
-	BOOL capture_pending;
+	BOOL capture_pending, capture_for_menu;
 	char capture_path[512];
 #ifdef HALO_CAPTURE
 	/* a player's screenshot (capture.c): bgfx's screenshot of the window,
@@ -7447,6 +7447,61 @@ static void bg_clip_finish(uint32_t frame_number)
 #include "h2_view.inl"
 #endif
 
+static BOOL bg_capture_frame(struct bg_target *back_buffer)
+{
+	bgfx_texture_handle_t source = back_buffer->texture;
+	bgfx_frame_buffer_handle_t conversion = BGFX_INVALID_HANDLE;
+	if (bg.capture_pending || bg.view + 1 >= BG_MAXIMUM_VIEWS || !back_buffer->pixel_width || !back_buffer->pixel_height ||
+		back_buffer->pixel_width > UINT16_MAX || back_buffer->pixel_height > UINT16_MAX ||
+		back_buffer->pixel_height > UINT32_MAX / (4 * back_buffer->pixel_width))
+		return FALSE;
+
+	if (!bg.capture_pixels || !BGFX_HANDLE_IS_VALID(bg.capture) || bg.capture_width != back_buffer->pixel_width ||
+		bg.capture_height != back_buffer->pixel_height)
+	{
+		if (BGFX_HANDLE_IS_VALID(bg.capture))
+			bgfx_destroy_texture(bg.capture);
+		bg.capture_width = back_buffer->pixel_width;
+		bg.capture_height = back_buffer->pixel_height;
+		bg.capture = bgfx_create_texture_2d((uint16_t)bg.capture_width, (uint16_t)bg.capture_height, false, 1,
+			BGFX_TEXTURE_FORMAT_BGRA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK, NULL, 0);
+		free(bg.capture_pixels);
+		bg.capture_pixels = malloc(bg.capture_width * bg.capture_height * 4);
+	}
+	if (!bg.capture_pixels || !BGFX_HANDLE_IS_VALID(bg.capture))
+		return FALSE;
+	/* The pinned backend cannot blit a floating-point scene straight
+	   into a BGRA8 readback. Resolve it with the existing copy pass. */
+	if (back_buffer->format != BGFX_TEXTURE_FORMAT_BGRA8)
+	{
+		if (bg.view + 3 >= BG_MAXIMUM_VIEWS)
+			return FALSE;
+		source = bgfx_create_texture_2d((uint16_t)bg.capture_width, (uint16_t)bg.capture_height, false, 1,
+			BGFX_TEXTURE_FORMAT_BGRA8, BGFX_TEXTURE_RT, NULL, 0);
+		if (!BGFX_HANDLE_IS_VALID(source))
+			return FALSE;
+		conversion = bgfx_create_frame_buffer_from_handles(1, &source, false);
+		if (!bg_composite_copy(conversion, bg.capture_width, bg.capture_height, back_buffer->texture, NULL))
+		{
+			if (BGFX_HANDLE_IS_VALID(conversion))
+				bgfx_destroy_frame_buffer(conversion);
+			bgfx_destroy_texture(source);
+			return FALSE;
+		}
+	}
+	bg_blit_2d((bgfx_view_id_t)(bg.view + 1), bg.capture, 0, source, (uint16_t)bg.capture_width, (uint16_t)bg.capture_height);
+	bg.capture_ready = bg_read_texture(bg.capture, bg.capture_pixels);
+	if (BGFX_HANDLE_IS_VALID(conversion))
+	{
+		bgfx_destroy_frame_buffer(conversion);
+		bgfx_destroy_texture(source);
+	}
+	if (bg.capture_ready == UINT32_MAX)
+		return FALSE;
+	bg.capture_pending = TRUE;
+	return TRUE;
+}
+
 static void bg_present(void)
 {
 	double frame_start, frame_end;
@@ -7478,6 +7533,39 @@ static void bg_present(void)
 	bg_warm();
 #ifdef _WIN64
 	bg_h2_view();
+#endif
+	if (periodic_screenshot_due())
+	{
+		char path[512];
+
+		/* the game's frame, as the OpenGL path's (frameNNNNN.bmp: copied from
+		the back buffer and read back once the GPU has it), or with
+		debug.screenshot_window the window as shown (windowNNNNN.bmp) */
+		struct bg_target *back_buffer = bg_target_get(&device.back_buffer);
+
+		if (config_boolean("debug.screenshot_window") || !back_buffer || bg.capture_pending)
+		{
+			snprintf(path, sizeof(path), "%s/window%05lu.bmp", config_string("debug.screenshot_directory"), device.frame);
+			bgfx_request_screen_shot((bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE, path);
+		}
+		else if (bg_capture_frame(back_buffer))
+		{
+			snprintf(bg.capture_path, sizeof(bg.capture_path), "%s/frame%05lu.bmp",
+				config_string("debug.screenshot_directory"), device.frame);
+		}
+	}
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+	/* One in-memory still for the returning Halo 3 front end. A pending
+	   screenshot owns the buffer until the GPU finishes its readback. */
+	{
+		int h3_front_frame_wanted(void);
+		if (!bg.capture_pending && h3_front_frame_wanted())
+		{
+			struct bg_target *target = bg_target_get(&device.back_buffer);
+			if (target && bg_capture_frame(target))
+				bg.capture_for_menu = TRUE;
+		}
+	}
 #endif
 	bg.present_view = (unsigned short)(bg.view + 1);
 	window = bg_window_due();
@@ -7514,45 +7602,6 @@ static void bg_present(void)
 		test_screenshot_requested = FALSE;
 		snprintf(path, sizeof(path), "%s/window%05lu.bmp", config_string("debug.screenshot_directory"), device.frame);
 		bgfx_request_screen_shot((bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE, path);
-	}
-	if (periodic_screenshot_due())
-	{
-		char path[512];
-
-		/* the game's frame, as the OpenGL path's (frameNNNNN.bmp: copied from
-		the back buffer and read back once the GPU has it), or with
-		debug.screenshot_window the window as shown (windowNNNNN.bmp) */
-		struct bg_target *back_buffer = bg_target_get(&device.back_buffer);
-
-		if (config_boolean("debug.screenshot_window") || !back_buffer || bg.capture_pending)
-		{
-			snprintf(path, sizeof(path), "%s/window%05lu.bmp", config_string("debug.screenshot_directory"), device.frame);
-			bgfx_request_screen_shot((bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE, path);
-		}
-		else
-		{
-			if (!BGFX_HANDLE_IS_VALID(bg.capture) || bg.capture_width != back_buffer->pixel_width ||
-				bg.capture_height != back_buffer->pixel_height)
-			{
-				if (BGFX_HANDLE_IS_VALID(bg.capture))
-					bgfx_destroy_texture(bg.capture);
-				bg.capture_width = back_buffer->pixel_width;
-				bg.capture_height = back_buffer->pixel_height;
-				bg.capture = bgfx_create_texture_2d((uint16_t)bg.capture_width, (uint16_t)bg.capture_height, false, 1,
-					BGFX_TEXTURE_FORMAT_BGRA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK, NULL, 0);
-				free(bg.capture_pixels);
-				bg.capture_pixels = malloc(bg.capture_width * bg.capture_height * 4);
-			}
-			if (bg.capture_pixels && BGFX_HANDLE_IS_VALID(bg.capture))
-			{
-				bg_blit_2d(bg.present_view, bg.capture, 0, back_buffer->texture, (uint16_t)bg.capture_width,
-					(uint16_t)bg.capture_height);
-				bg.capture_ready = bg_read_texture(bg.capture, bg.capture_pixels);
-				snprintf(bg.capture_path, sizeof(bg.capture_path), "%s/frame%05lu.bmp",
-					config_string("debug.screenshot_directory"), device.frame);
-				bg.capture_pending = TRUE;
-			}
-		}
 	}
 #ifdef HALO_CAPTURE
 	/* (a player's screenshot: the window as shown, so only a frame that
@@ -7619,9 +7668,24 @@ static void bg_present(void)
 	}
 	if (frame_number >= bg.capture_ready && bg.capture_pending)
 	{
-		bg_callback_screen_shot(NULL, bg.capture_path, (uint32_t)bg.capture_width, (uint32_t)bg.capture_height,
-			(uint32_t)(bg.capture_width * 4), BGFX_TEXTURE_FORMAT_BGRA8, bg.capture_pixels,
-			(uint32_t)(bg.capture_width * bg.capture_height * 4), false);
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+		if (bg.capture_for_menu)
+		{
+			void h3_front_frame_taken(unsigned char const *, long, long, int);
+			h3_front_frame_taken(bg.capture_pixels, (long)bg.capture_width, (long)bg.capture_height, TRUE);
+			bg.capture_for_menu = FALSE;
+			free(bg.capture_pixels);
+			bg.capture_pixels = NULL;
+			bgfx_destroy_texture(bg.capture);
+			bg.capture = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
+		}
+		else
+#endif
+		{
+			bg_callback_screen_shot(NULL, bg.capture_path, (uint32_t)bg.capture_width, (uint32_t)bg.capture_height,
+				(uint32_t)(bg.capture_width * 4), BGFX_TEXTURE_FORMAT_BGRA8, bg.capture_pixels,
+				(uint32_t)(bg.capture_width * bg.capture_height * 4), false);
+		}
 		bg.capture_pending = FALSE;
 	}
 #ifdef HALO_CAPTURE
