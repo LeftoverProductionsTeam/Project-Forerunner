@@ -870,8 +870,16 @@ static boolean animation_graph_check(
 	/* (0 not walked, 1 on the list being walked, 2 walked; this build's
 	Halo PC maps are checked by their own loader, ce_map_checks.c, so a
 	graph here is the Xbox tools': at most their maximum) */
+#ifdef HALO_HALO2
+	enum { MAXIMUM_PC_ANIMATIONS_PER_GRAPH = 2048 };
+	extern boolean tag_validate_halo3_graph_animations_allowed(void);
+	byte states[MAXIMUM_PC_ANIMATIONS_PER_GRAPH];
+	long maximum_count = tag_validate_halo3_graph_animations_allowed() ?
+		MAXIMUM_PC_ANIMATIONS_PER_GRAPH : MAXIMUM_ANIMATIONS_PER_GRAPH;
+#else
 	byte states[MAXIMUM_ANIMATIONS_PER_GRAPH];
 	long maximum_count = MAXIMUM_ANIMATIONS_PER_GRAPH;
+#endif
 	long first_index;
 
 	if (!node_tree_check(validation, xbox_pointer(graph->nodes.address), graph->nodes.count, sizeof(struct animation_graph_node),

@@ -498,3 +498,11 @@ profile changes (a45d1074a71b7bd2d0d688b253b0711fa56733d4, e2739a98df17033f63ab7
 MCC discovery (3efc73d5e3d94573bade0ea04043cb83e03954d4) and the Windows directory link helper (ad8e00b2922477a26032bec7674e88c1400c5e84).
 Forerunner connects these interfaces to its existing host-bound ticket checks, pending transfers and title-specific join retries.
 Title controller layouts are from BirchWoodGod, b77f291d089f8e5abe4949e4c1ee10c6f4519d58. Forerunner keeps its existing CE layouts.
+
+Title memory and input adapters use the same [ChupathingyCE snapshot](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7), GPL-3.0-or-later.
+BirchWoodGod supplied in-memory level loading (08321af708caf55b790b96bf9842bca814db9809)
+and full desktop instanced geometry capacity (82b7e36d96c13070522ee775506506cf4f40f828).
+Milenko supplied title action translation (f7d1b7ae462f7ac2e08477ac323d99ed47b3539f, [#3242](https://github.com/ChupathingyCE/chupathingyce/pull/3242))
+and separate left reload (d59e3c83b47f24754617b2a246a644a99c888e38, [#3314](https://github.com/ChupathingyCE/chupathingyce/pull/3314)).
+The validator adapts BirchWoodGod’s Project Ark graph support (bee1feb096d27677f1d9e1ca91ce2f9a94acc3d4) and Milenko’s ODST collision limits (9c07f17998e4bb1c2043130e023fdb0a041540a6).
+Forerunner keeps the extra keyboard actions outside its 32-bit gameplay mask.

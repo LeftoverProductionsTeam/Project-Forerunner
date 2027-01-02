@@ -296,7 +296,11 @@ console's own memory (cseries/xbox_address.h) */
 Android build's: four times a 128 MB
 development kit's, for their larger texture cache (halo_port_capacity.h);
 port/windows/src/win32_memory_watch.c has the same */
+#if defined(HALO_HALO2) && defined(HALO_64BIT) && defined(_WIN64)
+#define PLATFORM_CONTIGUOUS_SIZE 0x40000000U
+#else
 #define PLATFORM_CONTIGUOUS_SIZE 0x20000000U
+#endif
 #define PLATFORM_CONTIGUOUS_MAXIMUM PLATFORM_CONTIGUOUS_SIZE
 #endif
 #endif

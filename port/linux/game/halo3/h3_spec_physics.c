@@ -304,7 +304,7 @@ boolean h3_phys_small_throttle(long biped_index, real magnitude)
 	return unit && unit->unit.player_index != NONE;
 }
 
-unsigned long halo2_test_keys; /* (xinput_sdl.c's halo_keyboard_actions, tests only: "phys keys") */
+unsigned long long halo2_test_keys; /* (xinput_sdl.c's halo_keyboard_actions, tests only: "phys keys") */
 /* (the probes' state, tests only: "@equip gp phys ...", at the end of the file) */
 static struct
 {
@@ -1335,23 +1335,23 @@ boolean h3_phys_test_command(char const *command, long unit_index, struct unit_d
 		halo2_test_keys = 0;
 		for (c = names; *c; c++)
 		{
-			if (*c == 'w') halo2_test_keys |= 1UL << HALO_KEYBOARD_MOVE_FORWARD;
-			if (*c == 's') halo2_test_keys |= 1UL << HALO_KEYBOARD_MOVE_BACKWARD;
-			if (*c == 'a') halo2_test_keys |= 1UL << HALO_KEYBOARD_STRAFE_LEFT;
-			if (*c == 'd') halo2_test_keys |= 1UL << HALO_KEYBOARD_STRAFE_RIGHT;
+			if (*c == 'w') halo2_test_keys |= 1ULL << HALO_KEYBOARD_MOVE_FORWARD;
+			if (*c == 's') halo2_test_keys |= 1ULL << HALO_KEYBOARD_MOVE_BACKWARD;
+			if (*c == 'a') halo2_test_keys |= 1ULL << HALO_KEYBOARD_STRAFE_LEFT;
+			if (*c == 'd') halo2_test_keys |= 1ULL << HALO_KEYBOARD_STRAFE_RIGHT;
 			/* (the weapons' keys: fire, grenade, action, switch weapon, flashlight; the modes' own - left hand,
 			left fire, equipment) */
-			if (*c == 'f') halo2_test_keys |= 1UL << HALO_KEYBOARD_FIRE;
-			if (*c == 'g') halo2_test_keys |= 1UL << HALO_KEYBOARD_THROW_GRENADE;
-			if (*c == 'e') halo2_test_keys |= 1UL << HALO_KEYBOARD_ACTION;
-			if (*c == 'y') halo2_test_keys |= 1UL << HALO_KEYBOARD_SWITCH_WEAPON;
-			if (*c == 't') halo2_test_keys |= 1UL << HALO_KEYBOARD_FLASHLIGHT;
-			if (*c == 'k') halo2_test_keys |= 1UL << HALO_KEYBOARD_DUAL_WIELD;
-			if (*c == 'l') halo2_test_keys |= 1UL << HALO_KEYBOARD_FIRE_LEFT;
+			if (*c == 'f') halo2_test_keys |= 1ULL << HALO_KEYBOARD_FIRE;
+			if (*c == 'g') halo2_test_keys |= 1ULL << HALO_KEYBOARD_THROW_GRENADE;
+			if (*c == 'e') halo2_test_keys |= 1ULL << HALO_KEYBOARD_ACTION;
+			if (*c == 'y') halo2_test_keys |= 1ULL << HALO_KEYBOARD_SWITCH_WEAPON;
+			if (*c == 't') halo2_test_keys |= 1ULL << HALO_KEYBOARD_FLASHLIGHT;
+			if (*c == 'k') halo2_test_keys |= 1ULL << HALO_KEYBOARD_DUAL_WIELD;
+			if (*c == 'l') halo2_test_keys |= 1ULL << HALO_KEYBOARD_FIRE_LEFT;
 			/* (reload, and the left weapon's reload) */
-			if (*c == 'r') halo2_test_keys |= 1UL << HALO_KEYBOARD_RELOAD;
-			if (*c == 'o') halo2_test_keys |= 1UL << HALO_KEYBOARD_RELOAD_LEFT;
-			if (*c == 'q') halo2_test_keys |= 1UL << HALO_KEYBOARD_EQUIPMENT;
+			if (*c == 'r') halo2_test_keys |= 1ULL << HALO_KEYBOARD_RELOAD;
+			if (*c == 'o') halo2_test_keys |= 1ULL << HALO_KEYBOARD_RELOAD_LEFT;
+			if (*c == 'q') halo2_test_keys |= 1ULL << HALO_KEYBOARD_EQUIPMENT;
 		}
 		ph_probe.keys_ticks = n;
 		if (n <= 0)

@@ -244,6 +244,12 @@ static void keyboard_controls_update(
 	long control_index;
 	long x, y;
 
+#ifdef HALO_HALO2
+	{
+		extern unsigned long halo2_mode_controls_keyboard(short, unsigned long, boolean);
+		held = halo2_mode_controls_keyboard((short)controller_index, held, state->buttons[3] != 0);
+	}
+#endif
 	for (control_index = 0; control_index < NUMBER_OF_GAME_CONTROLS; control_index++)
 	{
 		if (keyboard_game_controls[control_index] < 0)

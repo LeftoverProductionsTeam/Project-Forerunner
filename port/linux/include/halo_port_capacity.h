@@ -131,7 +131,12 @@ indices are the console's */
 #define HALO_PORT_MAXIMUM_GAME_LOOPING_SOUNDS 1024
 
 #else
+#ifdef HALO_HALO2
+unsigned long halo2_mode_game_state_base(unsigned long halo_base);
+#define HALO_PORT_GAME_STATE_BASE_ADDRESS (halo2_mode_game_state_base(0x81A00000UL))
+#else
 #define HALO_PORT_GAME_STATE_BASE_ADDRESS 0x81A00000 /* (0x80061000) */
+#endif
 #define HALO_PORT_GAME_STATE_CPU_SIZE 0x13C0000 /* (0x305000) */
 #define HALO_PORT_GAME_STATE_GPU_SIZE 0x40000 /* (0x40000) */
 #define HALO_PORT_GAME_STATE_SIZE (HALO_PORT_GAME_STATE_CPU_SIZE+HALO_PORT_GAME_STATE_GPU_SIZE)
@@ -329,6 +334,50 @@ baseline's stay the Xbox's */
 #define HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS 1024
 #else
 #define HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS
+#endif
+
+#ifdef HALO_HALO2
+/* ---------- a Halo 3 level's room
+
+Halo 3 mode makes a level from the player's map as it loads: its tags and
+its structure BSP go into the tag cache, and the BSP holds the level's
+instanced geometry as its own surfaces and vertices. Two sizes bound what
+a level can hold, both fixed when the game starts: the tag cache
+(cache/physical_memory_map.h, the game state right above it) and the
+surfaces a structure BSP may have (render/render.h, which sizes the
+per-surface flags).
+
+At 96 MB and 393216 surfaces three of the larger multiplayer levels did
+not fit with all of their instanced geometry, and pieces of them were
+missing. The 64-bit desktop clients and the 64-bit dedicated server, whose
+window is 1 GB of address space backed only where it is written
+(port/linux/src/platform.h), keep
+HALO_PORT_H3_TAG_CACHE_SIZE of it for the tag cache and hold
+HALO_PORT_H3_SURFACES_PER_STRUCTURE surfaces: room for every level's own
+count, with nothing left out. A level takes memory only for what it
+holds, so one that fit before uses what it did. The level maker has no
+budget of its own there (HALO_PORT_H3_WHOLE_LEVELS): what a level's data
+hold is what is made, and one that would still pass the room is made
+smaller as before.
+
+The dedicated server has the clients' sizes because a level's instanced
+geometry is its collision too: a server that made a level with less of it
+would stop players and shots at other places than its clients show.
+
+The other builds - 32-bit ones, the consoles and handhelds - keep the
+sizes they had. */
+
+#if defined(HALO_HALO2) && defined(HALO_64BIT) && !defined(HALO_ANDROID) && \
+	!defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE) && !defined(HALO_SWITCH_CONSOLE) && \
+	!defined(HALO_CONSOLE_GL_LAYER) && !defined(HALO_VITA) && !defined(HALO_PSP) && !defined(HALO_IOS) && \
+	!defined(HALO_TVOS) && !defined(HALO_WINDOW_REBASE) && !defined(HALO_WINDOW_TRANSLATED)
+#define HALO_PORT_H3_WHOLE_LEVELS
+#define HALO_PORT_H3_TAG_CACHE_SIZE 0x10000000UL
+#define HALO_PORT_H3_SURFACES_PER_STRUCTURE 0x100000
+#else
+#define HALO_PORT_H3_TAG_CACHE_SIZE 0x6000000UL
+#define HALO_PORT_H3_SURFACES_PER_STRUCTURE 0x60000
+#endif
 #endif
 
 #endif /* __HALO_PORT_CAPACITY_H */

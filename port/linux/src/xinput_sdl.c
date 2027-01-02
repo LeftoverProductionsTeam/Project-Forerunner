@@ -1359,6 +1359,32 @@ void halo_input_shown_name(const char *binding, char *shown, size_t size)
 
 /* the key of an action, as the menus show it (halo_input_shown_name): its
 first binding; 0 for an action with none */
+static const char *keyboard_setting(int action)
+{
+#ifdef HALO_HALO2
+	extern int halo2_mode_game(void);
+	int game = halo2_mode_game();
+	switch (action)
+	{
+	case HALO_KEYBOARD_DUAL_WIELD:
+		return game == 3 ? "controls_halo3.dual_wield" : game ? "controls_halo2.dual_wield" : NULL;
+	case HALO_KEYBOARD_FIRE_LEFT:
+		return game == 3 ? "controls_halo3.fire_left" : game ? "controls_halo2.fire_left" : NULL;
+	case HALO_KEYBOARD_EQUIPMENT:
+		return game == 3 ? "controls_halo3.equipment" : NULL;
+	case HALO_KEYBOARD_RELOAD_LEFT:
+		return game == 3 ? "controls_halo3.reload_left" : game ? "controls_halo2.reload_left" : NULL;
+	}
+#endif
+	return binding_settings[action];
+}
+
+static const char *keyboard_setting_text(int action)
+{
+	const char *name = keyboard_setting(action);
+	return name ? config_string(name) : "";
+}
+
 int halo_keyboard_action_shown(int action, char *shown, unsigned long size)
 {
 	char binding[64];
@@ -1367,7 +1393,7 @@ int halo_keyboard_action_shown(int action, char *shown, unsigned long size)
 
 	if (action < 0 || action >= NUMBER_OF_HALO_KEYBOARD_ACTIONS || !size)
 		return 0;
-	text = config_string(binding_settings[action]);
+	text = keyboard_setting_text(action);
 	text += strspn(text, " ");
 	length = strcspn(text, ",");
 	while (length && text[length - 1] == ' ')
@@ -1395,12 +1421,22 @@ static void bindings_read(void)
 {
 	int action;
 
+#ifdef HALO_HALO2
+	extern int halo2_mode_game(void);
+	static int previous_game = -1;
+	int game = halo2_mode_game();
+	if (game != previous_game)
+	{
+		previous_game = game;
+		bindings_read_at = -1;
+	}
+#endif
 	if (bindings_read_at == config_changes())
 		return;
 	bindings_read_at = config_changes();
 	for (action = 0; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; action++)
 	{
-		const char *text = config_string(binding_settings[action]);
+		const char *text = keyboard_setting_text(action);
 		int slot;
 
 		for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
@@ -1419,7 +1455,7 @@ static void bindings_read(void)
 				name[strlen(name) - 1] = 0;
 			bindings[action][slot] = halo_input_from_name(name);
 			if (bindings[action][slot] < 0)
-				platform_log("controls: %s has no key or button named \"%s\"", binding_settings[action], name);
+				platform_log("controls: %s has no key or button named \"%s\"", keyboard_setting(action), name);
 			text += length;
 		}
 	}
@@ -1521,6 +1557,33 @@ int halo_weapon_inspect_consume(short local)
 
 /* the actions whose bindings are held (the game's, and the screenshot key's
 in the menus too) */
+#ifdef HALO_HALO2
+/* Keep Forerunner's full 32-bit action mask intact. Only the title
+   translator needs the additional high bits. */
+static unsigned long long title_keys;
+extern unsigned long long halo2_test_keys;
+
+unsigned long long halo_keyboard_title_actions(short controller_index)
+{
+	return controller_index == 0 ? title_keys | halo2_test_keys : 0;
+}
+
+int halo_keyboard_action_bound(int action)
+{
+	int slot;
+
+	if (action < 0 || action >= NUMBER_OF_HALO_KEYBOARD_ACTIONS)
+		return FALSE;
+	bindings_read();
+	for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
+	{
+		if (bindings[action][slot] >= 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+#endif
+
 static unsigned long keyboard_bound_actions(const struct platform_input_state *input)
 {
 	unsigned long held = 0;
@@ -1591,6 +1654,10 @@ static void chat_escape_update(const struct platform_input_state *input)
 
 unsigned long halo_keyboard_actions(short controller_index)
 {
+#ifdef HALO_HALO2
+	if (controller_index == 0)
+		return keyboard_actions_held | (unsigned long)halo2_test_keys;
+#endif
 	return controller_index == 0 ? keyboard_actions_held : 0;
 }
 
@@ -4224,6 +4291,9 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 #endif
 		mouse_poll(&input);
 		keyboard_actions_held = 0;
+#ifdef HALO_HALO2
+		title_keys = 0;
+#endif
 		test_input_menu_keys(&input);
 		keys_held_over_switch(&input);
 		chat_escape_update(&input);
@@ -4317,7 +4387,15 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 			if (input.menus)
 				keyboard_gamepad(&input, &state->Gamepad);
 			else
-				keyboard_controls(held, &state->Gamepad);
+				{
+#ifdef HALO_HALO2
+					int action;
+					for (action = HALO_KEYBOARD_DUAL_WIELD; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; ++action)
+						if (keyboard_action_down(&input, action))
+							title_keys |= 1ULL << action;
+#endif
+					keyboard_controls(held, &state->Gamepad);
+				}
 		}
 		if (physical_connected)
 			controller_remap_merge(&physical, &state->Gamepad);

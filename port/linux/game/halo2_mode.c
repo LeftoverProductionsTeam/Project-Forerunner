@@ -4460,21 +4460,19 @@ unsigned long halo2_mode_controls_keyboard(
 	unsigned long held,
 	boolean pad_switch)
 {
-	static unsigned long logged[MAXIMUM_GAMEPADS][2];
+	static unsigned long long logged[MAXIMUM_GAMEPADS][2];
 	static int logging = -1;
-	unsigned long keys = held;
+	unsigned long long keys = held | halo_keyboard_title_actions(controller_index);
 	int game = halo2_mode_game();
 	long player_index;
 	struct player_datum *player;
 	boolean dual = FALSE;
 
-	held &= ~(FLAG(HALO_KEYBOARD_DUAL_WIELD) | FLAG(HALO_KEYBOARD_FIRE_LEFT) | FLAG(HALO_KEYBOARD_EQUIPMENT) |
-		FLAG(HALO_KEYBOARD_RELOAD_LEFT));
 	if (game == 0 || controller_index < 0 || controller_index >= MAXIMUM_GAMEPADS)
 		return held;
-	halo2_controls_keys[controller_index] = keys;
+	halo2_controls_keys[controller_index] = held;
 	halo2_controls_dual_key[controller_index] = FALSE;
-	if (TEST_FLAG(keys, HALO_KEYBOARD_DUAL_WIELD))
+	if (((keys & (1ULL << HALO_KEYBOARD_DUAL_WIELD)) != 0))
 	{
 		halo2_controls_dual_key[controller_index] = !TEST_FLAG(held, HALO_KEYBOARD_SWITCH_WEAPON) && !pad_switch;
 		held |= FLAG(HALO_KEYBOARD_SWITCH_WEAPON);
@@ -4485,7 +4483,7 @@ unsigned long halo2_mode_controls_keyboard(
 		player = player_index != NONE ? player_try_and_get(player_index) : NULL;
 		dual = player && player->unit_index != NONE && dual_wield_left_weapon(player->unit_index) != NONE;
 		if (dual)
-			SET_FLAG(held, HALO_KEYBOARD_THROW_GRENADE, TEST_FLAG(keys, HALO_KEYBOARD_FIRE_LEFT));
+			SET_FLAG(held, HALO_KEYBOARD_THROW_GRENADE, ((keys & (1ULL << HALO_KEYBOARD_FIRE_LEFT)) != 0));
 	}
 	if (halo_keyboard_action_bound(HALO_KEYBOARD_RELOAD_LEFT))
 	{
@@ -4494,12 +4492,12 @@ unsigned long halo2_mode_controls_keyboard(
 		player_index = controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS ? local_player_get_player_index(controller_index) : NONE;
 		player = player_index != NONE ? player_try_and_get(player_index) : NULL;
 		if (player && player->unit_index != NONE && dual_wield_left_weapon(player->unit_index) != NONE &&
-			(TEST_FLAG(keys, HALO_KEYBOARD_RELOAD_LEFT) || TEST_FLAG(keys, HALO_KEYBOARD_RELOAD)))
+			(((keys & (1ULL << HALO_KEYBOARD_RELOAD_LEFT)) != 0) || TEST_FLAG(keys, HALO_KEYBOARD_RELOAD)))
 		{
-			h2_dual_wield_reload_keys(player->unit_index, TEST_FLAG(keys, HALO_KEYBOARD_RELOAD_LEFT), TEST_FLAG(keys, HALO_KEYBOARD_RELOAD));
+			h2_dual_wield_reload_keys(player->unit_index, ((keys & (1ULL << HALO_KEYBOARD_RELOAD_LEFT)) != 0), TEST_FLAG(keys, HALO_KEYBOARD_RELOAD));
 		}
 	}
-	if (game == 3 && TEST_FLAG(keys, HALO_KEYBOARD_EQUIPMENT))
+	if (game == 3 && ((keys & (1ULL << HALO_KEYBOARD_EQUIPMENT)) != 0))
 		held |= FLAG(HALO_KEYBOARD_FLASHLIGHT);
 	if (logging < 0)
 		logging = getenv("HALO_CONTROLS_LOG") && atoi(getenv("HALO_CONTROLS_LOG")) ? 1 : 0;
@@ -4507,11 +4505,11 @@ unsigned long halo2_mode_controls_keyboard(
 	{
 		logged[controller_index][0] = keys;
 		logged[controller_index][1] = held;
-		platform_log("controls %ld: player %d keys %06lx%s%s%s%s -> game %06lx%s%s%s%s", (long)game_time_get(), (int)controller_index, keys,
-			TEST_FLAG(keys, HALO_KEYBOARD_DUAL_WIELD) ? " dual_wield" : "",
-			TEST_FLAG(keys, HALO_KEYBOARD_FIRE_LEFT) ? " fire_left" : "",
-			TEST_FLAG(keys, HALO_KEYBOARD_RELOAD_LEFT) ? " reload_left" : "",
-			TEST_FLAG(keys, HALO_KEYBOARD_EQUIPMENT) ? " equipment" : "", held,
+		platform_log("controls %ld: player %d keys %06llx%s%s%s%s -> game %06lx%s%s%s%s", (long)game_time_get(), (int)controller_index, keys,
+			((keys & (1ULL << HALO_KEYBOARD_DUAL_WIELD)) != 0) ? " dual_wield" : "",
+			((keys & (1ULL << HALO_KEYBOARD_FIRE_LEFT)) != 0) ? " fire_left" : "",
+			((keys & (1ULL << HALO_KEYBOARD_RELOAD_LEFT)) != 0) ? " reload_left" : "",
+			((keys & (1ULL << HALO_KEYBOARD_EQUIPMENT)) != 0) ? " equipment" : "", held,
 			TEST_FLAG(held, HALO_KEYBOARD_SWITCH_WEAPON) ? " switch_weapon" : "",
 			TEST_FLAG(held, HALO_KEYBOARD_THROW_GRENADE) ? " throw_grenade" : "",
 			TEST_FLAG(held, HALO_KEYBOARD_FLASHLIGHT) ? " flashlight" : "",
@@ -4547,7 +4545,7 @@ boolean halo2_mode_controls_dual_prompt(
 	char shown[64] = "";
 	long index;
 
-	if (local_player_index != 0 || count < 4 || !halo_keyboard_prompts_player(local_player_index) ||
+	if (local_player_index != 0 || count < 4 || !halo_keyboard_prompts() ||
 		!halo_keyboard_action_shown(HALO_KEYBOARD_DUAL_WIELD, shown, sizeof(shown)))
 	{
 		return FALSE;

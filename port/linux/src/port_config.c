@@ -1561,6 +1561,33 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Save a PNG screenshot beside maps/ (press once per capture)." },
 	{ "controls.toggle_hud", _config_string, "\"Backquote\"", "HALO_KEY_TOGGLE_HUD", _environment_value, _platform_all,
 		"Toggle the gameplay HUD while keeping the first-person weapon visible." },
+#ifdef HALO_HALO2
+	{ "controls_halo2.dual_wield", _config_string, "\"Left Shift\"", "HALO_H2_KEY_DUAL_WIELD", _environment_value,
+		_platform_desktop,
+		"Halo 2's left hand: hold it over a weapon to pick it up as a second\n"
+		"weapon, press it to drop the second weapon." },
+	{ "controls_halo2.fire_left", _config_string, "\"\"", "HALO_H2_KEY_FIRE_LEFT", _environment_value,
+		_platform_desktop,
+		"Halo 2's second weapon's fire. Empty uses the grenade key." },
+	{ "controls_halo2.reload_left", _config_string, "\"\"", "HALO_H2_KEY_RELOAD_LEFT", _environment_value,
+		_platform_desktop,
+		"Reload Halo 2's second weapon alone. With a key here, the reload key\n"
+		"reloads the right weapon alone. Empty: the reload key reloads both." },
+	{ "controls_halo3.dual_wield", _config_string, "\"Left Shift\"", "HALO_H3_KEY_DUAL_WIELD", _environment_value,
+		_platform_desktop,
+		"Halo 3's left hand: hold it over a weapon to pick it up as a second\n"
+		"weapon, press it to drop the second weapon." },
+	{ "controls_halo3.fire_left", _config_string, "\"\"", "HALO_H3_KEY_FIRE_LEFT", _environment_value,
+		_platform_desktop,
+		"Halo 3's second weapon's fire. Empty uses the grenade key." },
+	{ "controls_halo3.reload_left", _config_string, "\"\"", "HALO_H3_KEY_RELOAD_LEFT", _environment_value,
+		_platform_desktop,
+		"Reload Halo 3's second weapon alone. With a key here, the reload key\n"
+		"reloads the right weapon alone. Empty: the reload key reloads both." },
+	{ "controls_halo3.equipment", _config_string, "\"\"", "HALO_H3_KEY_EQUIPMENT", _environment_value,
+		_platform_desktop,
+		"Use Halo 3's equipment. The flashlight key uses it too." },
+#endif
 	{ "controls.inspect", _config_string, "\"I\"", "HALO_KEY_INSPECT", _environment_value, _platform_all,
 		"Inspect a held weapon with its first-person pose animation when available.\n"
 		"Press again to restart. Fire, reload, switch weapons or zoom to cancel." },

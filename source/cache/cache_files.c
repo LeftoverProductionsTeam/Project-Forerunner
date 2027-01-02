@@ -123,6 +123,10 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#ifdef HALO_HALO2
+#include "halo2_mode.h"
+void tag_validate_allow_tool_maximums(boolean allowed);
+#endif
 #include "cseries_windows.h"
 #include "errors.h"
 #include "tag_files/tag_groups.h"
@@ -722,8 +726,15 @@ void scenario_tags_unload(
 		hud_hires_tags_unloaded();
 	}
 #endif
+#ifdef HALO_HALO2
+	halo2_mode_level_sounds_unloaded();
+#endif
 	sound_cache_close();
 	texture_cache_close();
+#ifdef HALO_HALO2
+	halo2_mode_level_unloaded();
+	tag_validate_allow_tool_maximums(FALSE);
+#endif
 	/* port: the mods' tags go, after the sound and texture caches that held
 	their sounds and bitmaps (port/linux/game/mods.c) */
 	{
@@ -867,9 +878,9 @@ void cache_files_enable_writes(
 {
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 	/* port: (Stubbs mode's tag cache is lower: port/linux/game/stubbs_mode.c) */
-	XPhysicalProtect((void *)(__UINTPTR_TYPE__)stubbs_mode_tag_cache_base(0x803A6000), 0x01600000, PAGE_READWRITE);
+	XPhysicalProtect((void *)(__UINTPTR_TYPE__)stubbs_mode_tag_cache_base(0x803A6000), TAG_CACHE_SIZE, PAGE_READWRITE);
 #else
-	XPhysicalProtect((void *)0x803A6000, 0x01600000, PAGE_READWRITE);
+	XPhysicalProtect((void *)0x803A6000, TAG_CACHE_SIZE, PAGE_READWRITE);
 #endif
 
 	return;
@@ -880,9 +891,9 @@ void cache_files_disable_writes(
 {
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 	/* port: (Stubbs mode's tag cache is lower: port/linux/game/stubbs_mode.c) */
-	XPhysicalProtect((void *)(__UINTPTR_TYPE__)stubbs_mode_tag_cache_base(0x803A6000), 0x01600000, PAGE_READONLY);
+	XPhysicalProtect((void *)(__UINTPTR_TYPE__)stubbs_mode_tag_cache_base(0x803A6000), TAG_CACHE_SIZE, PAGE_READONLY);
 #else
-	XPhysicalProtect((void *)0x803A6000, 0x01600000, PAGE_READONLY);
+	XPhysicalProtect((void *)0x803A6000, TAG_CACHE_SIZE, PAGE_READONLY);
 #endif
 	XPhysicalProtect(
 		xbox_pointer(cache_file_globals.tag_header->vertex_buffers),
@@ -1064,7 +1075,11 @@ boolean cache_file_header_verify(
 	if (header->header_signature != CACHE_FILE_HEADER_SIGNATURE ||
 		header->footer_signature != CACHE_FILE_FOOTER_SIGNATURE ||
 		header->file_length < 0 ||
+#ifdef HALO_HALO2
+		(header->file_length > halo2_mode_file_length_limit(header)
+#else
 		(header->file_length > 0x11600000
+#endif
 #ifdef HALO_CUSTOM_EDITION
 			/* port: but a Halo PC map, which is read where it is, every
 			offset in it checked against its file (ce_map_checks.c): it may
@@ -2295,7 +2310,10 @@ long scenario_tags_load(
 #endif
 		if (cache_file_header_verify(&cache_file_globals.header, scenario_name, TRUE))
 		{
-			csmemset(tag_cache_base_address, 0xCD, 0x01600000);
+#ifdef HALO_HALO2
+			if (!halo3_mode_tag_cache_fill(tag_cache_base_address, tag_cache_base_address, TAG_CACHE_SIZE))
+#endif
+				csmemset(tag_cache_base_address, 0xCD, TAG_CACHE_SIZE);
 			cache_file_read(
 				NONE,
 				cache_file_globals.header.tag_data_offset,
@@ -2318,6 +2336,23 @@ long scenario_tags_load(
 
 				return NONE;
 			}
+#ifdef HALO_HALO2
+			/* port: a Halo 2 mode level's tags made after the level's own
+			(its header says which), before any is checked */
+			{
+				unsigned long made_size = (unsigned long)cache_file_globals.header.tag_data_size;
+
+				if (!halo2_mode_tags_made(&cache_file_globals.header, tag_cache_base_address, &made_size,
+					(unsigned long)TAG_CACHE_SIZE, stripped_scenario_name) || made_size > TAG_CACHE_SIZE)
+				{
+					error(_error_silent, "the Halo 2 level '%s': its tags made at load could not be made", scenario_name);
+					cache_file_close();
+
+					return NONE;
+				}
+				cache_file_globals.header.tag_data_size = (long)made_size;
+			}
+#endif
 #ifdef HALO_BIG_ENDIAN
 			/* port: the tag header and index in the console's byte order */
 			cache_file_tags_byte_swap(
@@ -2358,12 +2393,27 @@ long scenario_tags_load(
 			anything reads it (port/linux/game/tag_validate.c): a map whose
 			tags' pointers cannot be trusted is refused; what can be
 			corrected is */
+#ifdef HALO_HALO2
+			{
+				int h2_caps_level_lifted(void const *);
+				tag_validate_allow_tool_maximums(halo2_mode_active() && h2_caps_level_lifted(&cache_file_globals.header) ? TRUE : FALSE);
+				halo2_mode_tags_check_begin();
+			}
+#endif
 			if (!tag_validate_tags(
 				tag_cache_base_address,
+#ifdef HALO_HALO2
+				halo2_mode_tags_check_size(cache_file_globals.header.tag_data_size),
+#else
 				cache_file_globals.header.tag_data_size,
+#endif
 				cache_file_globals.header.file_length,
 				scenario_name))
 			{
+#ifdef HALO_HALO2
+				halo2_mode_tags_checked(cache_file_globals.header.tag_data_size);
+				tag_validate_allow_tool_maximums(FALSE);
+#endif
 				cache_file_close();
 
 				return NONE;
@@ -2371,6 +2421,9 @@ long scenario_tags_load(
 #endif
 
 			cache_file_globals.tag_header = tag_cache_base_address;
+#ifdef HALO_HALO2
+			halo2_mode_tags_checked(cache_file_globals.header.tag_data_size);
+#endif
 			match_vassert(
 				"c:\\halo\\SOURCE\\cache\\cache_files.c",
 				0x94,
@@ -2400,6 +2453,9 @@ long scenario_tags_load(
 			}
 #endif
 			cache_file_globals.tags_loaded = TRUE;
+#ifdef HALO_HALO2
+			halo2_mode_level_loaded(stripped_scenario_name, cache_file_globals.tag_header->scenario_tag_index);
+#endif
 			/* port: a PAL map played as the NTSC maps are (port/linux/game/pal_tags.c) */
 			{
 				extern void pal_tags_loaded(char const *build);
@@ -2542,10 +2598,14 @@ boolean scenario_structure_bsp_load(
 	own, and may be more than the Xbox's holds) */
 	if (!cache_file_is_ce)
 #endif
-	csmemset(
-		tag_cache_base_address + cache_file_globals.header.tag_data_size,
-		0xCD,
-		0x01600000 - cache_file_globals.header.tag_data_size);
+	{
+		byte *clear = tag_cache_base_address + cache_file_globals.header.tag_data_size;
+		unsigned long remaining = TAG_CACHE_SIZE - cache_file_globals.header.tag_data_size;
+#ifdef HALO_HALO2
+		if (!halo3_mode_tag_cache_fill(tag_cache_base_address, clear, remaining))
+#endif
+			csmemset(clear, 0xCD, remaining);
+	}
 	{
 		boolean read_complete;
 
