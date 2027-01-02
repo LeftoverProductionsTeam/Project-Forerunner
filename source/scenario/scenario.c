@@ -786,6 +786,9 @@ boolean scenario_location_underwater_in_structure(
 	if (optional_weather_palette_index)
 		*optional_weather_palette_index = weather_palette_index;
 
+#ifdef HALO_HALO2
+	HALO2({ extern boolean h3_water_underwater_override(void const *, boolean); result = h3_water_underwater_override(position, result); })
+#endif
 	return result;
 }
 
@@ -868,6 +871,9 @@ real scenario_location_water_depth_in_structure(
 		}
 	}
 
+#ifdef HALO_HALO2
+	HALO2({ extern real h3_water_depth_override(void const *, real); result = h3_water_depth_override(position, result); })
+#endif
 	return result;
 }
 
@@ -1370,6 +1376,10 @@ boolean scenario_switch_structure_bsp(
 				players_capture_bsp_crossing_clearance(global_structure_bsp_index, structure_bsp_index, &clearance);
 			if (foreground_only)
 				mcc_cache_bsp_set_in_use(active, TRUE);
+#ifdef HALO_HALO2
+			/* Ark releases outgoing resources only after local admission succeeds. */
+			scenario_structure_bsp_leaving_halo3(structure_bsp_index);
+#endif
 			scenario_call_disconnect_from_structure_bsp_procs(foreground_only);
 
 			had_old_structure_bsp = TRUE;
@@ -1385,12 +1395,23 @@ boolean scenario_switch_structure_bsp(
 		one that didn't load */
 		if (preparation == _scenario_bsp_prepare_ready)
 		{
+#ifdef HALO_HALO2
+			if (halo3_mode_active())
+			{
+				void h3_level_structure_bsp_entered(short index);
+				h3_level_structure_bsp_entered(structure_bsp_index);
+			}
+#endif
 			scenario_structure_bsp_activate_prepared(reference, &prepared);
 			loaded = TRUE;
 		}
 		else
 		{
+#ifdef HALO_HALO2
+		loaded = scenario_structure_bsp_load_halo3(reference);
+#else
 			loaded = scenario_structure_bsp_load(reference);
+#endif
 		}
 		if (loaded && preparation != _scenario_bsp_prepare_ready)
 		{
@@ -1445,7 +1466,11 @@ boolean scenario_switch_structure_bsp(
 					&global_scenario->structure_bsp_references,
 					structure_bsp_index,
 					struct scenario_structure_bsp_reference);
+#ifdef HALO_HALO2
+				loaded = scenario_structure_bsp_load_halo3(reference);
+#else
 				loaded = scenario_structure_bsp_load(reference);
+#endif
 				if (loaded &&
 					!structure_bsp_port_verify(structure_bsp_definition_get(reference->structure_bsp.index)))
 				{
@@ -1470,6 +1495,9 @@ boolean scenario_switch_structure_bsp(
 				struct collision_bsp);
 			scenario_globals->structure_bsp_index = structure_bsp_index;
 			global_structure_bsp_index = structure_bsp_index;
+#ifdef HALO_HALO2
+			scenario_structure_bsp_loaded_halo3();
+#endif
 			objects_bind_cluster_partition_bsp(
 				scenario_uses_regional_gameplay(global_scenario) ? structure_bsp_index : NONE);
 			/* port: cache buckets while the newly current bsp's tags are loaded */
@@ -1921,3 +1949,62 @@ void scenario_get_atmospheric_fog(
 }
 
 /* ---------- private code */
+
+#ifdef HALO_HALO2
+/* (port, Halo 3 mode: Project Ark's scenario.c) a structure BSP loaded by
+the switch: a Halo 3 mission's part put in first - its tags' instances, its
+buffers; the image's own tags are checked as it loads, against them
+(h3_level_parts.inc) -, whichever BSP is loaded (the one asked for, or the
+old one again) */
+boolean scenario_structure_bsp_load_halo3(
+	struct scenario_structure_bsp_reference *reference)
+{
+	void h3_level_structure_bsp_entered(short index);
+	boolean halo3_mode_active(void);
+
+	if (halo3_mode_active())
+	{
+		struct scenario_structure_bsp_reference *first = TAG_BLOCK_GET_ELEMENT(
+			&global_scenario->structure_bsp_references,
+			0,
+			struct scenario_structure_bsp_reference);
+
+		h3_level_structure_bsp_entered((short)(reference - first));
+	}
+	return scenario_structure_bsp_load(reference);
+}
+
+/* (a Halo 3 mission's part going out: its objects and its bitmaps in the
+texture cache - h3_level_parts.inc) */
+void scenario_structure_bsp_leaving_halo3(
+	short to)
+{
+	void h3_level_structure_bsp_leaving(short to);
+	boolean halo3_mode_active(void);
+
+	if (halo3_mode_active())
+		h3_level_structure_bsp_leaving(to);
+}
+
+/* (a Halo 3 level's bitmaps read where they are used asked of the texture
+cache - h3_level.h) */
+void scenario_structure_bsp_loaded_halo3(
+	void)
+{
+	void h3_level_native_bitmaps_warm(void);
+	boolean halo3_mode_active(void);
+	boolean cache_file_open_is_direct(void);
+
+	/* (only while a made level is the map open: a campaign's end loads the
+	ui map, a cache file of its own, and the made level's bitmap records
+	name tags that map doesn't have - it halted as no tag index) */
+	if (halo3_mode_active() && cache_file_open_is_direct())
+	{
+		void h3_object_light_structure_loaded(void);
+
+		h3_level_native_bitmaps_warm();
+		/* (the structure the objects' lightprobe texture is of, h3_object_light.h) */
+		h3_object_light_structure_loaded();
+	}
+}
+#endif

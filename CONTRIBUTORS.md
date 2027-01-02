@@ -624,3 +624,8 @@ by BirchWoodGod (414dd2941657, 05c00995e444, d652a67b081a, 422fa8921132)
 and Milenko (30c351abefd1 #3502, caaf8a17acb6 #3493, d9fff688562f #3564,
 d6f7eeefac66 #3128), with recovery work by Jonas Volman (6be078ec96b1).
 GPL-3.0-or-later. Forerunner retains its regional BSP queries and aircraft controls.
+
+Ark campaign BSP handoff, water volumes, light probes and post-tick physics
+from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/scenario)
+by BirchWoodGod (bee1feb096d2, 156422c5c194, bc215ad99936) and Milenko
+(aa45be34cff6 PR #3155, 9ef1cbd835d2 PR #3104). GPL-3.0-or-later.
