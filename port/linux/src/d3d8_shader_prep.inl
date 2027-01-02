@@ -728,6 +728,13 @@ static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
 	return bg_pipeline_warm(vertex, fragment, &key, pipeline);
 }
 
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+static double prep_ark_loading_budget(void)
+{
+	return PREP_LOADING_BUDGET;
+}
+#endif
+
 static void prep_pipelines_frame(void)
 {
 	unsigned long remaining = prep.pipelines.count, submitted = 0;

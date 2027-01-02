@@ -234,6 +234,9 @@ struct bg_shader
 	bgfx_shader_handle_t shader;
 	/* its uniform block's bytes, which Metal copies at each draw */
 	unsigned long uniform_size;
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+	uint32_t sampler_types;
+#endif
 	BOOL fragment, failed;
 	/* while a compiler thread makes it (bg_shader_ready): its job, and
 	(under bg_jobs.lock) the code it made (Metal source, or Vulkan's
@@ -1743,6 +1746,10 @@ static int bg_disk_priority(const char *name)
 	if (!strncmp(name, "map-", 4))
 	{
 		size_t length = strlen(name);
+		size_t passes = sizeof("map-.passes") - 1;
+		if (length > passes && length < passes + sizeof(bg_jobs.map) &&
+			!strcmp(name + length - (sizeof(".passes") - 1), ".passes") && !strpbrk(name, "/\\:"))
+			return 2;
 		size_t fixed = sizeof("map-.programs") - 1;
 
 		if (length > fixed && length < fixed + sizeof(bg_jobs.map) &&
@@ -2105,10 +2112,32 @@ static bgfx_program_handle_t bg_program_get(struct bg_shader *vertex, struct bg_
 
 /* a map has loaded since bgfx started (the main menu's ui.map is the first):
 the Vulkan start note's frames are counted from it (bg_frame_out) */
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+static BOOL bg_ark_warming;
+#endif
 static BOOL bg_map_seen;
 
 /* the current map's listed programs, a few a frame (bg_present): their
 shaders read from the cache folder (missing ones are left for the draws) */
+static struct bg_shader *bg_shader_cached(Uint64 hash, BOOL fragment)
+{
+	struct bg_shader *shader;
+	if ((shader = bg_shader_find(hash)) == NULL)
+	{
+		unsigned long uniform_size = 0, size = 0;
+		char *msl = bg_cache_read(hash, &uniform_size, &size);
+
+		if (msl)
+		{
+			shader = bg_shader_add(hash, fragment, uniform_size);
+			bg_shader_finish(shader, msl, size, fragment ? "pixel" : "vertex");
+			free(msl);
+			bg.account.loaded++;
+		}
+	}
+	return shader && shader->fragment == fragment ? shader : NULL;
+}
+
 static void bg_warm(void)
 {
 	unsigned long made = 0;
@@ -2177,19 +2206,7 @@ static void bg_warm(void)
 		{
 			Uint64 hash = bg_jobs.warm_list[bg_jobs.warm_next + which];
 
-			if ((pair[which] = bg_shader_find(hash)) == NULL)
-			{
-				unsigned long uniform_size = 0, size = 0;
-				char *msl = bg_cache_read(hash, &uniform_size, &size);
-
-				if (msl)
-				{
-					pair[which] = bg_shader_add(hash, which == 1, uniform_size);
-					bg_shader_finish(pair[which], msl, size, which ? "pixel" : "vertex");
-					free(msl);
-					bg.account.loaded++;
-				}
-			}
+			pair[which] = bg_shader_cached(hash, which == 1);
 		}
 		if (pair[0] && pair[1] && BGFX_HANDLE_IS_VALID(pair[0]->shader) && BGFX_HANDLE_IS_VALID(pair[1]->shader))
 			bg_program_get(pair[0], pair[1]);
@@ -2228,7 +2245,10 @@ static struct bg_program *bg_program_entry(struct bg_shader *vertex, struct bg_s
 	bg.account.programs++;
 	entry->next = *bucket;
 	*bucket = entry;
-	bg_pair_record(vertex->hash, fragment->hash);
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+	if (!bg_ark_warming)
+#endif
+		bg_pair_record(vertex->hash, fragment->hash);
 	return entry;
 }
 
@@ -4754,7 +4774,7 @@ static bgfx_frame_buffer_handle_t bg_pipeline_framebuffer(unsigned long target, 
 	framebuffers[index].handle = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
 	if (color)
 		attachments[count++] = bgfx_create_texture_2d(BG_PIPELINE_SIZE, BG_PIPELINE_SIZE, false, 1,
-			BGFX_TEXTURE_FORMAT_BGRA8, bg_samples_flags(samples, FALSE), NULL, 0);
+			color == 3 ? BGFX_TEXTURE_FORMAT_RGBA16F : BGFX_TEXTURE_FORMAT_BGRA8, bg_samples_flags(samples, FALSE), NULL, 0);
 	if (depth)
 		attachments[count++] = bgfx_create_texture_2d(BG_PIPELINE_SIZE, BG_PIPELINE_SIZE, false, 1,
 			bg.depth_format, bg_samples_flags(samples, TRUE), NULL, 0);
@@ -4767,13 +4787,12 @@ static bgfx_frame_buffer_handle_t bg_pipeline_framebuffer(unsigned long target, 
 }
 
 /* Positive on submit, zero if this frame has no room, negative if unsuitable. */
-static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment,
-	const struct nv2a_pixel_shader_key *key, const struct xgpu_pipeline_key *pipeline)
+static int bg_pipeline_warm_stages(struct bg_shader *vertex, struct bg_shader *fragment,
+	const unsigned char *types, int stages, BOOL plasma, uint64_t state, uint64_t stencil, unsigned long target)
 {
 	const uint64_t allowed = BGFX_STATE_WRITE_MASK | BGFX_STATE_DEPTH_TEST_MASK | BGFX_STATE_BLEND_MASK |
 		BGFX_STATE_BLEND_EQUATION_MASK | BGFX_STATE_CULL_MASK | BGFX_STATE_FRONT_CCW |
 		BGFX_STATE_PT_MASK | BGFX_STATE_MSAA;
-	unsigned long target = pipeline->target;
 	unsigned int color = target & 0xf, depth = (target >> 4) & 0xf;
 	unsigned long uniforms = ((vertex->uniform_size + 255) & ~255UL) + ((fragment->uniform_size + 255) & ~255UL);
 	bgfx_program_handle_t program;
@@ -4783,15 +4802,18 @@ static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment
 	int samples, stage;
 
 	if (color > 3 || depth > 2 || (!color && !depth) || target > 0xff ||
-		(pipeline->state & ~allowed) ||
-		((pipeline->program.flags & _xgpu_key_plasma_bit) && !bg_model_effects_supported()))
+		(state & ~allowed) ||
+		(plasma && !bg_model_effects_supported()))
 		return -1;
 	/* A failed volume or cube allocation must never substitute a 2D view. */
-	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
-		if ((key->sampler_type[stage] == _xgpu_sampler_cube && !BGFX_HANDLE_IS_VALID(bg.blank_cube)) ||
-			(key->sampler_type[stage] == _xgpu_sampler_3d && !BGFX_HANDLE_IS_VALID(bg.blank_volume)))
+	for (stage = 0; stage < stages; stage++)
+		if ((types[stage] == _xgpu_sampler_cube && !BGFX_HANDLE_IS_VALID(bg.blank_cube)) ||
+			(types[stage] == _xgpu_sampler_3d && !BGFX_HANDLE_IS_VALID(bg.blank_volume)))
 			return -1;
-	samples = color >= 2 || depth == 2 ? bg_screen_samples(BGFX_TEXTURE_FORMAT_BGRA8) : 0;
+	if (color == 3 && !bg_screen_float())
+		return -1;
+	samples = color >= 2 || depth == 2 ? bg_screen_samples(
+		color == 3 ? BGFX_TEXTURE_FORMAT_RGBA16F : BGFX_TEXTURE_FORMAT_BGRA8) : 0;
 	if (color && depth && (color >= 2) != (depth == 2) && samples > 1)
 		return -1;
 	if (bg.uniform_bytes + uniforms > BG_UNIFORM_BUDGET / 2 ||
@@ -4809,25 +4831,46 @@ static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment
 	bgfx_alloc_transient_vertex_buffer(&vertices, 3, &bg.layout);
 	memset(vertices.data, 0, 3 * BG_VERTEX_BYTES);
 	bgfx_set_transient_vertex_buffer(0, &vertices, 0, 3);
-	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+	for (stage = 0; stage < stages; stage++)
 	{
-		bgfx_texture_handle_t blank = key->sampler_type[stage] == _xgpu_sampler_cube ? bg.blank_cube :
-			key->sampler_type[stage] == _xgpu_sampler_3d ? bg.blank_volume : bg.blank;
-		bgfx_set_texture((uint8_t)stage, bg.samplers[stage],
-			blank, UINT32_MAX);
+		bgfx_texture_handle_t blank = types[stage] == _xgpu_sampler_cube ? bg.blank_cube :
+			types[stage] == _xgpu_sampler_3d ? bg.blank_volume : bg.blank;
+		bgfx_uniform_handle_t sampler =
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+			stage >= 4 ? bg.material_samplers[stage - 4] :
+#endif
+			bg.samplers[stage];
+		if (!BGFX_HANDLE_IS_VALID(sampler))
+		{
+			bgfx_discard(BGFX_DISCARD_ALL);
+			return -1;
+		}
+		bgfx_set_texture((uint8_t)stage, sampler, blank, UINT32_MAX);
 	}
 	/* ChupathingyCE b33fd7970b (Milenko): warm with real volume views.
 	 * A zero mask uses our white volumes without querying the previous map. */
-	if (pipeline->program.flags & _xgpu_key_plasma_bit)
+	if (plasma)
 		bg_model_effects_bind(0);
-	bgfx_set_state((pipeline->state & ~BGFX_STATE_MSAA) | (samples > 1 ? BGFX_STATE_MSAA : 0), 0);
-	bgfx_set_stencil((uint32_t)pipeline->stencil, (uint32_t)(pipeline->stencil >> 32));
+	bgfx_set_state((state & ~BGFX_STATE_MSAA) | (samples > 1 ? BGFX_STATE_MSAA : 0), 0);
+	bgfx_set_stencil((uint32_t)stencil, (uint32_t)(stencil >> 32));
 	bgfx_submit(view, program, 0, BGFX_DISCARD_ALL);
 	bg.pipeline_warm_frame = bg.frame;
 	bg.pipeline_warm_count++;
 	bg.pipeline_warm_views |= (uint16_t)(1u << (view - BG_PIPELINE_VIEW));
 	return 1;
 }
+static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment,
+	const struct nv2a_pixel_shader_key *key, const struct xgpu_pipeline_key *pipeline)
+{
+	unsigned char types[D3DTSS_MAXSTAGES];
+	int stage;
+
+	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+		types[stage] = (unsigned char)key->sampler_type[stage];
+	return bg_pipeline_warm_stages(vertex, fragment, types, D3DTSS_MAXSTAGES,
+		(pipeline->program.flags & _xgpu_key_plasma_bit) != 0, pipeline->state, pipeline->stencil, pipeline->target);
+}
+
 
 static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_object *program, BOOL immediate, BOOL plasma,
 	BOOL depth_bias, unsigned long packed_mask, const struct nv2a_pixel_shader_key *key,
@@ -5122,6 +5165,34 @@ static char *bg_h2_fragment_held(const char *source)
 	return text.buffer;
 }
 
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+static uint32_t bg_h2_sampler_types(const char *source)
+{
+	uint32_t types = 0;
+	const char *at = source;
+
+	while ((at = strstr(at, "uniform sampler")) != NULL)
+	{
+		const char *kind = at + 15;
+		int stage, type = !strncmp(kind, "Cube", 4) ? _xgpu_sampler_cube : !strncmp(kind, "3D", 2) ? _xgpu_sampler_3d :
+			!strncmp(kind, "2D", 2) ? _xgpu_sampler_2d : _xgpu_sampler_none;
+
+		at = kind;
+		while (*at && *at != ' ' && *at != ';' && *at != '\n')
+			at++;
+		while (*at == ' ')
+			at++;
+		if (type != _xgpu_sampler_none && !strncmp(at, "tex", 3) && sscanf(at + 3, "%d", &stage) == 1 && stage >= 0 &&
+			stage < BG_STAGES)
+		{
+			types &= ~(3U << (stage * 2));
+			types |= (uint32_t)type << (stage * 2);
+		}
+	}
+	return types;
+}
+
+#endif
 static struct bg_shader *bg_h2_shader(const char *source, BOOL fragment, int flags)
 {
 	struct bg_shader *shader;
@@ -5146,6 +5217,10 @@ static struct bg_shader *bg_h2_shader(const char *source, BOOL fragment, int fla
 		shader = staged ? bg_shader_get(staged, FALSE, 0, "Halo 2 pass vertex", FALSE) : &bg_failed_shader;
 		free(staged);
 	}
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+	if (shader && !shader->failed)
+		shader->sampler_types = bg_h2_sampler_types(source);
+#endif
 	if (bg_h2.made_count < (int)(sizeof(bg_h2.made) / sizeof(bg_h2.made[0])))
 	{
 		bg_h2.made[bg_h2.made_count].source = source;
@@ -5260,6 +5335,310 @@ static void bg_h2_uniforms_set(void)
 
 #endif
 
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+/* Adapted from Milenko, ChupathingyCE e6cc0d8e1b0ccd67c3da399556dec422a2ca4cd2.
+   Use the existing Vulkan cache budget, offscreen targets and OpenXR exclusion. */
+/* ---------- a Halo 2 or 3 level's passes' pipelines, made at its loading screen
+
+A pass's draws (bg_h2_program) go through GLSL of Halo 2's or 3's own, which
+the shader prep's lists (by the game's vertex program and pixel key,
+d3d8_shader_prep.inl) cannot name: their programs were listed by the
+shaders' hashes (map-<name>.programs, bg_warm), but their pipelines were made
+by the level's first frames, every launch (Construct's first frame made 113
+on an M4, 286 ms). Each level's are listed in the cache folder too
+(map-<name>.passes: the two shaders by the hashes the folder keeps them by,
+the draw's state, its targets' kinds and the samplers' types), and from the
+level's next load on they are made while its loading screen is up
+(halo_gpu_level_loading, from halo2_mode.c as its load begins), each by a
+draw of nothing into a small frame buffer of its own
+(bg_pipeline_warm_stages), as the shader prep's are. What the screen has not
+made when it goes is left to the draws, as before: none of it is done in
+play, and the game's state is never touched. */
+
+unsigned char h2_loading_active(void);
+unsigned char h3_loading_active(void);
+
+/* the most made a frame of the loading screen */
+#define BG_H2_PIPELINES_A_FRAME 96
+static double prep_ark_loading_budget(void);
+
+struct bg_h2_pipeline_record
+{
+	Uint64 vertex, fragment;
+	uint64_t state, stencil;
+	uint32_t target, sampler_types;
+};
+
+struct bg_h2_seen
+{
+	struct bg_h2_seen *next;
+	Uint64 hash;
+};
+
+static struct
+{
+	/* the level now loaded (its name as its file's, lower case), its list's
+	file, and the records it has */
+	char map[64];
+	FILE *file;
+	struct bg_h2_seen *seen[BG_SHADER_BUCKETS];
+	/* the level whose load began (the game's thread, under bg_jobs.lock) */
+	char loading_map[64];
+	BOOL loading_pending;
+	/* its records to make at the loading screen, which are done, how many
+	were made, and when it began */
+	struct bg_h2_pipeline_record *records;
+	unsigned char *done;
+	unsigned long count, done_count, made, listed, cursor;
+	double started;
+} bg_h2p;
+
+/* a level's name as the lists have it: its file's, without a folder or an
+extension, in lower case */
+static void bg_h2p_name(char *out, size_t size, const char *name)
+{
+	const char *start = name ? name : "", *at;
+	size_t length = 0;
+
+	for (at = start; *at; at++)
+	{
+		if (*at == '\\' || *at == '/')
+			start = at + 1;
+	}
+	for (at = start; *at && *at != '.' && length + 1 < size; at++)
+		out[length++] = *at >= 'A' && *at <= 'Z' ? (char)(*at - 'A' + 'a') : *at;
+	out[length] = 0;
+}
+
+static FILE *bg_h2p_open(const char *map, const char *mode)
+{
+	char path[1200];
+
+	if (!*bg_jobs.folder || !*map)
+		return NULL;
+	snprintf(path, sizeof(path), "%s/map-%s.passes", bg_jobs.folder, map);
+	return fopen(path, mode);
+}
+
+/* whether the level's list has the record (adding it) */
+static BOOL bg_h2p_known(const struct bg_h2_pipeline_record *record)
+{
+	Uint64 hash = bg_hash(record, sizeof(*record), 14695981039346656037ULL);
+	struct bg_h2_seen **bucket = &bg_h2p.seen[hash % BG_SHADER_BUCKETS], *entry;
+
+	for (entry = *bucket; entry; entry = entry->next)
+	{
+		if (entry->hash == hash)
+			return TRUE;
+	}
+	if ((entry = calloc(1, sizeof(*entry))) != NULL)
+	{
+		entry->hash = hash;
+		entry->next = *bucket;
+		*bucket = entry;
+	}
+	return FALSE;
+}
+
+/* (on the game's thread) a level's load begins: its
+list read at the next frame, on bgfx's */
+static void bg_h2p_level_loading(const char *name)
+{
+	pthread_mutex_lock(&bg_jobs.lock);
+	bg_h2p_name(bg_h2p.loading_map, sizeof(bg_h2p.loading_map), name);
+	if (strchr(bg_h2p.loading_map, ':'))
+		bg_h2p.loading_map[0] = 0;
+	bg_h2p.loading_pending = TRUE;
+	pthread_mutex_unlock(&bg_jobs.lock);
+}
+
+static void bg_h2p_records_free(void)
+{
+	free(bg_h2p.records);
+	free(bg_h2p.done);
+	bg_h2p.records = NULL;
+	bg_h2p.done = NULL;
+	bg_h2p.count = bg_h2p.done_count = bg_h2p.made = bg_h2p.cursor = 0;
+}
+
+/* the level's list: the one its draws add to, and what its loading screen makes */
+static void bg_h2p_begin(const char *map)
+{
+	struct bg_h2_pipeline_record record;
+	unsigned long bucket, capacity = 0;
+	FILE *file;
+
+	bg_h2p_records_free();
+	bg_h2p.listed = 0;
+	if (bg_h2p.file)
+		fclose(bg_h2p.file);
+	bg_h2p.file = NULL;
+	for (bucket = 0; bucket < BG_SHADER_BUCKETS; bucket++)
+	{
+		while (bg_h2p.seen[bucket])
+		{
+			struct bg_h2_seen *next = bg_h2p.seen[bucket]->next;
+
+			free(bg_h2p.seen[bucket]);
+			bg_h2p.seen[bucket] = next;
+		}
+	}
+	snprintf(bg_h2p.map, sizeof(bg_h2p.map), "%s", map);
+	if ((file = bg_h2p_open(map, "rb")) == NULL)
+		return;
+	while (bg_h2p.listed < BG_ENUMERATE_PIPELINES && fread(&record, sizeof(record), 1, file) == 1)
+	{
+		bg_h2p.listed++;
+		if (bg_h2p_known(&record))
+			continue;
+		if (bg_h2p.count == capacity)
+		{
+			struct bg_h2_pipeline_record *grown;
+
+			capacity = capacity ? capacity * 2 : 256;
+			if (!(grown = realloc(bg_h2p.records, capacity * sizeof(*grown))))
+				break;
+			bg_h2p.records = grown;
+		}
+		bg_h2p.records[bg_h2p.count++] = record;
+	}
+	fclose(file);
+	bg_h2p.done = bg_h2p.count ? calloc(bg_h2p.count, 1) : NULL;
+	if (!bg_h2p.done)
+		bg_h2p_records_free();
+	bg_h2p.started = stats_seconds();
+	if (bg_h2p.count)
+		platform_log("pipelines: %s: making %lu of its passes' at the loading screen", map, bg_h2p.count);
+}
+
+/* a draw of a pass's program (bg_draw): its pipeline into the level's list,
+the first time the level draws it */
+static void bg_h2_pipeline_note(const struct bg_program *entry, uint64_t state, uint32_t stencil, uint32_t back_stencil)
+{
+	struct bg_h2_pipeline_record record;
+
+	if (!*bg_h2p.map || !*bg_jobs.folder || (state & BGFX_STATE_BLEND_INDEPENDENT) ||
+		(bg.target_color && bg.target_color->format != BGFX_TEXTURE_FORMAT_BGRA8 &&
+		 !(bg.target_color->screen_buffer && bg.target_color->format == BGFX_TEXTURE_FORMAT_RGBA16F)))
+		return;
+	memset(&record, 0, sizeof(record));
+	record.vertex = entry->vertex->hash;
+	record.fragment = entry->fragment->hash;
+	/* (multisampling follows the target where the list is read) */
+	record.state = state & ~BGFX_STATE_MSAA;
+	record.stencil = stencil | (uint64_t)back_stencil << 32;
+	record.target = (bg.target_color ? bg.target_color->format == BGFX_TEXTURE_FORMAT_RGBA16F ? 3 :
+		bg.target_color->screen_buffer ? 2 : 1 : 0) |
+		(uint32_t)(bg.target_depth ? bg.target_depth->screen_buffer ? 2 : 1 : 0) << 4;
+	record.sampler_types = entry->vertex->sampler_types | entry->fragment->sampler_types;
+	if (bg_h2p.listed >= BG_ENUMERATE_PIPELINES || bg_h2p_known(&record))
+		return;
+	if (!bg_h2p.file)
+		bg_h2p.file = bg_h2p_open(bg_h2p.map, "ab");
+	if (bg_h2p.file && fwrite(&record, sizeof(record), 1, bg_h2p.file) == 1)
+	{
+		bg_h2p.listed++;
+		fflush(bg_h2p.file);
+	}
+}
+
+static void bg_h2p_end(const char *why)
+{
+	platform_log("pipelines: %s: %lu of %lu of its passes' made at the loading screen, in %.1f s%s", bg_h2p.map,
+		bg_h2p.made, bg_h2p.count, stats_seconds() - bg_h2p.started, why);
+	bg_h2p_records_free();
+}
+
+/* each frame (bg_warm): a level whose load began, and its loading screen's
+pipelines, as far as the frame's room goes */
+static void bg_h2_pipelines_frame(void)
+{
+	unsigned long remaining, attempted = 0;
+	double budget, deadline;
+	char map[64];
+	BOOL pending;
+
+	if (!*bg_jobs.folder || !bg_pipeline_prep_allowed())
+		return;
+	pthread_mutex_lock(&bg_jobs.lock);
+	pending = bg_h2p.loading_pending;
+	if (pending)
+	{
+		snprintf(map, sizeof(map), "%s", bg_h2p.loading_map);
+		bg_h2p.loading_pending = FALSE;
+	}
+	pthread_mutex_unlock(&bg_jobs.lock);
+	if (pending)
+	{
+		/* Never read a pass list during play if a load finished between presents. */
+		bg_h2p_begin(h2_loading_active() || h3_loading_active() ? map : "");
+	}
+	if (!bg_h2p.count)
+		return;
+	/* (only while the screen is up: in play the draws make their own) */
+	if (!h2_loading_active() && !h3_loading_active())
+	{
+		bg_h2p_end("; the rest at their draws");
+		return;
+	}
+	budget = prep_ark_loading_budget();
+	deadline = stats_seconds() + budget;
+	remaining = bg_h2p.count;
+	while (remaining-- && attempted < BG_H2_PIPELINES_A_FRAME)
+	{
+		unsigned long index = bg_h2p.cursor;
+		const struct bg_h2_pipeline_record *record = &bg_h2p.records[index];
+		struct bg_shader *vertex, *fragment;
+		unsigned char types[BG_STAGES];
+		int stage, warmed;
+
+		if (stats_seconds() >= deadline ||
+			(bg.pipeline_warm_count && (bg.pipeline_warm_cost > 0.0 ?
+			 (bg.pipeline_warm_count + 1) * bg.pipeline_warm_cost > budget : bg.pipeline_warm_count >= 6)))
+			break;
+		if (++bg_h2p.cursor == bg_h2p.count)
+			bg_h2p.cursor = 0;
+		if (bg_h2p.done[index])
+			continue;
+		attempted++;
+		vertex = bg_shader_cached(record->vertex, FALSE);
+		fragment = bg_shader_cached(record->fragment, TRUE);
+		/* (not in the cache folder, or failed: its draws make it, as before) */
+		if (!vertex || !fragment || vertex->failed || fragment->failed)
+		{
+			bg_h2p.done[index] = 1;
+			bg_h2p.done_count++;
+			continue;
+		}
+		/* (still on a compiler thread: a later frame's) */
+		if (!bg_shader_ready(vertex) || !bg_shader_ready(fragment))
+		{
+			if (vertex->failed || fragment->failed)
+			{
+				bg_h2p.done[index] = 1;
+				bg_h2p.done_count++;
+			}
+			continue;
+		}
+		for (stage = 0; stage < BG_STAGES; stage++)
+			types[stage] = (unsigned char)((record->sampler_types >> (stage * 2)) & 3);
+		bg_ark_warming = TRUE;
+		warmed = bg_pipeline_warm_stages(vertex, fragment, types, BG_STAGES, FALSE, record->state, record->stencil,
+			record->target);
+		bg_ark_warming = FALSE;
+		/* (no room left this frame) */
+		if (!warmed)
+			break;
+		if (warmed > 0)
+			bg_h2p.made++;
+		bg_h2p.done[index] = 1;
+		bg_h2p.done_count++;
+	}
+	if (bg_h2p.done_count >= bg_h2p.count)
+		bg_h2p_end("");
+}
+#endif
+
 static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, unsigned long vertex_count,
 	const WORD *indices, unsigned long index_count, unsigned long rebase)
 {
@@ -5279,6 +5658,9 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	unsigned long generated, uniform_bytes, vertices_needed, indices_needed;
 	uint32_t stencil, back_stencil, rgba;
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
+#ifdef HALO_SHADER_PREP
+	struct bg_program *ark_program = NULL;
+#endif
 	BOOL h2_pass = FALSE;
 #endif
 	struct bg_meter_pass meter;
@@ -5372,6 +5754,9 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		if (h2_pass)
 		{
 			plasma_mask = 0;
+#ifdef HALO_SHADER_PREP
+			ark_program = entry;
+#endif
 			key.per_pixel_lighting = key.plasma_model = 0;
 		}
 		else
@@ -5668,6 +6053,14 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	if (BGFX_HANDLE_IS_VALID(spill_indices))
 		bgfx_destroy_index_buffer(spill_indices);
 #ifdef HALO_SHADER_PREP
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+	if (ark_program && !bg.test_active && bg_pipeline_prep_allowed())
+	{
+		if (meter.state)
+			bg_h2_pipeline_note(ark_program, meter.state, stencil, back_stencil);
+		bg_h2_pipeline_note(ark_program, state, stencil, back_stencil);
+	}
+#endif
 	if (drawn_program && bg_pipeline_prep_allowed() && !bg.test_active)
 	{
 		if (meter.state)
@@ -7531,6 +7924,9 @@ static void bg_present(void)
 #endif
 
 	bg_warm();
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+	bg_h2_pipelines_frame();
+#endif
 #ifdef _WIN64
 	bg_h2_view();
 #endif
@@ -8735,6 +9131,10 @@ static BOOL bg_initialize(void)
 	{
 		extern void (*cache_file_map_loaded_hook)(char const *map_name);
 
+#if defined(HALO_HALO2) && !defined(HALO_GLES) && defined(HALO_SHADER_PREP)
+		extern void (*halo_gpu_level_loading)(const char *name);
+		halo_gpu_level_loading = bg_h2p_level_loading;
+#endif
 		cache_file_map_loaded_hook = bg_map_loaded;
 	}
 
