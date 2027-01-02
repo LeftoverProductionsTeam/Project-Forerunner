@@ -657,6 +657,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.widescreen_loading", _config_boolean, "true", "HALO_WIDESCREEN_LOADING", _environment_value, _platform_all,
 		"Widen the stock loading screen, keeping its original picture, sweep\n"
 		"and glow trails. False keeps the central 4:3 framing." },
+#ifndef HALO_CONSOLE_NO_TEXT_FIELDS
+	{ "display.high_res_text_fields", _config_boolean, "false", "HALO_HIGH_RES_TEXT_FIELDS", _environment_value,
+		_platform_all,
+		"With display.high_res_text: draw each letter from a distance field,\n"
+		"sharp at any size and any resolution. false draws the letters as\n"
+		"pictures made for the window's size, as before." },
+#endif
 	{ "display.high_res_font", _config_string, "\"\"", "HALO_HIGH_RES_FONT", _environment_value, _platform_all,
 		"A font file (.ttf or .otf) for the high-res text and Online Games.\n"
 		"A name alone means a file in data/fonts next to the maps folder.\n"
@@ -7496,6 +7503,7 @@ static void config_apply_server_mode(void)
 		{ "display.interpolation", "false" },
 		{ "display.high_res_hud", "false" },
 		{ "display.high_res_text", "false" },
+		{ "display.high_res_text_fields", "false" },
 		{ "display.anti_aliasing", "off" },
 		{ "audio.enabled", "false" },
 		{ "audio.voice_chat", "off" },

@@ -2331,6 +2331,20 @@ boolean distributed_machine_sees_player(
 		TEST_FLAG(distributed_sends[machine_index][player_index], _distributed_send_sees_bit);
 }
 
+/* (the host) a client machine's round trip as it measures it, in
+milliseconds; NONE before it is known (OpenCE's roster preview: opence_wire_game.c) */
+long distributed_machine_ping_milliseconds(
+	long machine_index)
+{
+	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES ||
+		!distributed_round_trips[machine_index].valid)
+	{
+		return NONE;
+	}
+	return (long)(distributed_round_trips[machine_index].average * 1000.0f / TICKS_PER_SECOND + 0.5f);
+}
+
+
 long distributed_player_ping(
 	short player_index)
 {
@@ -2346,12 +2360,7 @@ long distributed_player_ping(
 	machine_index = distributed_player_machines[player_index];
 	if (machine_index == NONE)
 		return 0;
-	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES ||
-		!distributed_round_trips[machine_index].valid)
-	{
-		return NONE;
-	}
-	return (long)(distributed_round_trips[machine_index].average * 1000.0f / TICKS_PER_SECOND + 0.5f);
+	return distributed_machine_ping_milliseconds(machine_index);
 }
 
 real distributed_machine_round_trip_ticks(
