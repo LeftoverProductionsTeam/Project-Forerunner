@@ -265,6 +265,7 @@ symbols in this file:
 #include "ai/ai_debug_scripting.h"
 #include "ai/ai_script.h"
 #include "hs/hs.h"
+#include "opensauce_scripts.h"
 #include "cache/cache_files.h"
 #include "hs/hs_library_internal.h"
 /* Empty reconstructed header removed; no declarations to include. */
@@ -948,6 +949,14 @@ void hs_runtime_initialize_for_new_map(
 		}
 
 		hs_thread_delete(internal_thread_index); HALO2_HS_ENDED_RESET();
+
+		for (global_index = 0; global_index<opensauce_script_global_count(); global_index++)
+		{
+			global_datum_index = hs_external_global_count+scenario->hs_globals.count+global_index;
+			datum_new_at_index(hs_global_data, DATUM_INDEX_NEW(global_datum_index, 0xaced));
+			global_datum = datum_get(hs_global_data, global_datum_index);
+			global_datum->value = opensauce_script_global_initial(global_index);
+		}
 
 		for (script_index = 0;
 			script_index<scenario->hs_scripts.count;

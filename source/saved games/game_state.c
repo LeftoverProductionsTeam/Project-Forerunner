@@ -101,6 +101,9 @@ symbols in this file:
 #include "vehicle_hijack.h"
 #include "units/vehicles.h"
 #include "stubbs_regions.h"
+#include "opensauce_bsp_sets.h"
+#include "opensauce_scripts.h"
+#include "opensauce_transforms.h"
 #include "biped_ragdoll.h"
 #ifdef HALO_PORT_RAGDOLLS
 #include "ragdolls.h"
@@ -283,6 +286,9 @@ static game_state_after_load_proc after_load_procs[] =
 	director_initialize_for_saved_game,
 	scripted_hud_messages_clear,
 	stubbs_regions_forget,
+	opensauce_transforms_game_state_loaded,
+	opensauce_bsp_sets_game_state_loaded,
+	opensauce_scripts_game_state_loaded,
 	/* port: restore matching homes or forget an unrelated disk/core load. */
 	coop_vehicles_after_load,
 	/* port: (vehicle_riding.c: also for a revert in the same structure) */
@@ -1152,7 +1158,15 @@ static boolean game_state_image_validate(
 	if (global_scenario_index != NONE && hs_global_data && hs_global_data->valid)
 	{
 		struct data_array const *globals = game_state_image_pointer(image, hs_global_data);
-		long scenario_count = global_scenario_get()->hs_globals.count;
+		long scenario_count = global_scenario_get()->hs_globals.count + opensauce_script_global_count();
+#ifdef HALO_HALO2
+		/* On-demand campaign threads reserve the last 32 globals for ended scripts. */
+		{
+			boolean halo2_hs_threads_on_demand(void);
+			if (halo2_hs_threads_on_demand())
+				scenario_count = 0x400 - hs_external_global_count;
+		}
+#endif
 
 		if (!game_state_image_hs_globals_valid(globals->count, hs_external_global_count, scenario_count))
 		{
