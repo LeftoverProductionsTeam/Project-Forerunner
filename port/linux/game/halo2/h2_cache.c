@@ -2359,6 +2359,12 @@ H2_ALIGN char const *h2_cache_name(
 	return cache->name;
 }
 
+H2_ALIGN boolean h2_cache_is_workshop(
+	struct h2_cache const *cache)
+{
+	return cache && h2_host_workshop_folder(cache->directory);
+}
+
 H2_ALIGN char const *h2_cache_scenario_path(
 	struct h2_cache const *cache)
 {

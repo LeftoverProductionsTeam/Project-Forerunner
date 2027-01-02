@@ -1056,22 +1056,38 @@ static void validate_block_extent(
 	return;
 }
 
+static boolean tag_validate_halo2_tool_maximums;
+#ifdef HALO_HALO2
+#include "halo2/h2_scripts.h"
+boolean tag_validate_h2_script_limits(void)
+{
+	return tag_validate_halo2_tool_maximums;
+}
+#endif
+
 static void validate_data_extent(
 	struct tag_validation *validation,
 	struct tag_data *data,
 	struct tag_schema_field const *field)
 {
+	long maximum = field->maximum;
+#ifdef HALO_HALO2
+	/* h2_scripts.c emits a full Xbox array, including console headroom.
+	   Claim its entire extent before checking any links. */
+	if (tag_validate_h2_script_limits() && field->name && !strcmp(field->name, "hs_syntax_data"))
+		maximum = 0x38 + H2_SCRIPTS_MAXIMUM_NODES * 0x14;
+#endif
 	data->definition = XBOX_NULL;
 	if (data->size < 0)
 	{
 		tag_validate_refuse(validation, "has %ld bytes", data->size);
 		return;
 	}
-	if (field->maximum > 0 && data->size > field->maximum)
+	if (maximum > 0 && data->size > maximum)
 	{
 		tag_validate_correct(validation, "has %ld bytes, more than the game's %ld: cut to %ld",
-			data->size, field->maximum, field->maximum);
-		data->size = field->maximum;
+			data->size, maximum, maximum);
+		data->size = maximum;
 	}
 	if (field->type == _tag_schema_file_data)
 	{
@@ -1979,7 +1995,7 @@ more kinds than Halo CE's maximums - its scenery, bipeds, equipment,
 weapons, machines and controls and their palettes (Project Ark's
 _tag_schema_level_maximum_bit fields) - when the level is one the mode made
 (cache_files.c asks, as Ark's: h2_caps_level_lifted) */
-static boolean tag_validate_halo2_tool_maximums;
+
 
 void tag_validate_allow_graph_animations(
 	boolean allowed)

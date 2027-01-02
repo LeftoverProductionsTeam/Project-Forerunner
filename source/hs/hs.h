@@ -328,4 +328,11 @@ void hs_node_gc(
 	void);
 
 #endif
+#ifdef HALO_HALO2
+void hs_function_parameter_types_forget(
+	void);
+long hs_runtime_executing_expression(
+	void);
+#endif
+
 #endif // __HS_H

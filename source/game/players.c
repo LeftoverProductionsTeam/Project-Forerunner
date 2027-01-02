@@ -1822,6 +1822,7 @@ static void player_spawn_at_location(
 	/* port: only the Firefight host limits respawns; ordinary co-op is unchanged. */
 	if (!coop_enemies_firefight_can_spawn(player_index))
 		return;
+	HALO2_HOOK_PLAYER_SPAWN();
 	player = player_get(player_index);
 	saved_unit_index = NONE;
 	if (!game_engine_running() && player->local_player_index != NONE)
@@ -1919,6 +1920,7 @@ static void player_spawn_at_location(
 				 * Other maps and classic multiplayer retain their definitions. */
 				if (!game_engine_running() || extraction_owns_map())
 					extraction_player_spawn_profile(player_index, &unit_definition_index, &faction_profile, &faction_variant);
+				HALO2_HOOK_PLAYER_UNIT(player_index, unit_definition_index);
 				object_placement_data_new(
 					&placement_data,
 					unit_definition_index,
@@ -3649,6 +3651,35 @@ static long players_coop_respawn_unit(
 	return NONE;
 }
 
+#ifdef HALO_HALO2
+/* port: a Halo 2 campaign's network co-op player at its own starting
+location, at the level's start, not on the teammate (h2_rules.c); FALSE
+where it isn't one, or there was no room there */
+static boolean h2_coop_start_teleport(
+	long player_index,
+	long teammate_unit_index)
+{
+	extern boolean h2_rules_coop_start_position(long, long, real_point3d *);
+	real_point3d position;
+
+	/* (NONE: the first other player's unit in the game) */
+	if (teammate_unit_index == NONE)
+	{
+		struct data_iterator iterator;
+		struct player_datum *other;
+
+		data_iterator_new(&iterator, player_data);
+		while ((other = data_iterator_next(&iterator)) != NULL && teammate_unit_index == NONE)
+		{
+			if (iterator.datum_index != player_index && other->unit_index != NONE)
+				teammate_unit_index = other->unit_index;
+		}
+	}
+	return h2_rules_coop_start_position(player_index, teammate_unit_index, &position) &&
+		player_teleport(player_index, NONE, &position);
+}
+#endif
+
 /* the teammate a network co-op respawn is for, while player_spawn makes
 the player (players_respawn_network_coop), else NONE */
 static long players_coop_spawn_beside_index = NONE;
@@ -3780,7 +3811,8 @@ static boolean players_respawn_network_coop(
 			result = FALSE;
 		/* (beside that teammate, else somewhere in their group; with no
 		room, left behind them, where player_spawn put them) */
-		else if (!players_coop_respawn_beside(iterator.datum_index, safe_unit_index))
+		else if (!HALO2_ELSE(h2_coop_start_teleport(iterator.datum_index, safe_unit_index), FALSE) &&
+			!players_coop_respawn_beside(iterator.datum_index, safe_unit_index))
 			result = FALSE;
 	}
 	if (result)
@@ -4150,6 +4182,8 @@ static void players_coop_rescue_stranded(
 		{
 			rescued = TRUE;
 		}
+		else if (teammate_index != NONE && HALO2_ELSE(h2_coop_start_teleport(iterator.datum_index, teammate_index), FALSE))
+			rescued = TRUE;
 		else if (teammate_index != NONE)
 		{
 			struct object_datum const *teammate = object_get(teammate_index);
@@ -6818,7 +6852,11 @@ void players_update_before_game(
 							 * just as its death/wipe respawns do. Do not move them
 							 * into a teammate's field operation before deployment. */
 							if (!extraction_owns_map())
-								player_place_beside_teammate(iterator.datum_index, TRUE);
+							{
+								HALO2({ /* port: a Halo 2 campaign's co-op player who joins in progress carries a teammate's weapons (h2_rules.c) */ extern void h2_rules_coop_join_weapons(long, long); h2_rules_coop_join_weapons(iterator.datum_index, NONE); })
+								if (!HALO2_ELSE(h2_coop_start_teleport(iterator.datum_index, NONE), FALSE))
+									player_place_beside_teammate(iterator.datum_index, TRUE);
+							}
 						}
 						else if (!players_coop_spawn_opening_partner(iterator.datum_index) &&
 							players_coop_use_majority(iterator.datum_index) && !cinematic_in_progress() &&

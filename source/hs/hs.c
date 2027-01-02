@@ -3683,7 +3683,11 @@ boolean hs_scenario_postprocess(
 holds the external globals and the map's */
 #define MAXIMUM_HS_GLOBALS 0x400
 /* port: the scripts block's maximum (hs_scripts_block) */
-#define MAXIMUM_HS_SCRIPTS_PER_SCENARIO 512
+#ifdef HALO_HALO2
+#include "halo2_mode.h"
+#endif
+#define HS_SCRIPTS_LIMIT HALO2_ELSE((HALO2_MODE() ? 1024 : 512), 512)
+#define MAXIMUM_HS_SCRIPTS_PER_SCENARIO HALO2_ELSE(1024, 512)
 
 /* port: a script node's flags (as hs_compile.c and hs_runtime.c have them) */
 enum
@@ -13565,6 +13569,7 @@ static char const *hs_scenario_syntax_data_problem(
 {
 	long const syntax_data_size =
 		sizeof(struct data_array)+MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO*sizeof(struct hs_syntax_node);
+	long const array_bytes = HALO2_SCRIPTS_LEVEL() ? scenario->hs_syntax_data.size : syntax_data_size;
 	/* (the tag cache the map's tags are in: a Custom Edition map's is its
 	own, cache_files.c) */
 	unsigned long tag_cache_size;
@@ -13580,12 +13585,13 @@ static char const *hs_scenario_syntax_data_problem(
 			return mcc_valid ? NULL : "it isn't a sound MCC script graph";
 	}
 
-	if (scenario->hs_syntax_data.size != syntax_data_size)
+	if (scenario->hs_syntax_data.size != array_bytes || array_bytes < (long)sizeof(struct data_array) ||
+		(unsigned long)array_bytes > tag_cache_size)
 		return "its size isn't a script node array's";
 	if (!tag_cache ||
 		!scenario->hs_syntax_data.address ||
 		address < tag_cache ||
-		address > tag_cache+tag_cache_size-syntax_data_size)
+		address > tag_cache+tag_cache_size-array_bytes)
 	{
 		return "it isn't inside the map's tag data";
 	}
@@ -13622,7 +13628,8 @@ static char const *hs_scenario_syntax_data_problem(
 	as a Custom Edition map's is above: other builds' tools (Halo 1: NHE's
 	maps, for one) left it so, and the Xbox's game ran them */
 	if (data->signature != 'd@t@' ||
-		data->maximum_count != MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO ||
+		data->maximum_count < MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO ||
+		sizeof(*data) + (unsigned long)data->maximum_count * sizeof(struct hs_syntax_node) != (unsigned long)array_bytes ||
 		data->size != sizeof(struct hs_syntax_node))
 	{
 		return "its header isn't a script node array's";
@@ -14908,6 +14915,7 @@ long hs_function_count(
 struct hs_function_definition *hs_function_get(
 	short function_index)
 {
+	HALO2_HOOK_HS_FUNCTION(function_index);
 	/* port: MCC's additional functions (mcc_scripts.c) */
 	{
 		struct hs_function_definition *mcc_function = mcc_script_function(function_index);
@@ -16602,11 +16610,11 @@ boolean hs_scenario_postprocess(
 	hs_scenario_functions_check marks them by has room for). The shipped
 	maps' most is d40's 297 */
 	if (scenario->hs_scripts.count<0 ||
-		scenario->hs_scripts.count>MAXIMUM_HS_SCRIPTS_PER_SCENARIO)
+		scenario->hs_scripts.count>HS_SCRIPTS_LIMIT)
 	{
 		error(_error_log, "the scenario has %ld scripts, more than the %d there is room for; its scripts won't run",
 			scenario->hs_scripts.count,
-			MAXIMUM_HS_SCRIPTS_PER_SCENARIO);
+			HS_SCRIPTS_LIMIT);
 		hs_scenario_scripts_disable(scenario);
 	}
 #ifdef HALO_ADDRESS_TRANSLATED
@@ -16616,6 +16624,7 @@ boolean hs_scenario_postprocess(
 	hs_syntax_data = (struct data_array *)scenario->hs_syntax_data.address;
 	hs_syntax_data->data = (char *)hs_syntax_data+sizeof(struct data_array);
 #endif
+	HALO2_HOOK_HS_POSTPROCESS(scenario, success, restore_syntax_data, saved_syntax_data);
 	if (!recompile && hs_compile_postprocess(&error_message, &error_source))
 	{
 		/* port: in debug.txt, what the map's scripts are */
@@ -17045,3 +17054,13 @@ static boolean hs_compile_and_evaluate_command(
 }
 
 /* ---------- private code */
+
+#ifdef HALO_HALO2
+/* Ark maps resolved against the engine table retain Forerunner's map
+   function policy, including restrictions on console-only functions. */
+boolean hs_function_allowed_in_map_scripts(short function_index)
+{
+	return function_index >= 0 && function_index < (short)NUMBEROF(hs_function_allowed_in_maps) &&
+		hs_function_allowed_in_maps[function_index];
+}
+#endif

@@ -519,3 +519,16 @@ Settings pages and hit testing (b6af310ff80bae699b4c8a73c65697a35c834653, 8678ea
 Workshop dragging (dfcc1d1d6fbf2e5ce30ed3cab9fc9a92aff21dac), controller labels (96db4901a87f559d49dbf60f542ec3cfdb227646),
 Guide confirm swap (333b8013e3e3e2eaff1244552ca6c71081ee8fe2) and rumble (54a4b677089aed32063957c9b391e372b47f836f).
 Forerunner adapts the compact sign-in panel and retains its own PC menus, identity verification and OpenXR input.
+
+Native campaign scripting uses [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/hs), GPL-3.0-or-later.
+BirchWoodGod supplied the Halo 2 script runtime (33b0abb6ec316c10a27ab23b45fef0a96583fd86),
+object list handling (414dd2941657300d118d63bb39106ea06419884b), argument dispatch and cinematic integration (ea95b4cb7b9d03350d087279995e5992c8809faa).
+Milenko supplied 64-bit postprocessing and missing object handling (ec34921c61d7d6d6c3880b835d72514833739db1).
+Forerunner adapts the script table checks to Ark's expanded node arrays while retaining map function restrictions.
+The same upstream supplies BirchWoodGod's spawn hook (ea95b4cb7b9d03350d087279995e5992c8809faa) and Milenko's
+player unit hook (ac7700ccf4e8723cb827a870ddd2a32906ad44c8), network co-op starts (fa8b567158b6fdf8d51791dee4609a8d21d1d354),
+join loadouts (ced6d60bd47c89a11346f39273ffc13947a130cd) and Classic isolation for moving triggers
+([#3493](https://github.com/ChupathingyCE/chupathingyce/pull/3493), caaf8a17acb68ade57c7ff1e2717f4d4001c5d96).
+Script dependencies include BirchWoodGod's machine flags (33b0abb6ec316c10a27ab23b45fef0a96583fd86),
+Milenko's executing expression lookup (04a1dc2f72735b33255c1764574c6f6a67f0bfbf) and Workshop cache query
+(70c1588e2a9be9ba3e8750dd332d6ed44e90168c), adapted to Forerunner's existing Workshop path detection.

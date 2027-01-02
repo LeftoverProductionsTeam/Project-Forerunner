@@ -204,4 +204,7 @@ platform layer includes the XDK headers itself, via platform.h. */
 
 #include <stddef.h>
 
+/* Shared engine calls into the native Ark title modules. */
+#include "halo2_hooks.h"
+
 #endif /* __HALO_LINUX_PREFIX_H */

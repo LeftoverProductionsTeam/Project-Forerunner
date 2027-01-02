@@ -110,6 +110,9 @@ BSP switch during play, h2_world_load.inc) */
 /* its name and its scenario's path, as its header says */
 char const *h2_cache_name(
 	struct h2_cache const *cache);
+boolean h2_cache_is_workshop(
+	struct h2_cache const *cache);
+
 char const *h2_cache_scenario_path(
 	struct h2_cache const *cache);
 

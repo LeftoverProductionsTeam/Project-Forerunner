@@ -308,8 +308,15 @@ typedef char verify_scenario_size[sizeof(struct scenario) == 0x5B0 ? 1 : -1];
 
 /* the script nodes reached so far, and those still to walk
 (scenario_check_scripts) */
-static unsigned long hs_nodes_reached[(MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO + 31) / 32];
-static short hs_nodes_to_walk[MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO];
+#ifdef HALO_HALO2
+#include "halo2/h2_scripts.h"
+boolean tag_validate_h2_script_limits(void);
+#define HS_CHECKED_SYNTAX_NODES H2_SCRIPTS_MAXIMUM_NODES
+#else
+#define HS_CHECKED_SYNTAX_NODES MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO
+#endif
+static unsigned long hs_nodes_reached[(HS_CHECKED_SYNTAX_NODES + 31) / 32];
+static short hs_nodes_to_walk[HS_CHECKED_SYNTAX_NODES];
 
 /* ---------- private code */
 
@@ -462,11 +469,17 @@ static boolean scenario_check_scripts(
 	long index;
 	char const *error = NULL;
 
+	long node_count = MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO;
+#ifdef HALO_HALO2
+	if (tag_validate_h2_script_limits() && scenario->hs_syntax_data.size > HS_SYNTAX_DATA_SIZE)
+		node_count = (scenario->hs_syntax_data.size - 0x38) / 0x14;
+#endif
 	/* (hs.c finds a header that is not its own damaged, and runs no
 	scripts) */
-	if (scenario->hs_syntax_data.size != HS_SYNTAX_DATA_SIZE ||
+	if (!nodes || node_count > HS_CHECKED_SYNTAX_NODES ||
+		scenario->hs_syntax_data.size != 0x38 + node_count * 0x14 ||
 		nodes->signature != HS_SYNTAX_DATA_SIGNATURE ||
-		nodes->maximum_count != MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO ||
+		nodes->maximum_count != node_count ||
 		nodes->size != sizeof(struct hs_syntax_node) ||
 		nodes->count < 0 || nodes->count > nodes->maximum_count)
 	{
