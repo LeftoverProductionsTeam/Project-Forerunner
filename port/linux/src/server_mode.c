@@ -199,6 +199,7 @@ static void print_help(void)
 		"  --version        prints the build and its network version\n"
 #ifdef SPARK_PAIR_CHECK
 #ifdef _WIN64
+		"  --halo3-check-map <file> check Halo 3 or ODST scenario and BSP references\n"
 		"  --halo2-check-map <file> check Halo 2 map or Xbox ISO levels and BSPs\n"
 #endif
 		"  --spark-check-campaign <folder>  check Spark Halo 1 campaign order and chapter headers\n"
@@ -246,6 +247,16 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, "id", "halo2");
 	server_json_string(&json, "support", "inspection_only");
 	server_json_string(&json, "check_map", "--halo2-check-map");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "id", "halo3");
+	server_json_string(&json, "support", "inspection_only");
+	server_json_string(&json, "check_map", "--halo3-check-map");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "id", "halo3odst");
+	server_json_string(&json, "support", "inspection_only");
+	server_json_string(&json, "check_map", "--halo3-check-map");
 	server_json_object_end(&json);
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "id", "stubbs");
@@ -721,6 +732,7 @@ static void print_spark_capabilities(void)
 #ifdef SPARK_PAIR_CHECK
 #ifdef _WIN64
 	server_json_string(&json, NULL, "--halo2-check-map");
+	server_json_string(&json, NULL, "--halo3-check-map");
 #endif
 	server_json_string(&json, NULL, "--spark-check-map");
 	server_json_string(&json, NULL, "--spark-check-campaign");
@@ -1584,6 +1596,17 @@ static void answer_command_line(void)
 					exit(SERVER_EXIT_CONFIGURATION);
 				}
 			}
+		}
+		if (!strcmp(argument, "--halo3-check-map"))
+		{
+			extern int halo3_check_map(char const *path);
+			char path[1024];
+			if (!posix_command_line_argument(index + 1, path, sizeof(path)) || !path[0])
+			{
+				fprintf(stderr, "--halo3-check-map requires a Halo 3 or ODST .map path.\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
+			exit(halo3_check_map(path) ? EXIT_SUCCESS : SERVER_EXIT_CONFIGURATION);
 		}
 		if (!strcmp(argument, "--halo2-check-map"))
 		{

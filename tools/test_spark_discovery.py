@@ -2195,6 +2195,7 @@ def test_private_renderer_fallback_and_page_evidence(tmp_path):
     ("--spark-check-map", "missing.map"),
     ("--spark-check-campaign", "missing-campaign"),
     ("--halo2-check-map", "missing.map"),
+    ("--halo3-check-map", "missing.map"),
 ])
 def test_discovery_preserves_existing_configuration(runtime, option, argument):
     folder, _ = runtime
@@ -2634,3 +2635,17 @@ p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")}, staged
             before[work / "replacement/halo.exe"] = before[work / "rollback/SDL3.dll"]
         assert before == {f: (f.stat().st_ino, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file()}
     assert (current / "config.toml").read_bytes() == b"owner preferences"
+
+
+@pytest.mark.parametrize("game,mission", [("halo3", "010_jungle"), ("halo3odst", "sc100")])
+def test_native_gen3_scenario(runtime, game, mission):
+    root = os.environ.get("FORERUNNER_TEST_MCC")
+    if not root:
+        pytest.skip("set FORERUNNER_TEST_MCC to the MCC installation")
+    path = Path(root) / game / "maps" / (mission + ".map")
+    features = json.loads(query(runtime, "1").stdout)
+    entry = next(item for item in features["game_runtimes"] if item["id"] == game)
+    assert entry["support"] == "inspection_only"
+    result = query(runtime, str(path), option=entry["check_map"])
+    assert result.returncode == 0, result.stderr
+    assert mission in result.stdout.lower() and "BSPs" in result.stdout
