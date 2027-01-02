@@ -11,7 +11,7 @@ struct h2_view_sink
 	int (*placements)(const struct h2_placement *items, unsigned count);
 	int (*texture)(long bitmap, unsigned width, unsigned height, const unsigned char *bgra);
 	int (*triangles)(long bitmap, unsigned count, const unsigned char *indices,
-		const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light);
+		const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride);
 };
 struct h2_cache;
 int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float eye_yaw[4]);

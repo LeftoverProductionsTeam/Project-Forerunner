@@ -387,6 +387,7 @@ void h2_cache_io_read_noted(
  * A consumer must discard the pending BSP on any failure. */
 struct h2_world_part
 {
+	unsigned xyz_stride;
 	long cluster;
 	unsigned material, type, flags;
 	unsigned long vertices, triangles;

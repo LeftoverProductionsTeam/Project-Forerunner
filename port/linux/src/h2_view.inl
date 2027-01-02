@@ -12,7 +12,7 @@ static struct
 	int lights[4097], pages;
 	unsigned lit;
 	struct { long id; bgfx_texture_handle_t handle; } texture[1280];
-	struct { int slot, light; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
+	struct { int slot, light, dome; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
 	bgfx_vertex_layout_t layout;
 	bgfx_uniform_handle_t eye, facing, row[3], lighting;
 	struct bg_shader *vs, *fs;
@@ -57,10 +57,11 @@ static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *p
 }
 
 static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *indices,
-	const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light)
+	const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride)
 {
 	int slot;
 	for (slot=0; slot<h2v.textures && h2v.texture[slot].id!=id; slot++) {}
+	if (bounds) { h2v.first=0; h2v.copies=1; light_uv=NULL; }
 	unsigned count = triangles*3, bytes = count*32;
 	if (h2v.copies>2048-h2v.draws || slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
 	const bgfx_memory_t *mem = bgfx_alloc(bytes);
@@ -69,12 +70,22 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	for (unsigned i=0; i<count; i++)
 	{
 		unsigned v = indices[2*i] | ((unsigned)indices[2*i+1]<<8);
-		memcpy(mem->data+32*i,xyz+v*12,12);
+		memcpy(mem->data+32*i,xyz+v*stride,12);
 		memcpy(mem->data+32*i+16,uv+v*8,8);
+		if (bounds)
+		{
+			float *vertex=(float *)(mem->data+32*i);
+			for (unsigned k=0; k<5; k++)
+			{
+				unsigned at=k<3 ? k : k+1;
+				vertex[at]=bounds[2*k]+0.5f*(vertex[at]+1.f)*(bounds[2*k+1]-bounds[2*k]);
+			}
+		}
 		if (light_uv) memcpy(mem->data+32*i+24,light_uv+v*8,8);
 	}
 	bgfx_vertex_buffer_handle_t buffer = bgfx_create_vertex_buffer(mem,&h2v.layout,0);
 	if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
+	h2v.part[h2v.parts].dome = bounds!=NULL;
 	h2v.part[h2v.parts].first = h2v.first;
 	h2v.part[h2v.parts].copies = h2v.copies;
 	h2v.part[h2v.parts].slot = slot;
@@ -112,9 +123,9 @@ static void bg_h2_view(void)
 		"uniform vec4 h2_eye;\nuniform vec4 h2_facing;\nout vec4 xT0;\n"
 		"void main()\n{\n"
 		"vec4 q=vec4(a_position.xyz,1.0);\n"
-		"vec3 p=vec3(dot(h2_x,q),dot(h2_y,q),dot(h2_z,q))-h2_eye.xyz;\n"
+		"vec3 p=vec3(dot(h2_x,q),dot(h2_y,q),dot(h2_z,q))-h2_eye.xyz*(1.0-h2_facing.w);\n"
 		"float z=dot(p.xy,h2_facing.xy);\n"
-		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),p.z*h2_facing.z,z-0.02,z);\n"
+		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),p.z*h2_facing.z,mix(z-0.02,z*0.999999,h2_facing.w),z);\n"
 		"xT0=a_normal;\n}\n";
 	/* BirchWoodGod, ChupathingyCE/chupathingyce #3017,
 	 * f8265a563fad02f6bc78d92fd7433265883630d0, h2_lighting.c PC H2 tier.
@@ -221,6 +232,7 @@ static void bg_h2_view(void)
 			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 		bgfx_set_uniform(h2v.lighting,chart,1);
 		bgfx_set_uniform(h2v.eye,h2v.camera,1);
+		facing[3]=h2v.part[p].dome ? 1.f : 0.f;
 		bgfx_set_uniform(h2v.facing,facing,1);
 		bg_output_gamma_set(FALSE);
 		bgfx_set_state(BGFX_STATE_WRITE_RGB|BGFX_STATE_WRITE_A|BGFX_STATE_WRITE_Z|BGFX_STATE_DEPTH_TEST_LESS,0);
