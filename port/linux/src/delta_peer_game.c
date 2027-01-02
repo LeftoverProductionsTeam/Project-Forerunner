@@ -2246,6 +2246,45 @@ int delta_peer_game_server_badge(struct server_badge *badge)
 	return 1;
 }
 
+/* ---------- the scripts' rcon (port/linux/game/script_rcon.c) */
+
+void delta_peer_game_set_script_host(const struct delta_peer_script_host *host)
+{
+	delta_peer_protocol();
+	delta_peer_set_script_host(&delta_game.peer, host);
+}
+
+int delta_peer_game_script_capable(int machine_index)
+{
+	return delta_game.ready && delta_game.role == _role_host &&
+		delta_peer_script_capable(&delta_game.peer, machine_index);
+}
+
+int delta_peer_game_send_script_line(int machine_index, const struct delta_wire_script_line *line)
+{
+	if (!delta_game.ready || delta_game.role != _role_host)
+		return 0;
+	return delta_peer_send_script_line(&delta_game.peer, machine_index, line);
+}
+
+void delta_peer_game_set_script_client(const struct delta_peer_script_client *client)
+{
+	delta_peer_protocol();
+	delta_peer_set_script_client(&delta_game.peer, client);
+}
+
+int delta_peer_game_script_ready(void)
+{
+	return delta_game.ready && delta_game.role == _role_client && delta_peer_client_script_ready(&delta_game.peer);
+}
+
+int delta_peer_game_script_command(const struct delta_wire_script_command *command)
+{
+	if (!delta_game.ready || delta_game.role != _role_client)
+		return 0;
+	return delta_peer_client_script_command(&delta_game.peer, GetTickCount(), command);
+}
+
 void delta_peer_game_set_lobby_host(const struct delta_peer_lobby_host *host)
 {
 	delta_peer_protocol();

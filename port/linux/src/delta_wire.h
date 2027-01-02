@@ -153,6 +153,16 @@ enum
 	/* REPORT_RESULT's flags: send the clip (the host is linked to the site) */
 	DELTA_WIRE_REPORT_SEND_CLIP = 0x01,
 
+	/* the scripts' rcon (server/docs/lua.md, Scripts' rcon): SCRIPT_LINE's
+	length and reserved bytes, then its text; SCRIPT_COMMAND's password
+	length, command length and reserved byte, then the password and the
+	command. Text is printable ASCII (a script's line as Custom Edition's
+	rcon carries it: SAPP's |n codes and all), a password has no space */
+	DELTA_WIRE_SCRIPT_LINE_SIZE = 4,
+	DELTA_WIRE_SCRIPT_COMMAND_SIZE = 4,
+	DELTA_WIRE_SCRIPT_TEXT_SIZE = 255,
+	DELTA_WIRE_SCRIPT_PASSWORD_SIZE = 31,
+
 	/* the lobby's READY (docs/delta/peer.md, Lobby ready): LOBBY_READY is a
 	sequence, the player (the game's player list index), ready (0 or 1),
 	reserved; LOBBY_STATE is a version, flags, reserved, the host's
@@ -550,7 +560,14 @@ enum delta_message_type
 	/* host to client: who is ready, and whether the host started the
 	countdown, whenever it changes and every few seconds */
 	_delta_message_lobby_state = 41,
-	_delta_message_match_ticket = 43
+	_delta_message_match_ticket = 43,
+	/* the scripts' rcon (both agreed to script_rcon): host to client, a
+	line the host's scripts sent this machine's player (SAPP's rprint), for
+	its scripts' "rcon message" */
+	_delta_message_script_line = 44,
+	/* client to host: its scripts' (or its player's) rcon command, for the
+	host's scripts' EVENT_COMMAND */
+	_delta_message_script_command = 45,
 };
 
 /* voice's channels: who a player talks to (VOICE_UP, VOICE_DOWN); a number
@@ -716,6 +733,7 @@ struct delta_wire_hello
 {
 	delta_u32 title_features;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
+	int script_rcon; /* public bit 30, distinct from private guest physics */
 	/* capability bits (1 << _delta_capability_...) */
 	delta_u32 capabilities;
 	/* the OpenCE network version it plays (HALO_PORT_NETWORK_VERSION) */
@@ -740,6 +758,7 @@ struct delta_wire_welcome
 {
 	delta_u32 title_features, title_features_agreed;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
+	int script_rcon; /* public bit 30, distinct from private guest physics */
 	delta_u32 capabilities;
 	/* the bits both have: what this client and the host use */
 	delta_u32 agreed;
@@ -1016,6 +1035,22 @@ struct delta_wire_chat_refused
 	/* (too fast) the seconds the player's chat is paused; 0: none, or a host
 	that does not say (one older than 0.8.0 reads it as reserved) */
 	unsigned short paused_seconds;
+};
+
+/* a script's line (SCRIPT_LINE), and a script's rcon command
+(SCRIPT_COMMAND): their text ended with a 0 here, never on the wire */
+struct delta_wire_script_line
+{
+	int length;
+	char text[DELTA_WIRE_SCRIPT_TEXT_SIZE + 1];
+};
+
+struct delta_wire_script_command
+{
+	int password_length;
+	char password[DELTA_WIRE_SCRIPT_PASSWORD_SIZE + 1];
+	int length;
+	char text[DELTA_WIRE_SCRIPT_TEXT_SIZE + 1];
 };
 
 /* the lobby's READY (LOBBY_READY, LOBBY_STATE) */
@@ -1320,6 +1355,16 @@ int delta_wire_write_chat_say(unsigned char *data, delta_u32 session, const stru
 int delta_wire_write_chat_line(unsigned char *data, delta_u32 session, const struct delta_wire_chat_line *line);
 int delta_wire_write_chat_refused(unsigned char *data, delta_u32 session,
 	const struct delta_wire_chat_refused *refused);
+/* the scripts' rcon: an empty line or command, one past
+DELTA_WIRE_SCRIPT_TEXT_SIZE, a password past DELTA_WIRE_SCRIPT_PASSWORD_SIZE
+or with a space, or a byte that is not printable ASCII, is refused; the
+reserved bytes are ignored */
+int delta_wire_read_script_line(const unsigned char *payload, int size, struct delta_wire_script_line *line);
+int delta_wire_read_script_command(const unsigned char *payload, int size, struct delta_wire_script_command *command);
+/* (0 for what the reader would refuse) */
+int delta_wire_write_script_line(unsigned char *data, delta_u32 session, const struct delta_wire_script_line *line);
+int delta_wire_write_script_command(unsigned char *data, delta_u32 session,
+	const struct delta_wire_script_command *command);
 /* the lobby's READY: a ready other than 0 or 1 is refused; a state of a
 later version is read as far as this build knows, unknown flags ignored,
 version 0 or generation 0 refused */

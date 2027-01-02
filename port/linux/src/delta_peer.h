@@ -140,6 +140,17 @@ enum
 	DELTA_PEER_TEAM_RATE = 1,
 	DELTA_PEER_TEAM_BURST = 3,
 
+	/* the scripts' rcon (server/docs/lua.md, Scripts' rcon), budgets of their
+	own beside the ones above (a script's lines come as fast as it prints
+	them): SCRIPT_COMMAND a host takes from one machine, and a client sends,
+	a second (and at once); SCRIPT_LINE a client takes from its host (the
+	host sends a machine at most DELTA_PEER_SCRIPT_RATE a second, so twice
+	that leaves room for a late datagram) */
+	DELTA_PEER_SCRIPT_RATE = 30,
+	DELTA_PEER_SCRIPT_BURST = 30,
+	DELTA_PEER_SCRIPT_LINE_RATE = 60,
+	DELTA_PEER_SCRIPT_LINE_BURST = 120,
+
 	/* the lobby's READY: LOBBY_READY a host takes from one machine, and
 	how often the state goes to each client unchanged */
 	DELTA_PEER_LOBBY_RATE = 2,
@@ -380,6 +391,22 @@ struct delta_peer_chat_host
 	relayed (the host sends it on with delta_peer_chat_line), else why not
 	(enum delta_chat_refusal) */
 	int (*say)(void *context, int machine_index, int scope, const char *text, int length);
+};
+
+/* the scripts' rcon (server/docs/lua.md, Scripts' rcon): the host's server
+scripts get a machine's command (its session agreed to script_rcon; read and
+checked for its shape, not what it says) */
+struct delta_peer_script_host
+{
+	void *context;
+	void (*command)(void *context, int machine_index, const struct delta_wire_script_command *command);
+};
+
+/* ... and a client's scripts the host's lines for its player */
+struct delta_peer_script_client
+{
+	void *context;
+	void (*line)(void *context, const struct delta_wire_script_line *line);
 };
 
 /* a host's lobby (the game's: port/common/ui/game/lobby_screen.c); a host with
@@ -850,6 +877,7 @@ struct delta_peer
 	delta_u32 agreed;
 	delta_u32 title_features_agreed;
 	int match_host, has_match_ticket, match_ticket_sent;
+	int script_offered; /* actual HELLO for this session */
 	delta_u32 match_ticket_host;
 	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
 	delta_u32 match_ticket_time;
@@ -921,6 +949,14 @@ struct delta_peer
 	/* team changes: the host's (NULL: none, not offered); the client's last
 	TEAM_REQUEST's sequence, and the results heard (how many, the last) */
 	const struct delta_peer_team_host *team_host;
+	/* the scripts' rcon: the host's and the client's (NULL: none, and
+	script_rcon not offered), each machine's SCRIPT_COMMAND budget (the
+	host's), and the client's budgets for SCRIPT_LINE and its own commands */
+	const struct delta_peer_script_host *script_host;
+	const struct delta_peer_script_client *script_client;
+	struct delta_rate script_rates[DELTA_PEER_MAXIMUM_MACHINES];
+	struct delta_rate client_script_line_rate;
+	struct delta_rate client_script_command_rate;
 	/* the lobby's READY: the host's (NULL: none, not offered) */
 	const struct delta_peer_lobby_host *lobby_host;
 	delta_u32 team_sequence;
@@ -1185,6 +1221,30 @@ delta_u32 delta_peer_client_chat_say(struct delta_peer *peer, int scope, const c
 number index of them: 1 if it is still kept */
 delta_u32 delta_peer_client_chat_received(const struct delta_peer *peer);
 int delta_peer_client_chat_get(const struct delta_peer *peer, delta_u32 index, struct delta_wire_chat_line *line);
+
+/* ---------- the scripts' rcon (server/docs/lua.md, Scripts' rcon)
+
+The host's server scripts send a machine's player a line (SCRIPT_LINE),
+and a client's scripts send the host a command (SCRIPT_COMMAND), each only
+where both agreed to script_rcon. Each side keeps to its budget; what is
+past it is dropped (the game's side paces its lines to stay under it). */
+
+/* (host) its scripts (NULL: none; script_rcon is then not offered to
+clients that say HELLO from now) */
+void delta_peer_set_script_host(struct delta_peer *peer, const struct delta_peer_script_host *host);
+/* (host) whether a machine's session agreed to script_rcon */
+int delta_peer_script_capable(const struct delta_peer *peer, int machine_index);
+/* (host) a line to a machine: 1 if it went */
+int delta_peer_send_script_line(struct delta_peer *peer, int machine_index, const struct delta_wire_script_line *line);
+/* (client) where its host's lines go (NULL: none; script_rcon is then not
+offered in the HELLOs from now) */
+void delta_peer_set_script_client(struct delta_peer *peer, const struct delta_peer_script_client *client);
+/* (client) whether the host agreed to script_rcon */
+int delta_peer_client_script_ready(const struct delta_peer *peer);
+/* (client) a command to the host: 1 if it went (0: not agreed, refused by
+the writer, or past the budget) */
+int delta_peer_client_script_command(struct delta_peer *peer, delta_u32 now,
+	const struct delta_wire_script_command *command);
 
 /* ---------- the lobby's READY (docs/delta/peer.md, Lobby ready)
 
@@ -1522,6 +1582,15 @@ int delta_peer_game_room_limit(int limit);
 /* the client's handshake (enum delta_peer_client_state) */
 int delta_peer_game_client_state(void);
 
+/* the scripts' rcon (port/linux/game/script_rcon.c): the host's scripts
+(NULL: none), the machines that agreed to it and a line to one; the
+client's scripts, whether its host agreed, and a command to it */
+void delta_peer_game_set_script_host(const struct delta_peer_script_host *host);
+int delta_peer_game_script_capable(int machine_index);
+int delta_peer_game_send_script_line(int machine_index, const struct delta_wire_script_line *line);
+void delta_peer_game_set_script_client(const struct delta_peer_script_client *client);
+int delta_peer_game_script_ready(void);
+int delta_peer_game_script_command(const struct delta_wire_script_command *command);
 /* the lobby's READY (port/common/ui/game/lobby_screen.c): the host's lobby
 (NULL: none, lobby_ready not offered) and its state for the clients; the
 client's word for its player, and the host's state as last heard (its

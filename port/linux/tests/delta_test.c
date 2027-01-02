@@ -2951,6 +2951,25 @@ static void test_local_feature_namespace(void)
 	hello.machine_index = 1;
 	strcpy(hello.build, "ChupathingyCE");
 	hello.vr_pose = 1;
+	hello.script_rcon = 1;
+	size = delta_wire_write_hello(data, 99, &hello);
+	CHECK(payload[3] == 0x40 && delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(decoded.script_rcon && !(decoded.capabilities & DELTA_FORERUNNER_FEATURES));
+	hello.capabilities = local;
+	size = delta_wire_write_hello(data, 99, &hello);
+	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(!decoded.script_rcon && decoded.capabilities == local);
+	hello.capabilities = 0;
+	hello.script_rcon = 0;
+	memset(&welcome, 0, sizeof(welcome));
+	welcome.match_ticket = welcome.script_rcon = 1;
+	size = delta_wire_write_welcome(data, 99, &welcome);
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &response));
+	CHECK(response.match_ticket && response.script_rcon && !(response.agreed & DELTA_FORERUNNER_FEATURES));
+	payload[7] &= ~0x40;
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &response));
+	CHECK(response.match_ticket && !response.script_rcon);
+
 	for (i = 0; i <= 4; i++)
 	{
 		int offset = DELTA_WIRE_HELLO_SIZE + (int)strlen(hello.build);

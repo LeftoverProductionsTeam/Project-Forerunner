@@ -255,6 +255,10 @@ static void forget_all(struct delta_peer *peer)
 	peer->client_voice_has_config = 0;
 	memset(&peer->client_voice_config, 0, sizeof(peer->client_voice_config));
 	peer->client_voice_said = 0;
+	peer->script_offered = 0;
+	memset(peer->script_rates, 0, sizeof(peer->script_rates));
+	memset(&peer->client_script_line_rate, 0, sizeof(peer->client_script_line_rate));
+	memset(&peer->client_script_command_rate, 0, sizeof(peer->client_script_command_rate));
 	memset(&peer->client_voice_rate, 0, sizeof(peer->client_voice_rate));
 	memset(peer->cards, 0, sizeof(peer->cards));
 	peer->identity_nonce_made = 0;
@@ -635,6 +639,7 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 
 	memset(&welcome, 0, sizeof(welcome));
 	welcome.match_ticket = peer->match_host && client->hello.match_ticket;
+	welcome.script_rcon = peer->script_host && client->hello.script_rcon;
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
 	welcome.title_features = peer->local.title_features;
@@ -2101,6 +2106,65 @@ delta_u32 delta_peer_client_lobby_state(const struct delta_peer *peer, struct de
 	return peer->host_lobby_state.generation;
 }
 
+/* ---------- the scripts' rcon */
+
+void delta_peer_set_script_host(struct delta_peer *peer, const struct delta_peer_script_host *host)
+{
+	peer->script_host = host && host->command ? host : NULL;
+}
+
+int delta_peer_script_capable(const struct delta_peer *peer, int machine_index)
+{
+	return peer->mode == _mode_host && peer->script_host && valid_machine(machine_index) &&
+		peer->peers[machine_index].used &&
+		peer->peers[machine_index].hello.script_rcon;
+}
+
+int delta_peer_send_script_line(struct delta_peer *peer, int machine_index, const struct delta_wire_script_line *line)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	struct delta_peer_host_peer *client;
+	int size;
+
+	if (!delta_peer_script_capable(peer, machine_index))
+		return 0;
+	client = &peer->peers[machine_index];
+	size = delta_wire_write_script_line(data, client->session, line);
+	if (!size)
+		return 0;
+	peer_send(peer, client->ipv4, client->port, data, size);
+	return 1;
+}
+
+void delta_peer_set_script_client(struct delta_peer *peer, const struct delta_peer_script_client *client)
+{
+	peer->script_client = client && client->line ? client : NULL;
+}
+
+int delta_peer_client_script_ready(const struct delta_peer *peer)
+{
+	return peer->script_client && peer->mode == _mode_client &&
+		peer->client_state == _delta_peer_client_delta && peer->welcome.script_rcon;
+}
+
+int delta_peer_client_script_command(struct delta_peer *peer, delta_u32 now,
+	const struct delta_wire_script_command *command)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	int size;
+
+	if (!delta_peer_client_script_ready(peer) || !command)
+		return 0;
+	size = delta_wire_write_script_command(data, peer->session, command);
+	if (!size || !delta_rate_take(&peer->client_script_command_rate, now, DELTA_PEER_SCRIPT_RATE,
+		DELTA_PEER_SCRIPT_BURST))
+	{
+		return 0;
+	}
+	peer_send(peer, peer->host_ipv4, peer->host_port, data, size);
+	return 1;
+}
+
 /* ---------- server badges */
 
 void delta_peer_set_badge_host(struct delta_peer *peer, const struct delta_peer_badge_host *host)
@@ -2430,6 +2494,7 @@ static void host_hello(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4, u
 	client->session_time = now;
 	client->hello = hello;
 	client->hello.match_ticket = peer->match_host && hello.match_ticket;
+	client->hello.script_rcon = peer->script_host && hello.script_rcon;
 	client->agreed = hello.capabilities & offered(peer);
 	client->title_features_agreed = hello.title_features & peer->local.title_features;
 	relay_start(peer, &client->relay, now, hello.legacy_table_serial);
@@ -2469,7 +2534,7 @@ static void host_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4,
 	the full rate. 50 frames a second would take a machine's messages'
 	budget, so voice never touches it) */
 	if (!valid_machine(first) ||
-		(!(size > 3 && data[3] == _delta_message_voice_up) &&
+		(!(size > 3 && (data[3] == _delta_message_voice_up || data[3] == _delta_message_script_command)) &&
 			!delta_rate_take(&peer->rates[first], now, DELTA_PEER_HOST_RATE, DELTA_PEER_HOST_BURST)))
 	{
 		peer->dropped++;
@@ -2654,6 +2719,29 @@ static void host_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4,
 			break;
 		}
 		host_report(peer, now, machine_index, &header, payload);
+		break;
+	}
+	case _delta_message_script_command:
+	{
+		int machine_index = host_find_session(peer, ipv4, header.session);
+		static struct delta_wire_script_command command;
+
+		/* (a command of no session takes from the address's messages, as
+		anything else unknown does) */
+		if (machine_index < 0)
+		{
+			delta_rate_take(&peer->rates[first], now, DELTA_PEER_HOST_RATE, DELTA_PEER_HOST_BURST);
+			peer->dropped++;
+			break;
+		}
+		if (!delta_rate_take(&peer->script_rates[machine_index], now, DELTA_PEER_SCRIPT_RATE, DELTA_PEER_SCRIPT_BURST) ||
+			!delta_peer_script_capable(peer, machine_index) ||
+			!delta_wire_read_script_command(payload, header.length, &command))
+		{
+			peer->dropped++;
+			break;
+		}
+		peer->script_host->command(peer->script_host->context, machine_index, &command);
 		break;
 	}
 	case _delta_message_voice_up:
@@ -3498,6 +3586,9 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 	memset(&hello, 0, sizeof(hello));
 	hello.match_ticket = peer->has_match_ticket;
 	hello.capabilities = offered(peer);
+	peer->script_offered = peer->script_client &&
+		(hello.match_ticket || !(hello.capabilities & DELTA_FORERUNNER_FEATURES));
+	hello.script_rcon = peer->script_offered;
 	hello.title_features = peer->local.title_features;
 	if (hello.capabilities & CAPABILITY(_delta_capability_game_modes))
 		hello.modes = peer->local.modes;
@@ -3944,6 +4035,9 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		/* (voice frames take from a budget of their own) */
 		(size > 3 && data[3] == _delta_message_voice_down ?
 			!delta_rate_take(&peer->client_voice_rate, now, DELTA_PEER_VOICE_DOWN_RATE, DELTA_PEER_VOICE_DOWN_BURST) :
+		size > 3 && data[3] == _delta_message_script_line ?
+			!delta_rate_take(&peer->client_script_line_rate, now, DELTA_PEER_SCRIPT_LINE_RATE,
+				DELTA_PEER_SCRIPT_LINE_BURST) :
 			!delta_rate_take(&peer->host_rate, now, DELTA_PEER_CLIENT_RATE, DELTA_PEER_CLIENT_BURST)) ||
 		!delta_wire_read_header(data, size, &header) || header.session != peer->session)
 	{
@@ -3976,6 +4070,7 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		if (peer->client_state == _delta_peer_client_delta)
 			break;
 		peer->welcome = welcome;
+		peer->welcome.script_rcon = peer->script_offered && peer->script_client && welcome.script_rcon;
 		/* (never more than this machine offered, whatever the host says) */
 		peer->agreed = welcome.agreed & welcome.capabilities & offered(peer);
 		peer->title_features_agreed = welcome.title_features_agreed & welcome.title_features &
@@ -4123,6 +4218,18 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 	case _delta_message_mod_bind:
 		client_moderation_receive(peer, now, &header, payload);
 		break;
+	case _delta_message_script_line:
+	{
+		static struct delta_wire_script_line line;
+
+		if (!delta_peer_client_script_ready(peer) || !delta_wire_read_script_line(payload, header.length, &line))
+		{
+			peer->dropped++;
+			break;
+		}
+		peer->script_client->line(peer->script_client->context, &line);
+		break;
+	}
 	case _delta_message_voice_config:
 	case _delta_message_voice_down:
 		client_voice_receive(peer, now, &header, payload);
