@@ -733,7 +733,11 @@ static void h2_view_target(struct h2_view_source *source, const float start[4])
 	memcpy(target.position,start,12);
 	target.yaw=start[3];
 	struct h2_view_rig *rig=h2_view_rig_make(cache,model.address,h2_cache_reference(cache,object.address+0x10));
-	if (source->sink->target(&target,rig)) h2_view_model(source,model,FALSE);
+	if (source->sink->target(&target,rig))
+	{
+		if (!source->sink->replacement || !source->sink->replacement(rig,source->sink))
+			h2_view_model(source,model,FALSE);
+	}
 	else h2_view_rig_free(rig);
 }
 

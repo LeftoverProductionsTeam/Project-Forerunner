@@ -65,6 +65,27 @@ static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 	return 1;
 }
 
+static int bg_h2_replacement(struct h2_view_rig *rig,const struct h2_view_sink *sink)
+{
+	int parts=h2v.parts, textures=h2v.textures;
+	unsigned bytes=h2v.bytes, triangles=h2v.triangles, draws=h2v.draws, opponents=h2v.opponent_parts;
+	if (h2_view_rig_submit(rig,sink)) return 1;
+	while (h2v.parts>parts)
+	{
+		int p=--h2v.parts;
+		bgfx_destroy_dynamic_vertex_buffer(h2v.skin[p].buffer);
+		SDL_free(h2v.skin[p].bind);
+		h2v.skin[p].bind=NULL;
+	}
+	while (h2v.textures>textures)
+		bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	h2v.bytes=bytes;
+	h2v.triangles=triangles;
+	h2v.draws=draws;
+	h2v.opponent_parts=opponents;
+	return 0;
+}
+
 static int bg_h2_target(const struct h2_target *target, struct h2_view_rig *rig)
 {
 	struct h2_placement item={0};
@@ -288,7 +309,7 @@ int bg_h2_request_practice(void)
 
 static void bg_h2_view(void)
 {
-	static const struct h2_view_sink sink = {bg_h2_target,bg_h2_weapons,bg_h2_placements,bg_h2_texture,bg_h2_triangles};
+	static const struct h2_view_sink sink = {bg_h2_replacement,bg_h2_target,bg_h2_weapons,bg_h2_placements,bg_h2_texture,bg_h2_triangles};
 	static const char vertex[] =
 		"layout(location = 0) in vec4 a_position;\n"
 		"layout(location = 1) in vec4 a_normal;\n"

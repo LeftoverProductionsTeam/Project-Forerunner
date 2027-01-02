@@ -35,6 +35,7 @@ Variants (Halo 2's next variant sibling) are this engine's permutations.
 #include "cseries.h"
 #include "h2_animation.h"
 #include "h3_animation.h"
+#include "h3_spartan.h"
 #include "h2_biped.h"
 #include "h2_cache.h"
 #include "h2_map_source.h"
@@ -4252,6 +4253,7 @@ void h2_animation_compressed_sample_unused(void)
 
 struct h2_view_rig
 {
+	struct h3_spartan *replacement;
 	struct h2_graph *graph;
 	short clips[3], hand;
 	real_matrix4x3 marker, weapon;
@@ -4261,6 +4263,7 @@ struct h2_view_rig
 void h2_view_rig_free(struct h2_view_rig *rig)
 {
 	if (!rig) return;
+	h3_spartan_free(rig->replacement);
 	h2_graph_free(rig->graph);
 	free(rig);
 }
@@ -4344,6 +4347,17 @@ struct h2_view_rig *h2_view_rig_make(struct h2_cache *cache, unsigned long model
 				if (rig->clips[k]<0 || rig->clips[k]>=rig->graph->animation_count) goto failed;
 			platform_log("H2 graph: %ld nodes %ld animations, rifle %d %d %d",count,rig->graph->animation_count,
 				rig->clips[0],rig->clips[1],rig->clips[2]);
+			if (getenv("HALO_H3_MODELS") && atoi(getenv("HALO_H3_MODELS")) > 0)
+			{
+				struct h3_spartan_skeleton sk={0};
+				sk.node_count=(short)count;
+				memcpy(sk.names,names,count*sizeof(names[0]));
+				memcpy(sk.parents,parents,count*sizeof(parents[0]));
+				for (long n=0;n<count;n++)
+					memcpy(sk.inverse[n],&rig->inverse[n],sizeof(sk.inverse[n]));
+				rig->replacement=h3_spartan_read(&sk,NULL,NULL,why,sizeof(why));
+				if (!rig->replacement) platform_log("H3 model unavailable: %s",why);
+			}
 			return rig;
 		}
 	}
@@ -4401,4 +4415,15 @@ void h2_view_rig_transform(struct h2_view_rig *rig, const float *point, const un
 	}
 	if (total) for (int axis=0;axis<3;axis++) out[axis]/=total;
 	else memcpy(out,point,12);
+}
+
+/* Transfer once to the renderer. A failed upload falls back to the MCC H2 biped. */
+int h2_view_rig_submit(struct h2_view_rig *rig, const struct h2_view_sink *sink)
+{
+	if (!rig || !rig->replacement) return 0;
+	struct h3_spartan *model=rig->replacement;
+	rig->replacement=NULL;
+	int drawn=h3_spartan_submit(model,sink);
+	h3_spartan_free(model);
+	return drawn;
 }

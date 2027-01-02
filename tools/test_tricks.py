@@ -309,6 +309,8 @@ def _native_lockout_route(tmp_path, route):
                    HALO_SCREENSHOT_DIR=str(tmp_path))
         command=[os.path.abspath(binary)]
         graph_map = os.environ.get("FORERUNNER_TEST_H3_GRAPH") if route == "match" else None
+        if graph_map and os.environ.get("FORERUNNER_TEST_H3_MODEL") == "1":
+            env["HALO_H3_MODELS"] = "1"
         if graph_map:
             env.update(HALO_H3_ANIMATION="1", HALO_H3_ANIMATION_MAP=graph_map)
         if route=="match":
@@ -327,6 +329,9 @@ def _native_lockout_route(tmp_path, route):
             animation=[line for line in output.splitlines() if "H2 graph:" in line or "H2 posed:" in line]
             if graph_map:
                 animation.extend(line for line in output.splitlines() if "h3 animation:" in line)
+                if env.get("HALO_H3_MODELS") == "1":
+                    animation.extend(line for line in output.splitlines() if "H3 model" in line or "h3 spartan:" in line)
+                    assert re.search(r"H3 model: [1-9]\d* bound triangles",output), animation[-8:]
                 assert f"graph from {graph_map}:" in output and "Halo 3 unavailable" not in output, animation
             print(animation)
             assert set(re.findall(r"H2 posed: direction (-?[01]) ",output))=={"-1","0","1"},animation

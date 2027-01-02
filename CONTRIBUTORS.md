@@ -445,3 +445,8 @@ Spartan animation resource decoding and the opt-in biped graph selection come fr
 and h2_biped.c under the same GPL. Credits include BirchWoodGod (f8265a563fad02f6bc78d92fd7433265883630d0, #3017,
 6ce1afcd0b2b151cca4f6b7c753187866df2d18f) and Milenko (8308258606cf12e58302496823da6f30f286432e, #3715).
 Forerunner supplies Windows timing, Steam content discovery, explicit title context and the native rig binding.
+
+The Win64 Spartan mesh and bitmap reader adapts BirchWoodGod's
+[Project Ark model loader](https://github.com/ChupathingyCE/chupathingyce/blob/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/linux/game/halo3/h3_spartan.c)
+(f8265a563fad02f6bc78d92fd7433265883630d0, #3017) under the same GPL.
+Forerunner supplies the linear BGRA upload, skin stream conversion and fallback.

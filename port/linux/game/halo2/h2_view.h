@@ -40,8 +40,10 @@ struct h2_view_skin
 	int rigid;
 };
 struct h2_view_rig;
+struct h3_spartan;
 struct h2_view_sink
 {
+	int (*replacement)(struct h2_view_rig *rig, const struct h2_view_sink *sink);
 	int (*target)(const struct h2_target *target, struct h2_view_rig *rig);
 	int (*weapons)(const struct h2_weapon_spawn *items, unsigned count, const char *name);
 	int (*placements)(const struct h2_placement *items, unsigned count);
@@ -51,6 +53,8 @@ struct h2_view_sink
 };
 struct h2_cache;
 struct h2_view_rig *h2_view_rig_make(struct h2_cache *cache, unsigned long model, long graph);
+int h2_view_rig_submit(struct h2_view_rig *, const struct h2_view_sink *);
+int h3_spartan_submit(struct h3_spartan *, const struct h2_view_sink *);
 void h2_view_rig_free(struct h2_view_rig *rig);
 int h2_view_rig_sample(struct h2_view_rig *rig, int lateral, int tick);
 int h2_view_rig_weapon(struct h2_view_rig *rig, float rows[3][4]);
