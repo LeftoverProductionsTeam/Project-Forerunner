@@ -333,6 +333,13 @@ static void keyboard_controls_update(
 		held = halo2_mode_controls_keyboard((short)controller_index, held, state->buttons[3] != 0);
 	}
 #endif
+#if !defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE)
+	if (halo_keyboard_action_bound(HALO_KEYBOARD_VEHICLE_SECONDARY_FIRE) &&
+		local_player_is_seated((short)controller_index))
+	{
+		SET_FLAG(held, HALO_KEYBOARD_THROW_GRENADE, (halo_keyboard_title_actions((short)controller_index) & (1ULL << HALO_KEYBOARD_VEHICLE_SECONDARY_FIRE)) != 0);
+	}
+#endif
 	for (control_index = 0; control_index < NUMBER_OF_GAME_CONTROLS; control_index++)
 	{
 		if (keyboard_game_controls[control_index] < 0)
@@ -354,6 +361,12 @@ static void keyboard_controls_update(
 	{
 		/* (diagonals on the unit circle) */
 		real length = x && y ? 0.70710678f : 1.f;
+#if !defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE)
+		/* (controls.walk, when it has a key: held, the keyboard moves at
+		half speed, as a stick pushed halfway) */
+		if (halo_keyboard_action_bound(HALO_KEYBOARD_WALK) && (halo_keyboard_title_actions((short)controller_index) & (1ULL << HALO_KEYBOARD_WALK)) != 0)
+			length *= 0.5f;
+#endif
 
 		/* port: no "crouched, at 0.97" here, as OpenCE has: the crouch key
 		crouches at full speed through input_abstraction_port_crouch

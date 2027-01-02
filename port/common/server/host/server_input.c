@@ -349,6 +349,12 @@ int halo_console_wheel_steps(void)
 }
 
 /* the keyboard's bindings (xinput_sdl.c's): the server has none */
+unsigned long long halo_keyboard_title_actions(short controller_index)
+{
+	(void)controller_index;
+	return 0;
+}
+
 int halo_keyboard_action_bound(int action)
 {
 	(void)action;

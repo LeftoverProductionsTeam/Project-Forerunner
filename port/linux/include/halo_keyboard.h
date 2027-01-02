@@ -63,6 +63,8 @@ enum halo_keyboard_action
 	NUMBER_OF_HALO_KEYBOARD_FLAGS,
 	HALO_KEYBOARD_TEAMMATE_NAMES = NUMBER_OF_HALO_KEYBOARD_FLAGS,
 	HALO_KEYBOARD_INSPECT,
+	HALO_KEYBOARD_VEHICLE_SECONDARY_FIRE,
+	HALO_KEYBOARD_WALK,
 #ifdef HALO_HALO2
 	HALO_KEYBOARD_DUAL_WIELD,
 	HALO_KEYBOARD_FIRE_LEFT,
@@ -109,10 +111,7 @@ controller's buttons (the keyboard or mouse used last, unless
 input.keyboard_prompts is false: platform_prompt_scheme), and the key of an action as the menus name it ("E", "Space", "Mouse
 Left"): 0 for one with none (xinput_sdl.c) */
 int halo_keyboard_prompts(void);
-#ifdef HALO_HALO2
-int halo_keyboard_action_bound(int action);
 unsigned long long halo_keyboard_title_actions(short controller_index);
-#endif
 int halo_keyboard_action_shown(int action, char *shown, unsigned long size);
 
 /* Forge's monitor's keys (port/common/modes/forge/game/forge.c): config.toml's

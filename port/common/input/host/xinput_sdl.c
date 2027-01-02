@@ -1221,6 +1221,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	"controls.toggle_hud", "controls.use_equipment",
 	"controls.third_person", "controls.free_camera", "controls.theater_controls",
 	"controls.teammate_names", "controls.inspect",
+	"controls.vehicle_secondary_fire", "controls.walk",
 };
 
 static const struct
@@ -1385,6 +1386,9 @@ static const char *keyboard_setting(int action)
 	case HALO_KEYBOARD_RELOAD_LEFT:
 		return game == 3 ? "controls_halo3.reload_left" : game ? "controls_halo2.reload_left" : NULL;
 	}
+#ifndef HALO_CONSOLE_NO_CONTROLS
+	return config_game_binding(game, binding_settings[action]);
+#endif
 #endif
 	return binding_settings[action];
 }
@@ -1567,15 +1571,21 @@ int halo_weapon_inspect_consume(short local)
 
 /* the actions whose bindings are held (the game's, and the screenshot key's
 in the menus too) */
-#ifdef HALO_HALO2
-/* Keep Forerunner's full 32-bit action mask intact. Only the title
-   translator needs the additional high bits. */
+/* Additional bindings stay outside the existing Win64 32-bit mask. */
 static unsigned long long title_keys;
+#ifdef HALO_HALO2
 extern unsigned long long halo2_test_keys;
+#endif
 
 unsigned long long halo_keyboard_title_actions(short controller_index)
 {
-	return controller_index == 0 ? title_keys | halo2_test_keys : 0;
+	if (controller_index != 0)
+		return 0;
+#ifdef HALO_HALO2
+	return title_keys | halo2_test_keys;
+#else
+	return title_keys;
+#endif
 }
 
 int halo_keyboard_action_bound(int action)
@@ -1592,7 +1602,6 @@ int halo_keyboard_action_bound(int action)
 	}
 	return FALSE;
 }
-#endif
 
 static unsigned long keyboard_bound_actions(const struct platform_input_state *input)
 {
@@ -4301,9 +4310,7 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 #endif
 		mouse_poll(&input);
 		keyboard_actions_held = 0;
-#ifdef HALO_HALO2
 		title_keys = 0;
-#endif
 		test_input_menu_keys(&input);
 		keys_held_over_switch(&input);
 		chat_escape_update(&input);
@@ -4404,12 +4411,10 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 				keyboard_gamepad(&input, &state->Gamepad);
 			else
 				{
-#ifdef HALO_HALO2
 					int action;
-					for (action = HALO_KEYBOARD_DUAL_WIELD; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; ++action)
+					for (action = HALO_KEYBOARD_VEHICLE_SECONDARY_FIRE; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; ++action)
 						if (keyboard_action_down(&input, action))
 							title_keys |= 1ULL << action;
-#endif
 					keyboard_controls(held, &state->Gamepad);
 				}
 		}

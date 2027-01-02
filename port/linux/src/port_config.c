@@ -110,6 +110,8 @@ enum
 	console settings they share with the original Xbox (ChupathingyCE's 16:
 	this fork's 16 and 32 are taken) */
 	_platform_console_gl = 64,
+	_platform_when_used = 256,
+	_platform_unlisted = 512,
 	_platform_old = 128, /* read existing values without generating new entries */
 };
 
@@ -329,6 +331,22 @@ static const struct config_setting config_settings[] =
 	{ "display.resolution", _config_string, "\"native\"", "HALO_RESOLUTION", _environment_value, _platform_desktop,
 		"The resolution in fullscreen and borderless. \"native\" uses the\n"
 		"display's own. Or give a size, like \"1920x1080\". The smallest is 640x480." },
+#if defined(HALO_HALO2)
+	/* (Halo 2 mode's HUD SIZE: h2_hud.c's h2_hud_user_scale, h2_menu.c's
+	Video Setup) */
+	{ "display.hud_scale", _config_real, "1.0", "HALO_HUD_SCALE", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: the HUD's size, 0.5 to 2. 1 is Halo 2's own. The\n"
+		"HUD size choice in Halo 2's video settings sets 1.2 (large), 1\n"
+		"(medium) or 0.8 (small). Changes at once." },
+	/* (Halo 2 mode's Brightness: h2_menu.c's Video Setup; no renderer reads
+	it yet, so the picture is drawn as before) */
+	{ "display.brightness", _config_integer, "5", "HALO_BRIGHTNESS", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: the Brightness choice in Halo 2's video settings,\n"
+		"1 to 10. 5, the default, is the picture as drawn. Only kept and shown\n"
+		"for now: it doesn't change the picture yet." },
+#endif
 	{ "display.refresh_rate", _config_real, "0.0", "HALO_REFRESH_RATE", _environment_value, _platform_desktop,
 		"Fullscreen's refresh rate in Hz (the nearest the display has at the\n"
 		"resolution). 0 keeps the display's own. Windows and X11 only: Wayland,\n"
@@ -1561,7 +1579,20 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Save a PNG screenshot beside maps/ (press once per capture)." },
 	{ "controls.toggle_hud", _config_string, "\"Backquote\"", "HALO_KEY_TOGGLE_HUD", _environment_value, _platform_all,
 		"Toggle the gameplay HUD while keeping the first-person weapon visible." },
+	{ "controls.vehicle_secondary_fire", _config_string, "\"\"", "HALO_KEY_VEHICLE_SECONDARY_FIRE", _environment_value,
+		_platform_all,
+		"A vehicle's secondary fire. Empty uses the grenade key, as before." },
+	{ "controls.walk", _config_string, "\"\"", "HALO_KEY_WALK", _environment_value, _platform_all,
+		"Walk while held: half speed, as a stick pushed halfway. Empty is\n"
+		"none, as before." },
 #ifdef HALO_HALO2
+	/* ---- Halo 2 mode's own button layout (port/common/input/host/controller_layout.c, as
+	Halo: The Master Chief Collection keeps each game's; Halo 3 mode keeps its
+	own in its profile) */
+	{ "controls_halo2.button_layout", _config_string, "\"\"", "HALO_H2_BUTTON_LAYOUT", _environment_value,
+		_platform_desktop | _platform_unlisted,
+		"Halo 2's button layout, by its name (\"Boxer\"), from Halo 2's BUTTONS\n"
+		"screen. Empty: Default. Halo's own is its profile's, apart from this." },
 	{ "controls_halo2.dual_wield", _config_string, "\"Left Shift\"", "HALO_H2_KEY_DUAL_WIELD", _environment_value,
 		_platform_desktop,
 		"Halo 2's left hand: hold it over a weapon to pick it up as a second\n"
@@ -1587,6 +1618,42 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "controls_halo3.equipment", _config_string, "\"\"", "HALO_H3_KEY_EQUIPMENT", _environment_value,
 		_platform_desktop,
 		"Use Halo 3's equipment. The flashlight key uses it too." },
+#ifndef HALO_CONSOLE_NO_CONTROLS
+	/* ---- each game's own keys for [controls]' actions: empty (the default)
+	follows [controls], "None" is no key in that game (config_game_binding) */
+#define CONTROLS_GAME_KEY(name, variable) \
+	{ "controls_halo2." name, _config_string, "\"\"", "HALO_H2_KEY_" variable, _environment_value, \
+		_platform_desktop | _platform_unlisted, \
+		"Halo 2's own keys for this control. Empty uses [controls]'. \"None\" is no key." }, \
+	{ "controls_halo3." name, _config_string, "\"\"", "HALO_H3_KEY_" variable, _environment_value, \
+		_platform_desktop | _platform_unlisted, \
+		"Halo 3's own keys for this control. Empty uses [controls]'. \"None\" is no key." },
+	CONTROLS_GAME_KEY("move_forward", "MOVE_FORWARD")
+	CONTROLS_GAME_KEY("move_backward", "MOVE_BACKWARD")
+	CONTROLS_GAME_KEY("strafe_left", "STRAFE_LEFT")
+	CONTROLS_GAME_KEY("strafe_right", "STRAFE_RIGHT")
+	CONTROLS_GAME_KEY("jump", "JUMP")
+	CONTROLS_GAME_KEY("crouch", "CROUCH")
+	CONTROLS_GAME_KEY("fire", "FIRE")
+	CONTROLS_GAME_KEY("throw_grenade", "THROW_GRENADE")
+	CONTROLS_GAME_KEY("melee", "MELEE")
+	CONTROLS_GAME_KEY("reload", "RELOAD")
+	CONTROLS_GAME_KEY("zoom", "ZOOM")
+	CONTROLS_GAME_KEY("switch_weapon", "SWITCH_WEAPON")
+	CONTROLS_GAME_KEY("switch_grenade", "SWITCH_GRENADE")
+	CONTROLS_GAME_KEY("action", "ACTION")
+	CONTROLS_GAME_KEY("flashlight", "FLASHLIGHT")
+	CONTROLS_GAME_KEY("scoreboard", "SCOREBOARD")
+	CONTROLS_GAME_KEY("pause", "PAUSE")
+	CONTROLS_GAME_KEY("chat_all", "CHAT_ALL")
+	CONTROLS_GAME_KEY("chat_team", "CHAT_TEAM")
+	CONTROLS_GAME_KEY("chat_log", "CHAT_LOG")
+	CONTROLS_GAME_KEY("push_to_talk", "PUSH_TO_TALK")
+	CONTROLS_GAME_KEY("voice_channel", "VOICE_CHANNEL")
+	CONTROLS_GAME_KEY("vehicle_secondary_fire", "VEHICLE_SECONDARY_FIRE")
+	CONTROLS_GAME_KEY("walk", "WALK")
+#undef CONTROLS_GAME_KEY
+#endif
 #endif
 	{ "controls.inspect", _config_string, "\"I\"", "HALO_KEY_INSPECT", _environment_value, _platform_all,
 		"Inspect a held weapon with its first-person pose animation when available.\n"
@@ -2280,6 +2347,135 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"it true. FRIENDLY FIRE in that game's pause menu writes its choice\n"
 		"here. A player away from the controls for over 70 seconds is hurt by\n"
 		"every player, whatever either chose." },
+#if defined(HALO_HALO2)
+	/* (Halo 2 mode's Subtitles: h2_menu.c's screen writes it, h2_script_text.c
+	shows a cutscene's lines only when it is "on") */
+	{ "game.h2_subtitles", _config_string, "\"auto\"", "HALO_H2_SUBTITLES", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: the Subtitles choice in Halo 2's settings, \"auto\"\n"
+		"(the default, Automatic), \"on\" or \"off\". Cutscene lines show only\n"
+		"when it is \"on\"." },
+	/* (Halo 2 mode's chosen skulls: h2_skulls.c's chosen_mask reads it once,
+	h2_skull_choose writes it as the Campaign screen's EXTRAS change) */
+	{ "game.h2_skulls", _config_integer, "0", "HALO_H2_SKULLS", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: the skulls chosen in the Campaign screen's EXTRAS, a\n"
+		"mask: 1 Envy, 2 Grunt Birthday Party, 4 Assassins, 8 Thunderstorm, 16\n"
+		"Famine, 32 IWHBYD, 64 Blind, 128 Ghost, 256 Black Eye, 512 Catch, 1024\n"
+		"Sputnik, 2048 Iron, 4096 Mythic, 8192 Anger, 16384 Whuppopotamus. 0,\n"
+		"the default, is none. Campaign levels only." },
+	/* (h2_level.c's h2_level_blue_windshield) */
+	{ "game.h2_blue_windshield", _config_boolean, "false", "HALO_H2_BLUE_WINDSHIELD", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: true draws a vehicle's glass as earlier versions did,\n"
+		"a blue sheet with the reflection added, in place of Halo 2's tinted\n"
+		"glass. From the next level." },
+#endif
+#ifdef HALO_HALO2
+	/* (Halo 3 mode only: port/linux/game/halo3/h3_host_migration.c) */
+	{ "network.host_migration", _config_boolean, "true", "HALO_NET_HOST_MIGRATION", _environment_value,
+		_platform_all,
+		"Halo 3 games a player hosts: when the host leaves or is lost, another\n"
+		"player's machine takes the game over and it goes on. A host with it\n"
+		"on tells its players each other's addresses; a player with it on can\n"
+		"become the host. The host's bots, the lobby and the scores move too.\n"
+		"LAN games only for now. On by default; off ends the game when the\n"
+		"host leaves." },
+#endif
+#ifdef HALO_HALO2
+	/* (Halo 2 mode's multiplayer numbers: port/linux/game/halo2/h2_xbox_tags.c) */
+	{ "halo2.gameplay", _config_string, "\"xbox\"", "HALO_H2_GAMEPLAY", _environment_value,
+		_platform_desktop | _platform_server | _platform_when_used,
+		"Halo 2 mode only: the multiplayer numbers (weapon spread, grenades,\n"
+		"melee and bullet damage, Beaver Creek's teleporter exits). \"xbox\" (the\n"
+		"default): the Xbox's last title update's, on Xbox and MCC maps alike;\n"
+		"MCC's maps have them already. \"disc\": the Xbox disc's, before any\n"
+		"update. From the next map. Set it as the host has it." },
+	/* (the one Play row of each game: which set of its files it plays,
+	halo2_files.c's halo2_files_row_set; h3_menu_basic.c reads Halo 3's) */
+	{ "halo2.menus", _config_string, "\"xbox\"", "HALO_H2_MENUS", _environment_value,
+		_platform_desktop | _platform_when_used,
+		"Halo 2's files and menus, where both sets are here: \"xbox\" (the\n"
+		"default) plays your Xbox files, \"mcc\" plays MCC's. With one set here,\n"
+		"that one plays. HALO 2 MENUS in Settings. At the next start." },
+	{ "halo3.menus", _config_string, "\"xbox360\"", "HALO_H3_MENUS", _environment_value,
+		_platform_desktop | _platform_when_used,
+		"Halo 3's files and menus, where both sets are here: \"xbox360\" (the\n"
+		"default) plays your Xbox 360 files, \"mcc\" plays MCC's. With one set\n"
+		"here, that one plays. HALO 3 MENUS in Settings. At the next start." },
+	/* (halo3/h3_front_screens.inc and h3_front_scene.inc) */
+	{ "halo3.front_end", _config_string, "\"auto\"", "HALO_H3_FRONT_END", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 3's menus: \"auto\" (the default) Halo 3's own where your files\n"
+		"have mainmenu.map (the Xbox 360's), else Chupathingy's own; \"chupathingy\"\n"
+		"Chupathingy's own with any files; \"basic\" the earlier plain menus.\n"
+		"MENU STYLE in Halo 3's Settings. At the next start." },
+	{ "halo3.menu_background", _config_string, "\"level\"", "HALO_H3_MENU_BACKGROUND", _environment_value,
+		_platform_all | _platform_when_used,
+		"Behind Chupathingy's own Halo 3 menus: \"level\" (the default) a live\n"
+		"multiplayer level of your files, the camera turning slowly over it,\n"
+		"and its views after a game, so the menus are back at once; \"live\" the\n"
+		"level every time (made again at each return); \"still\" the level held\n"
+		"still; \"plain\" none. At the next return to the menus." },
+	{ "halo3.menu_background_map", _config_string, "\"\"", "HALO_H3_MENU_BACKGROUND_MAP", _environment_value,
+		_platform_all | _platform_when_used,
+		"The multiplayer level behind Chupathingy's own Halo 3 menus, by its map's\n"
+		"file name (\"riverworld\", \"guardian\"...). Empty (the default): the\n"
+		"open-air level last played, else the first of them in your files." },
+	/* (halo3/h3_film.c) */
+	{ "halo3.films_record", _config_boolean, "true", "HALO_H3_FILMS_RECORD", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 3 and ODST: each game this machine runs (one it hosts, or a\n"
+		"local one) recorded as a film, as Halo 3 did: the save folder's\n"
+		"halo3/films/recent, the 25 newest kept. Never in a determinism check." },
+	{ "halo3.film_play", _config_string, "\"\"", "HALO_H3_FILM_PLAY", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 3 and ODST: a film to play back (its path): the game it\n"
+		"recorded hosted again with its players, each tick the film's\n"
+		"actions, its checks compared. For tests; Theater is to come." },
+	{ "halo3.film_verify", _config_boolean, "false", "HALO_H3_FILM_VERIFY", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 3 and ODST: with halo3.film_play, quits at the film's end: 0\n"
+		"when the game stayed in sync with it, 3 when it did not." },
+#endif
+#if defined(HALO_HALO2)
+	/* (h2_materials_render.c's h2_materials_tier, read again as the settings
+	change) */
+	{ "halo2.materials", _config_string, "\"full\"", "HALO_H2_MATERIALS", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: how a Halo 2 level's materials are drawn: \"full\" (the\n"
+		"default, as Halo 2 draws them) or \"cheap\". Changes at once." },
+	/* (h2_shadows.c's h2_shadows_tier; empty is each build's own) */
+	{ "halo2.shadows", _config_string, "\"\"", "HALO_H2_SHADOWS", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: objects' shadows on a Halo 2 level: \"full\" (as Halo 2\n"
+		"draws them: four a view, fading with distance; display.lighting \"max\"\n"
+		"casts them from the level's sun), \"cheap\" (every one, as the Xbox\n"
+		"draws Halo's), \"stencil\" (full's, drawn as hard stencil shadow\n"
+		"volumes: STENCIL SHADOWS in Settings; computers, not on the OpenGL\n"
+		"renderer) or \"off\". Empty, the default, is \"full\" on computers\n"
+		"and \"off\" on Android and the Vita. Changes at once." },
+	/* (ragdolls_props.c's props_tier) */
+	{ "halo2.physics", _config_string, "\"\"", "HALO_H2_PHYSICS", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: whether a Halo 2 level's crates and other loose\n"
+		"objects move: \"full\", \"reduced\" (fewer at once) or \"off\" (each stays\n"
+		"where the level puts it). Empty, the default, is \"full\" (\"reduced\"\n"
+		"on the Vita). Changes at once." },
+	/* (h2_jolt_hull.c's h2_jolt_hull_setting, read as each map starts) */
+	{ "halo2.physics_engine", _config_string, "\"classic\"", "HALO_H2_PHYSICS_ENGINE", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only, a test: \"rukus\" puts the Warthogs' and the\n"
+		"Scorpion's hulls on Rukus, our physics module, under Halo 2's own\n"
+		"handling. \"classic\", the default, plays them as before. In a game\n"
+		"you join, the host's choice is used. From the next map." },
+	/* (player_models.c's player_models_enabled, read once) */
+	{ "halo2.player_models", _config_boolean, "false", "HALO_PLAYER_MODELS", _environment_value,
+		_platform_all | _platform_when_used,
+		"Halo 2 mode only: true turns on the player models from the maps folder.\n"
+		"false, the default, plays every player as the Spartan. At the next\n"
+		"start." },
+#endif
 	{ "network.hit_line_of_sight", _config_boolean, "true", "HALO_NET_HIT_LINE_OF_SIGHT", _environment_value,
 		_platform_all | _platform_server,
 		"In games you host, refuse a player's hits through walls: the shot (or\n"
@@ -3966,6 +4162,12 @@ static const struct
 		"host." },
 	{ "bots", 0,
 		"Computer players in the local (split screen) games you host." },
+#if defined(HALO_HALO2)
+	{ "halo2", 0,
+		"Halo 2 mode's own." },
+	{ "halo3", 0,
+		"Halo 3 mode's own." },
+#endif
 	{ "network", 0,
 #ifdef HALO_SERVER
 		"Internet play, the Server Browser, the game list and Delta Stats. Most\n"
@@ -4043,7 +4245,7 @@ static int config_setting_written(const struct config_setting *setting)
 	if (!(setting->platforms & _platform_server))
 		return 0;
 #endif
-	return !(setting->platforms & _platform_old) && (setting->platforms & CONFIG_PLATFORM) != 0;
+	return !(setting->platforms & (_platform_old | _platform_when_used | _platform_unlisted)) && (setting->platforms & CONFIG_PLATFORM) != 0;
 }
 
 struct config_value
@@ -6530,6 +6732,19 @@ static const struct
 	{ "launcher.halo2_shadows", { "ark_default", "full", "cheap", "off", NULL }, "\"ark_default\"" },
 	{ "launcher.halo2_materials", { "ark_default", "full", "cheap", NULL }, "\"ark_default\"" },
 #endif
+#ifdef HALO_HALO2
+	{ "halo2.gameplay", { "xbox", "disc", NULL }, "\"xbox\"" },
+	{ "halo2.menus", { "xbox", "mcc", NULL }, "\"xbox\"" },
+	{ "halo3.menus", { "xbox360", "mcc", NULL }, "\"xbox360\"" },
+	{ "halo3.front_end", { "auto", "chupathingy", "basic", NULL }, "\"auto\"" },
+	{ "halo3.menu_background", { "level", "live", "still", "plain", NULL }, "\"level\"" },
+#endif
+#if defined(HALO_HALO2)
+	{ "halo2.materials", { "full", "cheap", NULL }, "\"full\"" },
+	{ "halo2.shadows", { "", "full", "cheap", "stencil", "off", "auto", NULL }, "each build's own" },
+	{ "halo2.physics", { "", "full", "reduced", "off", NULL }, "\"full\"" },
+	{ "halo2.physics_engine", { "classic", "rukus", NULL }, "\"classic\"" },
+#endif
 	{ "launcher.show_at_start", { "when_needed", "always", NULL }, "\"when_needed\"" },
 	{ "launcher.game_list", { "list", "shelf", NULL }, "\"list\"" },
 	{ "launcher.mode_choice", { "ask", "default", NULL }, "\"ask\"" },
@@ -8144,18 +8359,39 @@ const char *config_string(const char *name)
 
 /* ---------- the setup screen's Settings (launcher.c, settings_rows.c) */
 
+#if defined(HALO_HALO2) && !defined(HALO_CONSOLE_NO_CONTROLS)
+/* the setting whose keys are in force for one of [controls]' actions in a
+game (0 Halo, 2 Halo 2, 3 Halo 3): the game's own table's,
+"controls_halo2.jump" for "controls.jump", when it names any; else
+[controls]' own, as in Halo. A setting that is not [controls]' is itself. */
+const char *config_game_binding(int game, const char *setting)
+{
+	char name[64];
+	long index;
+
+	if (!setting || (game != 2 && game != 3) || strncmp(setting, "controls.", 9))
+		return setting;
+	snprintf(name, sizeof(name), "controls_halo%d.%s", game, setting + 9);
+	index = config_setting_index(name);
+	if (index < 0 || !config_string(name)[0])
+		return setting;
+	return config_settings[index].name;
+}
+#endif
+
 const char *config_setting_name(int index)
 {
 	if (index < 0 || (size_t)index >= NUMBER_OF_CONFIG_SETTINGS)
 		return NULL;
-	return config_settings[index].platforms & CONFIG_PLATFORM ? config_settings[index].name : "";
+	return (config_settings[index].platforms & CONFIG_PLATFORM) && !(config_settings[index].platforms & _platform_unlisted) ? config_settings[index].name : "";
 }
 
 int config_setting_kind(const char *name)
 {
 	long index = config_setting_index(name);
 
-	if (index < 0 || !(config_settings[index].platforms & CONFIG_PLATFORM))
+	if (index < 0 || !(config_settings[index].platforms & CONFIG_PLATFORM) ||
+		(config_settings[index].platforms & _platform_unlisted))
 		return -1;
 	switch (config_settings[index].type)
 	{
