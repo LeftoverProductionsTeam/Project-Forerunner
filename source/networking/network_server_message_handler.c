@@ -263,6 +263,7 @@ symbols in this file:
 #include "game/players.h"
 #include "networking/network_connection.h"
 #include "networking/network_game_globals.h"
+#include "opence_wire.h"
 #include "networking/network_game_manager.h"
 #include "mcc_identity.h" /* port: attach MCC content identity to host settings */
 #include "networking/network_game_protocol.h"
@@ -2308,6 +2309,14 @@ boolean network_game_server_handle_datagram(
 							}
 						}
 						break;
+
+					/* port: OpenCE's roster preview of a game under way, a page of
+					its players for a client of theirs that heard it advertised
+					(opence_wire.h); nothing is joined or kept */
+					case OPENCE_WIRE_PREVIEW_REQUEST:
+						opence_wire_preview_answer(server, source_address, message, datagram_size + (short)sizeof(word));
+						break;
+
 
 					case _message_client_ping:
 						if (network_game_should_accept_remote_connections())

@@ -1524,4 +1524,74 @@ boolean server_matchmaking_status_changed(
 	return changed;
 }
 
+#elif defined(HALO_GAME_BROWSER)
+#include "cseries.h"
+#include "server_matchmaking.h"
+
+/* (the game's own dedicated mode, outside the server program: no site, so
+no matchmaking) */
+
+boolean server_matchmaking_active(
+	void)
+{
+	return FALSE;
+}
+
+char const *server_matchmaking_playlists(
+	void)
+{
+	return "";
+}
+
+char const *server_matchmaking_donated_state(
+	void)
+{
+	return "";
+}
+
+void server_matchmaking_update(
+	void)
+{
+}
+
+long server_matchmaking_bots(
+	void)
+{
+	return 0;
+}
+
+boolean server_matchmaking_pregame(
+	struct network_game *game)
+{
+	(void)game;
+	return FALSE;
+}
+
+long server_matchmaking_status_json(
+	char *text,
+	long size)
+{
+	(void)text;
+	(void)size;
+	return 0;
+}
+
+boolean server_matchmaking_status_changed(
+	void)
+{
+	return FALSE;
+}
+
+boolean server_matchmaking_donated(
+	void)
+{
+	return FALSE;
+}
+
+void server_matchmaking_mask_address(
+	char *text)
+{
+	(void)text;
+}
+
 #endif
