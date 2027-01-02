@@ -7129,6 +7129,8 @@ static unsigned long bg_reset_flags(void)
 	return flags;
 }
 
+static void bg_steady_reset(void);
+
 static void bg_window_update(void)
 {
 	int width = 0, height = 0;
@@ -7153,6 +7155,7 @@ static void bg_window_update(void)
 		swap_chain.formatDepthStencil = BGFX_TEXTURE_FORMAT_COUNT;
 		swap_chain.depth = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
 		bgfx_reset((uint32_t)flags, &swap_chain);
+		bg_steady_reset();
 	}
 }
 
@@ -7664,7 +7667,10 @@ good (platform_offer_opengl): display.renderer changes only on a yes, and a
 no asks again the next time Vulkan does not get going.
 HALO_BGFX_START_NOTE=off leaves the note out (a test of the renderer that
 quits early). */
+#include <limits.h>
 #define BG_START_FRAMES 60
+#define BG_START_SECONDS 5.0
+static BOOL bg_start_noted;
 
 const char *platform_save_root(void);
 void platform_offer_opengl(void);
@@ -7706,25 +7712,73 @@ static void bg_start_note(void)
 	{
 		fputs("bgfx's Vulkan renderer is starting; the game's first frames remove this file.\n"
 			"Found at a start, it means the last start closed before them, and that start draws with OpenGL.\n", file);
-		fclose(file);
+		bg_start_noted = fclose(file) == 0;
 	}
 }
 
-/* a frame of the game's went out to the window: the note goes at the
-BG_START_FRAMES'th after the first map loaded */
+/* a steady stretch: frames in a row since a swap chain was last made, and
+when the stretch began. Steady takes BG_START_FRAMES of them over at least
+BG_START_SECONDS, so that a loop coming back every second or two never
+counts as steady (bg_steady). Two stretches: the game since
+its first map loaded, and the setup
+screen's while its window is shown (xgpu_bgfx_launcher_frame) */
+struct bg_steady_stretch
+{
+	unsigned long frames;
+	double since;
+};
+
+static struct bg_steady_stretch bg_steady_map, bg_steady_setup;
+
+static double bg_seconds_now(void)
+{
+	return (double)SDL_GetTicks() / 1000.0;
+}
+
+static void bg_steady_frame(struct bg_steady_stretch *stretch)
+{
+	if (!stretch->frames)
+		stretch->since = bg_seconds_now();
+	if (stretch->frames < ULONG_MAX)
+		stretch->frames++;
+}
+
+static BOOL bg_steady(const struct bg_steady_stretch *stretch)
+{
+	return stretch->frames >= BG_START_FRAMES && bg_seconds_now() - stretch->since >= BG_START_SECONDS;
+}
+
+static void bg_steady_reset(void)
+{
+	bg_steady_map.frames = bg_steady_setup.frames = 0;
+}
+
+void xgpu_bgfx_start_note_clear(void)
+{
+	char path[1024];
+
+	if (!bg_start_noted || !bg_start_note_wanted())
+		return;
+	bg_start_note_path(path, sizeof(path));
+	if (remove(path) == 0)
+		bg_start_noted = FALSE;
+}
+
 static void bg_frame_out(void)
 {
-	static unsigned long frames;
-
-	if (!bg_vulkan || !bg_map_seen || frames > BG_START_FRAMES)
+	if (!bg_start_noted || !bg_map_seen)
 		return;
-	if (++frames == BG_START_FRAMES)
-	{
-		char path[1024];
+	bg_steady_frame(&bg_steady_map);
+	if (bg_steady(&bg_steady_map))
+		xgpu_bgfx_start_note_clear();
+}
 
-		bg_start_note_path(path, sizeof(path));
-		remove(path);
-	}
+/* ChupathingyCE #2323: closing an unused or blank setup window is
+   insufficient evidence of a successful Vulkan start. */
+void xgpu_bgfx_setup_closing(int used)
+{
+	if (used && bg_steady(&bg_steady_setup))
+		xgpu_bgfx_start_note_clear();
 }
 
 /* the setup launcher's frame (launcher.c), before the game draws: bgfx
@@ -7737,6 +7791,12 @@ BOOL xgpu_bgfx_launcher_frame(unsigned int color, int x, int y, int width, int h
 	if (!bg.ready && !bg_initialize())
 		return FALSE;
 	bg_window_update();
+	/* (counted while the window is shown: frames a hidden, minimized or
+	covered window takes were never seen) */
+	if (SDL_GetWindowFlags(bg.window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED))
+		bg_steady_setup.frames = 0;
+	else
+		bg_steady_frame(&bg_steady_setup);
 	bgfx_set_view_frame_buffer(0, (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE);
 	bgfx_set_view_rect(0, 0, 0, (uint16_t)bg.window_width, (uint16_t)bg.window_height, 0.0f, 1.0f);
 	bgfx_set_view_clear(0, BGFX_CLEAR_COLOR, color, 1.0f, 0);

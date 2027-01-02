@@ -67,6 +67,8 @@ BGFX_PATCHES = [Path("tools/bgfx-patches") / name for name in (
     "0019-vulkan-batch-small-texture-memory.patch",
     "0020-vulkan-use-compatible-texture-page-tails.patch",
     "0021-vulkan-reclaim-retired-allocations.patch",
+    # ChupathingyCE 0007 adapted to 4608478 (IMMEDIATE index 3, MAILBOX index 2).
+    "0007-vulkan-present-modes-chosen.patch",
 )]
 # its limits for the game: visibility tests (lens flares, The Library's
 # lights). Views are fixed at 4096 in bgfx now, and Metal's uniform space
