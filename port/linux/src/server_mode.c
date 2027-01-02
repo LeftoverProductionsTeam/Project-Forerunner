@@ -42,6 +42,9 @@ without a display to wait for, and its exits.
 #if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #define SPARK_PAIR_CHECK
 #include "ark_component.h"
+#ifdef HALO_HALO2
+#include "halo2_files.h"
+#endif
 #include "steam_workshop.h"
 #include "mcc_manifest.h"
 extern int ui_map_list_validate_spark_pair(char const *path);
@@ -1597,6 +1600,13 @@ static void answer_command_line(void)
 				fprintf(stderr, "Halo Reach content detection only. No playable runtime is available.\n");
 				exit(SERVER_EXIT_CONFIGURATION);
 			}
+#ifdef HALO_HALO2
+			/* The native title selector validates the requested file set.
+			 * Leave external-only modes to the component check below. */
+			if (halo2_files_pick(id, NULL) || !_stricmp(id, HALO3ODST_FILES_MODE_ID) ||
+				!_stricmp(id, HALO3ODST_FILES_FOLDER))
+				continue;
+#endif
 			for (int game = 0; game < ARK_GAME_COUNT; ++game)
 			{
 				if (!_stricmp(id, "ark") || !_stricmp(id, ark_games[game].mode) ||
