@@ -807,7 +807,7 @@ static boolean h3hm_send_rejoin(long machine_index)
 	union
 	{
 		struct distributed_message_header header;
-		unsigned char bytes[H3HM_REJOIN_SIZE];
+		unsigned char bytes[H3HM_REJOIN_SIZE + sizeof(struct distributed_message_header) - 8];
 	} message;
 
 	memset(&message, 0, sizeof(message));
@@ -821,6 +821,19 @@ static boolean h3hm_send_rejoin(long machine_index)
 	/* (where this machine's client is - the lobby, the game, the scores -: a host whose game has moved on tells it) */
 	message.bytes[14] = (unsigned char)h3hm_phase();
 	memcpy(&message.bytes[16], h3hm.key, sizeof(h3hm.key));
+	/* The upstream rejoin is always 24 bytes, even before an epoch has
+	   been established. The legacy connection writer strips the epoch
+	   slot, so reserve that slot only when the writer will remove it. */
+	{
+		boolean network_distributed_host_epochs(void);
+		if (!network_distributed_host_epochs())
+		{
+			memmove(message.bytes + sizeof(message.header), message.bytes + 8, H3HM_REJOIN_SIZE - 8);
+			message.header.checkpoint_epoch = 0;
+			build_message_header(&message.header.header, sizeof(message.bytes), 2, 0);
+			return network_distributed_client_send_reliably(&message, sizeof(message.bytes));
+		}
+	}
 	return network_distributed_client_send_reliably(&message, H3HM_REJOIN_SIZE);
 }
 
@@ -1113,6 +1126,7 @@ boolean h3_host_migration_rejoin_message(struct network_game_server_client_machi
 	}
 	machine_index = bytes[13];
 	if (!h3hm_on() || h3hm.state != _h3hm_gathering || bytes[12] != H3HM_VERSION || !h3hm.key_known ||
+		bytes[3] != 0 || bytes[14] < H3HM_PHASE_LOBBY || bytes[14] > H3HM_PHASE_SCORES || bytes[15] != 0 ||
 		memcmp(&bytes[16], h3hm.key, sizeof(h3hm.key)) || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES ||
 		!h3hm.expected[machine_index] || !network_game_server_port_adopt_connection(machine, machine_index, bytes[14]))
 	{

@@ -476,6 +476,10 @@ static boolean network_game_client_handle_message_server_begin_game(
 	word *message,
 	short message_size,
 	struct transport_address *source_address);
+#ifdef HALO_HALO2
+boolean h3_host_migration_host_leaving(void);
+#endif
+
 static boolean network_game_client_handle_message_server_graceful_game_exit_pregame(
 	struct network_game_client *client,
 	word *message,
@@ -1673,7 +1677,10 @@ static boolean network_game_client_handle_message_server_graceful_game_exit_preg
 				&packet_version,
 				_network_game_packet_class_pregame))
 			{
-				network_game_client_game_shutdown(client);
+#ifdef HALO_HALO2
+				if (!h3_host_migration_host_leaving())
+#endif
+					network_game_client_game_shutdown(client);
 			}
 			else
 			{
@@ -2070,8 +2077,11 @@ static boolean network_game_client_handle_message_server_graceful_game_exit_post
 				network_event("failed to decode a message_server_graceful_game_exit_postgame packet (not critical)");
 			}
 
-			network_game_client_game_shutdown(client);
-			/* The client already recorded the host shutdown. Do not replace it with an internal network error. */
+#ifdef HALO_HALO2
+			if (!h3_host_migration_host_leaving())
+#endif
+				network_game_client_game_shutdown(client);
+			/* The exit was handled, including a pending Halo 3 handoff. */
 			result = TRUE;
 		}
 		else

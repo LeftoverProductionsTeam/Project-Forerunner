@@ -11251,3 +11251,68 @@ long network_wire_self_test(
 }
 #endif
 #endif
+
+#ifdef HALO_HALO2
+/* ---------- a game taken over from its host (Halo 3 mode's host migration,
+halo3/h3_host_migration.c; no other game calls these) */
+
+/* (the host) a client machine's round trip in milliseconds; NONE: not measured */
+long network_distributed_machine_round_trip(
+	long machine_index)
+{
+	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES ||
+		!distributed_round_trips[machine_index].valid)
+	{
+		return NONE;
+	}
+	return (long)(distributed_round_trips[machine_index].average * 1000.0f / TICKS_PER_SECOND + 0.5f);
+}
+
+/* (the host) whether the machine has said it is ready (it has asked for the
+host's objects, at this map) */
+boolean network_distributed_machine_is_ready(
+	long machine_index)
+{
+	return machine_index >= 0 && machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES &&
+		distributed_machine_ready[machine_index];
+}
+
+/* this machine, a client of the game until now, is its host from now on
+(game_connection() is the server's already): the host's tables as a new
+game starts them - nothing told to any machine, every machine new at its
+index, so each gets the whole game at its ready - and the checkpoint epoch
+after the old host's, which the old host's messages still on their way do
+not carry */
+void network_distributed_take_over(
+	void)
+{
+	unsigned int epoch = network_distributed_epoch();
+	unsigned long checkpoint = distributed_checkpoint_epoch;
+
+	if (game_connection() != _game_connection_network_server)
+		return;
+	/* (what was queued for the old host goes nowhere) */
+	/* Forerunner's new-game path already resets readiness, player slots and
+	   object ownership. Advance both layouts from the departing host. */
+	distributed_host_epoch = checkpoint;
+	network_distributed_new_game();
+	error(_error_log, "network: this machine took the game over as its host: checkpoint epoch %lu (was %lu)",
+		(unsigned long)network_distributed_epoch(), (unsigned long)epoch);
+}
+
+/* (a client) its connection is to another host of the same game: nothing
+of the old host's is waited for, and what is replicated is asked for again
+(the new host's boundary, of a newer epoch, follows its ready) */
+void network_distributed_host_changed(
+	void)
+{
+	if (game_connection() != _game_connection_network_client)
+		return;
+	distributed_checkpoint_reset(FALSE);
+	network_objects_checkpoint_reset(FALSE);
+	distributed_identity_sent = FALSE;
+	distributed_build_sent = FALSE;
+	distributed_host_time = NONE;
+	distributed_checkpoint_synchronized = distributed_legacy_host();
+}
+#endif
