@@ -578,6 +578,9 @@ static const struct config_setting config_settings[] =
 /* (ChupathingyCE's particle and light limits, among the display settings;
 0.8.0h's own merge had put the light limits inside debug.gpu_fault_test's
 entry, which ChupathingyCE fixed in e3bd5a15) */
+	{ "display.duct_tape_logo", _config_boolean, "false", "HALO_DUCT_TAPE_LOGO", _environment_value, _platform_all,
+		"Tape over the main menu's logo, in the Chupathingy menus. A certain\n"
+		"code on the main menu changes it." },
 #ifdef HALO_BROWSER
 	/* (the browser build's online play, the page's rooms and the native
 	gateway, is wired into the PC screens: Create Game and the Server Browser) */

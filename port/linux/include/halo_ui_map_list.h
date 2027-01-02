@@ -175,6 +175,12 @@ short ui_map_list_text_index(short text);
 short ui_map_list_picture_index(long row);
 /* the bitmap of a frame of this list's, or NULL for ui.map's */
 struct bitmap_data *ui_map_list_picture(short frame_index, boolean *fitted);
+/* Halo PC's picture of a row of its profile settings (frame of its ui.map's
+...\player_profile_edit\profile_options: 4 the speakers, 5 the monitor, 6
+the tower with network callouts, 8 the tower with an arrow), read from the
+player's Custom Edition ui.map and bitmaps.map, as a frame for
+ui_map_list_picture: NONE without them */
+short ui_map_list_profile_picture_index(short frame);
 /* The actual sidecar only, without another family's stock fallback.
  * The map list owns the bitmap. A browser never refreshes the full list. */
 struct bitmap_data *ui_map_list_local_picture(char const *map_name);

@@ -3797,6 +3797,212 @@ which CONTROLS' row shows for the edited profile */
 #define CHUPATHINGY_FIRST_LAYOUT_FRAME (CHUPATHINGY_SETUP_FRAME + 2)
 #define CHUPATHINGY_ABOUT_LENGTH 512
 
+/* Halo PC's pictures for its rows (profile_pc_picture): VIDEO's monitor,
+AUDIO's speakers, and NETWORK's tower in place of the Xbox's System Link */
+static short const chupathingy_pc_frames[] = { NONE, NONE, NONE, 5, 4, 6 };
+/* The Chupathingy menus' SETTINGS (chupathingy/settings.xml, the list with
+a save_item) without ADVANCED SETUP: the rows after it are a place
+higher, so their description's words
+and picture are the next ones, the ones they have with it
+(ui_widget_game_data_input_functions.c's
+player_profile_edit_select_menu_update_extended_description) */
+#define CHUPATHINGY_SETUP_PLACE CHUPATHINGY_SETUP_FRAME
+
+short pc_menu_settings_description_index(struct widget_instance *list_widget, short index)
+{
+	extern boolean pc_menu_setup_shown(void);
+	struct widget_instance *child;
+
+	if (index == NONE || index < CHUPATHINGY_SETUP_PLACE || !list_widget || pc_menu_setup_shown())
+		return index;
+	for (child = list_widget->child; child && strcmp(child->name, "save_item"); child = child->next)
+	{
+	}
+	return child ? (short)(index + 1) : index;
+}
+
+/* ---------- the Chupathingy menus' SETTINGS on the overlay (menu_settings.c)
+
+What the widgets above give SETTINGS' picture and its rows, for the screen
+drawn on the overlay: ABOUT's words (its lines broken with "\n", the
+version's line whole: the overlay breaks a line too wide), the picture's
+frame for CONTROLS' row (the edited profile's button settings), and SAVE
+CHANGES. */
+void pc_menu_settings_about_text(char *text, int size)
+{
+	extern char const *build_identity_watermark(void);
+#ifdef HALO_GAME_BROWSER
+	extern char const *build_identity_user_agent(void);
+#endif
+	char version[64], platform[64];
+	char const *watermark, *agent, *open, *close, *notice;
+
+	watermark = build_identity_watermark();
+	notice = strstr(watermark, " - ");
+	snprintf(version, sizeof(version), "%.*s", notice ? (int)(notice - watermark) : (int)strlen(watermark), watermark);
+#ifdef HALO_GAME_BROWSER
+	agent = build_identity_user_agent();
+#else
+	agent = "";
+#endif
+	open = strchr(agent, '(');
+	close = open ? strchr(open, ')') : NULL;
+	if (open && close)
+		snprintf(platform, sizeof(platform), "%.*s", (int)(close - open - 1), open + 1);
+	else
+		snprintf(platform, sizeof(platform), "%d-bit", (int)sizeof(void *) * 8);
+	snprintf(text, (size_t)size,
+		"Forerunner %s\n"
+		"%s\n"
+		"\n"
+		"Based on ChupathingyCE (GPL-3.0).\n"
+		"Not affiliated with Microsoft or Bungie.",
+		version, platform);
+}
+
+/* the overlay's SETTINGS (menu_settings.c): Halo PC's picture of a row, by
+its frame, as the widgets' picture shows it (profile_pc_picture): a frame
+for ui_map_list_picture, or NONE for the row's own */
+short pc_menu_settings_pc_frame(short frame)
+{
+	if (frame < 0 || frame >= (short)NUMBEROF(chupathingy_pc_frames) || chupathingy_pc_frames[frame] == NONE)
+		return NONE;
+#ifdef HALO_GUIDE
+	return ui_map_list_profile_picture_index(chupathingy_pc_frames[frame]);
+#else
+	return NONE;
+#endif
+}
+
+short pc_menu_settings_gamepad_frame(void)
+{
+	struct player_profile *profile = player_ui_get_edit_player_profile();
+
+	if (profile && profile->controller_settings.button_preset >= _button_preset_bumper_jumper)
+		return PROFILE_GAMEPAD_FRAME;
+	return (short)(CHUPATHINGY_FIRST_LAYOUT_FRAME + (profile ? profile->controller_settings.button_preset :
+		_button_preset_standard));
+}
+
+/* SAVE CHANGES (as "player profile save changes"): 1 saved (the saving
+screen follows), 0 nothing changed (editing ended), -1 it couldn't be saved
+(the error sound played, editing goes on) */
+short pc_menu_settings_save(void)
+{
+	if (player_ui_edit_profile_is_dirty())
+	{
+		if (profile_save_edited())
+			return 1;
+		platform_log("menus: could not save the profile's changes");
+		campaign_fail();
+		return -1;
+	}
+	player_ui_end_editing_profile();
+	return 0;
+}
+
+#if !defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE)
+/* ---------- the Chupathingy main menu's logo, taped over (duct_tape_logo.h):
+the Konami code on the main menu swaps it, display.duct_tape_logo keeps it */
+
+#include "duct_tape_logo.h"
+#define DUCT_TAPE_LOGO_SETTING "display.duct_tape_logo"
+/* (the menus' cursor sound: ui_widget.c's _ui_audio_feedback_cursor) */
+#define SOUND_CURSOR 1
+
+int config_write_boolean(char const *name, int value);
+/* (xinput_sdl.c's: halo_keyboard.h) */
+unsigned long halo_keyboard_menu_letters(void);
+
+static struct konami_code konami_code;
+static struct duct_tape_logo duct_tape_logo;
+static boolean duct_tape_logo_read;
+/* the keyboard's B and A, down last frame */
+static boolean konami_keys_down[2];
+
+static void duct_tape_logo_first_read(void)
+{
+	if (!duct_tape_logo_read)
+	{
+		duct_tape_logo_reset(&duct_tape_logo, config_boolean(DUCT_TAPE_LOGO_SETTING));
+		duct_tape_logo_read = TRUE;
+	}
+}
+
+/* a press in, from a controller or the keyboard: whether the menus should
+not get it */
+static boolean konami_press(int press)
+{
+	boolean swallowed = (boolean)konami_code_swallows(&konami_code, press);
+
+	if (konami_code_feed(&konami_code, press))
+	{
+		int shown;
+
+		duct_tape_logo_first_read();
+		shown = duct_tape_logo_toggle(&duct_tape_logo, system_milliseconds());
+		if (!config_write_boolean(DUCT_TAPE_LOGO_SETTING, shown))
+			platform_log("menus: could not write %s to config.toml", DUCT_TAPE_LOGO_SETTING);
+	}
+	return swallowed;
+}
+
+/* (ui_widget.c: each event on the Chupathingy main menu) a controller's
+button, first pressed (value 1; held, it counts once): whether the menus
+should not get it. The sticks count for nothing either way */
+boolean pc_menu_konami_event(boolean button, short index, short value)
+{
+	int press;
+
+	if (!button || value != 1)
+		return FALSE;
+	switch (index)
+	{
+	case _gamepad_binary_button_dpad_up: press = _konami_up; break;
+	case _gamepad_binary_button_dpad_down: press = _konami_down; break;
+	case _gamepad_binary_button_dpad_left: press = _konami_left; break;
+	case _gamepad_binary_button_dpad_right: press = _konami_right; break;
+	case _gamepad_analog_button_b: press = _konami_b; break;
+	case _gamepad_analog_button_a: press = _konami_a; break;
+	default: press = _konami_other; break;
+	}
+	return konami_press(press);
+}
+
+/* (ui_widget.c: each frame of the Chupathingy main menu) the keyboard's B
+and A keys, as letters (halo_keyboard_menu_letters; Escape and Enter come
+as the controller's B and A, through pc_menu_konami_event) */
+void pc_menu_konami_keys(void)
+{
+	static char const letters[2] = { 'B', 'A' };
+	static int const presses[2] = { _konami_b, _konami_a };
+	unsigned long held = halo_keyboard_menu_letters();
+	int index;
+
+	for (index = 0; index < 2; index++)
+	{
+		boolean down = (held & (1UL << (letters[index] - 'A'))) != 0;
+
+		if (down && !konami_keys_down[index])
+			konami_press(presses[index]);
+		konami_keys_down[index] = down;
+	}
+}
+
+/* the same for the main menu drawn on the overlay (menu_main.c): whether
+the tape shows, and how far the logo drops */
+boolean pc_menu_duct_tape_logo(int *drop)
+{
+	int frame;
+
+	duct_tape_logo_first_read();
+	duct_tape_logo_sync(&duct_tape_logo, config_boolean(DUCT_TAPE_LOGO_SETTING));
+	if (duct_tape_logo_step(&duct_tape_logo, system_milliseconds(), &frame, drop))
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+	return frame == DUCT_TAPE_LOGO_TAPE_FRAME;
+}
+#endif
+
 /* (a line's width in the font the draw mode has) */
 static short chupathingy_about_width(char const *text, long length)
 {
@@ -6023,10 +6229,22 @@ static void text_field_insert(char const *text)
 /* the keys typed since the last frame, and the field shown (a caret
 blinking while it is edited) */
 
+static void text_field_text(char const *text, boolean editing, wchar_t *shown)
+{
+	short index;
+
+	if (editing)
+		text = text_field.text;
+	for (index = 0; text[index] && index < TEXT_FIELD_LENGTH; index++)
+		shown[index] = editing && text_field.masked ? L'*' : (wchar_t)(unsigned char)text[index];
+	if (editing && (system_milliseconds() / 500) % 2)
+		shown[index++] = L'_';
+	shown[index] = 0;
+}
+
 static void text_field_show(struct widget_instance *value, char const *text, boolean editing)
 {
 	wchar_t shown[TEXT_FIELD_LENGTH + 2];
-	short index;
 
 	if (editing)
 	{
@@ -6056,13 +6274,8 @@ static void text_field_show(struct widget_instance *value, char const *text, boo
 				text_field_insert(character);
 			}
 		}
-		text = text_field.text;
 	}
-	for (index = 0; text[index] && index < TEXT_FIELD_LENGTH; index++)
-		shown[index] = editing && text_field.masked ? L'*' : (wchar_t)(unsigned char)text[index];
-	if (editing && (system_milliseconds() / 500) % 2)
-		shown[index++] = L'_';
-	shown[index] = 0;
+	text_field_text(text, editing, shown);
 	text_set(value, shown);
 	/* (what is being typed shown as it is: streamer mode hides nothing of it,
 	text_filter.c) */
@@ -14675,6 +14888,95 @@ static short host_row_of(struct widget_instance *row)
 		NONE;
 }
 
+/* GAME SETUP's and the editor's rows as they are shown, built from the
+rows alone (no widgets): the page, each place's row (NONE: none there) with
+its label, its value and whether left and right change it, a text field's
+text (the game's name, its password, the game type's name), and the help of
+the row chosen (or the message in its place). "port host update" fills the
+list's rows with it. */
+struct host_slot
+{
+	short row;
+	wchar_t label[ROW_TEXT_LENGTH];
+	wchar_t value[ROW_TEXT_LENGTH];
+	boolean arrows;
+	/* a text field: its text (field_text), the value's while it isn't
+	edited */
+	boolean field;
+	char field_text[TEXT_FIELD_LENGTH];
+	/* (its row's widget edits it) */
+	boolean editing;
+};
+
+static struct
+{
+	short page;
+	short slot_count;
+	/* the place chosen (NONE: none) */
+	short focused;
+	struct host_slot slots[HOST_EDIT_ROWS];
+	wchar_t help[ROW_TEXT_LENGTH * 3];
+} host_view;
+
+/* the rows of the page, from the first shown, in slots places; the help of
+the row in focused's */
+static void host_view_build(short page, short slots, short focused)
+{
+	short slot;
+
+	host_view.page = page;
+	host_view.slot_count = (short)MIN(slots, HOST_EDIT_ROWS);
+	host_view.focused = focused;
+	host_view.help[0] = 0;
+	for (slot = 0; slot < host_view.slot_count; slot++)
+	{
+		struct host_slot *view = &host_view.slots[slot];
+		short shown = host_setup.first + slot < host_setup.row_count ? host_setup.rows[host_setup.first + slot] : NONE;
+
+		view->row = shown;
+		view->label[0] = 0;
+		view->value[0] = 0;
+		view->arrows = FALSE;
+		view->field = FALSE;
+		view->field_text[0] = 0;
+		view->editing = FALSE;
+		if (shown == NONE)
+			continue;
+		if (page == _host_page_setup)
+		{
+			ustrncpy(view->label, shown == _host_row_game_type && hosting_cooperative() ?
+				(map_list.continuing ? L"CONTINUE CHECKPOINT:" : L"DIFFICULTY:") : host_row_labels[shown], ROW_TEXT_LENGTH - 1);
+			view->label[ROW_TEXT_LENGTH - 1] = 0;
+			view->arrows = host_setup_value(shown, view->value);
+			if (slot == focused)
+				ustrncpy(host_view.help, host_setup_help(shown), NUMBEROF(host_view.help) - 1);
+		}
+#ifdef HALO_GAME_BROWSER
+		else
+		{
+			wchar_t label[ROW_TEXT_LENGTH];
+
+			ustrncpy(view->label, host_edit_label(shown, label), ROW_TEXT_LENGTH - 1);
+			view->label[ROW_TEXT_LENGTH - 1] = 0;
+			view->arrows = host_edit_value_text(shown, view->value);
+			if (slot == focused)
+				host_edit_help(shown, host_view.help, NUMBEROF(host_view.help));
+		}
+#endif
+		if (!view->arrows && ((page == _host_page_setup && shown == _host_row_name) ||
+#ifdef HALO_GAME_BROWSER
+			(page != _host_page_setup && shown == SERVER_GAMETYPE_NAME) ||
+#endif
+			shown == _host_row_password))
+		{
+			view->field = TRUE;
+			wide_to_text(view->value, view->field_text, sizeof(view->field_text));
+		}
+	}
+	if (host_setup.message[0] && system_milliseconds() - host_setup.message_time < HOST_MESSAGE_DURATION)
+		ustrncpy(host_view.help, host_setup.message, NUMBEROF(host_view.help) - 1);
+	host_view.help[NUMBEROF(host_view.help) - 1] = 0;
+}
 /* "port host update": the rows shown, scrolled to the focus, the help of the
 one with it */
 static void host_update(struct widget_instance *list)
@@ -14684,7 +14986,6 @@ static void host_update(struct widget_instance *list)
 	short page = host_page(list);
 	short slots = page == _host_page_setup ? HOST_SETUP_ROWS : HOST_EDIT_ROWS;
 	short slot, focused = NONE;
-	wchar_t text[ROW_TEXT_LENGTH * 3];
 
 	if (page == _host_page_setup)
 	{
@@ -14729,58 +15030,32 @@ static void host_update(struct widget_instance *list)
 	if (focused != NONE && focused >= host_setup.row_count - host_setup.first)
 		focus_row(list, focused = (short)MAX(0, host_setup.row_count - host_setup.first - 1));
 	host_setup.focused = focused;
-	text[0] = 0;
-	for (row = list->child, slot = 0; row; row = row->next, slot++)
+	/* (the list's row in each place: the model's) */
+	for (row = list->child, slot = 0; row && slot < slots; row = row->next, slot++)
+		;
+	host_view_build(page, slot, focused);
+	for (row = list->child, slot = 0; row && slot < host_view.slot_count; row = row->next, slot++)
 	{
-		short shown = host_setup.first + slot < host_setup.row_count ? host_setup.rows[host_setup.first + slot] : NONE;
-		boolean arrows = FALSE;
-		wchar_t value[ROW_TEXT_LENGTH];
-		wchar_t label[ROW_TEXT_LENGTH];
+		struct host_slot const *view = &host_view.slots[slot];
 
-		row->visible = shown != NONE;
-		if (shown == NONE)
+		row->visible = view->row != NONE;
+		if (view->row == NONE)
 			continue;
-		value[0] = 0;
-		if (page == _host_page_setup)
+		text_set(named(row, "label", 0), view->label);
+		visible_set(named(row, "value", 0), view->arrows);
+		visible_set(named(row, "shown", 0), !view->arrows);
+		if (view->arrows)
+			host_value_set(named(row, "value", 0), view->value);
+		else if (view->field)
 		{
-			text_set(named(row, "label", 0), shown == _host_row_game_type && hosting_cooperative() ?
-				(map_list.continuing ? L"CONTINUE CHECKPOINT:" : L"DIFFICULTY:") : host_row_labels[shown]);
-			arrows = host_setup_value(shown, value);
-			if (row == list->focused_child)
-				ustrncpy(text, host_setup_help(shown), NUMBEROF(text) - 1);
-		}
-#ifdef HALO_GAME_BROWSER
-		else
-		{
-			text_set(named(row, "label", 0), host_edit_label(shown, label));
-			arrows = host_edit_value_text(shown, value);
-			if (row == list->focused_child)
-				host_edit_help(shown, text, NUMBEROF(text));
-		}
-#endif
-		visible_set(named(row, "value", 0), arrows);
-		visible_set(named(row, "shown", 0), !arrows);
-		if (arrows)
-			host_value_set(named(row, "value", 0), value);
-		else if ((page == _host_page_setup && shown == _host_row_name) ||
-#ifdef HALO_GAME_BROWSER
-			(page != _host_page_setup && shown == SERVER_GAMETYPE_NAME) ||
-#endif
-			shown == _host_row_password)
-		{
-			char ascii[TEXT_FIELD_LENGTH];
-
-			wide_to_text(value, ascii, sizeof(ascii));
-			text_field_show(named(row, "shown", 0), ascii, text_field_editing(row));
+			host_view.slots[slot].editing = text_field_editing(row);
+			text_field_show(named(row, "shown", 0), view->field_text, view->editing);
 		}
 		else
-			text_set(named(row, "shown", 0), value);
+			text_set(named(row, "shown", 0), view->value);
 	}
-	if (host_setup.message[0] && system_milliseconds() - host_setup.message_time < HOST_MESSAGE_DURATION)
-		ustrncpy(text, host_setup.message, NUMBEROF(text) - 1);
-	text[NUMBEROF(text) - 1] = 0;
 	if (help)
-		text_set_length(help, text, NUMBEROF(text));
+		text_set_length(help, host_view.help, NUMBEROF(host_view.help));
 }
 
 /* HOST RULES' nested list opened (the focus on its first row) or closed
@@ -14962,6 +15237,68 @@ static boolean host_back(struct widget_instance *widget, boolean *widget_deleted
 	return TRUE;
 }
 
+static boolean host_page_load(short page)
+{
+	char name[64];
+
+	if (text_field_editing(NULL))
+		text_field_end(TRUE);
+	snprintf(name, sizeof(name), "pc\\chupathingy\\host\\%s", host_page_screens[page]);
+	if (!ui_widget_load_by_name_or_tag(name, NONE, NULL, NONE, NONE, NONE, 0))
+		return FALSE;
+	ui_play_audio_feedback_sound(SOUND_FORWARD);
+	return TRUE;
+}
+
+#ifdef HALO_GUIDE
+void pc_menu_host_view(struct menu_host_view *view)
+{
+	short slot;
+
+	memset(view, 0, sizeof(*view));
+	view->page = host_view.page;
+	view->slot_count = (short)MIN(host_view.slot_count, MENU_HOST_SLOTS);
+	view->focused = host_view.focused;
+	view->cooperative = hosting_cooperative();
+	view->rules = host_setup.rules_open;
+	for (slot = 0; slot < view->slot_count; slot++)
+	{
+		struct host_slot const *shown = &host_view.slots[slot];
+		wchar_t text[TEXT_FIELD_LENGTH + 2];
+
+		view->shown[slot] = shown->row != NONE;
+		if (shown->row == NONE)
+			continue;
+		view->arrows[slot] = shown->arrows;
+		wide_to_text(shown->label, view->label[slot], sizeof(view->label[slot]));
+		if (shown->field)
+		{
+			text_field_text(shown->field_text, shown->editing, text);
+			wide_to_text(text, view->value[slot], sizeof(view->value[slot]));
+		}
+		else
+			wide_to_text(shown->value, view->value[slot], sizeof(view->value[slot]));
+	}
+	wide_to_text(host_view.help, view->help, sizeof(view->help));
+}
+
+/* (a click on an editor's tab) */
+boolean pc_menu_host_page_open(short page)
+{
+	long ui_widget_port_active_screen_tag(void);
+	long tag = ui_widget_port_active_screen_tag();
+	char const *name = tag != NONE ? tag_get_name(tag) : NULL;
+	char shown[64];
+
+	if (page < 0 || page >= NUMBER_OF_HOST_PAGES || !name)
+		return FALSE;
+	snprintf(shown, sizeof(shown), "pc\\chupathingy\\host\\%s", host_page_screens[page]);
+	if (!_stricmp(name, shown))
+		return TRUE;
+	return host_page_load(page);
+}
+#endif
+
 /* "port host page previous" and "next" (the editor's bumpers and
 triggers), and "port host page" (a tab's A, which a click on it sends: its
 page): the page opened in the screen's place, with no history of its own,
@@ -14999,14 +15336,8 @@ static boolean host_page_open(struct widget_instance *widget, short direction, b
 		if (page == shown)
 			return TRUE;
 	}
-	if (text_field_editing(NULL))
-		text_field_end(TRUE);
-	snprintf(name, sizeof(name), "pc\\chupathingy\\host\\%s", host_page_screens[page]);
-	/* (as a screen opens with nothing before it: the screen shown is
-	deleted, and the history is left as it is) */
-	if (!ui_widget_load_by_name_or_tag(name, NONE, NULL, NONE, NONE, NONE, 0))
+	if (!host_page_load(page))
 		return FALSE;
-	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	*widget_deleted = TRUE;
 	return TRUE;
 }

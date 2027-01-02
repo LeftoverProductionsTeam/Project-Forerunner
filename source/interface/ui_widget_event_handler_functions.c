@@ -3230,6 +3230,25 @@ static boolean create_and_begin_editing_new_player_profile(
 	return result;
 }
 
+#if defined(HALO_MAP_LIST) && (defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_NETWORK_COOP))
+/* port: the co-op game's Select Map list up (NULL for none), whose view is
+the campaign's levels alone (ui_map_list_coop_only) */
+static struct widget_instance *coop_level_list;
+
+/* a widget deleted (ui_widget_delete): with the co-op list, the list's view
+as every other has it, the maps and the levels after them. Whatever closes
+it (B, the level chosen, the game started or left, a disconnect), the
+lobby and the other menus' map lists count the maps again */
+void ui_widget_port_level_list_deleted(
+	struct widget_instance *widget)
+{
+	if (!widget || widget != coop_level_list)
+		return;
+	coop_level_list = NULL;
+	ui_map_list_coop_only(FALSE);
+}
+#endif
+
 static boolean multiplayer_level_list_initialize(
 	struct widget_instance *widget,
 	struct event_record *event,
@@ -3243,6 +3262,18 @@ static boolean multiplayer_level_list_initialize(
 	short level_count;
 	char **level_names;
 
+#ifdef HALO_GAME_BROWSER
+	/* (ONLINE CO-OP's: a co-op game's, menu_functions.c) */
+	extern boolean ui_widget_port_map_select_over_coop(void);
+	boolean coop = ui_widget_port_map_select_over_coop() && pc_menus_host_cooperative_shown();
+#endif
+
+#ifdef HALO_GAME_BROWSER
+	/* (a co-op game's list has the campaign's levels alone while it's up,
+	#1736; any other the maps and, when hosting, the levels after them) */
+	coop_level_list = coop ? widget : NULL;
+	ui_map_list_coop_only(coop);
+#endif
 #ifndef HALO_XBOX_CONSOLE
 	/* (all the maps, in the list's order: the Xbox menus' search starts
 	empty, ui_widget.c) */
@@ -3775,6 +3806,39 @@ boolean ui_widget_event_handler_function_invoke(
 
 /* port: a function's name, as the tags name it, by its index (NULL past the
 last), for the menus' files (port/linux/game/menu_tags.c) */
+#ifdef HALO_GUIDE
+/* port: a function run by its name (the Xbox's, or the menus' own,
+menu_tags.c's port_function_names) for the first player's screen up, as a
+handler of it would run it: for the Chupathingy menus' screens drawn on the
+overlay (port/linux/game/menu_settings.c), whose rows run what their
+widgets ran. FALSE if there is no such function, no screen, or it failed */
+boolean ui_widget_port_run_function(
+	char const *name)
+{
+	extern char const *pc_menu_function_name(long function_index);
+	extern struct widget_instance *ui_widget_port_top_screen(void);
+	struct widget_instance *widget = ui_widget_port_top_screen();
+	boolean deleted = FALSE;
+	long index;
+
+	if (!widget || !name)
+		return FALSE;
+	while (widget->focused_child)
+		widget = widget->focused_child;
+	for (index = 0; index < NUMBEROF(event_handler_function_list.names); index++)
+	{
+		if (event_handler_function_list.names[index] && !strcmp(event_handler_function_list.names[index], name))
+			return ui_widget_event_handler_function_invoke(widget, NULL, (word)index, &deleted);
+	}
+	for (index = 0; pc_menu_function_name(index); index++)
+	{
+		if (!strcmp(pc_menu_function_name(index), name))
+			return ui_widget_event_handler_function_invoke(widget, NULL, (word)(PC_MENU_FUNCTION_BASE + index), &deleted);
+	}
+	return FALSE;
+}
+#endif
+
 char const *ui_widget_event_handler_function_name(
 	long function_index)
 {

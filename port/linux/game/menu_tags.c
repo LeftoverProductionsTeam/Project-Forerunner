@@ -3084,6 +3084,12 @@ long pc_menus_direct_ip_screen(
 }
 #endif
 
+/* Offer the shared host editor only for menus patched by this build. */
+boolean pc_menus_host_setup(void)
+{
+	return menus_chosen() == _menus_chupathingy;
+}
+
 static void host_setup_patch(void)
 {
 	long select = tag_loaded(UI_WIDGET_DEFINITION_TAG, HOST_GAMETYPE_SELECT);
@@ -3695,11 +3701,17 @@ icons, a PlayStation or Nintendo pad's own), as Online Games draws its
 prompts (ui_overlay.c: the keys xinput_sdl.c presses those buttons with), ending
 where the picture ends, so that the words after it stay clear. */
 
+#include "map_kind.h"
+#include "hud_buttons.h"
+#define MCC_PAUSE_PROMPTS "mcc_pause\\"
 #ifdef HALO_GAME_BROWSER
 /* the button (UI_BUTTON_A...) a prompt's picture is drawn as a key cap
-for, or -1 when it is drawn as it is */
+for, or -1 when it is drawn as it is; size (when not NULL) the cap's size:
+UI_PROMPT_BUTTON_SIZE_SMALL for the smaller pictures (the pause menu's and
+the questions', "a_butn_sm"), UI_PROMPT_BUTTON_SIZE for the rest */
 static int pc_menu_key_cap_button(
-	long bitmap_tag_index)
+	long bitmap_tag_index,
+	float *size)
 {
 	static struct
 	{
@@ -3724,16 +3736,33 @@ static int pc_menu_key_cap_button(
 	used, a pad's too) */
 	boolean modern = menu_tags.loaded && menu_tags.chupathingy;
 
-	if (bitmap_tag_index == NONE || (!halo_keyboard_prompts() && !modern))
+	if (bitmap_tag_index == NONE)
 		return -1;
 	name = tag_get_name(bitmap_tag_index);
 	if (!name)
 		return -1;
-	/* (ui.map's, and the Chupathingy menus' own: chupathingy/prompts.xml) */
-	if (!strncmp(name, "ui\\shell\\bitmaps\\", 17))
+	/* (ui.map's, with the keyboard's prompts or in the Chupathingy menus;
+	and our screens' own, chupathingy/prompts.xml, whichever menus show
+	them: the Xbox's show GAME SETUP's too) */
+	/* (and a Custom Edition or HaloMD map's, the pictures of Halo PC's
+	bitmaps.map, which a player may not have: the device's buttons drawn
+	for them, else none showed with a pad, game issue #4401) */
+	if (!strncmp(name, "ui\\shell\\bitmaps\\", 17) &&
+		(halo_keyboard_prompts() || modern || map_kind_is(MAP_KIND_HALO_PC)))
+	{
 		last = name + 17;
-	else if (modern && !strncmp(name, CHUPATHINGY_PROMPTS, strlen(CHUPATHINGY_PROMPTS)))
+	}
+	else if (menu_tags.loaded && !strncmp(name, CHUPATHINGY_PROMPTS, strlen(CHUPATHINGY_PROMPTS)))
 		last = name + strlen(CHUPATHINGY_PROMPTS);
+	/* (an MCC map's pause menu's, mcc_pause_runtime.c's pictures of ui.map's
+	a_butn_sm and b_butn_sm: as the stock pause menu's, the keys with the
+	keyboard, the device's buttons in the Chupathingy menus, game issue
+	#4430; an MCC map may load none of our menu tags: the menus chosen) */
+	else if (!strncmp(name, MCC_PAUSE_PROMPTS, strlen(MCC_PAUSE_PROMPTS)) &&
+		(halo_keyboard_prompts() || menus_chosen() == _menus_chupathingy))
+	{
+		last = name + strlen(MCC_PAUSE_PROMPTS);
+	}
 	else
 		return -1;
 	for (index = 0; index < (long)(sizeof(buttons) / sizeof(buttons[0])); index++)
@@ -3741,9 +3770,53 @@ static int pc_menu_key_cap_button(
 		size_t length = strlen(buttons[index].name);
 
 		if (!strncmp(last, buttons[index].name, length) && (!last[length] || !strcmp(last + length, "_sm")))
+		{
+			if (size)
+				*size = last[length] ? UI_PROMPT_BUTTON_SIZE_SMALL : UI_PROMPT_BUTTON_SIZE;
 			return buttons[index].button;
+		}
 	}
 	return -1;
+}
+#endif
+
+#ifdef HALO_GAME_BROWSER
+/* SPV3's start screen's prompt, a picture of PRESS ENTER TO START
+(ui\shell\main_menu\startscreenprompt): with a pad, or Android's touch
+controls (drawn as a pad's buttons), PRESS (A) TO START in its place, as
+the device last used names A (game issue #2782). FALSE with the keyboard's
+prompts: the picture as it is. Its widget's bounds reach far past the
+picture: the words are centered where SPV3's picture has them, left of and
+above the bounds' lower right corner */
+static boolean pc_menu_start_prompt(
+	long bitmap_tag_index,
+	short x1,
+	short y1,
+	float alpha)
+{
+	enum
+	{
+		START_PROMPT_CENTER = 153,
+		START_PROMPT_MIDDLE = 19,
+	};
+	char const *name;
+	float const size = 12.0f, text_size = 9.0f;
+	float x, middle = (float)(y1 - START_PROMPT_MIDDLE);
+	unsigned int color;
+
+	if (bitmap_tag_index == NONE || halo_keyboard_prompts())
+		return FALSE;
+	name = tag_get_name(bitmap_tag_index);
+	if (!name || strcmp(name, "ui\\shell\\main_menu\\startscreenprompt"))
+		return FALSE;
+	color = 0xFFFFFF00 | (unsigned int)(alpha < 0.f ? 0.f : alpha > 1.f ? 255.f : alpha * 255.f);
+	x = (float)(x1 - START_PROMPT_CENTER) - (ui_overlay_text_width(UI_FONT_MENU_SMALL, text_size, "PRESS ") +
+		ui_overlay_button_width(UI_BUTTON_A, size) + ui_overlay_text_width(UI_FONT_MENU_SMALL, text_size, " TO START")) *
+		0.5f;
+	x += ui_overlay_text(UI_FONT_MENU_SMALL, text_size, x, middle - text_size * 0.5f, UI_ALIGN_LEFT, color, "PRESS ");
+	x += ui_overlay_button(UI_BUTTON_A, size, x, middle - size * 0.5f, color);
+	ui_overlay_text(UI_FONT_MENU_SMALL, text_size, x, middle - text_size * 0.5f, UI_ALIGN_LEFT, color, " TO START");
+	return TRUE;
 }
 #endif
 
@@ -3757,21 +3830,36 @@ boolean pc_menu_button_key_cap(
 {
 #ifdef HALO_GAME_BROWSER
 	extern boolean moderation_screen_active(void);
-	int button = pc_menu_key_cap_button(bitmap_tag_index);
+	float size = UI_PROMPT_BUTTON_SIZE;
+	int button = pc_menu_key_cap_button(bitmap_tag_index, &size);
 
 	(void)x0;
 	/* (the Moderation screen over the menu: the menu's key caps hidden with
 	it, not drawn over the screen) */
 	if (button >= 0 && moderation_screen_active())
 		return TRUE;
+	if (button < 0 && pc_menu_start_prompt(bitmap_tag_index, x1, y1, alpha))
+		return TRUE;
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: Halo 2's lobby over this engine's - its own
+	button key says the pad's buttons, so this lobby's prompts are drawn
+	over it only as the keyboard's key caps, while a keyboard is in use) */
+	{
+		extern int halo2_mode_menu_lobby_shown(void);
+
+		if (button >= 0 && halo2_mode_menu_lobby_shown() && !ui_overlay_keyboard())
+			return TRUE;
+	}
+#endif
 	if (button >= 0)
 	{
-		float size = (float)(y1 - y0) * 0.62f;
 		float width = ui_overlay_button_width(button, size);
 		unsigned int shade = (unsigned int)(alpha < 0.f ? 0.f : alpha > 1.f ? 255.f : alpha * 255.f);
+		float x = (float)x1 - width, y = (float)y0 + ((float)(y1 - y0) - size) * 0.5f;
 
-		ui_overlay_button(button, size, (float)x1 - width,
-			(float)y0 + ((float)(y1 - y0) - size) * 0.5f, 0xFFFFFF00 | shade);
+		/* (in the player's own view: split screen) */
+		hud_buttons_view_origin(&x, &y);
+		ui_overlay_button(button, size, x, y, 0xFFFFFF00 | shade);
 		return TRUE;
 	}
 #else
@@ -3810,9 +3898,23 @@ boolean pc_menu_keyboard_prompt(
 		return FALSE;
 	if (which == NONE || moderation_screen_active())
 		return TRUE;
-	size = (float)(y1 - y0) * 0.62f;
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: as above) */
+	{
+		extern int halo2_mode_menu_lobby_shown(void);
+
+		if (halo2_mode_menu_lobby_shown() && !ui_overlay_keyboard())
+			return TRUE;
+	}
+#endif
+	size = UI_PROMPT_BUTTON_SIZE;
 	width = ui_overlay_button_width(button, size);
-	ui_overlay_button(button, size, (float)x1 - width, (float)y0 + ((float)(y1 - y0) - size) * 0.5f, 0xFFFFFFFF);
+	{
+		float x = (float)x1 - width, y = (float)y0 + ((float)(y1 - y0) - size) * 0.5f;
+
+		hud_buttons_view_origin(&x, &y);
+		ui_overlay_button(button, size, x, y, 0xFFFFFFFF);
+	}
 	return TRUE;
 #else
 	(void)which;
@@ -3824,11 +3926,29 @@ boolean pc_menu_keyboard_prompt(
 #endif
 }
 
+/* the width pc_menu_keyboard_prompt draws which's prompt at (0 for B, 1
+for A), or 0 where the menus' prompts do not stand for the pictures */
+short pc_menu_keyboard_prompt_width(
+	long which)
+{
+#ifdef HALO_GAME_BROWSER
+	boolean modern = menu_tags.loaded && menu_tags.chupathingy;
+
+	if (!halo_keyboard_prompts() && !modern)
+		return 0;
+	return (short)ceilf(ui_overlay_button_width(which == 0 ? UI_BUTTON_B : UI_BUTTON_A, UI_PROMPT_BUTTON_SIZE));
+#else
+	(void)which;
+	return 0;
+#endif
+}
+
 /* the keyboard's key in a menu text's prompt ("Press [Enter] to Join",
 input_abstraction_port_icon_key's text) drawn as a key cap, as the footers'
 pictures are, at x on the line from y0 (its top) to y1 (its bottom), centered
 on its capital letters: its width, or 0 when it is written as text (no key
-caps here, or a name the menus' font may not have) */
+caps here, or a name the menus' font may not have). An alpha below 0
+draws nothing: the width alone */
 short pc_menu_text_key_cap(
 	wchar_t const *key_text,
 	short x,
@@ -3862,10 +3982,15 @@ short pc_menu_text_key_cap(
 	size = height * 0.9f;
 	width = ui_overlay_key_width(label, size);
 	/* (hidden with the menu under the Moderation screen) */
-	if (moderation_screen_active())
+	if (moderation_screen_active() || alpha < 0.f)
 		return (short)ceilf(width);
 	shade = (unsigned int)(alpha < 0.f ? 0.f : alpha > 1.f ? 255.f : alpha * 255.f);
-	ui_overlay_key(label, size, (float)x, (float)y0 + height * 0.47f - size * 0.5f, 0xFFFFFF00 | shade);
+	{
+		float key_x = (float)x, key_y = (float)y0 + height * 0.47f - size * 0.5f;
+
+		hud_buttons_view_origin(&key_x, &key_y);
+		ui_overlay_key(label, size, key_x, key_y, 0xFFFFFF00 | shade);
+	}
 	return (short)ceilf(width);
 #else
 	(void)key_text;
@@ -3874,6 +3999,22 @@ short pc_menu_text_key_cap(
 	(void)y1;
 	(void)alpha;
 	return 0;
+#endif
+}
+
+/* whether the key cap pc_menu_button_key_cap draws for a prompt's picture
+is the smaller one (the pause menu's and the questions', which sit in a
+panel: ui_widget.c keeps their line inside it) */
+boolean pc_menu_button_key_cap_small(
+	long bitmap_tag_index)
+{
+#ifdef HALO_GAME_BROWSER
+	float size = UI_PROMPT_BUTTON_SIZE;
+
+	return pc_menu_key_cap_button(bitmap_tag_index, &size) >= 0 && size == UI_PROMPT_BUTTON_SIZE_SMALL;
+#else
+	(void)bitmap_tag_index;
+	return FALSE;
 #endif
 }
 
@@ -3888,11 +4029,12 @@ short pc_menu_button_key_cap_left(
 	short y1)
 {
 #ifdef HALO_GAME_BROWSER
-	int button = pc_menu_key_cap_button(bitmap_tag_index);
+	float size = UI_PROMPT_BUTTON_SIZE;
+	int button = pc_menu_key_cap_button(bitmap_tag_index, &size);
 
 	if (button >= 0)
 	{
-		float left = (float)x1 - ui_overlay_button_width(button, (float)(y1 - y0) * 0.62f);
+		float left = (float)x1 - ui_overlay_button_width(button, size);
 
 		return (short)floorf(left);
 	}
