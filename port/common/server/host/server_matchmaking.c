@@ -26,7 +26,8 @@ unsigned long system_milliseconds(void);
 #include <string.h>
 #include <time.h>
 
-#include "server_link.h"
+#include "../../../../server/src/server_link.h"
+#include "mpbots.h"
 #include <stdarg.h>
 int delta_peer_game_machine_match_ticket(int machine_index, unsigned char *ticket, unsigned int *serial);
 int delta_peer_game_machine_verified_account(int machine_index, unsigned char *account);

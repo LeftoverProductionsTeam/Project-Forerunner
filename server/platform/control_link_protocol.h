@@ -241,19 +241,51 @@ const char *control_link_ticket_check_name(int check);
 
 /* matchmaking's admission rules: port/linux/host/server_match_rules.h (plain
 types: the game's units read it too) */
-#include "../src/server_match_rules.h"
+#include "../../port/linux/host/server_match_rules.h"
 
+
+/* ---------- donated servers (docs/delta/control.md, Donated servers)
+
+A server whose host donates it to a network's matchmaking (HALO_DEDICATED_
+DONATE, the network's domain) says so in its status ("donate": the network,
+the donor's handle, the invite staff gave them, and the digests of the maps
+the site asked for); the site answers its state ("pending", "approved",
+"suspended", "rejected", "wrong_network", "invite", "off"), the maps whose
+digests it wants, what its checks found, and, once staff approved the
+server and the donor's handle, the line its players are shown. */
+
+enum
+{
+	/* a network's domain, with its end: a host name, a port after it */
+	CONTROL_LINK_DONATE_DOMAIN_SIZE = 128,
+	/* the donor's handle (24 characters at most), with its end */
+	CONTROL_LINK_DONATE_HANDLE_SIZE = 25,
+	/* an invite ("ABCD-EFGH"), with its end */
+	CONTROL_LINK_DONATE_INVITE_SIZE = 10,
+	CONTROL_LINK_DONATE_STATE_SIZE = 16,
+	/* the line the players are shown, with its end */
+	CONTROL_LINK_DONATE_LINE_SIZE = 128,
+	/* the maps the site wants digests of, at most, and a name's size */
+	CONTROL_LINK_DONATE_WANTED = 64,
+	CONTROL_LINK_DONATE_MAP_SIZE = 64,
+	/* what the site's checks found, at most (a word or two each) */
+	CONTROL_LINK_DONATE_PROBLEMS = 8,
+	CONTROL_LINK_DONATE_PROBLEM_SIZE = 64,
+};
+
+struct control_link_donate
+{
+	char state[CONTROL_LINK_DONATE_STATE_SIZE];
+	/* "" until staff approved the server and its donor's handle */
+	char line[CONTROL_LINK_DONATE_LINE_SIZE];
+	int wanted_count;
+	char wanted[CONTROL_LINK_DONATE_WANTED][CONTROL_LINK_DONATE_MAP_SIZE];
+	int problem_count;
+	char problems[CONTROL_LINK_DONATE_PROBLEMS][CONTROL_LINK_DONATE_PROBLEM_SIZE];
+};
 
 struct control_link_poll
 {
-	/* (matchmaking sites) a reservation, a cancel and a result taken (their
-	match IDs); a reservation that is not right is left out (match_refused:
-	why, for the log), never the whole answer */
-	int has_match;
-	struct control_link_match match;
-	const char *match_refused;
-	char match_cancel[CONTROL_LINK_MATCH_ID_SIZE];
-	char match_done[CONTROL_LINK_MATCH_ID_SIZE];
 	int command_count;
 	struct control_link_command commands[CONTROL_LINK_COMMANDS];
 	int has_roles;

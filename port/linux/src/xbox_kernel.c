@@ -57,6 +57,41 @@ void platform_log_batch_end(void)
 }
 #endif
 
+#ifdef HALO_64BIT
+/* the log's file, opened to add a line; one grown past PLATFORM_LOG_ROLL_SIZE
+rolled to debug.old.txt beside it first (the one before let go). The
+game's own lines roll at 64 MB (errors.c, which counts what it writes); a
+dedicated server whose lines are mostly these grew past that for good, so
+these roll too, by the file's real size, a little later */
+#define PLATFORM_LOG_ROLL_SIZE (96L * 1024 * 1024)
+
+static FILE *platform_log_open(
+	const char *path)
+{
+	FILE *handle = fopen(path, "a");
+	long size;
+	size_t length = strlen(path);
+
+	if (!handle || length < 9 || strcmp(path + length - 9, "debug.txt") || fseek(handle, 0, SEEK_END) ||
+		(size = ftell(handle)) < PLATFORM_LOG_ROLL_SIZE)
+	{
+		return handle;
+	}
+	fclose(handle);
+	{
+		char old_path[1100];
+
+		snprintf(old_path, sizeof(old_path), "%.*sdebug.old.txt", (int)(length - 9), path);
+		remove(old_path);
+		rename(path, old_path);
+	}
+	handle = fopen(path, "a");
+	if (handle)
+		fprintf(handle, PLATFORM_LOG_PREFIX "debug.txt was full: its earlier lines are in debug.old.txt\n");
+	return handle;
+}
+#endif
+
 void platform_log(const char *format, ...)
 {
 	va_list arguments;

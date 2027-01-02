@@ -251,7 +251,9 @@ static int live_clan_act_answer(char *line, int line_size)
 
 static int live_match_state(struct social_match *match, int *serial)
 {
-	return browser_match_get(match, serial);
+	int checking;
+
+	return browser_match_get(match, serial, &checking);
 }
 
 static int live_privacy_set(const char *field, int value)

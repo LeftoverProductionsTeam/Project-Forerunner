@@ -37,6 +37,7 @@ int server_link_linked(void);
 
 /* (the main thread's, now and then) the server's state for the site: a JSON
 object */
+enum { SERVER_LINK_STATUS_SIZE = 24 * 1024 };
 void server_link_set_status(const char *json);
 
 /* the server's badge (docs/server-badges.md): server_badge.cert in the data
@@ -127,7 +128,10 @@ until the server's status shows it */
 int server_link_take_match(struct server_link_match *match, char *cancel, char *done);
 /* the reservation the server took (its ID; "" or NULL: none), whose tickets
 server_link_check_ticket checks */
-void server_link_use_match(const char *id);
+/* Match server/platform/control_link.c. A refused reservation leaves the
+current tickets valid. Capacity includes split-screen seats. */
+int server_link_has_match(void);
+int server_link_use_match(const char *id, int growing, int capacity);
 /* a machine's ticket (SERVER_LINK_TICKET_SIZE bytes) checked against that
 reservation, this server and now (Unix seconds, this server's: checked by
 the site's clock where the reservation said it): 0 and its account (16

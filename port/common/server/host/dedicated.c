@@ -83,6 +83,14 @@ played instead of HALO_DEDICATED's until HALO_DEDICATED is changed.
 #include "dedicated.h"
 #ifdef HALO_SERVER
 #include "server_matchmaking.h"
+#include "combat_log.h"
+#include "server_combat.h"
+#include "server_votes.h"
+#include "network_damage_checks.h"
+#else
+/* Client-hosted games have no dedicated matchmaking allocation. */
+#define server_matchmaking_active() FALSE
+#define server_matchmaking_donated() FALSE
 #endif
 #include "command_line.h"
 #include "server_admin.h"
@@ -327,8 +335,6 @@ static struct
 	was last looked at */
 	boolean none_playable;
 	unsigned long none_playable_time;
-	/* (matchmaking's) the countdown held until the match's players are in */
-	boolean hold_countdown;
 	/* the people and bots in the game, as last logged */
 	long people_said;
 	long bots_said;
@@ -2026,21 +2032,6 @@ static void next_game_now(
 }
 
 #ifdef HALO_SERVER
-boolean dedicated_server_can_play(char const *map, char const *variant, char *reason, long size)
-{
-	struct game_variant resolved;
-	struct game_variant_options options;
-	char path[DEDICATED_MAP_SIZE];
-	if (!map[0] || !variant[0] || strlen(variant) >= DEDICATED_VARIANT_SIZE)
-	{
-		snprintf(reason, (size_t)size, "invalid map or game type");
-		return FALSE;
-	}
-	level_path(map, path);
-	return map_playable_here(path, reason, size) &&
-		server_gametype_resolve(variant, &resolved, &options, reason, size);
-}
-
 /* A pending sv_map is visible in status before the lobby has loaded it. */
 boolean dedicated_server_match_ready(char const *map, char const *variant)
 {
@@ -2217,6 +2208,11 @@ boolean dedicated_server_can_play(
 	char path[DEDICATED_MAP_SIZE];
 	char problem[160];
 
+	if (!map || !map[0] || !variant || !variant[0] || strlen(variant) >= DEDICATED_VARIANT_SIZE)
+	{
+		snprintf(reason, (size_t)reason_size, "invalid map or game type");
+		return FALSE;
+	}
 	level_path(map, path);
 	if (!map_playable_here(path, reason, reason_size))
 		return FALSE;
@@ -2226,12 +2222,6 @@ boolean dedicated_server_can_play(
 		return FALSE;
 	}
 	return TRUE;
-}
-
-void dedicated_server_hold_countdown(
-	boolean hold)
-{
-	dedicated.hold_countdown = hold;
 }
 
 void dedicated_server_set_name(

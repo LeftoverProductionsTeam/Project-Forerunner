@@ -50,6 +50,7 @@ extern int pathtrace_provider_has_tint_binding(void);
 extern int pathtrace_provider_has_layer_gloss_binding(void);
 #endif
 #include "../game/mcc_cache_format.h"
+#include "../game/titles/cache_file_formats.h"
 #if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 extern char const *mcc_skull_name(short skull);
 #endif
@@ -793,7 +794,7 @@ static void print_spark_capabilities(void)
 	server_json_object_end(&json);
 #if HALO_MCC && defined(HALO_64BIT)
 	server_json_object_begin(&json, NULL);
-	server_json_integer(&json, "cache_version", MCC_CACHE_VERSION);
+	server_json_integer(&json, "cache_version", CACHE_FILE_VERSION_MCC_CEA);
 	server_json_integer(&json, "tag_space_bytes", MCC_CACHE_TAG_CAPACITY);
 	server_json_integer(&json, "max_player_starts", MCC_SCENARIO_PLAYER_STARTS_MAXIMUM);
 	server_json_integer(&json, "max_netgame_equipment", MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM);
@@ -854,7 +855,7 @@ static int spark_check_campaign(char const *folder)
 	server_json_begin(&json);
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "mode", "campaign");
-	server_json_integer(&json, "cacheVersion", MCC_CACHE_VERSION);
+	server_json_integer(&json, "cacheVersion", CACHE_FILE_VERSION_MCC_CEA);
 	server_json_integer(&json, "scenarioType", 0);
 	server_json_array_begin(&json, "chapters");
 	for (i = 0; i < manifest.count; ++i)

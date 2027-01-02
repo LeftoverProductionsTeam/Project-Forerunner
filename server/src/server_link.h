@@ -141,6 +141,6 @@ else not 0, and why in words */
 int server_link_check_ticket(const unsigned char *ticket, unsigned int now, unsigned char *account, int *slot,
 	int *team, int *players, int *profile, const char **why);
 
-#include "server_match_rules.h"
+#include "../../port/linux/host/server_match_rules.h"
 
 #endif

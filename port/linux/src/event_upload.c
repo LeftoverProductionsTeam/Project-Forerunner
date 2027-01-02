@@ -312,6 +312,18 @@ int event_upload_enabled(void)
 		upload_allowed();
 }
 
+/* a network.events_ setting: the player's or the operator's own, else the
+network's (its game files' network.json, for this copy's title), else the
+built-in one */
+static long events_setting(const char *setting, const char *name)
+{
+	long long value;
+
+	if (!config_chosen(setting) && delta_config_setting(delta_title_current(), NULL, name, &value) == DELTA_SERVICE_OK)
+		return (long)value;
+	return config_integer(setting);
+}
+
 int event_upload_event_limit(void)
 {
 	long limit = events_setting("network.events_limit", "events_limit");
