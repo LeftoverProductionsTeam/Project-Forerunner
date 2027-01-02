@@ -2286,6 +2286,12 @@ static int state;
 const char *ark_package_problem(const char *base,int companion){
     return (state & (companion ? 2 : 1)) ? NULL : "missing";
 }
+const char *ark_check_nightly(const char *base,int *legacy){
+    *legacy=0;
+    return ark_package_problem(base,0);
+}
+int ark_stable_present(const char *base,int verify){return 0;}
+int ark_h2_steam_scenario_matches(int level){return 0;}
 #define PATH_SIZE 512
 static int SDL_GetPathInfo(const char *path, void *info){
     if(!strcmp(path,"fixture/Ark/" ARK_ODST_EXE))return !!(state & 2);
