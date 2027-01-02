@@ -4003,6 +4003,31 @@ H3_ALIGN struct h3_spartan *h3_spartan_read(struct h3_spartan_skeleton const *sk
 	if (!cache)
 		return NULL;
 	spartan = model_read(cache, h3_cache_find_tag(cache, 'mode', mode_tag), skeleton, look, TRUE, control, why, why_size);
+	/* BirchWoodGod, ChupathingyCE 1d643ed7c2, h3_level.c and
+	 * h3_equipment.c. The native opponent occupies the red score slot.
+	 * Team colours are linear, the original change-colour pass takes roots. */
+	if (spartan)
+	{
+		struct h3_cache_tag globals;
+		long count, teams;
+		unsigned long universal, colours;
+		long tag=h3_cache_find_tag(cache,'mulg',NULL);
+		spartan->team_primary[0]=1;
+		spartan->team_primary[1]=spartan->team_primary[2]=0;
+		if ((!getenv("HALO_H3_TEAM_COLOURS") || atoi(getenv("HALO_H3_TEAM_COLOURS"))) &&
+			tag!=NONE && h3_cache_tag_get(cache,tag,&globals) &&
+			h3_cache_block(cache,globals.address,0xD0,&count,&universal) && count>0 &&
+			h3_cache_block(cache,universal+0x30,0xC,&teams,&colours) && teams>=2)
+		{
+			for (int c=0;c<3;c++)
+			{
+				float v=h3_cache_readf(cache,colours+4*c);
+				spartan->team_primary[c]=sqrtf(v>=0 && v<=1 ? v : .5f);
+			}
+			platform_log("H3 model: map red team %.3f %.3f %.3f",spartan->team_primary[0],
+				spartan->team_primary[1],spartan->team_primary[2]);
+		}
+	}
 	h3_cache_close(cache);
 	return spartan;
 }
@@ -4811,7 +4836,7 @@ int h3_spartan_submit(struct h3_spartan *model, const struct h2_view_sink *sink)
 	unsigned char loaded[H3_SPARTAN_MAXIMUM_BITMAPS]={0};
 	struct h2_view_skin skin={0};
 	struct binding { float xyz[3]; unsigned char nodes[4], weights[4]; };
-	long triangles=0;
+	long triangles=0, masked=0;
 	for (short n=0;n<model->part_count;n++)
 	{
 		const struct h3_spartan_part *part=&model->parts[n];
@@ -4827,6 +4852,49 @@ int h3_spartan_submit(struct h3_spartan *model, const struct h2_view_sink *sink)
 		long id=0x10000L+slot;
 		if (!loaded[slot] && !sink->texture(id,map->width,map->height,map->pixels)) return 0;
 		loaded[slot]=1;
+		const struct h3_spartan_material *m=&model->materials[part->material];
+		struct h2_view_material material={0};
+		material.base_scale[0]=material.base_scale[1]=1;
+		material.detail_tag=material.secondary_tag=NONE;
+		memcpy(material.detail_scale,m->detail_scale,sizeof(material.detail_scale));
+		if (m->detail_bitmap>=0 && m->detail_bitmap<model->bitmap_count)
+		{
+			short detail=m->detail_bitmap;
+			const struct h3_spartan_bitmap *dt=&model->bitmaps[detail];
+			if (dt->pixels && dt->format==H3_SPARTAN_FORMAT_A8R8G8B8 && !dt->mipmaps &&
+				dt->size==4UL*dt->width*dt->height)
+			{
+				material.detail_tag=0x10000L+detail;
+				if (!loaded[detail] && !sink->texture(material.detail_tag,dt->width,dt->height,dt->pixels)) return 0;
+				loaded[detail]=1;
+			}
+		}
+		if (m->change_colour && m->multipurpose_bitmap>=0 && m->multipurpose_bitmap<model->bitmap_count)
+		{
+			short mp=m->multipurpose_bitmap;
+			const struct h3_spartan_bitmap *mask=&model->bitmaps[mp];
+			unsigned side=mask->width;
+			if (!mask->pixels || mask->format!=H3_SPARTAN_FORMAT_A8R8G8B8 || side!=mask->height ||
+				side<4 || side>4096 || (side&(side-1)) || mask->size<side*side*4) return 0;
+			material.secondary_tag=0x10000L+mp;
+			if (!loaded[mp])
+			{
+				/* Invert argb_bitmap_make's swizzle. The original reader has
+				 * already applied the 360 mask curve to both colour channels. */
+				unsigned char *linear=malloc(side*side*4);
+				if (!linear) return 0;
+				for (unsigned y=0;y<side;y++)
+					for (unsigned x=0;x<side;x++)
+						memcpy(linear+4*(y*side+x),mask->pixels+4*morton(x,y),4);
+				int uploaded=sink->texture(material.secondary_tag,side,side,linear);
+				free(linear);
+				if (!uploaded) return 0;
+				loaded[mp]=1;
+			}
+			material.masked=1;
+			memcpy(material.primary,model->team_primary,sizeof(material.primary));
+			masked+=part->triangle_count;
+		}
 		for (long j=0;j<3*part->triangle_count;j++)
 			if (part->triangles[j]>=part->vertex_count) return 0;
 		struct binding *vertices=calloc(part->vertex_count,sizeof(*vertices));
@@ -4843,12 +4911,12 @@ int h3_spartan_submit(struct h3_spartan *model, const struct h2_view_sink *sink)
 			b->weights[1]=255-b->weights[0];
 		}
 		int ok=sink->triangles(id,part->triangle_count,(const unsigned char *)part->triangles,
-			(const unsigned char *)vertices,(const unsigned char *)uv,NULL,-1,NULL,sizeof(*vertices),NULL,&skin);
+			(const unsigned char *)vertices,(const unsigned char *)uv,NULL,-1,NULL,sizeof(*vertices),&material,&skin);
 		free(vertices);
 		free(uv);
 		if (!ok) return 0;
 		triangles+=part->triangle_count;
 	}
-	platform_log("H3 model: %ld bound triangles",triangles);
+	platform_log("H3 model: %ld bound triangles, %ld colour masked",triangles,masked);
 	return triangles>0;
 }

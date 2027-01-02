@@ -450,3 +450,7 @@ The Win64 Spartan mesh and bitmap reader adapts BirchWoodGod's
 [Project Ark model loader](https://github.com/ChupathingyCE/chupathingyce/blob/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/linux/game/halo3/h3_spartan.c)
 (f8265a563fad02f6bc78d92fd7433265883630d0, #3017) under the same GPL.
 Forerunner supplies the linear BGRA upload, skin stream conversion and fallback.
+
+Guardian armour tint adapts BirchWoodGod's [multiplayer colours](https://github.com/ChupathingyCE/chupathingyce/commit/1d643ed7c2f536999ed4ba8c66210ba185911d8c)
+and [object material pass](https://github.com/ChupathingyCE/chupathingyce/commit/991f82dcb7812e30d9fe9bcbef55d70bc61172e0)
+under the upstream GPL. Forerunner binds the primary mask from the packed Spartan bitmap.

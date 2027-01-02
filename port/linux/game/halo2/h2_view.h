@@ -32,6 +32,8 @@ struct h2_view_material
 	long detail_tag, secondary_tag;
 	float base_scale[2], detail_scale[2], secondary_scale[2];
 	int blended;
+	float primary[3];
+	int masked;
 };
 struct h2_view_skin
 {

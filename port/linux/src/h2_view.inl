@@ -25,7 +25,7 @@ static struct
 	struct h2_target initial_target;
 	struct h2_weapon_spawn initial_items[256];
 	float initial_camera[4];
-	bgfx_uniform_handle_t score, scale, blend;
+	bgfx_uniform_handle_t score, scale, blend, primary;
 	unsigned decoded;
 	unsigned opponent_row, opponent_parts, opponent_active;
 	unsigned lit, weapon_first, weapon_count, equipped;
@@ -35,7 +35,7 @@ static struct
 	unsigned char visible[256];
 	struct h2_weapon_spawn weapons[256];
 	struct { long id; bgfx_texture_handle_t handle; } texture[1280];
-	struct { int slot, light, dome, detail, secondary; float scale[4], blend[4]; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
+	struct { int slot, light, dome, detail, secondary; float scale[4], blend[4], primary[4]; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
 	bgfx_vertex_layout_t layout;
 	bgfx_uniform_handle_t eye, facing, row[3], lighting;
 	struct bg_shader *vs, *fs;
@@ -68,7 +68,7 @@ static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 static int bg_h2_replacement(struct h2_view_rig *rig,const struct h2_view_sink *sink)
 {
 	int parts=h2v.parts, textures=h2v.textures;
-	unsigned bytes=h2v.bytes, triangles=h2v.triangles, draws=h2v.draws, opponents=h2v.opponent_parts;
+	unsigned bytes=h2v.bytes, triangles=h2v.triangles, decoded=h2v.decoded, draws=h2v.draws, opponents=h2v.opponent_parts;
 	if (h2_view_rig_submit(rig,sink)) return 1;
 	while (h2v.parts>parts)
 	{
@@ -79,6 +79,7 @@ static int bg_h2_replacement(struct h2_view_rig *rig,const struct h2_view_sink *
 	}
 	while (h2v.textures>textures)
 		bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	h2v.decoded=decoded;
 	h2v.bytes=bytes;
 	h2v.triangles=triangles;
 	h2v.draws=draws;
@@ -215,7 +216,9 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	h2v.part[h2v.parts].slot = slot;
 	int p=h2v.parts;
 	h2v.part[p].detail=material ? material->detail_tag : -1;
-	h2v.part[p].secondary=material && material->blended ? material->secondary_tag : -1;
+	h2v.part[p].primary[3]=material && material->masked;
+	if (material && material->masked) memcpy(h2v.part[p].primary,material->primary,3*sizeof(float));
+	h2v.part[p].secondary=material && (material->blended || material->masked) ? material->secondary_tag : -1;
 	if (material) ++h2v.decoded;
 	for (int a=0;a<2;a++)
 	{
@@ -287,6 +290,7 @@ static void bg_h2_finish(void)
 		else bgfx_destroy_vertex_buffer(h2v.part[p].buffer);
 	}
 	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	if (BGFX_HANDLE_IS_VALID(h2v.primary)) bgfx_destroy_uniform(h2v.primary);
 	if (BGFX_HANDLE_IS_VALID(h2v.scale)) bgfx_destroy_uniform(h2v.scale);
 	if (BGFX_HANDLE_IS_VALID(h2v.blend)) bgfx_destroy_uniform(h2v.blend);
 	if (BGFX_HANDLE_IS_VALID(h2v.score)) bgfx_destroy_uniform(h2v.score);
@@ -329,7 +333,7 @@ static void bg_h2_view(void)
 	 * product in the material pass, preserving highlights on dark albedo. */
 	static const char fragment[] =
 		"in vec4 xT0;\nin vec4 xT1;\nuniform vec4 h2_contact;\nuniform sampler2D tex0;\nuniform sampler2D tex1;\n"
-		"uniform sampler2D tex2;\nuniform sampler2D tex3;\nuniform vec4 h2_scale;\nuniform vec4 h2_blend;\nuniform vec4 h2_score;\nuniform vec4 h2_light;\nlayout(location = 0) out vec4 fragment_color;\n"
+		"uniform sampler2D tex2;\nuniform sampler2D tex3;\nuniform vec4 h2_primary;\nuniform vec4 h2_scale;\nuniform vec4 h2_blend;\nuniform vec4 h2_score;\nuniform vec4 h2_light;\nlayout(location = 0) out vec4 fragment_color;\n"
 		"void main()\n{\n"
 		"vec4 base=texture(tex0,xT0.xy*h2_scale.xy);\n"
 		"vec3 diffuse=base.rgb;\n"
@@ -337,6 +341,9 @@ static void bg_h2_view(void)
 		"vec3 detail=texture(tex2,xT0.xy*h2_scale.zw).rgb;\n"
 		"if(h2_blend.w>0.0) detail=mix(detail,texture(tex3,xT0.xy*h2_blend.xy).rgb,base.a);\n"
 		"diffuse*=2.0*detail;\n}\n"
+		/* h3_obj8.inc two_change_color, primary channel as packed by
+		 * h3_spartan.c. No secondary override for this opponent. */
+		"if(h2_primary.w>0.0) diffuse*=mix(vec3(1.0),h2_primary.rgb,texture(tex3,xT0.xy).b);\n"
 		"vec3 light=texture(tex1,xT0.zw).rgb*2.0;\n"
 		"float flash=h2_contact.w*xT1.w*(1.0-smoothstep(0.0,0.05,distance(xT1.xyz,h2_contact.xyz)));\n"
 		"fragment_color=vec4(diffuse*mix(vec3(1.0),light,h2_light.w)+vec3(flash),1.0);\n"
@@ -359,6 +366,7 @@ static void bg_h2_view(void)
 		h2v.scripted = series ? 5 : route && !strcmp(route,"defeat") ? 4 : route && !strcmp(route,"combat") ? 3 : route && !strcmp(route,"burst") ? 2 : route && !strcmp(route,"1");
 		h2v.placed = h2v.copies = 1;
 		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
+		h2v.primary = bgfx_create_uniform("h2_primary",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.scale = bgfx_create_uniform("h2_scale",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.blend = bgfx_create_uniform("h2_blend",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.score = bgfx_create_uniform("h2_score",BGFX_UNIFORM_TYPE_VEC4,1);
@@ -370,7 +378,7 @@ static void bg_h2_view(void)
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_POSITION,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_NORMAL,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_end(&h2v.layout);
-		if (!BGFX_HANDLE_IS_VALID(h2v.scale) || !BGFX_HANDLE_IS_VALID(h2v.blend) || !BGFX_HANDLE_IS_VALID(h2v.score) || !BGFX_HANDLE_IS_VALID(h2v.contact) || !BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
+		if (!BGFX_HANDLE_IS_VALID(h2v.primary) || !BGFX_HANDLE_IS_VALID(h2v.scale) || !BGFX_HANDLE_IS_VALID(h2v.blend) || !BGFX_HANDLE_IS_VALID(h2v.score) || !BGFX_HANDLE_IS_VALID(h2v.contact) || !BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[0]) || !BGFX_HANDLE_IS_VALID(h2v.row[1]) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.requested,h2v.camera,&sink) || !h2v.parts ||
 			(h2v.requested && (!h2v.opponent_parts || !h2v.weapon_count)))
@@ -384,9 +392,9 @@ static void bg_h2_view(void)
 		{
 			int d=bg_h2_light(h2v.part[p].detail), b=bg_h2_light(h2v.part[p].secondary);
 			h2v.part[p].blend[2]=d>=0;
-			h2v.part[p].blend[3]=d>=0 && b>=0;
+			h2v.part[p].blend[3]=d>=0 && b>=0 && !h2v.part[p].primary[3];
 			detailed+=d>=0;
-			blended+=d>=0 && b>=0;
+			blended+=h2v.part[p].blend[3]>0;
 			h2v.part[p].detail=d>=0 ? d : h2v.part[p].slot;
 			h2v.part[p].secondary=b>=0 ? b : h2v.part[p].slot;
 		}
@@ -702,6 +710,7 @@ static void bg_h2_view(void)
 			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 		bgfx_set_texture(2,bg.samplers[2],h2v.texture[h2v.part[p].detail].handle,UINT32_MAX);
 		bgfx_set_texture(3,bg.samplers[3],h2v.texture[h2v.part[p].secondary].handle,UINT32_MAX);
+		bgfx_set_uniform(h2v.primary,h2v.part[p].primary,1);
 		bgfx_set_uniform(h2v.scale,h2v.part[p].scale,1);
 		bgfx_set_uniform(h2v.blend,h2v.part[p].blend,1);
 		float score[4]={h2v.wins,h2v.losses,h2v.match,0};

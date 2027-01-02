@@ -158,6 +158,7 @@ struct h3_spartan_material
 
 struct h3_spartan
 {
+	float team_primary[3];
 	short part_count;
 	struct h3_spartan_part parts[H3_SPARTAN_MAXIMUM_PARTS];
 	short material_count;

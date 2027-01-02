@@ -377,7 +377,7 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 	}
 	int loaded=h2_view_bitmap(source,index);
 	if (loaded<=0) return loaded==0;
-	struct h2_view_material view;
+	struct h2_view_material view={0};
 	if (known)
 	{
 		view.detail_tag=decoded.detail_tag;
