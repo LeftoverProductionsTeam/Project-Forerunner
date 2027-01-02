@@ -67,6 +67,11 @@ struct browser_roster_player
 
 struct browser_game
 {
+#ifdef HALO_HALO2
+	short bots;
+	char gametype[16];
+	char files[8];
+#endif
 	char invite[BROWSER_INVITE_LENGTH + 1];
 	/* (UTF-16, as the game's names) */
 	unsigned short name[BROWSER_NAME_LENGTH];
@@ -288,6 +293,9 @@ int browser_pin_state(const char *invite);
 /* whether this build can join a game by its network version: 0 if it can
 (or may try), -1 if the game runs an older version, 1 a newer one */
 int browser_game_version_state(const struct browser_game *game);
+#ifdef HALO_HALO2
+int browser_game_shown(const struct browser_game *game);
+#endif
 /* whether a listed game's host says its console and cheats may change it
 while others play (network.host_cheats: Delta List's capability bit 18) */
 int browser_game_host_cheats(const struct browser_game *game);
@@ -607,6 +615,15 @@ if the text was one */
 int browser_party_link(const char *text);
 /* the party link waiting (its code), taken: 1, or 0 for none */
 int browser_party_take_link(char *code, int size);
+#ifdef HALO_HALO2
+int browser_find_link(const char *text);
+int browser_find_take_link(char *key, int size);
+const char *browser_files_set(int title);
+int browser_files_map_packs(int title);
+int browser_files_match_sets(int title, char *out, int size);
+const char *browser_files_tag(const char *files);
+#endif
+
 
 /* Delta Profile in the game (port/linux/game/profile_screen.c;
 delta_profile.h): this copy's own profile, as the site has it, kept in

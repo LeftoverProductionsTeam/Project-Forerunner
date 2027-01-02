@@ -400,6 +400,37 @@ int posix_rename_directory(const char *from, const char *to)
 	return MoveFileA(from, to) ? 0 : fail();
 }
 
+#ifdef HALO_HALO2
+#ifndef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+#define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2
+#endif
+
+int posix_make_directory_link(const char *target, const char *path)
+{
+	char windows_target[MAX_PATH];
+	char *cursor;
+
+	if (strlen(target) >= sizeof(windows_target))
+		return -1;
+	strcpy(windows_target, target);
+	for (cursor = windows_target; *cursor; cursor++)
+	{
+		if (*cursor == '/')
+			*cursor = '\\';
+	}
+	/* (Developer Mode's, without the right to make links; Windows before
+	1703 knows only the first flag) */
+	if (CreateSymbolicLinkA(path, windows_target,
+			SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
+	{
+		return 0;
+	}
+	if (GetLastError() == ERROR_INVALID_PARAMETER && CreateSymbolicLinkA(path, windows_target, SYMBOLIC_LINK_FLAG_DIRECTORY))
+		return 0;
+	return fail();
+}
+#endif
+
 int posix_make_directory(const char *path)
 {
 	return CreateDirectoryA(path, NULL) ? 0 : fail();

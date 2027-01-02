@@ -1130,6 +1130,28 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 /* ChupathingyCE 0b53ca82180a, GPL-3.0-or-later. Project Ark reads
  * installed MCC folders without importing them into the CE map list. */
 #ifdef _WIN64
+#ifdef HALO_HALO2
+int steam_workshop_mcc_install(int which, char *path, unsigned long size)
+{
+	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];
+	int count, library, seen = 0, result = 0;
+
+	if (which < 0 || !path || !size)
+		return 0;
+	paths = malloc(sizeof(*paths) * 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+	if (!paths)
+		return 0;
+	count = collect_libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES, 0);
+	for (library = 0; library < count && !result; library++)
+	{
+		if (mcc_install_folder(paths[library], path, (unsigned)size) && is_directory(path) && seen++ == which)
+			result = 1;
+	}
+	free(paths);
+	return result;
+}
+#endif
+
 static int mcc_find_entry(const char *relative, char *path, unsigned long size, int (*matches)(const char *))
 {
 	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];

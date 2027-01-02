@@ -416,3 +416,73 @@ def test_guide_matchmaking(tmp_path):
                     str(fixture), str(src / "social.c"), str(src / "discord_activity.c"),
                     str(src / "delta_profile.c"), "-DHALO_GAME_BROWSER", "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
+
+
+def ark_match_fixture():
+    """Exercise delayed title joins at the actual Guide/transport boundary."""
+    from harness import function
+    guide = (ROOT / "port/common/ui/game/guide.c").read_text()
+    return r"""
+#include <assert.h>
+#include <string.h>
+#include "social.h"
+#include "delta_profile.h"
+#define csmemset memset
+static struct social_match assignment;
+static struct {
+    char match_joining[SOCIAL_MATCH_ID_SIZE];
+    char match_invite[SOCIAL_PARTY_LINK_SIZE];
+} guide;
+static int calls;
+static long long now = 255;
+static int browser_match_grant(const char *id, const char *invite, unsigned char *ticket)
+{
+    return social_match_grant(&assignment, id, invite, now, ticket);
+}
+long network_game_client_join_match_host(const char *invite, const unsigned char *ticket)
+{
+    assert(!strcmp(invite, assignment.join + 12));
+    assert(!memcmp(ticket, "CMTK", 4));
+    return ++calls == 1 ? 0 : 1;
+}
+""" + function(guide, "guide_match_join_host") + r"""
+int main(void)
+{
+    const char *id = "00112233445566778899aabbccddeeff";
+    const char *invite = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    assignment.state = SOCIAL_MATCH_FOUND;
+    strcpy(assignment.match, id);
+    strcpy(assignment.join, "halo://join/");
+    strcat(assignment.join, invite);
+    memset(assignment.ticket, '0', sizeof(assignment.ticket)-1);
+    memcpy(assignment.ticket, "434d544b01010000", 16);
+    memcpy(assignment.ticket + 24, "00010000", 8);
+    memcpy(assignment.ticket + 32, id, 32);
+    strcpy(guide.match_joining, id);
+    strcpy(guide.match_invite, invite);
+    assert(guide_match_join_host(id, invite) == 0);
+    now = 256;
+    assert(guide_match_join_host(id, invite) == -1 && calls == 1);
+    memcpy(assignment.ticket + 24, "00020000", 8);
+    assert(guide_match_join_host(id, invite + 1) == -1 && calls == 1);
+    assert(guide_match_join_host(id + 1, invite) == -1 && calls == 1);
+    assert(guide_match_join_host(id, invite) == 1 && calls == 2);
+    guide.match_joining[0] = 0;
+    assert(guide_match_join_host(id, invite) == -1 && calls == 2);
+    return 0;
+}
+"""
+
+
+def test_ark_match_transport(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    src = ROOT / "port/linux/src"
+    fixture = tmp_path / "ark_match.c"
+    fixture.write_text(ark_match_fixture(), encoding="utf-8")
+    binary = tmp_path / "ark_match"
+    subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(src),
+                    str(fixture), str(src / "social.c"), str(src / "discord_activity.c"),
+                    "-DHALO_GAME_BROWSER", "-DHALO_HALO2", "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)

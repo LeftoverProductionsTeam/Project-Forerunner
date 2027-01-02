@@ -767,7 +767,7 @@ static struct
 	int match_result_seen;
 	char match_joining[SOCIAL_MATCH_ID_SIZE];
 	/* the ticket last given to Delta Peer (hex, as the site said it) */
-	char match_ticket[SOCIAL_MATCH_TICKET_SIZE];
+	char match_invite[SOCIAL_PARTY_LINK_SIZE];
 	unsigned long match_join_time;
 	boolean match_joined;
 	char match_done[SOCIAL_MATCH_ID_SIZE];
@@ -3309,7 +3309,7 @@ static boolean match_act(char const *action, char const *value)
 
 	if (match_preview() != _match_preview_off)
 		return TRUE;
-	if (guide.match_acting || !browser_match_act(action, value, match_players(), guide.name))
+	if (guide.match_acting || !browser_match_act(action, value, match_players(), guide.name, NULL))
 	{
 		party_message_set(STILL_SENDING);
 		return FALSE;
@@ -3321,48 +3321,54 @@ static boolean match_act(char const *action, char const *value)
 	return TRUE;
 }
 
-/* the ticket let go: no game is this copy's match any more */
-static void match_ticket_clear(void)
+/* Keep the assignment on the pending title join, never a bearer ticket.
+ * A delayed lobby or retry resolves a fresh grant for this exact host. */
+long guide_match_join_host(char const *id, char const *invite)
 {
-	delta_peer_game_set_match_ticket(NULL);
+	long network_game_client_join_match_host(char const *, unsigned char const *);
+	unsigned char ticket[SOCIAL_MATCH_TICKET_BYTES];
+	long result;
+
+	if (!id || !*id || !invite || strcmp(id, guide.match_joining) ||
+		strcmp(invite, guide.match_invite) || !browser_match_grant(id, invite, ticket))
+		return -1;
+	result = network_game_client_join_match_host(invite, ticket);
+	csmemset(ticket, 0, sizeof(ticket));
+	return result;
 }
 
-/* the game found joined, once a match */
+static void match_ticket_clear(void)
+{
+	guide.match_invite[0] = 0;
+	delta_peer_game_set_match_ticket(0, NULL);
+}
+
 static void match_join(void)
 {
+	boolean browser_screen_join_match(struct social_match const *);
+	boolean halo2_mode_join_match(char const *, int, char const *);
 	unsigned char ticket[SOCIAL_MATCH_TICKET_BYTES];
+	boolean started;
 
-	if (!social_match_ticket_bytes(guide.match.ticket, ticket))
+	if (strncmp(guide.match.join, "halo://join/", 12) ||
+		!browser_match_grant(guide.match.match, guide.match.join + 12, ticket))
 		return;
+	csmemset(ticket, 0, sizeof(ticket));
 	social_copy_text(guide.match_joining, sizeof(guide.match_joining), guide.match.match);
 	social_copy_text(guide.match_done, sizeof(guide.match_done), guide.match.match);
-	social_copy_text(guide.match_ticket, sizeof(guide.match_ticket), guide.match.ticket);
+	social_copy_text(guide.match_invite, sizeof(guide.match_invite), guide.match.join + 12);
 	guide.match_join_time = system_milliseconds();
 	guide.match_joined = FALSE;
-	delta_peer_game_set_match_ticket(ticket);
-	csmemset(ticket, 0, sizeof(ticket));
-	platform_log("Matchmaking: joining the game found (%s, %s)", guide.match.map, guide.match.game_type);
-	/* (in the menus, Online Games joins it as a pasted link does, as a
-	party follows its leader; elsewhere the link alone) */
 	if (guide.open)
 		guide_close();
-#ifdef HALO_HALO2
-	/* (Halo 2 mode: joined through Halo 2's own invite join, its menu
-	taking the game as its own - halo2_mode.c -, as the squad follows its
-	leader; Halo 3 mode's front end likewise) */
+	started = title_current() == TITLE_HALO1 ? browser_screen_join_match(&guide.match) :
+		halo2_mode_join_match(guide.match.join, 0, guide.match_joining);
+	if (!started)
 	{
-		boolean halo2_mode_join_invite(char const *link, int open);
-
-		if (title_current() != TITLE_HALO1 && halo2_mode_join_invite(guide.match.join, 0))
-			return;
-	}
-#endif
-	if (!browser_screen_join_link(guide.match.join, "the match") && !p2p_join_invite(guide.match.join))
-	{
-		platform_log("Matchmaking: couldn't reach the game (the link didn't read)");
-		browser_match_act("failed", guide.match_joining, match_players(), guide.name);
+		browser_match_act("failed", guide.match_joining, match_players(), guide.name, guide.match_invite);
 		guide.match_joining[0] = 0;
 		match_ticket_clear();
+		party_message_set("Couldn't start the match.");
 	}
 }
 
@@ -3371,7 +3377,7 @@ told, the test hook */
 static void match_update(void)
 {
 	struct browser_social_result result;
-	int serial = guide.match_serial;
+	int serial = guide.match_serial, checking;
 	short preview = match_preview();
 
 	if (!guide.match_has[0])
@@ -3395,7 +3401,7 @@ static void match_update(void)
 		}
 		return;
 	}
-	guide.match_known = browser_match_get(&guide.match, &serial) != 0;
+	guide.match_known = browser_match_get(&guide.match, &serial, &checking) != 0;
 	match_names_shown(&guide.match);
 	if (serial != guide.match_serial)
 	{
@@ -3465,7 +3471,7 @@ static void match_update(void)
 				social_copy_text(guide.match_test_dodged, sizeof(guide.match_test_dodged), guide.match.match);
 				social_copy_text(guide.match_done, sizeof(guide.match_done), guide.match.match);
 				platform_log("Matchmaking: test dodge");
-				browser_match_act("cancel", "", match_players(), guide.name);
+				browser_match_act("cancel", "", match_players(), guide.name, NULL);
 			}
 		}
 	}
@@ -3475,36 +3481,29 @@ static void match_update(void)
 	{
 		match_join();
 	}
-	/* (the site makes the ticket again while the match is on: the newest to
-	Delta Peer, so a drop and a join back later still shows a good one) */
-	if (guide.match_joining[0] && guide.match.has_state && guide.match.state == SOCIAL_MATCH_FOUND &&
-		!strcmp(guide.match.match, guide.match_joining) && strcmp(guide.match.ticket, guide.match_ticket))
-	{
-		unsigned char ticket[SOCIAL_MATCH_TICKET_BYTES];
-
-		if (social_match_ticket_bytes(guide.match.ticket, ticket))
-		{
-			social_copy_text(guide.match_ticket, sizeof(guide.match_ticket), guide.match.ticket);
-			delta_peer_game_set_match_ticket(ticket);
-		}
-		csmemset(ticket, 0, sizeof(ticket));
-	}
 	if (guide.match_joining[0])
 	{
 		char invite[160];
 		struct network_game_client *client = global_network_game_client_get();
-		/* (reached once the host took this machine in: its game's lobby or
-		the game itself, not a search or a join still waiting on the host) */
-		boolean reached = client != NULL && !global_network_game_server_get() &&
-			network_game_client_get_state(client, NULL) >= MATCH_CLIENT_STATE_PREGAME &&
-			p2p_joined_invite(invite, sizeof(invite)) && strstr(guide.match.join, invite) != NULL;
+		boolean network_game_client_match_reached(void);
+		boolean browser_screen_match_downloading(char const *, char const *);
+		boolean reached = network_game_client_match_reached() &&
+			p2p_joined_invite(invite, sizeof(invite)) && !strcmp(guide.match_invite, invite);
 
+		if (!guide.match_joined && guide.match_known &&
+			!social_match_target(&guide.match, guide.match_joining, guide.match_invite))
+		{
+			guide.match_joining[0] = 0;
+			match_ticket_clear();
+			return;
+		}
 		if (!guide.match_joined && reached)
 		{
+			if (!browser_match_act("joined", guide.match_joining, match_players(), guide.name, guide.match_invite))
+				return;
 			guide.match_joined = TRUE;
 			guide.match_played = TRUE;
 			platform_log("Matchmaking: joined the game");
-			browser_match_act("joined", guide.match_joining, match_players(), guide.name);
 		}
 		/* (a join failure is the last invite's until this one has had a
 		few seconds) */
@@ -3512,8 +3511,14 @@ static void match_update(void)
 			system_milliseconds() - guide.match_join_time >= SOCIAL_MATCH_JOIN_SETTLE) ||
 			system_milliseconds() - guide.match_join_time >= SOCIAL_MATCH_JOIN_TIME))
 		{
+			if (browser_screen_match_downloading(guide.match_joining, guide.match_invite))
+			{
+				guide.match_join_time = system_milliseconds();
+				return;
+			}
+			if (guide.match_known && !browser_match_act("failed", guide.match_joining, match_players(), guide.name, guide.match_invite))
+				return;
 			platform_log("Matchmaking: couldn't reach the game");
-			browser_match_act("failed", guide.match_joining, match_players(), guide.name);
 			guide.match_joining[0] = 0;
 			match_ticket_clear();
 			party_message_set("Couldn't reach the game.");

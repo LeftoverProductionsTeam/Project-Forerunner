@@ -2401,15 +2401,24 @@ go, if the host is not reached in HALO2_MODE_INVITE_JOIN_WAIT */
 #if !defined(HALO_SERVER)
 #define HALO2_MODE_INVITE_JOIN_WAIT 40000UL
 #define HALO2_MODE_INVITE_DIGITS 64
+#include "../src/social.h"
 
 static struct
 {
 	boolean on;
 	unsigned long since;
 	char invite[HALO2_MODE_INVITE_DIGITS + 1];
+	char match_id[SOCIAL_MATCH_ID_SIZE];
 } halo2_mode_invite_join;
 
+boolean halo2_mode_join_match(char const *link, int open, char const *match_id);
+
 boolean halo2_mode_join_invite(char const *link, int open)
+{
+	return halo2_mode_join_match(link, open, NULL);
+}
+
+boolean halo2_mode_join_match(char const *link, int open, char const *match_id)
 {
 	char const *p2p_invite_link_digits(char const *text);
 	int browser_join(const char *invite, int open);
@@ -2423,9 +2432,9 @@ boolean halo2_mode_join_invite(char const *link, int open)
 	if (link && halo3_mode_active() && !(getenv("HALO_DEDICATED") && getenv("HALO_DEDICATED")[0]))
 	{
 		boolean h3_menu_wanted(void);
-		boolean h3_net_join_invite(char const *invite, int open);
+		boolean h3_net_join_match(char const *invite, int open, char const *match_id);
 
-		return h3_menu_wanted() && h3_net_join_invite(p2p_invite_link_digits(link) ? p2p_invite_link_digits(link) : link, open);
+		return h3_menu_wanted() && h3_net_join_match(p2p_invite_link_digits(link) ? p2p_invite_link_digits(link) : link, open, match_id);
 	}
 	if (!link || !halo2_mode_shell_active())
 		return FALSE;
@@ -2448,6 +2457,7 @@ boolean halo2_mode_join_invite(char const *link, int open)
 		platform_log("halo2 shell: the invite was not joined (internet play is off, or the invite is cut short)");
 		return FALSE;
 	}
+	snprintf(halo2_mode_invite_join.match_id, sizeof(halo2_mode_invite_join.match_id), "%s", match_id ? match_id : "");
 	halo2_mode_invite_join.on = TRUE;
 	halo2_mode_invite_join.since = system_milliseconds();
 	h2_menu_join_from_outside(0);
@@ -2466,7 +2476,15 @@ static void halo2_mode_invite_join_update(void)
 
 	if (!halo2_mode_invite_join.on)
 		return;
-	joined = network_game_client_join_invite_host(halo2_mode_invite_join.invite);
+#if defined(HALO_GUIDE) && defined(HALO_GAME_BROWSER)
+	if (halo2_mode_invite_join.match_id[0])
+	{
+		long guide_match_join_host(char const *, char const *);
+		joined = guide_match_join_host(halo2_mode_invite_join.match_id, halo2_mode_invite_join.invite);
+	}
+	else
+#endif
+		joined = network_game_client_join_invite_host(halo2_mode_invite_join.invite);
 	if (joined > 0)
 	{
 		halo2_mode_invite_join.on = FALSE;

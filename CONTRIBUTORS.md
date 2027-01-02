@@ -486,3 +486,15 @@ The opt-in title build uses Milenko's common Guide and title switch from the sam
 including FIND GAME 60a77a8dbab045fa83589a4b0796ae1c181e36ee and sign-in 6839d2947bb822997050ddd449c9a7cb034191af.
 Forerunner omits the unrelated Shadowrun prototype settings and keeps the existing CE Guide.
 Guide layout adaptations include Milenko's f1fe9a1eb5dce907fb232ed0ed29573fd0e9fedc and the upstream log action label.
+
+### Ark matchmaking and discovery
+
+Adapted from the [ChupathingyCE source snapshot](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7), GPL-3.0-or-later.
+Milenko and the Chupathingy contributors supplied title-specific game lists (f725d568d709681ea9de02fa76b068e2c0e1bffc),
+friend joins (7272df03d5c47457e2956700fb05c47723d63343, [#3157](https://github.com/ChupathingyCE/chupathingyce/pull/3157)),
+messages (563fabc4e72d13bfe38724fb3bad9f02055dd62b), FIND GAME links (e2015911af5a594aacb709ca8c90df51306455a7),
+playlist map sets (75b46c88167c7a30a8823947c6e33b25ad86296a), build stamps (7dbfa909683229fab18a27dd59474da3df227305),
+profile changes (a45d1074a71b7bd2d0d688b253b0711fa56733d4, e2739a98df17033f63ab7f0b9766d3e8156f5eee),
+MCC discovery (3efc73d5e3d94573bade0ea04043cb83e03954d4) and the Windows directory link helper (ad8e00b2922477a26032bec7674e88c1400c5e84).
+Forerunner connects these interfaces to its existing host-bound ticket checks, pending transfers and title-specific join retries.
+Title controller layouts are from BirchWoodGod, b77f291d089f8e5abe4949e4c1ee10c6f4519d58. Forerunner keeps its existing CE layouts.

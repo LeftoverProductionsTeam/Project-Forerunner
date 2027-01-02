@@ -81,6 +81,10 @@ boolean network_game_client_advertised_game_opence_server(
 	struct network_game_client *client,
 	struct network_advertised_game const *game);
 #endif
+#ifdef HALO_HALO2
+boolean network_game_client_advertised_game_own_title(struct network_game_client *client,
+	struct network_advertised_game const *game);
+#endif
 boolean network_game_client_advertised_game_compatible(
 	struct network_game_client *client,
 	struct network_advertised_game const *game,

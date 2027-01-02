@@ -40,6 +40,12 @@ with it under the lock.
 #include "network_gate.h"
 #include "p2p.h"
 #include "p2p_internal.h"
+#ifdef HALO_HALO2
+#include "titles.h"
+#include "halo2_files.h"
+#include "game_list_rules.h"
+#include "delta_services/delta_titles.h"
+#endif
 #include "browser.h"
 #include "../game/network_rules.h"
 #include "game_report.h"
@@ -2967,7 +2973,15 @@ static void announce(const char *invite, const struct hosted_game *game)
 	snprintf(text, sizeof(text), "%d", game->score_limit);
 	form_add(form, sizeof(form), "score_limit", text);
 	form_add(form, sizeof(form), "teams", game->teams ? "1" : "0");
+#ifdef HALO_HALO2
+	if (titles_report_key(title_current()))
+		form_add(form, sizeof(form), "title", titles_report_key(title_current()));
+	if (browser_files_set(title_current()))
+		form_add(form, sizeof(form), "files", browser_files_set(title_current()));
+	snprintf(text, sizeof(text), "%u", title_advertised_version((unsigned int)delta_legacy_announce()));
+#else
 	snprintf(text, sizeof(text), "%d", delta_legacy_announce());
+#endif
 	form_add(form, sizeof(form), "version", text);
 	host_fields(form, sizeof(form), game);
 	/* (a dedicated server's playlist, as its host names it: HALO_PLAYLIST_ID,
@@ -3308,18 +3322,20 @@ static int ce_listing_fields(char *line, char **fields, int capacity)
 			break;
 		*cursor++ = 0;
 	}
+#ifndef HALO_HALO2
 	if (count >= 29)
 	{
 		fields[28][strcspn(fields[28], "\r\n")] = 0;
 		if (!strcmp(fields[28], "halo2") || !strcmp(fields[28], "halo3"))
 			return 0;
 	}
+#endif
 	return count;
 }
 
 static int parse_game(char *line, struct browser_game *game)
 {
-	char *fields[29];
+	char *fields[30];
 	int count = ce_listing_fields(line, fields, sizeof(fields) / sizeof(fields[0]));
 
 	if (count < 8 || strlen(fields[0]) != BROWSER_INVITE_LENGTH)
@@ -3361,6 +3377,13 @@ static int parse_game(char *line, struct browser_game *game)
 		int index;
 
 		fields[17][strcspn(fields[17], "\r\n")] = 0;
+#ifdef HALO_HALO2
+		/* (its own name, printable only: a Shadowrun game's names its
+		variant) */
+		for (index = 0; gametype[index] && index < (int)sizeof(game->gametype) - 1; index++)
+			game->gametype[index] = gametype[index] >= 0x20 && gametype[index] < 0x7F ? gametype[index] : '?';
+		game->gametype[index] = 0;
+#endif
 		if (!SDL_strncasecmp(gametype, "co-op ", 6))
 		{
 			for (index = 0; index < 4; index++)
@@ -3378,6 +3401,35 @@ static int parse_game(char *line, struct browser_game *game)
 		if (strlen(fields[18]) <= 8 && fields[18][strspn(fields[18], "0123456789abcdefABCDEF")] == 0)
 			game->capabilities = strtoul(fields[18], NULL, 16);
 	}
+#ifdef HALO_HALO2
+	/* (each title its own list: another title's game is closed to this
+	copy, so never shown, and its own title's open, by what it says) */
+	{
+		/* (the title the host advertised, ?fields=29. A list that sends the
+		field names the title of every Halo 2 and Halo 3 host, ours since
+		0.9.3, so a game it names none for is Halo 1's, whatever its map or
+		closed bit: an OpenCE host's, a GOAT H1 host's. A game from a list
+		before the field is told by its engine alone, titles_of_listing) */
+		int title = TITLE_UNKNOWN;
+
+		if (count >= 29)
+		{
+			fields[28][strcspn(fields[28], "\r\n")] = 0;
+			title = titles_from_key(fields[28]);
+		}
+		if (count >= 30)
+		{
+			fields[29][strcspn(fields[29], "\r\n")] = 0;
+			if (!strcmp(fields[29], HALO2_FILES_SET_MCC) || !strcmp(fields[29], HALO2_FILES_SET_XBOX) ||
+				!strcmp(fields[29], HALO2_FILES_SET_XBOX360))
+			{
+				snprintf(game->files, sizeof(game->files), "%s", fields[29]);
+			}
+		}
+		title = titles_of_listing(title, game->engine, game->capabilities);
+		game->version = (unsigned short)titles_version_for(game->version, title, title_current());
+	}
+#endif
 	/* (then an Xbox map pack's map's name and its pack's, printable ASCII:
 	the menus draw them as they are) */
 	if (count >= 21)
@@ -3483,7 +3535,11 @@ static void update_list(void)
 	}
 	/* (with the host's fields: a list from before them sends what it has; and
 	co-op games, which the list sends only when asked, for the lists' filter) */
+#ifdef HALO_HALO2
+	server_url("/v1/games.txt?fields=30&coop=1&title=all", url, sizeof(url));
+#else
 	server_url("/v1/games.txt?fields=29&coop=1", url, sizeof(url));
+#endif
 	status = posix_browser_request(url, NULL, NULL, response, sizeof(response), error, sizeof(error));
 	if (!p2p_hosting_invite(own, sizeof(own)))
 		own[0] = 0;
@@ -4249,10 +4305,78 @@ static int match_action_available(const char *action)
 		matchmaking.match.state != SOCIAL_MATCH_SEARCHING && matchmaking.match.state != SOCIAL_MATCH_FOUND);
 }
 
+#ifdef HALO_HALO2
+const char *browser_files_set(int title)
+{
+	if (title == TITLE_HALO2)
+		return halo2_files_set();
+	if (title == TITLE_HALO3)
+		return halo3_files_set();
+	return NULL;
+}
+
+int browser_files_map_packs(int title)
+{
+	return title == TITLE_HALO2 && halo2_files_set() && halo2_files_map_packs();
+}
+
+/* (the sets guide.c's match_has_refresh says, from the files alone: the
+first listing's, before the Guide has looked) */
+int browser_files_match_sets(int title, char *out, int size)
+{
+	const char *set = browser_files_set(title);
+
+	if (size > 0)
+		out[0] = 0;
+	if (!set || !set[0] || size <= 0)
+		return 0;
+	snprintf(out, (size_t)size, "%s%s%s", set, browser_files_map_packs(title) ? "," HALO2_FILES_SET_MAP_PACKS : "",
+		title == TITLE_HALO3 ? "," HALO3_FILES_SET_CROSS : "");
+	return 1;
+}
+
+const char *browser_files_tag(const char *files)
+{
+	if (!files || !files[0])
+		return NULL;
+	if (!strcmp(files, HALO2_FILES_SET_MCC))
+		return "MCC";
+	if (!strcmp(files, HALO2_FILES_SET_XBOX))
+		return "Xbox";
+	if (!strcmp(files, HALO2_FILES_SET_XBOX360))
+		return "360";
+	return NULL;
+}
+
+static int match_stamp_append(char *fields, int size)
+{
+#ifdef HALO_HALO2
+	unsigned int h2_net_stamp_build(void);
+	size_t used = strlen(fields);
+	int added;
+
+	if (title_current() == TITLE_HALO1)
+		return 0;
+	added = snprintf(fields + used, (size_t)size - used, ", \"stamp\": %u", h2_net_stamp_build());
+	return added < 0 || (size_t)added >= (size_t)size - used ? -1 : 0;
+#else
+	(void)fields;
+	(void)size;
+	return 0;
+#endif
+}
+#endif
+
 static void update_match(void)
 {
 	static char *response;
 	static struct social_match read;
+#ifdef HALO_HALO2
+	int current = title_current();
+	char sets[SOCIAL_MATCH_HAS_SIZE];
+	const char *title = delta_title_field(current);
+	int sets_known = title && browser_files_match_sets(current, sets, sizeof(sets));
+#endif
 	char fields[384], error[256], action[12], value[SOCIAL_MATCH_ID_SIZE], name[48], reason[32], url[512];
 	char has[SOCIAL_MATCH_HAS_SIZE];
 	int wanted, polling, listing, players, status, no_key = 0, parsed, linked;
@@ -4264,6 +4388,16 @@ static void update_match(void)
 		pthread_mutex_unlock(&browser_lock);
 		return;
 	}
+#ifdef HALO_HALO2
+	/* Never ask the CE queue for an unlisted title or an unknown installation. */
+	if (current != TITLE_HALO1 && !sets_known)
+	{
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
+	if (sets_known)
+		snprintf(matchmaking.has, sizeof(matchmaking.has), "%s", sets);
+#endif
 	owner = match_owner;
 	wanted = matchmaking.action_wanted;
 	matchmaking.action_wanted = 0;
@@ -4305,7 +4439,18 @@ static void update_match(void)
 	response[0] = 0;
 	if (listing)
 	{
+#ifdef HALO_HALO2
+		char path[64 + SOCIAL_MATCH_HAS_SIZE];
+
+		/* (Halo 1's: no title, as before; a title's carries the sets this
+		copy has - "xbox360" -, so the site leaves out playlists it can't
+		play: this copy keeps at most SOCIAL_MATCH_PLAYLISTS of them) */
+		snprintf(path, sizeof(path), "/v1/match%s%s%s%s", title ? "?title=" : "", title ? title : "",
+			title && has[0] ? "&has=" : "", title && has[0] ? has : "");
+		server_url(path, url, sizeof(url));
+#else
 		server_url("/v1/match", url, sizeof(url));
+#endif
 		status = posix_browser_request(url, NULL, NULL, response, SOCIAL_RESPONSE, error, sizeof(error));
 		parsed = status == 200 && delta_profile_parse_match(response, &read);
 		pthread_mutex_lock(&browser_lock);
@@ -4338,7 +4483,11 @@ static void update_match(void)
 	}
 	if (polling)
 		action[0] = value[0] = 0;
-	if (social_match_fields(fields, sizeof(fields), action, value, players, name, local_platform_name(), has) < 0)
+	if (social_match_fields(fields, sizeof(fields), action, value, players, name, local_platform_name(), has) < 0
+#ifdef HALO_HALO2
+		|| delta_title_append_field(fields, sizeof(fields), current) < 0 || match_stamp_append(fields, sizeof(fields)) < 0
+#endif
+		)
 	{
 		pthread_mutex_lock(&browser_lock);
 		if (polling && owner == match_owner)
@@ -5613,8 +5762,26 @@ int browser_game_host_cheats(const struct browser_game *game)
 	return (game->capabilities & 1ul << _delta_capability_host_cheats) != 0;
 }
 
+#ifdef HALO_HALO2
+int browser_show_all_games(void)
+{
+	return config_boolean("debug.show_all_games");
+}
+
+int browser_game_shown(const struct browser_game *game)
+{
+	return browser_show_all_games() || game_list_joinable(game->version,
+		game->protocol == BROWSER_PROTOCOL_DELTA && delta_peer_protocol() != _delta_peer_protocol_opence,
+		delta_legacy_minimum(), delta_legacy_maximum());
+}
+#endif
+
 int browser_game_version_state(const struct browser_game *game)
 {
+#ifdef HALO_HALO2
+	if (game->version & TITLES_CLOSED_VERSION)
+		return 1;
+#endif
 	/* (a Delta host's other number may still be joined, as above) */
 	if (game->protocol == BROWSER_PROTOCOL_DELTA && delta_peer_protocol() != _delta_peer_protocol_opence)
 		return 0;
@@ -6060,6 +6227,61 @@ int browser_party_take_link(char *code, int size)
 	pthread_mutex_unlock(&party_link_lock);
 	return taken;
 }
+
+#ifdef HALO_HALO2
+/* FIND GAME's link waiting for the menus (menu_find_game.c opens it),
+under the party link's lock: its playlist's ID, and whether it read */
+static char find_link_key[SOCIAL_MATCH_ID_SIZE];
+static int find_link_state;
+
+int browser_find_link(const char *text)
+{
+	char key[SOCIAL_MATCH_ID_SIZE];
+	int read = social_find_link_key(text, key, sizeof(key));
+
+	if (!read)
+		return 0;
+	if (read > 0)
+		platform_log("Matchmaking: a FIND GAME link for %s, opened once the menus are up", key);
+	else
+		platform_log("Matchmaking: a FIND GAME link with no playlist that reads");
+	pthread_mutex_lock(&party_link_lock);
+	snprintf(find_link_key, sizeof(find_link_key), "%s", key);
+	find_link_state = read;
+	pthread_mutex_unlock(&party_link_lock);
+	return 1;
+}
+
+int browser_find_take_link(char *key, int size)
+{
+	static int command_line_checked;
+	int taken;
+
+	/* (a copy started for the link: Windows' and Linux's handlers give it
+	on the command line) */
+	if (!command_line_checked)
+	{
+		char argument[256];
+		int index;
+
+		command_line_checked = 1;
+		for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
+		{
+			if (browser_find_link(argument))
+				break;
+		}
+	}
+	if (size <= 0)
+		return 0;
+	pthread_mutex_lock(&party_link_lock);
+	taken = find_link_state;
+	snprintf(key, (size_t)size, "%s", taken > 0 ? find_link_key : "");
+	find_link_state = 0;
+	find_link_key[0] = 0;
+	pthread_mutex_unlock(&party_link_lock);
+	return taken;
+}
+#endif
 
 int browser_social_take_join(char *link, int size)
 {

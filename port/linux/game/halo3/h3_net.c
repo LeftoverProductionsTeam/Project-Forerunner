@@ -32,6 +32,7 @@ Halo 3 mode alone (halo3_mode_active); none of it in the Vita / null builds.
 #include "cseries.h"
 #include "h3_net.h"
 #include "h3_coop.h"
+#include "../../src/social.h"
 
 #if defined(HALO_VITA) || defined(HALO_GXM_NULL)
 
@@ -188,6 +189,7 @@ then the lobby the front end opens for it (h3_net_outside_join_take) */
 static struct
 {
 	char invite[H3_NET_INVITE_DIGITS + 1];
+	char match_id[SOCIAL_MATCH_ID_SIZE];
 	int open;
 	boolean pending;            /* (asked for, not begun yet: the front end not up) */
 	boolean lobby_wanted;       /* (begun: the front end opens the custom games lobby) */
@@ -220,6 +222,7 @@ static struct
 	/* a join by an invite (h3_net_join_invite): its digits, joined once its host advertises the game through the
 	tunnel (network_game_client_join_invite_host) */
 	char invite[H3_NET_INVITE_DIGITS + 1];
+	char match_id[SOCIAL_MATCH_ID_SIZE];
 	/* a join by the host's address (h3_net_join_address): begun by direct_join.c once its host was found */
 	boolean by_address;
 	/* a lobby hosted for the internet, announced on the game list (h3_net_host's H3_NET_LISTED); made public */
@@ -959,7 +962,14 @@ takes one (halo2_mode.c's halo2_mode_join_invite): kept until the front end's le
 the invite's host reached through the internet play's tunnel (browser_join), and its game joined once the host
 advertises it there - as SYSTEM LINK GAMES' rows are joined, the lobby the host's (H3_NET_JOINED: its player added, its
 map loaded at the host's start or at once for a game under way) */
+boolean h3_net_join_match(char const *invite, int open, char const *match_id);
+
 boolean h3_net_join_invite(char const *invite, int open)
+{
+	return h3_net_join_match(invite, open, NULL);
+}
+
+boolean h3_net_join_match(char const *invite, int open, char const *match_id)
 {
 	long length = 0;
 
@@ -981,6 +991,7 @@ boolean h3_net_join_invite(char const *invite, int open)
 	/* (at least the host's identifier, an invite's first 12 digits; the join needs the whole invite) */
 	if (length < 12)
 		return FALSE;
+	snprintf(h3_invite.match_id, sizeof(h3_invite.match_id), "%s", match_id ? match_id : "");
 	h3_invite.open = open;
 	h3_invite.pending = TRUE;
 	h3_invite.lobby_wanted = FALSE;
@@ -1018,6 +1029,7 @@ static void invite_begin(void)
 	}
 	memset(&h3n, 0, sizeof(h3n));
 	snprintf(h3n.invite, sizeof(h3n.invite), "%s", h3_invite.invite);
+	snprintf(h3n.match_id, sizeof(h3n.match_id), "%s", h3_invite.match_id);
 	snprintf(h3n.join_name, sizeof(h3n.join_name), "%.12s", h3_invite.invite);
 	/* (this machine's player joined to multiplayer first, as a player picking their profile) */
 	player_ui_local_player_joined_multiplayer_game(0);
@@ -1698,7 +1710,17 @@ void h3_net_update(void)
 			begun) */
 			char const *test = getenv("HALO_TEST_H3_INVITE_AGAIN");
 			boolean unbegun = test && h3_invite.again < atoi(test);
-			long joined = unbegun ? -1 : network_game_client_join_invite_host(h3n.invite);
+			long joined = -1;
+			if (!unbegun)
+			{
+#if defined(HALO_GUIDE) && defined(HALO_GAME_BROWSER)
+				long guide_match_join_host(char const *, char const *);
+				if (h3n.match_id[0])
+					joined = guide_match_join_host(h3n.match_id, h3n.invite);
+				else
+#endif
+					joined = network_game_client_join_invite_host(h3n.invite);
+			}
 
 			if (joined > 0)
 			{

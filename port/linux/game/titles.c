@@ -15,15 +15,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #include "cseries.h"
 #include "game/game_engine.h"
 #include "halo2_mode.h"
-#include "stubbs_mode.h"
-#include "shadowrun_mode.h"
 #include "delta.h"
 #include "titles.h"
 #include "halo_map_families.h"
-
-/* (what titles.h says of the Shadowrun prototype is the game's) */
-typedef char titles_shadowrun_engine_check[TITLES_SHADOWRUN_ENGINE == game_engine_shadowrun ? 1 : -1];
-typedef char titles_shadowrun_capability_check[TITLES_SHADOWRUN_CAPABILITY_BIT == _delta_capability_shadowrun ? 1 : -1];
 
 int title_current(
 	void)
@@ -37,10 +31,6 @@ int title_current(
 	case 3:
 		return halo3odst_mode_active() ? TITLE_HALO3ODST : TITLE_HALO3;
 	}
-	if (stubbs_mode_active())
-		return TITLE_STUBBS;
-	if (shadowrun_mode_active())
-		return TITLE_SHADOWRUN;
 	return TITLE_HALO1;
 }
 

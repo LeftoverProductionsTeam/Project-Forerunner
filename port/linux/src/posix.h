@@ -90,6 +90,10 @@ int posix_disk_space(const char *path,
 
 /* permissions and directories */
 int posix_set_read_only(const char *path, int read_only);
+#ifdef HALO_HALO2
+int posix_make_directory_link(const char *target, const char *path);
+#endif
+
 int posix_make_directory(const char *path);
 /* whether path itself is a symbolic link (or, on Windows, a junction or
 another reparse point), not following it; 0 if it is not or isn't there */

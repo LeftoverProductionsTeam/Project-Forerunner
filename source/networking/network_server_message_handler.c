@@ -247,6 +247,9 @@ symbols in this file:
 
 /* ---------- headers */
 
+#ifdef HALO_HALO2
+#include "titles.h"
+#endif
 #include "cseries.h"
 #include "halo_map_families.h" /* port: map_family_wire_name */
 #include "game_modes.h" /* port: port/linux/game/game_modes.c */
@@ -2583,8 +2586,16 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 			delta_legacy_hold) */
 			delta_legacy_hold(network_game_server_get_state(server, NULL) != _network_game_server_state_pregame ||
 				network_game_server_game_is_loading(server));
+#ifdef HALO_HALO2
+			{
+				unsigned int advertised = title_advertised_version((unsigned int)delta_legacy_announce());
+				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET] = (byte)(advertised & 0xFF);
+				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] = (byte)(advertised >> 8);
+			}
+#else
 			advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET] = (byte)(delta_legacy_announce() & 0xFF);
 			advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] = (byte)(delta_legacy_announce() >> 8);
+#endif
 			advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] =
 				HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG;
 #ifdef HALO_GAME_BROWSER
@@ -2599,6 +2610,17 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 			  advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] |= delta_peer_advertised_flags();
 			  delta_peer_advertised_wire(advertisement.reserved, (int)sizeof(advertisement.reserved),
 				  (int)game->variant.game_engine_index); }
+#ifdef HALO_HALO2
+			/* (a Halo 2 or Halo 3 host's title, byte 16, so the lists
+			believe it before anything else; Halo 1's stays 0, as ever. Past
+			the old Delta layout's wire text, which ends by byte 15:
+			titles.h) */
+			if (titles_said_number(title_current()) &&
+				!advertisement.reserved[TITLES_ADVERTISED_TITLE_OFFSET - 1])
+			{
+				advertisement.reserved[TITLES_ADVERTISED_TITLE_OFFSET] = (byte)titles_said_number(title_current());
+			}
+#endif
 #endif
 			if (network_game_server_get_state(server, NULL) != _network_game_server_state_pregame ||
 				network_game_server_game_is_loading(server))

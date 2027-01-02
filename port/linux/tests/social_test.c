@@ -7,6 +7,7 @@ by delta_profile.c). Built and run by tools/test_social.py with
 discord_activity.c and delta_profile.c; exits nonzero on a failure.
 */
 
+#include "../include/titles.h"
 #include "../src/social.h"
 #include "../src/discord_activity.h"
 #include "../src/delta_profile.h"
@@ -58,7 +59,7 @@ static void test_copy_text(void)
 	CHECK(!strcmp(small, "Grif"));
 	social_copy_text(small, sizeof(small), "Simmons");
 	CHECK(!strcmp(small, "Simmo"));
-	/* (a cut never splits a character: "Caboé" is 6 bytes) */
+	/* (a cut never splits a character: "CaboÃƒÂ©" is 6 bytes) */
 	social_copy_text(small, sizeof(small), "Cabo\xC3\xA9");
 	CHECK(!strcmp(small, "Cabo"));
 	social_copy_text(small, sizeof(small), NULL);
@@ -308,6 +309,20 @@ static void test_state(void)
 	char text[SOCIAL_STATUS_SIZE], reason[32], link[160];
 	struct social_news news;
 
+	CHECK(delta_profile_parse_social("{\"you\":{\"handle\":\"sarge\"},\"cursor\":\"89ab01cd23ef4567\",\"friends\":["
+		"{\"handle\":\"alpha\",\"title\":\"halo3\",\"online\":true,\"playing\":true},"
+		"{\"handle\":\"bravo\",\"title\":\"halo3odst\",\"online\":true,\"playing\":true},"
+		"{\"handle\":\"charlie\",\"title\":\"unknown_title\",\"online\":true,\"playing\":true}]}", &state) == 1);
+	CHECK(state.friend_count == 3);
+	CHECK(social_friend_join_check(&state.friends[0], TITLE_HALO2, text, sizeof(text)) == SOCIAL_FRIEND_JOIN_OTHER_TITLE);
+	CHECK(!strcmp(text, "Playing Halo 3"));
+	CHECK(social_friend_join_check(&state.friends[0], TITLE_HALO3, NULL, 0) == SOCIAL_FRIEND_JOIN_ASK);
+	CHECK(social_friend_join_check(&state.friends[1], TITLE_HALO3, NULL, 0) == SOCIAL_FRIEND_JOIN_OTHER_TITLE);
+	CHECK(social_friend_join_check(&state.friends[1], TITLE_HALO3ODST, NULL, 0) == SOCIAL_FRIEND_JOIN_ASK);
+	CHECK(social_friend_join_check(&state.friends[2], TITLE_HALO1, NULL, 0) == SOCIAL_FRIEND_JOIN_OTHER_TITLE);
+	CHECK(social_find_link_key("halo://find/Team_Slayer/", link, sizeof(link)) == 1 && !strcmp(link, "team_slayer"));
+	CHECK(social_find_link_key("halo://find/Team_Slayer/extra", link, sizeof(link)) == -1 && !link[0]);
+
 	CHECK(delta_profile_parse_social(state_text, &state) == 1);
 	CHECK(!strcmp(state.cursor, "89ab01cd23ef4567"));
 	CHECK(!strcmp(state.handle, "sarge") && !strcmp(state.display, "Sarge") && !state.appear_offline);
@@ -393,8 +408,14 @@ static void test_state(void)
 
 	/* the requests' fields */
 	CHECK(social_state_fields(text, sizeof(text), "89ab01cd23ef4567", 200) > 0);
+#ifdef HALO_HALO2
+	CHECK(!strcmp(text, "\"since\": \"89ab01cd23ef4567\", \"limit\": 200, \"clan\": true, \"pending\": true, \"messages\": true"));
+	CHECK(social_state_fields(text, sizeof(text), "", 200) > 0 &&
+		!strcmp(text, "\"limit\": 200, \"clan\": true, \"pending\": true, \"messages\": true"));
+#else
 	CHECK(!strcmp(text, "\"since\": \"89ab01cd23ef4567\", \"limit\": 200, \"clan\": true"));
 	CHECK(social_state_fields(text, sizeof(text), "", 200) > 0 && !strcmp(text, "\"limit\": 200, \"clan\": true"));
+#endif
 	CHECK(social_state_fields(text, sizeof(text), "\"}", 200) == -1);
 	CHECK(social_action_fields(text, sizeof(text), "accept", "donut") > 0);
 	CHECK(!strcmp(text, "\"action\": \"accept\", \"handle\": \"donut\""));

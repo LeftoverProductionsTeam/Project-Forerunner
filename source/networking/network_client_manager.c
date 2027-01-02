@@ -1696,6 +1696,33 @@ boolean network_game_client_game_settings_updated(
 	return FALSE;
 }
 
+#ifdef HALO_HALO2
+#include "titles.h"
+static int network_game_client_advertised_title(
+	long engine,
+	byte const *reserved,
+	char const *map_name)
+{
+	int ours = 0;
+
+#if defined(HALO_HALO2) && (defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_DELTA))
+	ours = delta_peer_advertised_host_wire(reserved, TITLES_ADVERTISED_RESERVED_SIZE) != 0;
+#endif
+	return title_of_advertised_game((int)engine, reserved, TITLES_ADVERTISED_RESERVED_SIZE, ours, map_name);
+}
+
+boolean network_game_client_advertised_game_own_title(
+	struct network_game_client *client,
+	struct network_advertised_game const *game)
+{
+	long game_index = client ? game - client->available_games : NONE;
+
+	if (game_index < 0 || game_index >= MAXIMUM_NETWORK_ADVERTISED_GAMES)
+		return FALSE;
+	return network_game_client_advertised_title((long)game->engine_type,
+		network_game_client_advertised_versions[game_index].reserved, game->map.name) == title_current();
+}
+#else
 /* ChupathingyCE #4108. The alternate layout has no title field.
    Forerunner's FR/1 vehicle marker also ends at byte 16. */
 static int ark_advertisement(const unsigned char *reserved)
@@ -1703,6 +1730,7 @@ static int ark_advertisement(const unsigned char *reserved)
 	unsigned version = reserved[0] | (reserved[1] << 8);
 	return version < 0xff00u && (reserved[16] == 2 || reserved[16] == 3);
 }
+#endif
 
 void network_game_client_new_advertised_game(
 	struct network_game_client *client,
@@ -1714,7 +1742,12 @@ void network_game_client_new_advertised_game(
 		0x2FC,
 		client && message_packet);
 
+#ifdef HALO_HALO2
+	if (network_game_client_advertised_title((long)message_packet->engine_type,
+		message_packet->__unknown5A, message_packet->map.name) == title_current())
+#else
 	if (!ark_advertisement(message_packet->__unknown5A))
+#endif
 		add_advertised_game(client->available_games, message_packet, source);
 
 	return;
@@ -3263,6 +3296,13 @@ static boolean add_advertised_game(
 			network_game_client_advertised_versions[game_index].version = (word)(
 				advertisement->__unknown5A[HALO_PORT_ADVERTISED_VERSION_OFFSET] |
 				(advertisement->__unknown5A[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] << 8));
+#ifdef HALO_HALO2
+			network_game_client_advertised_versions[game_index].version = (word)titles_version_for(
+				network_game_client_advertised_versions[game_index].version,
+				network_game_client_advertised_title((long)advertisement->engine_type, advertisement->__unknown5A,
+					advertisement->map.name),
+				title_current());
+#endif
 			network_game_client_advertised_versions[game_index].flags =
 				advertisement->__unknown5A[HALO_PORT_ADVERTISED_FLAGS_OFFSET];
 			csmemcpy(network_game_client_advertised_versions[game_index].reserved,
@@ -4137,6 +4177,10 @@ boolean network_game_client_advertised_game_compatible(
 
 	if (game_index < 0 || game_index >= MAXIMUM_NETWORK_ADVERTISED_GAMES)
 		return FALSE;
+#ifdef HALO_HALO2
+	if (!network_game_client_advertised_game_own_title(client, game))
+		return FALSE;
+#endif
 	theirs = network_game_client_advertised_versions[game_index].version;
 	distributed = (network_game_client_advertised_versions[game_index].flags &
 		HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG) != 0;
