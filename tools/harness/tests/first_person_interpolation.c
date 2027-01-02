@@ -3,10 +3,7 @@
 
 #include "config.inc"
 
-/* One local player's first-person weapon of two nodes, drawn from a camera at
-the origin looking along x (render_interpolation.c). Each tick the game poses
-the nodes in the world from the camera; each frame between ticks the pose is
-blended from the last tick's. */
+/* Two parent-relative nodes, blended before building camera-space matrices. */
 #define WEAPON 0x10002L
 #define OTHER_WEAPON 0x10003L
 #define GRAPH 0x20004L
@@ -14,14 +11,6 @@ blended from the last tick's. */
 #define NODES 2
 #define PI 3.14159265f
 
-struct render_camera { real_point3d position; real_vector3d forward, up; };
-static void cross_product3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *result)
-{
-	result->i = a->j * b->k - a->k * b->j;
-	result->j = a->k * b->i - a->i * b->k;
-	result->k = a->i * b->j - a->j * b->i;
-}
-static void set_real_point3d(real_point3d *point, real x, real y, real z) { point->x = x; point->y = y; point->z = z; }
 static long interpolation_tick;
 static boolean interpolation_rendering = TRUE;
 static real interpolation_fraction;
@@ -54,25 +43,23 @@ static long tag_loaded(long group, char const *name)
 }
 #include "hands.inc"
 
-static struct render_camera camera = { { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
-static real_matrix4x3 nodes[NODES];
+static real_orientation nodes[NODES];
 
-/* a node so far along x, turned so far about z */
 static void pose(short node, real x, real angle)
 {
-	real_matrix4x3 *matrix = &nodes[node];
+	real_orientation *o = &nodes[node];
+	memset(o, 0, sizeof(*o));
+	o->scale = 1.0f;
+	o->rotation.w = (real)cos(angle * 0.5f);
+	o->rotation.v.k = (real)sin(angle * 0.5f);
+	o->translation.x = x;
+}
 
-	matrix->scale = 1.0f;
-	matrix->forward.i = (real)cos(angle);
-	matrix->forward.j = (real)sin(angle);
-	matrix->forward.k = 0.0f;
-	matrix->left.i = -matrix->forward.j;
-	matrix->left.j = matrix->forward.i;
-	matrix->left.k = 0.0f;
-	matrix->up.i = 0.0f;
-	matrix->up.j = 0.0f;
-	matrix->up.k = 1.0f;
-	set_real_point3d(&matrix->position, x, 0.0f, 0.0f);
+static void draw_pose(short player, long weapon, long graph)
+{
+	real_orientation const *drawn = render_interpolation_first_person_pose(player, nodes, NODES, weapon, graph);
+	if (drawn != nodes)
+		memcpy(nodes, drawn, sizeof(nodes));
 }
 
 /* a frame drawn a fraction into a tick, both nodes so far along x */
@@ -82,7 +69,7 @@ static void player_frame(short player, long tick, real fraction, long weapon, lo
 	interpolation_fraction = fraction;
 	pose(0, x, 0.0f);
 	pose(1, x, 0.0f);
-	render_interpolation_first_person(player, weapon, graph, nodes, NODES, &camera);
+	draw_pose(player, weapon, graph);
 }
 
 static void frame(long tick, real fraction, long weapon, long graph, real x)
@@ -92,8 +79,8 @@ static void frame(long tick, real fraction, long weapon, long graph, real x)
 
 static void expect(real x)
 {
-	CHECK(fabs(nodes[0].position.x - x) < 1e-4f && fabs(nodes[1].position.x - x) < 1e-4f,
-		"drawn at %f and %f, not %f", nodes[0].position.x, nodes[1].position.x, x);
+	CHECK(fabs(nodes[0].translation.x - x) < 1e-4f && fabs(nodes[1].translation.x - x) < 1e-4f,
+		"drawn at %f and %f, not %f", nodes[0].translation.x, nodes[1].translation.x, x);
 }
 
 int main(int argc, char **argv)
@@ -189,9 +176,9 @@ int main(int argc, char **argv)
 		interpolation_fraction = 0.5f;
 		pose(0, 0.4f, 0.0f);
 		pose(1, 0.4f, 0.0f);
-		nodes[1].position.y = NAN;
-		render_interpolation_first_person(0, WEAPON, GRAPH, nodes, NODES, &camera);
-		CHECK(nodes[0].position.x == 0.4f, "a pose with a node not a number blended");
+		nodes[1].translation.y = NAN;
+		draw_pose(0, WEAPON, GRAPH);
+		CHECK(nodes[0].translation.x == 0.4f, "a pose with a node not a number blended");
 	}
 	/* a node set back by half a turn snaps; the other still blends */
 	CASE("half turn")
@@ -200,10 +187,10 @@ int main(int argc, char **argv)
 		interpolation_fraction = 0.5f;
 		pose(0, 0.4f, 0.0f);
 		pose(1, 0.0f, PI);
-		render_interpolation_first_person(0, WEAPON, GRAPH, nodes, NODES, &camera);
-		CHECK(fabs(nodes[0].position.x - 0.2f) < 1e-4f, "the other node not blended");
-		CHECK(nodes[1].forward.i < -0.999f, "half a turn blended: forward (%f, %f)",
-			nodes[1].forward.i, nodes[1].forward.j);
+		draw_pose(0, WEAPON, GRAPH);
+		CHECK(fabs(nodes[0].translation.x - 0.2f) < 1e-4f, "the other node not blended");
+		CHECK(fabs(nodes[1].rotation.w) < 1e-4f && fabs(nodes[1].rotation.v.k) > 0.999f,
+			"half a turn blended");
 	}
 	/* a large turn short of half a turn is blended */
 	CASE("large turn")
@@ -212,9 +199,9 @@ int main(int argc, char **argv)
 		interpolation_fraction = 0.5f;
 		pose(0, 0.0f, 0.0f);
 		pose(1, 0.0f, 170.0f * PI / 180.0f);
-		render_interpolation_first_person(0, WEAPON, GRAPH, nodes, NODES, &camera);
-		CHECK(fabs(atan2(nodes[1].forward.j, nodes[1].forward.i) - 85.0f * PI / 180.0f) < 1e-3f,
-			"170 degrees not blended halfway: forward (%f, %f)", nodes[1].forward.i, nodes[1].forward.j);
+		draw_pose(0, WEAPON, GRAPH);
+		CHECK(fabs(2 * atan2(nodes[1].rotation.v.k, nodes[1].rotation.w) - 85.0f * PI / 180.0f) < 1e-3f,
+			"170 degrees not blended halfway: rotation (%f, %f)", nodes[1].rotation.w, nodes[1].rotation.v.k);
 	}
 	return 0;
 }

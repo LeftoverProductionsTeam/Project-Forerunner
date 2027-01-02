@@ -111,6 +111,9 @@ controller's buttons (the keyboard or mouse used last, unless
 input.keyboard_prompts is false: platform_prompt_scheme), and the key of an action as the menus name it ("E", "Space", "Mouse
 Left"): 0 for one with none (xinput_sdl.c) */
 int halo_keyboard_prompts(void);
+#ifdef HALO_HALO2
+int halo_keyboard_prompts_player(int local_player_index);
+#endif
 unsigned long long halo_keyboard_title_actions(short controller_index);
 int halo_keyboard_action_shown(int action, char *shown, unsigned long size);
 

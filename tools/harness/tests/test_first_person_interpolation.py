@@ -12,45 +12,36 @@ from harness import CHECK_FAILED, build, function, mutated, read, run, structure
 CASES = ['melee', 'animation cut', 'cut between frames', 'weapon', 'graph', 'within a tick',
          'gap', 'not a number', 'half turn', 'large turn', 'authored hands']
 CONTROLS = [
-    ('if (first_person->cut_pending)', 'if (FALSE)', 'animation cut'),
-    # the distance limit the weapon's identity replaced
+    ('if (first_person_cuts_pending[local_player_index])', 'if (FALSE)', 'animation cut'),
     ('<= REAL_MAX))', '<= 0.25f * 0.25f))', 'melee'),
-    ('first_person->node_count == node_count &&\n\t\t\tfirst_person->weapon_index == weapon_index &&',
-     'first_person->node_count == node_count &&', 'weapon'),
-    ('first_person->weapon_index == weapon_index &&\n\t\t\tfirst_person->animation_graph_index == animation_graph_index;',
-     'first_person->weapon_index == weapon_index;', 'graph'),
-    ('if (first_person->tick != interpolation_tick ||\n\t\tfirst_person->weapon_index != weapon_index ||\n'
-     '\t\tfirst_person->animation_graph_index != animation_graph_index)',
-     'if (first_person->tick != interpolation_tick)', 'within a tick'),
+    ('first_person->weapon_index != weapon_index ||', 'FALSE ||', 'weapon'),
+    ('first_person->graph_index != graph_index)', 'FALSE)', 'graph'),
+    ('first_person->has_previous = FALSE;', 'first_person->has_previous = TRUE;', 'within a tick'),
     ('first_person->has_previous = first_person->tick == interpolation_tick - 1 &&',
      'first_person->has_previous = ', 'gap'),
-    ('< FIRST_PERSON_HALF_TURN_COSINE)', '< 0.0f)', 'half turn'),
+    ('fabs(dot) >= FIRST_PERSON_HALF_TURN_COSINE', 'fabs(dot) >= 0.0f', 'half turn'),
 ]
 
 
 def generated(fault=None):
     source = read('port/linux/game/render_interpolation.c')
     maths = read('source/math/real_math.h')
-    matrices = read('source/math/matrix_math.c')
     config = '\n'.join([
         '#define MAXIMUM_LOCAL_PLAYERS 4',
         re.search(r'^#define MAXIMUM_INTERPOLATED_NODES .*', source, re.M).group(),
         re.search(r'^#define FIRST_PERSON_HALF_TURN_COSINE .*', source, re.M).group(),
         re.search(r'^#define REAL_MAX .*', maths, re.M).group(),
-        structure(maths, 'real_matrix4x3'),
-        'typedef struct real_matrix4x3 real_matrix4x3;',
+        structure(maths, 'real_quaternion'), 'typedef struct real_quaternion real_quaternion;',
+        structure(maths, 'real_orientation'), 'typedef struct real_orientation real_orientation;',
     ]) + '\n'
     code = '\n'.join(
-        [function(matrices, name) for name in
-         ['matrix4x3_inverse', 'matrix4x3_rotation_from_vectors', 'matrix4x3_from_point_and_vectors',
-          'matrix4x3_multiply']] +
-        [structure(source, name) for name in
-         ['interpolation_quaternion', 'interpolation_rotation', 'interpolated_first_person']] +
-        ['static struct interpolated_first_person interpolated_first_person[MAXIMUM_LOCAL_PLAYERS];'] +
+        [structure(source, 'interpolated_first_person'),
+         'static struct interpolated_first_person interpolated_first_person[MAXIMUM_LOCAL_PLAYERS];',
+         'static boolean first_person_cuts_pending[MAXIMUM_LOCAL_PLAYERS];',
+         'static long first_person_cut_ticks[MAXIMUM_LOCAL_PLAYERS];'] +
         [function(source, name) for name in
-         ['lerp', 'point_lerp', 'vector_length', 'basis_is_rotation', 'quaternion_from_basis',
-          'basis_from_quaternion', 'rotation_from_matrix', 'matrix_blend_rotations', 'distance_squared',
-          'render_interpolation_first_person_cut', 'render_interpolation_first_person']])
+         ['lerp', 'point_lerp', 'vector_length', 'vector_nlerp', 'translation_blend', 'distance_squared',
+          'render_interpolation_first_person_cut', 'render_interpolation_first_person_pose']])
     if fault:
         code = mutated(code, *fault)
     hands = read('source/interface/first_person_weapons.c')

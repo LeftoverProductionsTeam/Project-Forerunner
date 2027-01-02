@@ -553,6 +553,15 @@ static real hud_message_icon_gap = 0.0f; HALO2(/* port: Halo 2's font (h2_font.c
 static real hud_message_icon_gap = 0.0f;
 #endif
 
+/* port: the button a message's icon names: Stubbs's maps give three of
+Halo's icons buttons of his own (stubbs_player_hud_message_icon), Stubbs
+mode only */
+static short hud_message_icon_type(
+	short data)
+{
+	return stubbs_mode_active() ? stubbs_player_hud_message_icon(data) : data;
+}
+
 static short hud_message_round(
 	real value)
 {
@@ -2364,6 +2373,7 @@ void hud_messaging_update(
 					case _hud_message_type_icon:
 						{
 							short icon_index = NONE;
+							short icon_type = hud_message_icon_type(element->data);
 							/* port: resolve keyboard actions before controller translation loses
 							 * their meaning. The feature declines unsupported/custom icons. */
 							if (keyboard_hud_prompt(local_player_index, element->data, &line_cursor, pixel_color))

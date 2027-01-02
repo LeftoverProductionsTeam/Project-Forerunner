@@ -31,6 +31,8 @@ is touch_cinematic.c's).
 #include "units/units.h"
 
 #include "coop_spectate.h"
+#include "../src/controller_layout.h"
+#include "../src/ui_overlay.h"
 #include "network_coop.h"
 #include "touch_cinematic.h"
 

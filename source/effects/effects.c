@@ -2271,7 +2271,7 @@ static void effect_generate_particles(
 				if (effect_allowed_by_environment(
 					particles->environment,
 					&effect->location,
-					&world_point, NULL) HALO2(&& h2_effect_particle_in_distance(particles->unused078, particles->unused0d0, &world_point, NULL)))
+					&world_point, NULL) HALO2(&& h2_effect_particle_in_distance(particles->unused078, particles->unused0d0, &world_point)))
 				{
 					data.definition_index = particles->particle.index;
 

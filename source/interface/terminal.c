@@ -68,6 +68,10 @@ symbols in this file:
 #include "tag_groups.h"
 #include "text_group.h"
 #include "font_group.h"
+#include "cutscene/cinematics.h" /* port: draw_quad, the drop-down console's panel */
+#include "hs/hs.h" /* port: the drop-down console's wording */
+#include "interface/player_ui.h" /* port: the drop-down console's prompt */
+#include "saved games/player_profile.h"
 #include "text_filter.h" /* port: port/linux/game/text_filter.c */
 
 /* ---------- constants */
