@@ -234,7 +234,7 @@ static struct screen_page const video_pages[] =
 
 static char const *const audio_main[] =
 {
-	"audio.volume", "audio.music_volume", "audio.effects_volume", "audio.device", "audio.channels", "audio.spatial",
+	"audio.volume", "audio.music_volume", "audio.effects_volume", "audio.output_device", "audio.channels", "audio.spatial",
 	"audio.doppler", "audio.hit_sounds", "game.mods", NULL
 };
 static struct screen_page const audio_pages[] =
@@ -1172,7 +1172,7 @@ static char const *widget_page_label(
 {
 	char const *key = settings_row_key(row);
 
-	if (!strcmp(key, "audio.device"))
+	if (!strcmp(key, "audio.output_device"))
 		return "OUTPUT DEVICE";
 	if (!strcmp(key, "game.mods"))
 		return "MODS";
@@ -1313,7 +1313,7 @@ static void line_shown(
 		}
 		size_shown(line->row, value, value_size);
 		/* (the system's output, as the pages of widgets say it) */
-		if (!strcmp(settings_row_key(line->row), "audio.device") && !strcmp(value, "SYSTEM DEFAULT"))
+		if (!strcmp(settings_row_key(line->row), "audio.output_device") && !strcmp(value, "SYSTEM DEFAULT"))
 			snprintf(value, (size_t)value_size, "DEFAULT");
 		/* (why it can't be on here: RAY TRACING: NO RAY TRACING ON THIS GPU) */
 		if (settings_row_note(line->row))

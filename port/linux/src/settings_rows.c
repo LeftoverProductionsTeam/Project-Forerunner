@@ -20,6 +20,15 @@ Default puts them back.
 #include "steam_client_bridge.h"
 #include "workshop_decisions.h"
 #include "port_config.h"
+#ifdef HALO_HALO2
+#include "../game/halo2/h2_stencil_shadows.h"
+#endif
+#ifdef HALO_CAPTURE
+#include "capture.h"
+#endif
+#ifdef HALO_PORT_MODERN_LIGHTING
+#include "modern_lighting.h"
+#endif
 
 #include <ctype.h>
 #include <stdio.h>
@@ -29,6 +38,7 @@ Default puts them back.
 #ifdef HALO_LAUNCHER
 /* (sdl_platform.c's and dsound_sdl.c's: the desktop's) */
 int platform_display_resolutions(long *widths, long *heights, int maximum);
+int platform_refresh_rates_settable(void);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 int platform_audio_device_names(const char **names, int maximum);
 void platform_display_apply(void);
@@ -151,6 +161,7 @@ static const char *const field_of_view_choices[] = { "0", "60", "65", "70", "75"
 static const char *const field_of_view_names[] = { "STOCK", "60", "65", "70", "75", "80", "85", "90", "95", "100", "105",
 	"110", "120", NULL };
 
+static const char *const performance_choices[] = { "default", "potato", NULL };
 static const struct settings_row settings_rows[] =
 {
 #ifdef HALO_BGFX
@@ -172,14 +183,14 @@ static const struct settings_row settings_rows[] =
 	{ _in_display | _in_guide, "MENU BUTTONS", "input.button_look", _kind_choices, button_look_choices, NULL, 0, 0 },
 	{ _in_display | _in_guide, "LIGHTING", "display.lighting", _kind_choices, lighting_choices, NULL, 0, 0 },
 	{ _in_guide, "FIELD OF VIEW", "display.fov", _kind_choices, field_of_view_choices, field_of_view_names, 0, 0 },
-	{ _in_display, "PERFORMANCE", "display.particle_limit", _kind_preset, NULL, NULL, 0, 0 },
+	{ _in_display, "PERFORMANCE", "display.particle_limit", _kind_preset, performance_choices, NULL, 0, 0 },
 #if !defined(HALO_CONSOLE) && !defined(HALO_GL_ES) && !defined(HALO_BROWSER)
 	{ _in_display, "BRIGHTNESS", "display.gamma", _kind_choices, brightness_choices, brightness_names, 0, 0 },
 #endif
 	{ _in_display, "LIGHT EFFECTS", "display.light_effects", _kind_choices, light_effects_choices, NULL, 0, 0 },
 
 #ifdef HALO_LAUNCHER
-	{ _in_audio, "OUTPUT", "audio.device", _kind_audio_devices, NULL, NULL, 1, 0 },
+	{ _in_audio, "OUTPUT", "audio.output_device", _kind_audio_devices, NULL, NULL, 1, 0 },
 #endif
 	{ _in_audio, "SPEAKERS", "audio.channels", _kind_choices, channels_choices, NULL, 1, 0 },
 	{ _in_audio, "HEADPHONE 3D", "audio.hrtf", _kind_choices, hrtf_choices, NULL, 0, 0 },
@@ -300,6 +311,14 @@ static int same(const char *a, const char *b)
 	return *a == *b;
 }
 
+static int same_number(const char *a, const char *b)
+{
+	char *a_end, *b_end;
+	double x = strtod(a, &a_end), y = strtod(b, &b_end);
+
+	return a_end != a && !*a_end && b_end != b && !*b_end && x - y < 0.0001 && y - x < 0.0001;
+}
+
 static void current(const char *key, char *text, int size)
 {
 	if (!strcmp(key, "display.lighting"))
@@ -317,7 +336,7 @@ name), from its kind */
 
 enum
 {
-	MAXIMUM_VALUES = 48,
+	MAXIMUM_VALUES = 96,
 	VALUE_SIZE = 96,
 };
 
@@ -460,6 +479,7 @@ void settings_rows_set_workshop_offered(int offered)
 static struct
 {
 	int ready, steam, workshop;
+	unsigned char shown[NUMBER_OF_SETTINGS_ROWS];
 	short counts[NUMBER_OF_SETTINGS_GROUPS];
 	short indices[NUMBER_OF_SETTINGS_GROUPS][NUMBER_OF_SETTINGS_ROWS];
 } shown_rows;
@@ -471,6 +491,7 @@ static void shown_rows_check(void)
 
 	if (shown_rows.ready && shown_rows.steam == steam && shown_rows.workshop == workshop_offered)
 		return;
+	memset(shown_rows.shown, 0, sizeof(shown_rows.shown));
 	memset(shown_rows.counts, 0, sizeof(shown_rows.counts));
 	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
 	{
@@ -481,6 +502,7 @@ static void shown_rows_check(void)
 			continue;
 		if (!workshop_offered && !strcmp(item->key, "game.workshop_maps"))
 			continue;
+		shown_rows.shown[row] = 1;
 		for (group = 0; group < NUMBER_OF_SETTINGS_GROUPS; group++)
 			if (item->groups & (1u << group))
 				shown_rows.indices[group][shown_rows.counts[group]++] = (short)row;
@@ -587,7 +609,7 @@ void settings_row_value(const struct settings_row *row, char *text, int size)
 	values_of(row, &values);
 	for (index = 0; index < values.count; index++)
 	{
-		if (same(values.value[index], value))
+		if (same(values.value[index], value) || same_number(values.value[index], value))
 		{
 			snprintf(text, (size_t)size, "%s", values.name[index]);
 			return;
@@ -608,6 +630,7 @@ void settings_row_change(const struct settings_row *row, int step)
 	char value[VALUE_SIZE];
 	int index, found = -1;
 
+	if (settings_row_unavailable(row)) return;
 	if (row->kind == _kind_steam_link)
 	{
 		if (steam_link_action)
@@ -636,7 +659,7 @@ void settings_row_change(const struct settings_row *row, int step)
 		snprintf(value, sizeof(value), "gearbox");
 	for (index = 0; index < values.count; index++)
 	{
-		if (same(values.value[index], value))
+		if (same(values.value[index], value) || same_number(values.value[index], value))
 			found = index;
 	}
 	if (found < 0)
@@ -654,7 +677,7 @@ void settings_row_change(const struct settings_row *row, int step)
 
 void settings_row_reset(const struct settings_row *row)
 {
-	if (row->kind == _kind_steam_link)
+	if (settings_row_unavailable(row) || row->kind == _kind_steam_link)
 		return;
 	if (row->kind == _kind_preset)
 		preset_set(_preset_default);
@@ -883,4 +906,1361 @@ const char *const *settings_page_lines(int page)
 {
 	return page >= 0 && page < NUMBER_OF_SETTINGS_PAGES ? page_lines[page] : NULL;
 }
+
+const struct settings_row *settings_row_for_key(const char *key)
+{
+	int row;
+
+	shown_rows_check();
+	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
+	{
+		if (shown_rows.shown[row] && !strcmp(settings_rows[row].key, key))
+			return &settings_rows[row];
+	}
+	return NULL;
+}
+int settings_key_page(const char *key)
+{
+	int page;
+	const char *const *line;
+
+	for (page = 0; page < NUMBER_OF_SETTINGS_PAGES; page++)
+	{
+		for (line = page_lines[page]; *line; line++)
+		{
+			if (!strcmp(*line, key))
+				return page;
+		}
+	}
+	return -1;
+}
+
+int settings_key_hdr_level(const char *key)
+{
+	if (!strcmp(key, "display.hdr_tone_mapping") || !strcmp(key, "display.hdr_exposure"))
+		return 1;
+	if (!strcmp(key, "display.hdr_paper_white") || !strcmp(key, "display.hdr_peak") ||
+		!strcmp(key, "display.hdr_ui_nits"))
+	{
+		return 2;
+	}
+	return 0;
+}
+
+static int clips_unavailable(const char *key)
+{
+#ifdef HALO_CAPTURE
+	return (!strcmp(key, "clips.enabled") || !strcmp(key, "clips.seconds")) && capture_clips_unavailable();
+#else
+	(void)key;
+	return 0;
+#endif
+}
+
+/* a row whose setting a title holds for the session (title_overrides.c's
+table, port_config.c's config_override): shown at the value in effect, not
+changed meanwhile, settings_row_note saying why */
+static int forced(const struct settings_row *row)
+{
+	return row->kind != _kind_preset && row->kind != _kind_steam_link && row->kind != _kind_folder &&
+		config_override_note(row->key) != NULL;
+}
+
+/* (STENCIL SHADOWS where the stencil tier can't draw: on OpenGL, or on
+Android, h2_stencil_shadows.h; NULL for any other row) */
+static const char *stencil_unsupported(const char *key)
+{
+#ifdef HALO_HALO2
+	return !strcmp(key, "halo2.shadows") ? h2_stencil_shadows_unsupported() : NULL;
+#else
+	(void)key;
+	return NULL;
+#endif
+}
+
+int settings_row_unavailable(const struct settings_row *row)
+{
+	if (clips_unavailable(row->key) || forced(row) || stencil_unsupported(row->key))
+		return 1;
+#ifdef HALO_PORT_MODERN_LIGHTING
+	return halo_ml_setting_unavailable(row->key);
+#else
+	return 0;
+#endif
+}
+
+int settings_row_preset(const struct settings_row *row)
+{
+	return row->kind == _kind_preset || !strcmp(row->key, "display.lighting");
+}
+
+int settings_row_write_order(const struct settings_row *row)
+{
+	if (row->kind == _kind_preset)
+		return 0;
+	return !strcmp(row->key, "display.lighting") ? 1 : 2;
+}
+
+static int preset_sets(const char *key)
+{
+	int i;
+	const char *knob;
+	for (i = 0; i < NUMBER_OF_POTATO_SETTINGS; i++)
+		if (!strcmp(key, potato[i].key))
+			return 1;
+	for (i = 0; (knob = config_lighting_knob(i)) != NULL; i++)
+		if (!strcmp(key, knob))
+			return 1;
+	return 0;
+}
+
+int settings_row_accept(const struct settings_row *row, int index, int defaulted)
+{
+	if (index < 0 || index >= settings_row_choice_count(row) || settings_row_unavailable(row))
+		return 0;
+	/* (the default: back to following it, the way config.toml has it with
+	nothing chosen; a preset's level picked by hand is written, and HDR's
+	OFF and V-SYNC's ON as the setup screen's step writes them, the other
+	setting of the two kept. A setting PRESET or LIGHTING sets is written
+	too: following it would follow the preset's value, not the default, and
+	the next start had the preset's back) */
+	if (index == settings_row_choice_default(row) && (defaulted ||
+		(!settings_row_preset(row) &&
+		!preset_sets(row->key))))
+	{
+		settings_row_reset(row);
+		return 2;
+	}
+	return settings_row_choose(row, index) ? 1 : 0;
+}
+
+int settings_row_restart_in_game(const struct settings_row *row)
+{
+	return row->restart != 0;
+}
+
+const char *settings_row_note(const struct settings_row *row)
+{
+	static char note[128];
+
+	if (clips_unavailable(row->key))
+		return "CLIPS: NOT AVAILABLE";
+	if (stencil_unsupported(row->key))
+	{
+		snprintf(note, sizeof(note), "%s: %s", settings_row_label(row), stencil_unsupported(row->key));
+		return note;
+	}
+	/* (a title holds it: ANTI-ALIASING: OFF IN SPV3 ON THIS RENDERER) */
+	if (forced(row))
+	{
+		const char *why = config_override_note(row->key);
+
+		if (why && why[0])
+			snprintf(note, sizeof(note), "%s: %s", settings_row_label(row), why);
+		else
+			snprintf(note, sizeof(note), "%s: SET FOR THIS GAME", settings_row_label(row));
+		return note;
+	}
+#ifdef HALO_PORT_MODERN_LIGHTING
+	return halo_ml_setting_note(row->key);
+#else
+	return NULL;
+#endif
+}
+
+/* ---------- the Chupathingy menus' settings pages (menu_screens.c): a
+row's help line, and its values chosen one by one, written when the page
+is accepted, as the pages of widgets had them (tools/port_settings.py) */
+
+/* each row's help line, by its key (the pages' words) */
+static const struct
+{
+	const char *key;
+	const char *help;
+} settings_helps[] =
+{
+	{ "display.mode",
+	  "Fullscreen, borderless or a window. F11 switches." },
+	{ "display.resolution",
+	  "The resolution for fullscreen and borderless." },
+	{ "display.window_size",
+	  "The size of the window." },
+	{ "display.resolution_limit",
+	  "Higher is sharper, but uses more battery." },
+	/* (ADAPTIVE where the build has tuning.present_mode: not the Mac's) */
+#if defined(__APPLE__) && !defined(HALO_IOS)
+	{ "display.vsync",
+	  "Sync frames to the display." },
+#else
+	{ "display.vsync",
+	  "Sync frames to the display. Adaptive shows a late frame at once." },
+#endif
+	{ "display.vrr",
+	  "For G-SYNC or FreeSync displays. Auto follows the system." },
+	{ "display.max_fps",
+	  "30 is the Xbox's. The others are smoothed." },
+	{ "display.anti_aliasing",
+	  "Smooth jagged edges." },
+	{ "display.preset",
+	  "Xbox looks like the original game. Performance draws less for a higher frame rate." },
+	{ "display.lighting",
+	  "Xbox looks like the original." },
+	{ "display.look",
+	  "Xbox draws the game as the original did. A setting you changed keeps your value." },
+	{ "display.fov",
+	  "Adjust the field of view." },
+	{ "display.vehicle_field_of_view",
+	  "The field of view in vehicles. Same keeps it as before." },
+	{ "display.viewmodel_fov",
+	  "How wide your weapon is drawn. Same follows the view." },
+	{ "display.reticle_scales_with_fov",
+	  "Size the reticle to the field of view." },
+	{ "display.reticle_scale",
+	  "The reticle's size. 100% is the Xbox's." },
+	{ "display.first_person_weapon",
+	  "Draw your weapon and arms. Off hides them." },
+	{ "display.first_person_legs",
+	  "See your own legs when you look down. Maps with their own (SPV3) keep theirs." },
+	{ "display.resolution_scaling",
+	  "Native draws at full resolution. Original draws at 640x480 and scales it up." },
+	{ "display.shadow_resolution",
+	  "The detail of object shadows." },
+	{ "display.shadow_filtering",
+	  "Soften the edges of object shadows. Off draws them sharp." },
+	{ "display.per_pixel_lighting",
+	  "Light models per pixel instead of per vertex." },
+	{ "display.light_effects",
+	  "Light from shots and glowing things. Auto turns it off when slow." },
+	{ "display.camo_weapon_fix",
+	  "Walls never cut your camouflaged weapon." },
+	{ "display.doors_block_light",
+	  "A closed door stops light from the other side. Off lets it through, as on the Xbox." },
+	{ "display.plasma_sparks",
+	  "Sparks off a live plasma grenade." },
+	{ "display.shield_look",
+	  "Enhanced adds arcs to broken shields and a flare as they recharge. Classic looks like the Xbox." },
+	{ "display.full_model_detail",
+	  "Always draw models at their highest detail." },
+	{ "display.anisotropic_filtering",
+	  "Sharper textures seen at an angle." },
+	{ "display.far_clip_distance",
+	  "How far the world is drawn." },
+	{ "display.ragdolls",
+	  "Dead bodies fall limp and come to rest." },
+	{ "display.menus",
+	  "The menus' look. Takes effect on restart." },
+	{ "display.title_font",
+	  "Classic looks like Halo's titles. Cyborg matches the text. Halo uses your own Halo files." },
+	{ "display.high_res_text",
+	  "Draw text and titles in high resolution." },
+	{ "display.high_res_hud",
+	  "Draw the HUD in high resolution." },
+	{ "display.hud_safe_zone",
+	  "Keep the HUD in from the edges, as on the Xbox. Single Screen skips it in split screen." },
+	{ "display.mcc_hud_safe_zone",
+	  "Keep MCC maps' HUDs inside the safe zones too." },
+	{ "display.console_style",
+	  "Drop-down slides down from the top. Classic is the Xbox's." },
+	{ "input.button_style",
+	  "The buttons in prompts. Auto follows the controller you use." },
+	{ "input.button_look",
+	  "The buttons in menus and the Guide." },
+	{ "input.hud_buttons",
+	  "The buttons in a game's prompts. Classic is the map's own, HD the flat ones." },
+	{ "display.player_names",
+	  "Names above players, where the host allows them." },
+	{ "display.player_name_scale",
+	  "Adjust the size of player names." },
+	{ "display.scoreboard_team_layout",
+	  "Show team games by team, or all players by score." },
+	{ "display.scoreboard_background",
+	  "Draw a panel behind the scoreboard." },
+	{ "display.coop_scoreboard_stats",
+	  "Show kills and deaths on the co-op scoreboard." },
+	{ "display.scoreboard_icons",
+	  "Platform logos and the Delta mark beside names. Off shows just names and scores." },
+	{ "display.powerup_timers",
+	  "Show the time left on your powerups." },
+	{ "display.match_timer",
+	  "Show the time left, or the time played, in multiplayer." },
+	{ "display.follow_camera",
+	  "While dead, follow a player's view, if the host allows it." },
+	{ "display.death_camera",
+	  "Body keeps the death camera on your body." },
+	{ "display.auto_scoreboard",
+	  "Show the scoreboard without holding its button." },
+	{ "display.kill_feed",
+	  "Show who killed whom, as on Halo PC. Not on Xbox maps." },
+	{ "display.simple_colors",
+	  "Without teams, everyone else is red." },
+	{ "display.hdr",
+	  "For HDR screens. Takes effect on restart." },
+	{ "display.hdr_tone_mapping",
+	  "Neutral only rolls off the brightest parts. ACES is filmic, Reinhard softer." },
+	{ "display.hdr_exposure",
+	  "The view's brightness before tone mapping." },
+	{ "display.hdr_paper_white",
+	  "How bright white is on an HDR display, in nits. Auto is the display's own." },
+	{ "display.hdr_peak",
+	  "The brightest highlight on an HDR display, in nits. Auto asks the display." },
+	{ "display.hdr_ui_nits",
+	  "The HUD's and menus' white on an HDR display, in nits." },
+	{ "display.glow",
+	  "A soft glow around lights and bright things." },
+	{ "display.glow_intensity",
+	  "How strong the glow is." },
+	{ "halo2.shadows",
+	  "Halo 2: hard shadows cast from the models' own shapes." },
+	{ "display.ray_tracing",
+	  "Ray-traced sun shadows of characters and vehicles, and AO." },
+	{ "display.ray_tracing_quality",
+	  "Lower is faster and softer. Auto is Medium on laptops and handhelds, else High." },
+	{ "audio.volume",
+	  "Adjust the overall volume." },
+	{ "audio.music_volume",
+	  "Adjust the music volume." },
+	{ "audio.effects_volume",
+	  "Adjust the effects and speech volume." },
+	{ "audio.output_device",
+	  "Choose the audio output device." },
+	{ "audio.voice_input_device",
+	  "The microphone voice chat listens to." },
+	{ "audio.channels",
+	  "Stereo or surround. Takes effect on restart." },
+	{ "audio.spatial",
+	  "Headphones is the Xbox's 3D sound and echo. Reverb alone suits speakers." },
+	{ "audio.doppler",
+	  "Pitch shift of moving sounds, as on the Xbox." },
+	{ "audio.hit_sounds",
+	  "A tone when your shot hits another player." },
+	{ "game.mods",
+	  "Sound tags from the mods folder replace a map's. Local games only." },
+	{ "network.online",
+	  "Host and join games over the internet." },
+	{ "network.allow_upnp",
+	  "Ask the router to forward the game's port." },
+	{ "network.service",
+	  "Friends, the game list and matchmaking. Halo always uses Delta." },
+	{ "network.map_downloads",
+	  "Download missing maps, for games and playlists." },
+	{ "network.map_downloads_from_host",
+	  "Maps sent by the host. Not checked." },
+	{ "network.join_from_clipboard",
+	  "Join a game from an invite link on the clipboard." },
+	{ "network.copy_to_clipboard",
+	  "Copy your game's invite link when you host." },
+	{ "display.join_screen",
+	  "Show the loading screen while joining a game." },
+	{ "update.auto",
+	  "Check for a new version at startup." },
+	{ "update.channel",
+	  "Testing gets new features first and may have bugs. Going back waits for the next release." },
+	{ "chat.enabled",
+	  "Text chat with other players." },
+	{ "chat.show",
+	  "Choose whose chat lines show." },
+	{ "chat.filter",
+	  "Mask, hide or show blocked words." },
+	{ "chat.streamer_mode",
+	  "Show players in chat by team, not by name." },
+	{ "network.report_hosted_games",
+	  "Send stats of games you host to the game list." },
+	{ "network.report_events",
+	  "Record games you host for Delta match pages." },
+	{ "network.report_joined_games",
+	  "Add games you join to your game list profile." },
+	{ "crash_reports.upload",
+	  "Send crash reports to the developers." },
+	{ "discord.presence",
+	  "Choose what your Discord status shows." },
+	{ "discord.show_server_name",
+	  "Show the game's name on Discord." },
+	{ "discord.show_join",
+	  "Let Discord friends join your public game." },
+	{ "mpbots.count",
+	  "Computer players who join your split screen and system link games." },
+	{ "mpbots.public",
+	  "Bots in the public internet games you host too." },
+	{ "mpbots.skill",
+	  "How well the bots play, as the campaign's difficulty. Mixed: each bot its own." },
+	{ "mpbots.teams",
+	  "Even spreads them, Against puts them all on the other team." },
+	{ "mpbots.vehicles",
+	  "Let the bots drive and ride vehicles and man turrets." },
+	{ "mpbots.routes",
+	  "Direct takes the shortest way. Lanes flanks down the sides." },
+	/* (the setup screen's tabs' own, which the Guide's ALL shows too) */
+	{ "audio.buffer_frames",
+	  "Raise it if the sound cuts out. Lower it for less delay." },
+	{ "audio.resampling",
+	  "How sounds are brought to 48 kHz. Xbox is the Xbox's." },
+	{ "network.protocol",
+	  "Auto uses Delta where it can, and Legacy otherwise." },
+	{ "network.list_hosted_games",
+	  "List your public games without a password on the game list." },
+	{ "network.direct_ip_host",
+	  "Games you host answer searches from internet addresses." },
+};
+
+const char *settings_row_help(const struct settings_row *row)
+{
+	int index;
+
+	for (index = 0; index < (int)(sizeof(settings_helps) / sizeof(settings_helps[0])); index++)
+	{
+		if (!strcmp(settings_helps[index].key, row->key))
+			return settings_helps[index].help;
+	}
+	return NULL;
+}
+
+/* a preset's choices (PRESET's: Xbox, Chupathingy, Performance), then
+CUSTOM, which keeps the settings as they are */
+static int preset_choice_count(const struct settings_row *row)
+{
+	int count = 0;
+
+	while (row->choices && row->choices[count])
+		count++;
+	return count;
+}
+
+int settings_row_choice_count(const struct settings_row *row)
+{
+	static struct values values;
+
+	if (settings_row_preset(row))
+		return row->choices ? preset_choice_count(row) + 1 : 0;
+	/* (Steam's link and a folder open something: no list) */
+	if (row->kind == _kind_steam_link || row->kind == _kind_folder)
+		return 0;
+	values_of(row, &values);
+	return values.count;
+}
+
+void settings_row_choice(const struct settings_row *row, int index, char *value, int value_size, char *name,
+	int name_size)
+{
+	static struct values values;
+
+	if (settings_row_preset(row))
+	{
+		const char *word = index >= 0 && index < preset_choice_count(row) ? row->choices[index] :
+			index == preset_choice_count(row) ? "custom" : "";
+
+		if (value)
+			snprintf(value, (size_t)value_size, "%s", word);
+		if (name)
+			shown(word, name, name_size);
+		return;
+	}
+	values_of(row, &values);
+	if (index < 0 || index >= values.count)
+	{
+		if (value && value_size > 0)
+			value[0] = '\0';
+		if (name && name_size > 0)
+			name[0] = '\0';
+		return;
+	}
+	if (value)
+		snprintf(value, (size_t)value_size, "%s", values.value[index]);
+	if (name)
+		snprintf(name, (size_t)name_size, "%s", values.name[index]);
+}
+
+/* the index of text among the row's values (as settings_row_value finds
+it), or -1 */
+static int choice_of(const struct settings_row *row, const char *stored)
+{
+	static struct values values;
+	char value[VALUE_SIZE];
+	int index;
+
+	snprintf(value, sizeof(value), "%s", stored);
+	if (settings_row_preset(row))
+	{
+		for (index = 0; index < preset_choice_count(row); index++)
+		{
+			if (same(row->choices[index], value))
+				return index;
+		}
+		return same(value, "custom") ? preset_choice_count(row) : -1;
+	}
+	if (!strcmp(row->key, "display.menus") && same(value, "pc"))
+		snprintf(value, sizeof(value), "gearbox");
+	if (!value[0] && !strcmp(row->key, "display.mode"))
+		snprintf(value, sizeof(value), "%s", config_boolean("display.fullscreen") ? "borderless" : "windowed");
+	if (!value[0] && !strcmp(row->key, "display.window_size"))
+	{
+		long scale = config_integer("display.window_scale");
+
+		scale = scale < 1 ? 1 : scale;
+		snprintf(value, sizeof(value), "%ldx%ld", 640 * scale, 480 * scale);
+	}
+	values_of(row, &values);
+	for (index = 0; index < values.count; index++)
+	{
+		if (same(values.value[index], value) || same_number(values.value[index], value))
+			return index;
+	}
+	/* (an output or a microphone not plugged in now: SYSTEM DEFAULT, what
+	plays, chosen; left as it is, the name is kept) */
+	if ((row->kind == _kind_audio_devices) && values.count)
+		return 0;
+	return -1;
+}
+
+int settings_row_choice_now(const struct settings_row *row)
+{
+	char value[VALUE_SIZE];
+
+	/* (a preset: the one its row shows, CUSTOM once a setting it sets is
+	the player's own) */
+	if (settings_row_preset(row))
+	{
+		char name[VALUE_SIZE];
+		int index;
+
+		settings_row_value(row, value, sizeof(value));
+		for (index = 0; index <= preset_choice_count(row); index++)
+		{
+			settings_row_choice(row, index, NULL, 0, name, sizeof(name));
+			if (same(name, value))
+				return index;
+		}
+		return -1;
+	}
+	current(row->key, value, sizeof(value));
+	return choice_of(row, value);
+}
+
+int settings_row_choice_default(const struct settings_row *row)
+{
+	char value[VALUE_SIZE];
+	if (row->kind == _kind_preset)
+		return _preset_default;
+	if (!config_default(row->key, value, sizeof(value)))
+		return -1;
+	/* (DISPLAY MODE's and WINDOW SIZE's default, empty: what an older file's
+	display.fullscreen or display.window_scale gives, never the setting's own
+	value, as the setup screen's reset and the old pages have it) */
+	if (!value[0] && !strcmp(row->key, "display.mode"))
+		snprintf(value, sizeof(value), "%s", config_boolean("display.fullscreen") ? "borderless" : "windowed");
+	if (!value[0] && !strcmp(row->key, "display.window_size"))
+	{
+		long scale = config_integer("display.window_scale");
+
+		scale = scale < 1 ? 1 : scale;
+		snprintf(value, sizeof(value), "%ldx%ld", 640 * scale, 480 * scale);
+	}
+	return choice_of(row, value);
+}
+
+int settings_row_choose(const struct settings_row *row, int index)
+{
+	char value[VALUE_SIZE];
+
+	if (index < 0 || index >= settings_row_choice_count(row) || settings_row_unavailable(row))
+		return 0;
+	/* (a preset picked is written and sets its settings again, even where
+	the row shows it already: after PRESET, LIGHTING's level, which then
+	comes before the preset's, as on the pages of widgets. CUSTOM keeps
+	them) */
+	if (settings_row_preset(row))
+	{
+		if (index >= preset_choice_count(row))
+			return 0;
+		if (!strcmp(row->key, "display.lighting"))
+			return config_lighting_choose(row->choices[index]);
+		preset_set(index);
+		return 1;
+	}
+	if (index == settings_row_choice_now(row))
+		return 0;
+	settings_row_choice(row, index, value, sizeof(value), NULL, 0);
+	return config_write(row->key, value);
+}
+
+const struct settings_row *settings_row_for_key_any_mode(const char *key)
+{
+	int row;
+
+	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
+	{
+		if (strcmp(settings_rows[row].key, key))
+			continue;
+		shown_rows_check();
+		if (shown_rows.shown[row] || ((settings_rows[row].kind == _kind_window_sizes ||
+			settings_rows[row].kind == _kind_resolutions || settings_key_hdr_level(key)) &&
+			config_setting_kind(key) >= 0))
+		{
+			return &settings_rows[row];
+		}
+	}
+	return NULL;
+}
+
+/* ---------- the setup screen's ALL (launcher.c): every setting of
+port_config.c's table that no other place of the setup screen shows, in
+the table's order, by section. A setting a page of the menus has a row of
+(settings_rows[] with no group: FRAME RATE, FIELD OF VIEW, CHAT) shows as
+that row, and changes as it does there; any other shows as the table has it
+(a switch, the words config.toml takes, a number), with its label and help
+and values from all_settings below. The settings left out are said here,
+each with why (all_left_out, and all_reason's rules), so that a setting of
+the table is in one place of the setup screen, or named as kept out:
+tools/test_port_config.py's test_rows_all checks it, build by build */
+
+#if defined(HALO_LAUNCHER) || defined(SETTINGS_ROWS_TEST) || defined(SETTINGS_ALL_IN_GUIDE)
+
+static const struct
+{
+	const char *key;
+	const char *label;
+	const char *help;
+	/* the values a step goes through: "a|b|c", where a number's may be a
+	range "first:last:step"; NULL for a switch, or for the words
+	config.toml takes (config_setting_word) */
+	const char *values;
+	/* the names some values show as ("0=OFF|opence=LEGACY"); the others in
+	capitals, a number with unit after it ("%": a fraction shown as a percent) */
+	const char *names;
+	const char *unit;
+} all_settings[] =
+{
+	/* ---- display */
+	{ "display.refresh_rate", "REFRESH RATE", "Fullscreen's refresh rate.",
+	  "0|60|75|100|120|144|165|240", "0=DISPLAY'S", " HZ" },
+	{ "display.stats_log", "FPS LOG", "A line a second in the log, for bug reports.", NULL, NULL, NULL },
+	{ "display.high_res_text_fields", "SHARP LETTERS", "High-res text stays sharp at any size.", NULL, NULL, NULL },
+	{ "display.console_height", "CONSOLE HEIGHT", "How much of the screen the drop-down console covers.",
+	  "0.25|0.35|0.45|0.55|0.65|0.75|0.9", "0.25=25%|0.35=35%|0.45=45%|0.55=55%|0.65=65%|0.75=75%|0.9=90%", NULL },
+	{ "display.skip_intro", "SKIP INTRO", "Go straight to the main menu.", NULL, NULL, NULL },
+	{ "display.lod_by_distance", "DETAIL BY DISTANCE", "Detail stays put as you turn. Off: the Xbox's.", NULL, NULL,
+	  NULL },
+	{ "display.match_timer_position", "TIMER POSITION", "Where the match timer sits.", NULL,
+	  "bottom_right=BOTTOM RIGHT", NULL },
+	{ "display.medals", "MEDALS ON HUD", "Show medals on the HUD as you earn them.", NULL, NULL, NULL },
+	{ "display.follow_camera_after", "FOLLOW AFTER", "With Long Waits: a wait longer than this follows.",
+	  "1:15:1|20|30", NULL, " S" },
+	{ "display.scoreboard_platforms", "PLATFORM LOGOS", "Auto shows them with the Chupathingy menus.", NULL, NULL,
+	  NULL },
+	{ "display.show_quit_players", "QUIT PLAYERS", "Keep players who quit on the scoreboard.", NULL, NULL, NULL },
+	{ "display.loading_screen", "LOADING SCREEN", "Hold the loading screen up, as the Xbox's disc did.", NULL, NULL,
+	  NULL },
+	{ "display.loading_screen_campaign_seconds", "CAMPAIGN WAIT", "The shortest loading screen for a campaign level.",
+	  "0:10:1|15|20|30", "0=NONE", " S" },
+	{ "display.loading_screen_multiplayer_seconds", "MULTIPLAYER WAIT", "The shortest loading screen for other games.",
+	  "0:5:0.5", "0=NONE", " S" },
+	{ "display.prepare_shaders", "PREPARE SHADERS", "Make a map's shaders while it loads, not during play.", NULL,
+	  NULL, NULL },
+	{ "display.lobby", "GAME LOBBY", "The Chupathingy lobby. Off shows the Xbox's System Link screen.", NULL, NULL,
+	  NULL },
+	{ "display.xbox_loading_picture", "LOADING PICTURE", "Show the Xbox's own loading picture when you have it.", NULL,
+	  NULL, NULL },
+	{ "display.pause_change_teams", "PAUSE TEAMS", "CHANGE TEAMS in a team game's pause menu.", NULL, NULL, NULL },
+	{ "display.pause_controls", "PAUSE CONTROLS", "CONTROLS in the pause menu.", NULL, NULL, NULL },
+	{ "display.delta_profile", "DELTA PROFILE", "Delta Profile in the menus and Online Games.", NULL, NULL, NULL },
+	{ "display.online_games_view", "GAMES LIST", "The list Online Games opens on.", NULL, "opence=LEGACY", NULL },
+	{ "display.opence_empty_servers", "EMPTY SERVERS", "Empty Legacy servers in one row, or each listed.", NULL, NULL,
+	  NULL },
+	{ "display.profile_names", "SHOW PROFILE NAMES", "Show players by their Delta names.", NULL, NULL, NULL },
+	{ "display.verified_mark", "DELTA MARK", "A Delta mark beside verified names on the scoreboard.", NULL, NULL,
+	  NULL },
+	{ "display.server_messages", "SERVER MESSAGES", "A Delta server's warnings and notices.", NULL, NULL, NULL },
+	{ "display.version_watermark", "SHOW VERSION", "The version in the corner while you play.", NULL, NULL, NULL },
+	{ "display.direct_camera", "INSTANT AIM", "The view turns in the same frame you move.", NULL, NULL, NULL },
+	{ "display.custom_edition_far_clip", "CE FAR CLIP", "Draw Custom Edition maps to 2250, as Chimera does.", NULL,
+	  NULL, NULL },
+	/* (halo_port_capacity.h's HALO_PORT_MAXIMUM_PARTICLES: a build with
+	the console's tables, configure.py --console-limits, or the original
+	Xbox's, holds 1024 at most) */
+#if defined(HALO_CONSOLE_LIMITS) || defined(HALO_XBOX_CONSOLE)
+	{ "display.particle_limit", "PARTICLES", "The most particles at once. The Xbox's was 1024.", "512|1024",
+	  NULL, NULL },
+#else
+	{ "display.particle_limit", "PARTICLES", "The most particles at once. The Xbox's was 1024.",
+	  "512|1024|2048|4096", NULL, NULL },
+#endif
+	{ "display.particle_ticks", "30 HZ PARTICLES", "Move loose particles 30 times a second, as the Xbox did.", NULL,
+	  NULL, NULL },
+	{ "display.dynamic_light_limit", "DYNAMIC LIGHTS", "The most lights from shots and explosions at once.",
+	  "0|2|4|8|16|32", "0=NO LIMIT", NULL },
+	{ "display.specular_light_limit", "SHINE LIGHTS", "Of those, the most that shine on metal.", "0|1|2|4|8",
+	  "0=NO LIMIT", NULL },
+	{ "display.crt_filter", "CRT FILTER", "Scanlines and a curved screen.", NULL, NULL, NULL },
+	{ "display.dithering", "DITHERING", "Hides the steps in skies, fog and glows in a fine grain.", NULL, NULL,
+	  NULL },
+	{ "display.vulkan_blocklist", "VULKAN BLOCKLIST", "Skip drivers known to be broken. Takes effect on restart.",
+	  NULL, NULL, NULL },
+	{ "display.gl_buffer_ring", "BUFFER RING", "Try it if the game stutters. Takes effect on restart.",
+	  NULL, NULL, NULL },
+	{ "display.mcc_texture_prepare_mb", "MCC PRELOAD", "Send an MCC map's big textures while it loads.",
+	  "0|64|128|256|512", "0=OFF", " MB" },
+	/* (Android's: the picture's width at 480 lines, d3d8_gl.c, and where
+	OpenGL ES unpacks textures) */
+	{ "display.screen_width", "ASPECT RATIO", "The picture's shape. Display fills the screen. Takes effect on restart.",
+	  "0|640|720|854", "0=DISPLAY|640=4:3|720=3:2|854=16:9", NULL },
+	{ "display.texture_decode", "TEXTURE DECODE", "CPU uses more memory. Auto picks for the GPU.", NULL, NULL,
+	  NULL },
+	{ "display.voice_speakers", "SHOW TALKERS", "Who is talking, at the top right.", NULL, NULL, NULL },
+
+	/* ---- tuning */
+	{ "tuning.particle_thinning", "PARTICLE THINNING", "Draw one in this many loose particles.", "1|2|3|4", "1=OFF",
+	  NULL },
+	{ "tuning.effects", "EFFECTS", "Reduced leaves out shine, mirrors and grass.", NULL, NULL, NULL },
+	{ "tuning.shadow_pixels", "SHADOW CUTOFF", "Smaller objects cast no shadow. The Xbox's is 30.",
+	  "30|60|90|120|200|400", NULL, " PX" },
+	{ "tuning.object_cull_pixels", "OBJECT CUTOFF", "Leave out objects smaller than this.", "0|2|4|8|16", "0=OFF",
+	  " PX" },
+
+	/* ---- audio */
+	{ "audio.enabled", "SOUND", "Play sound.", NULL, NULL, NULL },
+	{ "audio.voice_chat", "VOICE CHAT", "Hold to talk, or always on.", "off|push_to_talk|open_mic", NULL,
+	  NULL },
+	{ "audio.voice_channel", "VOICE CHANNEL", "The channel you talk on.",
+	  "party|team|proximity|everyone", "proximity=NEARBY", NULL },
+	{ "audio.voice_volume", "VOICE VOLUME", "Other players' voices.", "0:2:0.1", "0=OFF", NULL },
+	{ "audio.voice_volume_party", "PARTY VOLUME", "The party channel.", "0:2:0.1", "0=OFF", NULL },
+	{ "audio.voice_volume_team", "TEAM VOLUME", "The team channel.", "0:2:0.1", "0=OFF", NULL },
+	{ "audio.voice_volume_proximity", "NEARBY VOLUME", "Players near you.", "0:2:0.1", "0=OFF", NULL },
+	{ "audio.voice_volume_everyone", "EVERYONE VOLUME", "Everyone in the game.", "0:2:0.1", "0=OFF", NULL },
+	{ "audio.voice_open_mic_level", "MIC LEVEL", "How loud you must be for open mic to send.",
+	  "0.002|0.005|0.01|0.02|0.05|0.1|0.2", NULL, NULL },
+	{ "audio.voice_positional", "3D VOICES", "Hear nearby players from where they are.", NULL, NULL, NULL },
+
+	/* ---- input */
+	{ "input.mouse_sensitivity", "MOUSE SENSITIVITY", "How fast the view turns with the mouse.", "0.1:4:0.05", NULL,
+	  NULL },
+	{ "input.mouse_vertical_sensitivity", "VERTICAL SENSITIVITY", "Up and down with the mouse.", "0|0.1:4:0.05",
+	  "0=SAME", NULL },
+	{ "input.invert_mouse", "INVERT MOUSE", "Moving the mouse forward looks down.", NULL, NULL, NULL },
+	{ "input.controller_vibration", "CONTROLLER VIBRATION", "Let the game shake the controller.", NULL, NULL, NULL },
+	{ "input.mouse_aim_assist", "MOUSE AIM ASSIST", "Controller aim assist with the mouse.", NULL, NULL, NULL },
+	{ "input.mouse_zoom_sensitivity", "MOUSE ZOOM SPEED", "How fast the mouse turns while zoomed in.", "0.25:2:0.05",
+	  NULL, "%" },
+	{ "input.stick_zoom_sensitivity", "STICK ZOOM SPEED", "How fast the stick turns while zoomed in.", "0.25:2:0.05",
+	  NULL, "%" },
+	{ "input.keyboard_prompts", "KEYBOARD PROMPTS", "Show keys in prompts while you use the keyboard.", NULL, NULL,
+	  NULL },
+	{ "input.touch_controls", "TOUCH CONTROLS", "On, off, or auto: hidden while a controller is used.",
+	  "on|off|auto", NULL, NULL },
+	{ "input.raw_hid", "DIRECT USB CONTROLLERS", "Read USB controllers directly.",
+	  NULL, NULL, NULL },
+	{ "input.gyro_aim", "GYRO AIM", "Turn the view with the gyroscope.", "false|true|zoom",
+	  "false=OFF|true=ON|zoom=ONLY ON ZOOM", NULL },
+	{ "input.gyro_sensitivity_horizontal", "GYRO HORIZONTAL", "How far the view turns left and right.",
+	  "0.25|0.5|0.75|1|1.25|1.5|2|2.5|3|4|5|6|7|8|9|10", NULL, NULL },
+	{ "input.gyro_sensitivity_vertical", "GYRO VERTICAL", "How far the view turns up and down.",
+	  "0.25|0.5|0.75|1|1.25|1.5|2|2.5|3|4|5|6|7|8|9|10", NULL, NULL },
+	{ "input.gyro_invert_horizontal", "GYRO INVERT HORIZONTAL", "Turning it right looks left.", NULL, NULL, NULL },
+	{ "input.gyro_invert_vertical", "GYRO INVERT VERTICAL", "Tilting it up looks down.", NULL, NULL, NULL },
+	{ "input.gyro_horizontal_axis", "GYRO AXIS", "Turn the controller, or tilt it like a wheel.", "yaw|roll", NULL,
+	  NULL },
+	{ "input.gyro_deadzone", "GYRO DEADZONE", "Ignore motion slower than this, in degrees a second.",
+	  "0|0.25|0.5|0.75|1|1.5|2|3|5|10", "0=OFF", NULL },
+
+	/* ---- controls */
+	{ "controls.capture_buttons", "CAPTURE BUTTONS", "Screenshots and clips with a controller's Share.", NULL, NULL,
+	  NULL },
+
+	/* ---- delta */
+	{ "delta.hold_back", "HOLD BACK", "Hold Back in the menus to open the Guide.", NULL, NULL, NULL },
+	{ "delta.pause_menu", "PAUSE GUIDE", "The Guide in a network game's pause menu.", NULL, NULL, NULL },
+	{ "delta.bring_party", "BRING PARTY", "Your party follows you into games.", NULL, NULL, NULL },
+	{ "delta.follow_leader", "FOLLOW LEADER", "When your party's leader goes to a game.", "ask|always|never", NULL,
+	  NULL },
+
+	/* ---- game */
+	{ "game.start_with_one_player", "START ALONE", "A game you host starts with only you.", NULL, NULL, NULL },
+	{ "game.unlock_all_levels", "UNLOCK LEVELS", "New profiles start with every level.", NULL, NULL, NULL },
+	{ "game.weapon_tracking_fix", "WEAPON TRACKING FIX", "A new weapon starts with nothing tracked.", NULL, NULL, NULL },
+	{ "game.language", "LANGUAGE", "The game's language.", "|ja|de|fr|es|it",
+	  "=ENGLISH|ja=JAPANESE|de=GERMAN|fr=FRENCH|es=SPANISH|it=ITALIAN", NULL },
+	{ "game.console_log", "CONSOLE SHOWS", "What the console shows on screen.", NULL, NULL, NULL },
+	{ "game.move_old_map_folders", "MOVE MAP FOLDERS", "Move maps from the old folders to the new ones.", NULL,
+	  NULL, NULL },
+	{ "game.bomb_arm_time", "BOMB ARM TIME", "Bomb games you host: seconds to arm.", "0:5:0.5|6|7|8|9|10", NULL,
+	  " S" },
+	{ "game.bomb_open_pitch_speed", "OPEN PITCH SPEED", "Grifball Open Pitch: everyone's speed.",
+	  "0|50:200:10", "0=GAME TYPE'S", "%" },
+	{ "game.bomb_open_pitch_carrier_health", "CARRIER HEALTH", "Grifball Open Pitch: the bomb carrier's health.",
+	  "0|10|25|50|75|100|150|200|300|400", "0=GAME TYPE'S", "%" },
+	{ "game.bomb_open_pitch_carrier_resistance", "CARRIER RESISTANCE",
+	  "Grifball Open Pitch: the bomb carrier's resistance.", "0|25|50|75|100|150|200|300|400", "0=GAME TYPE'S",
+	  "%" },
+	{ "game.bomb_open_pitch_carrier_shields", "CARRIER SHIELDS", "Grifball Open Pitch: the bomb carrier's shields.",
+	  "none|normal|overshield", NULL, NULL },
+	{ "game.bomb_open_pitch_fumble", "FUMBLE", "Grifball Open Pitch: a melee knocks the bomb loose.", NULL, NULL,
+	  NULL },
+#ifdef HALO_HALO2
+	{ "halo2.gameplay", "HALO 2 GAMEPLAY", "Multiplayer's numbers: the last Xbox update's, or the disc's.", NULL, NULL,
+	  NULL },
+#endif
+	/* (forge.h's FORGE_BUILD_MAXIMUM_OBJECTS and _AI: a build with the
+	console's tables, configure.py --console-limits, stops at the console's
+	numbers, as port_config.c's help says) */
+#ifdef HALO_CONSOLE_LIMITS
+	{ "game.forge_objects", "FORGE OBJECTS", "The most objects a layout holds.", "64|128|256", NULL, NULL },
+	{ "game.forge_ai", "FORGE AI", "The most AI alive at once.", "8|16|32", NULL, NULL },
+#else
+	{ "game.forge_objects", "FORGE OBJECTS", "The most objects a layout holds.", "64|128|256|512", NULL, NULL },
+	{ "game.forge_ai", "FORGE AI", "The most AI alive at once.", "8|16|32|64|128", NULL, NULL },
+#endif
+	{ "game.forge_hold_to_delete", "HOLD TO DELETE", "Off deletes at a press.", "off|controller|all", NULL,
+	  NULL },
+	{ "game.forge_grab_range", "FORGE REACH", "How far Forge's crosshair grabs.", "near|medium|far", NULL, NULL },
+	{ "game.forge_full_list", "FORGE FULL LIST", "Every object the map has, and other maps'.", NULL, NULL, NULL },
+#ifdef HALO_HALO2
+	{ "game.forge_hosted", "FORGE HOSTED GAMES", "Halo 3: a game hosted for others is Forge, edited together.", NULL,
+	  NULL, NULL },
+	{ "game.forge_halo3_menus", "FORGE HALO 3 MENUS", "Halo 3: Halo 3's own Forge screens and HUD, or this engine's.", NULL,
+	  NULL, NULL },
+	{ "game.forge_camera_panning", "FORGE CAMERA PANNING", "Halo 3: the right stick keeps the monitor level, held or toggled.",
+	  "hold|toggle", NULL, NULL },
+	{ "game.forge_camera_speed", "FORGE CAMERA SPEED", "Halo 3: how fast the monitor flies.",
+	  "slow|normal|fast|very_fast", NULL, NULL },
+	{ "game.forge_camera_thrust", "FORGE CAMERA THRUST", "Halo 3: how much the left trigger speeds the monitor.",
+	  "slow|normal|fast", NULL, NULL },
+#endif
+	{ "game.forge_multi_select", "FORGE MULTI-SELECT", "Back with A, X, Y, RB, B or LB selects objects to move as one.", NULL,
+	  NULL, NULL },
+	{ "game.forge_magnets", "FORGE MAGNETS", "An object let go meets the nearest snap point of the object beside it.", NULL,
+	  NULL, NULL },
+	{ "game.forge_magnets_shown", "FORGE MAGNETS SHOWN", "Mark the points that will meet while an object is held.", NULL,
+	  NULL, NULL },
+	{ "game.forge_magnet_strength", "FORGE MAGNET STRENGTH", "How close two points must be to meet.",
+	  "weak|medium|strong", NULL, NULL },
+	{ "game.forge_held_facing", "FORGE FACING", "Keep a held object's facing, or turn it with the view.",
+	  "keep|view", NULL, NULL },
+	{ "game.workshop_item_limit_mb", "WORKSHOP ITEM LIMIT", "The largest Workshop item the game downloads.",
+	  "1024|2048|4096|8192|16384|32768", NULL, " MB" },
+	{ "game.workshop_file_limit_mb", "WORKSHOP FILE LIMIT", "The largest file in a Workshop item.",
+	  "1024|2048|4096|8192|16384", NULL, " MB" },
+
+	/* ---- mpbots */
+	{ "mpbots.count", "BOTS", "Bots in split screen and system link games you host.", "0:15:1", "0=NONE", NULL },
+	{ "mpbots.public", "BOTS IN PUBLIC GAMES", "Bots in the public internet games you host too.", NULL, NULL, NULL },
+	{ "mpbots.teams", "BOT TEAMS", "Even spreads them, Against puts them on the other team.", NULL, NULL, NULL },
+	{ "mpbots.skill", "BOT SKILL", "How well the bots play.", NULL, NULL, NULL },
+	{ "mpbots.vehicles", "BOT VEHICLES", "Bots drive and ride vehicles and man turrets.", NULL, NULL, NULL },
+	{ "mpbots.routes", "BOT ROUTES", "Direct, Lanes (flanking) or Mixed.", NULL, NULL, NULL },
+
+	/* ---- lua */
+	{ "lua.twiddlings", "SCRIPT MEMORY", "Let Chimera scripts read and change the game's memory.", NULL, NULL, NULL },
+
+	/* ---- network */
+	{ "network.lobby_start", "LOBBY START", "Button waits for START GAME. Auto counts down.", "button|auto", NULL,
+	  NULL },
+	{ "network.host_public", "PUBLIC GAMES", "Games you host start public.", NULL, NULL, NULL },
+	{ "network.coop_public", "PUBLIC CO-OP", "Co-op games you host start public.", NULL, NULL, NULL },
+	{ "network.host_cheats", "HOST CHEATS", "Cheats in a public game you host.", NULL, NULL, NULL },
+	{ "network.host_console_objects", "CHEAT OBJECTS", "The most objects cheats make in a game you host.",
+	  "0|8|16|32|64|128", "0=NO LIMIT", NULL },
+	{ "network.map_downloads_from_host_limit", "HOST MAP LIMIT", "The largest map taken from a host.",
+	  "16|64|128|256|512|768", NULL, " MB" },
+	{ "network.public_lobby", "PUBLIC GAMES", "Public games in Online Games.", NULL, NULL, NULL },
+	{ "network.doorbell", "DOORBELL", "Hear invites and friends at once.", NULL, NULL, NULL },
+	{ "network.ping_games", "PING GAMES", "Ping the games in Online Games.", NULL, NULL, NULL },
+	{ "network.chat", "CHAT IN MY GAMES", "Text chat in games you host.", "on|team|off", NULL, NULL },
+	{ "network.chat_filter", "MY GAMES' FILTER", "Block lines with blocked words in games you host.", NULL, NULL,
+	  NULL },
+	{ "network.chat_legacy", "LEGACY CHAT", "Legacy players chat in games you host.", NULL, NULL, NULL },
+	{ "network.chat_announcer", "ANNOUNCER CHAT", "Multi-kills and sprees in the chat of games you host.", NULL,
+	  NULL, NULL },
+	{ "network.opence_welcome", "LEGACY WELCOME", "Tell Legacy players once that this is Chupathingy.", NULL, NULL,
+	  NULL },
+	{ "network.keep_parties_together", "KEEP PARTIES", "A party on one team in games you host.", NULL, NULL,
+	  NULL },
+	{ "network.team_change", "TEAM SWITCHING", "Off keeps teams, as the Xbox did.", NULL, NULL, NULL },
+	{ "network.team_change_margin", "TEAM SWITCH MARGIN", "With Balanced: how much bigger a team may be.", "0:16:1",
+	  NULL, NULL },
+	{ "network.allow_player_names", "ALLOW PLAYER NAMES", "Names above heads in games you host.", NULL, NULL, NULL },
+	{ "network.kill_feed", "ALLOW KILL FEED", "Players may show everyone's kills in games you host.", NULL, NULL,
+	  NULL },
+	{ "network.allow_shield_look", "ALLOW SHIELD LOOK", "Players may pick Enhanced shields in games you host.", NULL,
+	  NULL, NULL },
+	{ "network.allow_follow_camera", "ALLOW FOLLOW CAMERA", "The follow camera in games you host.", NULL, NULL, NULL },
+	{ "network.late_join_hold", "LATE JOINERS WAIT", "Players who join late watch until the next game.", NULL, NULL,
+	  NULL },
+#ifdef HALO_HALO2
+	{ "network.host_migration", "HOST MIGRATION", "Halo 3 LAN games go on with a new host when the host leaves.", NULL,
+	  NULL, NULL },
+#endif
+	{ "network.air_turn_aim", "MID-AIR AIM FIX", "A shot fired turned around in the air goes where you aim.", NULL,
+	  NULL, NULL },
+	{ "network.item_respawn", "ITEM RESPAWN", "Seconds between weapon and powerup respawns in games you host.",
+	  "0|5|10|15|20|30|45|60|90|120|180", "0=MAP'S", " S" },
+	{ "network.host_spectates", "HOST SPECTATES", "You watch and never spawn in network games you host.", NULL, NULL,
+	  NULL },
+	{ "network.voice", "VOICE IN MY GAMES", "Voice chat in games you host.", NULL, NULL, NULL },
+	{ "network.voice_team", "TEAM VOICE", "Players may talk to their team.", NULL, NULL, NULL },
+	{ "network.voice_proximity", "NEARBY VOICE", "Players may talk to those near them.", NULL, NULL, NULL },
+	{ "network.voice_everyone", "EVERYONE VOICE", "Players may talk to everyone.", NULL, NULL, NULL },
+	{ "network.voice_party", "PARTY VOICE", "Players may talk to their party.", NULL, NULL, NULL },
+	{ "network.voice_lobby", "LOBBY VOICE", "Everyone hears everyone in the lobby.", NULL, NULL, NULL },
+	{ "network.voice_range", "VOICE RANGE", "How near is near for nearby voice.", "5:100:5", NULL, NULL },
+	{ "network.voice_kbps", "VOICE QUALITY", "Higher uses more upload.", "8|16|24|32|48|64", NULL, " KBPS" },
+	{ "network.block_mouse_aim_assist", "BLOCK MOUSE AIM ASSIST", "No mouse aim assist in games you host.", NULL, NULL,
+	  NULL },
+	{ "network.hit_line_of_sight", "REFUSE WALL HITS", "Refuse hits through walls in games you host.", NULL, NULL,
+	  NULL },
+#ifdef HALO_HALO2
+	{ "network.hit_line_of_sight_halo2", "REFUSE WALL HITS: HALO 2", "Refuse hits through walls in Halo 2 games you host.",
+	  NULL, NULL, NULL },
+#endif
+	{ "network.max_machines_per_address", "MACHINES PER ADDRESS", "The most machines from one internet address.",
+	  "0:16:1", "0=NO LIMIT", NULL },
+	{ "network.late_join_wait", "LATE JOIN WAIT", "Seconds a late machine waits for its other players.", "0:30:1",
+	  "0=NONE", " S" },
+	{ "network.pregame_load_timeout", "LOAD TIMEOUT", "Seconds a machine may take to load before it's dropped.",
+	  "0|30|60|90|120|180|300|600", "0=NONE", " S" },
+	{ "network.lobby_timeout", "LOBBY TIMEOUT", "Seconds a silent machine in the lobby has before it's dropped.",
+	  "0|15|30|60|120|300|600", "0=NONE", " S" },
+	{ "network.coop_friendly_fire", "CO-OP FRIENDLY FIRE", "Friendly fire in online co-op.", NULL,
+	  "shields_only=SHIELDS ONLY|explosives_only=EXPLOSIVES ONLY", NULL },
+	{ "network.coop_ally_friendly_fire", "HIT ALLIES", "Players' hits hurt AI allies in co-op you host.", NULL, NULL,
+	  NULL },
+	{ "network.coop_player_collisions", "PLAYER COLLISIONS", "Players bump into each other in co-op.", NULL, NULL,
+	  NULL },
+	{ "network.coop_enemies_mode", "EXTRA ENEMIES", "More enemies for each co-op player.", NULL,
+	  "per_player=PER PLAYER", NULL },
+	{ "network.coop_enemies", "ENEMIES PER PLAYER", "With Per Player: extra enemies for each one.", "25:200:25", NULL,
+	  "%" },
+	{ "network.coop_enemies_multiplier", "ENEMY SQUADS", "With Multiplier: how much larger each squad is.",
+	  "2|3|4|6|8|12|16|24|32", NULL, "X" },
+	{ "network.workshop_downloads_limit_mb", "WORKSHOP LIMIT", "With Always: bigger items ask first.",
+	  "256|512|1024|2048|4096|8192", NULL, " MB" },
+	{ "network.map_share", "MAP SHARING", "Hand your game's CE map to players who need it.", NULL, NULL, NULL },
+	{ "network.map_share_upload", "SHARING SPEED", "The most map sharing sends.", "256|512|1024|2048|4096|8192|20480",
+	  NULL, " KB/S" },
+	{ "network.platform_limits", "PLATFORM LIMITS", "Delta hosts keep to this platform's player limit.", NULL, NULL,
+	  NULL },
+
+	/* ---- launcher */
+	{ "launcher.show_at_start", "SHOW AT START", "When this screen shows before the game.", NULL,
+	  "when_needed=WHEN NEEDED", NULL },
+	{ "launcher.hold_to_open", "HOLD TO OPEN", "Hold Shift or Back at start to open this screen.", NULL, NULL, NULL },
+	{ "launcher.menu_entry", "SETUP IN MENUS", "SETUP in the menus' settings.", NULL, NULL, NULL },
+	{ "launcher.game_list", "GAME LIST", "How PLAY shows the ways to play.", NULL, NULL, NULL },
+
+	/* ---- chat */
+	{ "chat.colors", "CHAT COLORS", "Show the color codes in names and chat lines.", NULL, NULL, NULL },
+
+	/* ---- update */
+	{ "update.offer_64bit", "64-BIT OFFER", "Offer the 64-bit build on 64-bit Windows.", NULL, NULL, NULL },
+
+	/* ---- discord */
+	{ "discord.accept_join_requests", "JOIN REQUESTS", "Accept every Ask to Join for your public game.", NULL,
+	  NULL, NULL },
+	{ "discord.register_launch", "DISCORD JOIN", "Tell Discord how to start Chupathingy.", NULL, NULL, NULL },
+};
+
+#define NUMBER_OF_ALL_SETTINGS ((int)(sizeof(all_settings) / sizeof(all_settings[0])))
+
+/* the settings ALL leaves out, and why (the test prints them) */
+static const struct
+{
+	const char *key;
+	const char *reason;
+} all_left_out[] =
+{
+	/* (the setup screen's own rows that aren't settings rows, and the
+	settings a row of two sets) */
+	{ "launcher.mode", "home: PLAY's START WITH" },
+	{ "paths.data", "home: PATHS' GAME DATA" },
+	{ "tuning.present_mode", "home: V-SYNC's ADAPTIVE" },
+	{ "display.hdr_output", "home: HDR's HDR DISPLAY" },
+	/* (display.lighting's settings: no rows of their own) */
+	{ "display.light_effects", "LIGHTING sets it" },
+	{ "display.doors_block_light", "LIGHTING sets it" },
+	{ "display.per_pixel_lighting", "LIGHTING sets it" },
+	{ "display.glow", "LIGHTING sets it" },
+	{ "display.glow_intensity", "LIGHTING sets it" },
+	{ "display.glow_threshold", "LIGHTING sets it" },
+	{ "display.lighting_unit_floor", "ray tracing's, parked" },
+	{ "display.ray_tracing", "ray tracing's, parked" },
+	{ "display.ray_tracing_quality", "ray tracing's, parked" },
+	/* (written by the game itself) */
+	{ "display.metal_asked", "the game's own record" },
+	{ "network.map_share_asked", "the game's own record" },
+	{ "game.defaults_answered", "the game's own record" },
+	{ "delta.hint_shown", "the game's own record" },
+	{ "display.duct_tape_logo", "a main menu secret" },
+	/* (MCC maps' nav point trail: a map may turn it on itself) */
+	{ "game.mcc_nav_points", "config.toml only" },
+	/* (the Steam Link's performance mode: PRESET's) */
+	{ "display.performance_mode", "PRESET sets it" },
+	{ "display.performance_lines", "PRESET sets it" },
+	{ "display.performance_view_distance", "PRESET sets it" },
+	{ "display.performance_model_detail", "PRESET sets it" },
+	{ "display.performance_object_transparents", "PRESET sets it" },
+	{ "display.performance_sky", "PRESET sets it" },
+	{ "display.performance_decoration_distance", "PRESET sets it" },
+	{ "display.performance_hud_frames", "PRESET sets it" },
+	{ "display.performance_online_cuts", "PRESET sets it" },
+	/* (for testing, or not finished) */
+	{ "network.host_platform_limits", "for testing" },
+	{ "network.ce_servers", "not finished: the console's ce_connect" },
+	{ "network.opensauce_coop", "not finished" },
+	{ "network.game_files_test", "for testing" },
+	{ "films.record", "not finished: films play back in a later step" },
+	{ "films.keep", "not finished: films play back in a later step" },
+	/* (a dedicated server's Delta Stats) */
+	{ "network.events_positions", "a dedicated server's" },
+	{ "network.events_limit", "a dedicated server's" },
+	{ "network.events_tracks", "a dedicated server's" },
+	{ "network.events_part_minutes", "a dedicated server's" },
+	{ "mpbots.dedicated", "a dedicated server's" },
+	/* (a number typed in: Server Setup's PORT has it in the menus) */
+	{ "network.tunnel_port", "a port number" },
+};
+
+#define NUMBER_OF_ALL_LEFT_OUT ((int)(sizeof(all_left_out) / sizeof(all_left_out[0])))
+
+static int all_index(const char *key)
+{
+	int index;
+
+	for (index = 0; index < NUMBER_OF_ALL_SETTINGS; index++)
+	{
+		if (!strcmp(all_settings[index].key, key))
+			return index;
+	}
+	return -1;
+}
+
+/* the row a page of the menus has for a key (settings_rows[] with no
+group), in this build, whatever it shows now; -1 for none. In the Guide's
+ALL, any row of the key: the setup screen's tabs' are there too */
+static int all_page_row(const char *key)
+{
+	int row;
+
+	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
+	{
+		if (!strcmp(settings_rows[row].key, key) && config_setting_kind(key) >= 0)
+		{
+#ifdef SETTINGS_ALL_IN_GUIDE
+			return row;
+#else
+			return settings_rows[row].groups ? -1 : row;
+#endif
+		}
+	}
+	return -1;
+}
+
+/* whether a tab of the setup screen's has a row of the key in this build
+(shown now or not: Window Size's in a window, HDR's with HDR on). In the
+Guide's ALL: whether another page of the Guide's SETTINGS has it (a page's
+line, or a row of the Guide's that no page lists, which GAME ends with) */
+static int all_tab_row(const char *key)
+{
+	int row;
+
+#ifdef SETTINGS_ALL_IN_GUIDE
+	if (settings_key_page(key) >= 0)
+		return 1;
+	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
+	{
+		if ((settings_rows[row].groups & _in_guide) && !strcmp(settings_rows[row].key, key))
+			return config_setting_kind(key) >= 0;
+	}
+#else
+	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
+	{
+		if (settings_rows[row].groups && !strcmp(settings_rows[row].key, key))
+			return config_setting_kind(key) >= 0;
+	}
+#endif
+	return 0;
+}
+
+/* why a setting does nothing on this computer, or NULL where it works
+(ALL shows it only there): the CRT filter and dithering are bgfx's, MCC PRELOAD and
+TEXTURE DECODE are OpenGL's, and the refresh rate is set on Windows and X11
+only */
+static const char *all_not_here(const char *key)
+{
+	char renderer[VALUE_SIZE];
+
+#ifdef HALO_LAUNCHER
+	if (!strcmp(key, "display.refresh_rate"))
+		return platform_refresh_rates_settable() ? NULL : "not on this display";
+#endif
+	if (strcmp(key, "display.crt_filter") && strcmp(key, "display.mcc_texture_prepare_mb") &&
+		strcmp(key, "display.texture_decode") && strcmp(key, "display.shield_look") &&
+		strcmp(key, "display.dithering"))
+	{
+		return NULL;
+	}
+	current("display.renderer", renderer, sizeof(renderer));
+	if (!strcmp(key, "display.dithering"))
+		return same(renderer, "gl") || same(renderer, "vulkan") ? "bgfx only" : NULL;
+	/* (nor Android's own Vulkan renderer, "vulkan": not bgfx's) */
+	if (!strcmp(key, "display.crt_filter") || !strcmp(key, "display.shield_look"))
+		return same(renderer, "gl") || same(renderer, "vulkan") ? "bgfx only" : NULL;
+	return same(renderer, "gl") ? NULL : "OpenGL only";
+}
+
+const char *settings_all_reason(const char *key)
+{
+	int index;
+
+	if (config_setting_kind(key) < 0)
+		return "not this build's";
+	if (config_override_note(key))
+		return "held by this title";
+	if (!strncmp(key, "debug.", 6))
+		return "debug: gated";
+	if (!strncmp(key, "console.", 8))
+		return "a console's";
+	if (all_tab_row(key))
+#ifdef SETTINGS_ALL_IN_GUIDE
+		return "home: a page of the Guide's";
+#else
+		return "home: a tab's row";
+#endif
+	for (index = 0; index < NUMBER_OF_ALL_LEFT_OUT; index++)
+	{
+		if (!strcmp(all_left_out[index].key, key))
+			return all_left_out[index].reason;
+	}
+	if (config_setting_retired(key))
+		return "retired: a newer setting reads it";
+	if (all_page_row(key) >= 0 || all_index(key) >= 0)
+		return all_not_here(key);
+	if (config_setting_kind(key) == CONFIG_KIND_STRING && !config_setting_word(key, 0))
+		return !strncmp(key, "controls.", 9) ? "a key or button" : "text";
+	return "no row yet";
+}
+
+int settings_all_listed(const char *key)
+{
+	int row;
+
+	if (settings_all_reason(key))
+		return 0;
+	/* (a page's row hidden now: HDR's EXPOSURE with HDR off) */
+	row = all_page_row(key);
+	return row < 0 || settings_row_for_key(key) != NULL;
+}
+
+const char *settings_all_label(const char *key)
+{
+	int row = all_page_row(key), index = all_index(key);
+
+	return row >= 0 ? settings_row_label(&settings_rows[row]) : index >= 0 ? all_settings[index].label : key;
+}
+
+const char *settings_all_help(const char *key)
+{
+	int row = all_page_row(key), index = all_index(key);
+
+	if (row >= 0)
+		return settings_row_help(&settings_rows[row]);
+	return index >= 0 ? all_settings[index].help : NULL;
+}
+
+/* the name a value shows as: all_settings' names, else a number with its
+unit, or the word in capitals */
+static void all_name(const char *key, const char *value, char *text, int size)
+{
+	int setting = all_index(key), kind = config_setting_kind(key);
+	const char *names = setting >= 0 ? all_settings[setting].names : NULL;
+	size_t length = strlen(value);
+
+	while (names && *names)
+	{
+		const char *equals = strchr(names, '='), *end = strchr(names, '|');
+
+		if (!end)
+			end = names + strlen(names);
+		if (equals && equals < end && (size_t)(equals - names) == length && !strncmp(names, value, length))
+		{
+			snprintf(text, (size_t)size, "%.*s", (int)(end - equals - 1), equals + 1);
+			return;
+		}
+		names = *end ? end + 1 : end;
+	}
+	if (kind == CONFIG_KIND_INTEGER || kind == CONFIG_KIND_REAL)
+	{
+		char number[32];
+
+		/* (as config.toml has it, without the zeros a real's has: 1.5, 2;
+		a unit of "%" shows a fraction as a percent, as the Controls page's
+		zoom speeds do: 0.25 is 25%) */
+		if (setting >= 0 && all_settings[setting].unit && !strcmp(all_settings[setting].unit, "%"))
+			snprintf(number, sizeof(number), "%.0f", strtod(value, NULL) * 100.0);
+		else
+			snprintf(number, sizeof(number), "%g", strtod(value, NULL));
+		snprintf(text, (size_t)size, "%s%s", number, setting >= 0 && all_settings[setting].unit ?
+			all_settings[setting].unit : "");
+		return;
+	}
+	shown(value, text, size);
+}
+
+/* a key's values (ALL's, not a page's row): a switch's, the table's words,
+or all_settings' */
+static void all_values(const char *key, struct values *values)
+{
+	int setting = all_index(key), index;
+	const char *list = setting >= 0 ? all_settings[setting].values : NULL;
+	char name[VALUE_SIZE];
+
+	values->count = 0;
+	if (config_setting_kind(key) == CONFIG_KIND_BOOLEAN)
+	{
+		values_add(values, "false", "OFF");
+		values_add(values, "true", "ON");
+		return;
+	}
+	if (!list)
+	{
+		const char *word;
+
+		for (index = 0; (word = config_setting_word(key, index)) != NULL; index++)
+		{
+			all_name(key, word, name, sizeof(name));
+			values_add(values, word, name);
+		}
+		return;
+	}
+	while (1)
+	{
+		const char *end = strchr(list, '|');
+		size_t length = end ? (size_t)(end - list) : strlen(list);
+		char item[VALUE_SIZE];
+		double first, last, step;
+
+		snprintf(item, sizeof(item), "%.*s", (int)length, list);
+		if (sscanf(item, "%lf:%lf:%lf", &first, &last, &step) == 3 && step > 0.0)
+		{
+			int count;
+
+			for (count = 0; first + step * count <= last + step * 0.001 && values->count < MAXIMUM_VALUES; count++)
+			{
+				char number[32];
+
+				snprintf(number, sizeof(number), "%g", first + step * count);
+				all_name(key, number, name, sizeof(name));
+				values_add(values, number, name);
+			}
+		}
+		else
+		{
+			all_name(key, item, name, sizeof(name));
+			values_add(values, item, name);
+		}
+		if (!end)
+			break;
+		list = end + 1;
+	}
+}
+
+/* the value's index in values, -1 for none of them */
+static int all_found(const struct values *values, const char *value)
+{
+	int index;
+
+	for (index = 0; index < values->count; index++)
+	{
+		if (same(values->value[index], value) || same_number(values->value[index], value))
+			return index;
+	}
+	return -1;
+}
+
+#ifdef SETTINGS_ROWS_TEST
+/* (tools/tests/settings_rows_test.c's valuelists) ALL's own values of a
+key, "a|b|c": none for a key ALL shows a page's row of, or has no row of */
+void settings_all_value_list(const char *key, char *text, int size)
+{
+	struct values values;
+	int index, length = 0;
+
+	text[0] = '\0';
+	if (all_page_row(key) >= 0 || all_index(key) < 0)
+		return;
+	all_values(key, &values);
+	for (index = 0; index < values.count && length < size; index++)
+		length += snprintf(text + length, (size_t)(size - length), "%s%s", index ? "|" : "", values.value[index]);
+}
+#endif
+
+void settings_all_value(const char *key, char *text, int size)
+{
+	struct values values;
+	char value[VALUE_SIZE];
+	int row = all_page_row(key), found;
+
+	if (row >= 0)
+	{
+		settings_row_value(&settings_rows[row], text, size);
+		return;
+	}
+	current(key, value, sizeof(value));
+	all_values(key, &values);
+	found = all_found(&values, value);
+	if (found >= 0)
+		snprintf(text, (size_t)size, "%s", values.name[found]);
+	else
+		all_name(key, value, text, size);
+}
+
+int settings_all_change(const char *key, int step)
+{
+	struct values values;
+	char value[VALUE_SIZE];
+	int row = all_page_row(key), found, index;
+
+	if (!settings_all_listed(key)) return 0;
+
+	if (row >= 0)
+	{
+		settings_row_change(&settings_rows[row], step);
+		return 1;
+	}
+	current(key, value, sizeof(value));
+	all_values(key, &values);
+	if (!values.count)
+		return 0;
+	found = all_found(&values, value);
+	/* (a number set by hand between two: the next one up, or down) */
+	if (found < 0 && (config_setting_kind(key) == CONFIG_KIND_INTEGER || config_setting_kind(key) == CONFIG_KIND_REAL))
+	{
+		double now = strtod(value, NULL);
+
+		for (index = 0; index < values.count && strtod(values.value[index], NULL) < now; index++)
+			;
+		index = step > 0 ? index : index - 1;
+		index = (index % values.count + values.count) % values.count;
+	}
+	else
+		index = ((found + step) % values.count + values.count) % values.count;
+	return config_write(key, values.value[index]);
+}
+
+void settings_all_reset(const char *key)
+{
+	int row = all_page_row(key);
+
+	if (!settings_all_listed(key)) return;
+
+	if (row >= 0)
+		settings_row_reset(&settings_rows[row]);
+	else
+		config_reset(key);
+}
+
+void settings_all_section_name(const char *section, char *text, int size)
+{
+	shown(!strcmp(section, "mpbots") ? "bots" : section, text, size);
+}
+
+#endif
+
 #endif

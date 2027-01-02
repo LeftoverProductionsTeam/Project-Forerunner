@@ -119,6 +119,10 @@ const char *config_setting_word(const char *name, int index);
 /* a setting back to its default: its line in config.toml commented out, so
 that it follows the version's default again; 1 on success */
 int config_reset(const char *name);
+int config_override(const char *name, const char *value, const char *note);
+void config_override_clear(const char *name);
+const char *config_override_note(const char *name);
+int config_setting_retired(const char *name);
 const char *config_lighting_shown(void);
 int config_lighting_choose(const char *level);
 const char *config_lighting_knob(int index);

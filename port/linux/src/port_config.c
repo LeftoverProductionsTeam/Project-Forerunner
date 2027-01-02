@@ -4466,6 +4466,12 @@ struct config_value
 };
 
 static struct config_value config_values[NUMBER_OF_CONFIG_SETTINGS];
+/* a title's value for this session (config_override, title_overrides.c),
+read in place of config_values' while it stands; and the Settings row's note
+for it. The player's value and config.toml are left as they are */
+static int config_overridden[NUMBER_OF_CONFIG_SETTINGS];
+static struct config_value config_override_values[NUMBER_OF_CONFIG_SETTINGS];
+static const char *config_override_notes[NUMBER_OF_CONFIG_SETTINGS];
 /* whether the file or the environment gives the setting a value */
 static int config_given[NUMBER_OF_CONFIG_SETTINGS];
 /* Milenko, ChupathingyCE #1484. Track this session's explicit choices
@@ -7891,6 +7897,9 @@ static const struct config_value *config_value(const char *name, enum config_typ
 		return &none;
 	}
 #endif
+	/* (a title's value for this session: config_override) */
+	if (config_overridden[index])
+		return &config_override_values[index];
 	return &config_values[index];
 }
 
@@ -8938,4 +8947,59 @@ int config_lighting_choose(const char *level)
 			written &= config_reset(name);
 	}
 	return written;
+}
+
+int config_override(const char *name, const char *value, const char *note)
+{
+	long index = config_setting_index(name);
+
+	if (index < 0)
+		return 0;
+	/* (the file read first, as config_set does) */
+	config_value(name, config_settings[index].type);
+	pthread_mutex_lock(&config_lock);
+	config_override_values[index] = config_values[index];
+	config_set_from_text(&config_override_values[index], config_settings[index].type, value);
+	config_override_notes[index] = note;
+	config_overridden[index] = 1;
+	config_change_count++;
+	pthread_mutex_unlock(&config_lock);
+	return 1;
+}
+
+void config_override_clear(const char *name)
+{
+	long index = config_setting_index(name);
+
+	if (index < 0)
+		return;
+	pthread_mutex_lock(&config_lock);
+	if (config_overridden[index])
+	{
+		config_overridden[index] = 0;
+		config_override_notes[index] = NULL;
+		config_change_count++;
+	}
+	pthread_mutex_unlock(&config_lock);
+}
+
+const char *config_override_note(const char *name)
+{
+	long index = config_setting_index(name);
+	const char *note;
+
+	if (index < 0)
+		return NULL;
+	pthread_mutex_lock(&config_lock);
+	note = config_overridden[index] ? (config_override_notes[index] ? config_override_notes[index] : "") : NULL;
+	pthread_mutex_unlock(&config_lock);
+	return note;
+}
+
+int config_setting_retired(const char *name)
+{
+	long index = config_setting_index(name);
+
+	return index >= 0 && (config_settings[index].platforms & CONFIG_PLATFORM) &&
+		(config_settings[index].platforms & _platform_old) != 0;
 }
