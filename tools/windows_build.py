@@ -103,6 +103,9 @@ TOML_DIR = Path("port/third_party/tomlc17")
 EXPAT_DIR = Path("port/third_party/expat")
 EXPAT_SOURCES = ("xmlparse.c", "xmlrole.c", "xmltok.c", "random_rand_s.c")
 KCP_DIR = Path("port/third_party/kcp")
+LUA_DIR = Path("port/third_party/lua")
+MODS_DEFINES = ["-DHALO_MODS"]
+LUA_DEFINES = ["-DHALO_LUA"]
 QRCODEGEN_DIR = Path("port/third_party/qrcodegen")
 MONOCYPHER_DIR = Path("port/third_party/monocypher")
 # internet play's DTLS with browsers (port/linux/src/posix_dtls.c)
@@ -253,7 +256,8 @@ WINDOWS32 = WindowsTarget(
     # Halo PC's Custom Edition maps (linux_build.py, CUSTOM_EDITION_DEFINES),
     # as the 32-bit Linux build has them: their tag cache is mapped at the
     # host address they are linked to (port/linux/src/xbox_memory.c)
-    abi_flags=[*WINDOWS_ABI_FLAGS, *CUSTOM_EDITION_DEFINES, *COMPRESSED_MAP_DEFINES],
+    abi_flags=[*WINDOWS_ABI_FLAGS, *CUSTOM_EDITION_DEFINES, *MODS_DEFINES, *COMPRESSED_MAP_DEFINES,
+               *LUA_DEFINES, f"-idirafter {LUA_DIR}"],
     game_flags=GAME_FLAGS,
     platform_flags=PLATFORM_FLAGS,
     win32_flags=WIN32_FLAGS,
@@ -282,7 +286,7 @@ WINDOWS64 = WindowsTarget(
         "-DHALO_64BIT",
         # Halo PC's Custom Edition maps (linux_build.py, CUSTOM_EDITION_DEFINES)
         *CUSTOM_EDITION_DEFINES,
-        *COMPRESSED_MAP_DEFINES,
+        *COMPRESSED_MAP_DEFINES, *MODS_DEFINES, *LUA_DEFINES, f"-idirafter {LUA_DIR}",
     ],
     game_flags=[
         *(flag for flag in GAME_FLAGS if flag not in ("-w", "-Wno-error=int-conversion",
@@ -327,7 +331,7 @@ WINDOWS64 = WindowsTarget(
 WINDOWS32_SERVER = replace(
     WINDOWS32,
     name="server-windows",
-    abi_flags=[*WINDOWS32.abi_flags, "-DHALO_SERVER"],
+    abi_flags=[*(flag for flag in WINDOWS32.abi_flags if flag not in MODS_DEFINES), "-DHALO_SERVER"],
     comment="The dedicated server for 32-bit Windows (ninja server-windows)",
     pgo=False,
     profile=False,
@@ -338,7 +342,7 @@ WINDOWS32_SERVER = replace(
 WINDOWS64_SERVER = replace(
     WINDOWS64,
     name="server-windows64",
-    abi_flags=[*WINDOWS64.abi_flags, "-DHALO_SERVER"],
+    abi_flags=[*(flag for flag in WINDOWS64.abi_flags if flag not in MODS_DEFINES), "-DHALO_SERVER"],
     comment="The dedicated server for 64-bit Windows (ninja server-windows64)",
     pgo=False,
     profile=False,
@@ -999,6 +1003,11 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
         # voice chat's codec (port/third_party/opus)
         for source in opus_sources():
             add_object(source, opus_cflags(abi))
+        # mods' Lua scripts' Lua (port/third_party/lua; lua_scripting.c):
+        # the game's, and the dedicated server's (lua_sapp.c)
+        if "-DHALO_LUA" in target.abi_flags:
+            for source in sorted(LUA_DIR.glob("*.c")):
+                add_object(source, " ".join([abi, "-std=gnu11", f"-I{LUA_DIR}", "-w"]))
         # Link Profile's QR code (port/third_party/qrcodegen; browser.c)
         add_object(QRCODEGEN_DIR / "qrcodegen.c", " ".join([abi, "-std=gnu11", "-w"]))
         # internet play's signatures, for public games' listings

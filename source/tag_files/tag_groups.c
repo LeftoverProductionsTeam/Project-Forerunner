@@ -130,7 +130,7 @@ void* tag_data_get_pointer(
 	made for it can hold an offset past a tag data's end, which never
 	stopped a game there: it gets the empty data below without an
 	assertion. Xbox maps keep theirs */
-	if (!cache_file_is_ce)
+	if (!map_kind_is(MAP_KIND_HALO_PC))
 #endif
 	{
 		match_assert("c:\\halo\\SOURCE\\tag_files\\tag_groups.c", 3073, size>=0);
@@ -177,7 +177,7 @@ void *tag_block_get_element_with_size(
 	/* port: as tag_data_get_pointer, a Custom Edition map's index past a
 	block's end (which Halo PC never checked: foundation@ce, 13 seconds in)
 	gets the empty data below without an assertion. Xbox maps keep theirs */
-	if (!cache_file_is_ce)
+	if (!map_kind_is(MAP_KIND_HALO_PC))
 #endif
 	{
 		match_vassert("c:\\halo\\SOURCE\\tag_files\\tag_groups.c", 3089, index>=0 && index<block->count,

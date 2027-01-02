@@ -2092,6 +2092,17 @@ static boolean ce_map_bitmaps_note(
 resources copied in between first_free and end_free (Xbox addresses);
 FALSE if one could not be (the map was checked before it was opened, as
 it is copied in here: ce_map_checks.c) */
+/* (the loaded map's file read, for ce_repairs_protection: context is its
+handle, cache_files_ce_map_file, as its own sounds' samples are read) */
+static boolean ce_loaded_map_read(
+	void *context,
+	unsigned long offset,
+	void *buffer,
+	unsigned long size)
+{
+	return ce_read((HANDLE)context, offset, buffer, size);
+}
+
 boolean ce_resources_tags_loaded(
 	void *tag_instances,
 	long tag_count,
@@ -2125,6 +2136,16 @@ boolean ce_resources_tags_loaded(
 	image.size = first_free - CE_IMAGE_TAG_CACHE_BASE;
 	/* (writing nothing over the tag header or tag index, as when the map
 	was checked: ce_map_checks.h) */
+	{
+		HANDLE map_file = cache_files_ce_map_file();
+		unsigned long file_size_high = 0;
+		unsigned long file_size = map_file ? GetFileSize(map_file, &file_size_high) : 0;
+
+		if (!map_file || file_size == INVALID_FILE_SIZE || file_size_high)
+			ce_repairs_protection(&image, NULL, NULL, 0);
+		else
+			ce_repairs_protection(&image, ce_loaded_map_read, (void *)map_file, file_size);
+	}
 	ce_tags_guard_begin_loaded(tag_instances, tag_count);
 	/* (and only as they were when the map was checked: a resource map
 	changed since then is refused, ce_map_checks.c) */
@@ -4068,9 +4089,102 @@ void ce_resources_update(
 }
 
 /* the map unloaded (cache_files.c) */
+/* the map's tags' names, copied out of the tag cache
+(ce_resources_tag_names_copy), and their size */
+static char *ce_tag_names;
+static unsigned long ce_tag_names_size;
+
+/* a Custom Edition map's tags loaded (cache_files.c), last of all: each
+tag's name (in its tag data, terminated within 256 bytes: ce_map_checks.c)
+copied, no more than 255 characters of it, into memory of its own, and its
+instance pointed at the copy. A map's tools may put a name where a tag's
+data is, and what is written there (the port's repairs, the game's runtime
+values) could take away its end; nothing a map's data says writes to the
+copies. (Done after everything that finds a tag's name in the tag cache's
+image, ce_resources_place's ce_image_tag_name: ce_image_tag_name finds the
+copies after it) */
+void ce_resources_tag_names_copy(
+	void *tag_instances,
+	long tag_count)
+{
+	unsigned long size = 0, next = 0;
+	long index;
+	int pass;
+
+	if (ce_tag_names)
+		XPhysicalFree(ce_tag_names);
+	ce_tag_names = NULL;
+	ce_tag_names_size = 0;
+	/* (the size of them all, then the copies) */
+	for (pass = 0; pass < 2; pass++)
+	{
+		for (index = 0; index < tag_count; index++)
+		{
+			struct ce_tag_instance *instance = (struct ce_tag_instance *)((byte *)tag_instances +
+				index * CE_TAG_INSTANCE_SIZE);
+			unsigned long address = instance->name;
+			char const *name = "";
+			char const *end;
+			unsigned long length;
+
+			if (address >= CE_IMAGE_TAG_CACHE_BASE && address - CE_IMAGE_TAG_CACHE_BASE < CE_IMAGE_TAG_CACHE_SIZE)
+			{
+				name = xbox_pointer(address);
+				end = memchr(name, 0, MIN(CE_IMAGE_TAG_CACHE_SIZE - (address - CE_IMAGE_TAG_CACHE_BASE), 255UL));
+				length = end ? (unsigned long)(end - name) : MIN(CE_IMAGE_TAG_CACHE_SIZE -
+					(address - CE_IMAGE_TAG_CACHE_BASE), 255UL);
+			}
+			else
+			{
+				length = 0;
+			}
+			if (!pass)
+			{
+				size += length + 1;
+				continue;
+			}
+			memcpy(ce_tag_names + next, name, length);
+			ce_tag_names[next + length] = 0;
+			instance->name = (unsigned long)xbox_address(ce_tag_names + next);
+			next += length + 1;
+		}
+		if (!pass)
+		{
+			ce_tag_names = size ? XPhysicalAlloc(size, -1, 0, PAGE_READWRITE) : NULL;
+			if (!ce_tag_names)
+			{
+				error(_error_silent, "%s map: no memory for its tags' names (%lu bytes): they are left in its "
+					"tags", ce_map_family_name(), size);
+				return;
+			}
+			ce_tag_names_size = size;
+		}
+	}
+}
+
+/* a name copied so (ce_resources_tag_names_copy), at its Xbox address; else
+NULL */
+char const *ce_resources_tag_name(
+	unsigned long address)
+{
+	unsigned long first;
+
+	if (!ce_tag_names)
+		return NULL;
+	first = (unsigned long)xbox_address(ce_tag_names);
+	if (address < first || address - first >= ce_tag_names_size)
+		return NULL;
+	return xbox_pointer(address);
+}
+
+
 void ce_resources_tags_unloaded(
 	void)
 {
+	if (ce_tag_names)
+		XPhysicalFree(ce_tag_names);
+	ce_tag_names = NULL;
+	ce_tag_names_size = 0;
 #ifndef HALO_CONSOLE
 	if (ce_sound_reloads || ce_sound_evictions)
 	{
@@ -4086,6 +4200,173 @@ void ce_resources_tags_unloaded(
 	ce_halo_pc_note[0][0] = ce_halo_pc_note[1][0] = 0;
 	ce_loaded_tags_end(0);
 	ce_loaded_bsps_low(0);
+}
+
+#include "../../../linux/game/ce_locale.h"
+
+/* ---------- the menus' text in the Custom Edition's language (ce_locale.h)
+
+OpenCE's custom_edition_locale_*, on this file's reading of a resource map:
+loc.map opened on its own (not the loaded map's: ce_resource_maps), quietly,
+as the menus ask for it whether or not a Halo PC map is played. */
+
+/* a unicode string list tag: its strings' block (count, address and
+definition), each element a tag_data of the string's UTF-16 characters
+(size, then the address 12 bytes in) */
+#define STRING_LIST_HEADER_BYTES 12
+#define STRING_LIST_ELEMENT_BYTES 20
+#define STRING_LIST_ELEMENT_ADDRESS_OFFSET 12
+#define STRING_LIST_MAXIMUM_COUNT 32767
+
+/* loc.map, while open: its file, resources and paths */
+static struct
+{
+	HANDLE file;
+	unsigned long file_size;
+	unsigned long count;
+	struct content_resource_entry *resources;
+	char *paths;
+	unsigned long paths_size;
+} ce_locale;
+
+boolean custom_edition_locale_open(
+	void)
+{
+	char path[256];
+	unsigned long header[4];
+	unsigned long file_size, file_size_high = 0;
+	HANDLE file;
+
+	custom_edition_locale_close();
+	if (!map_family_resource(ce_resource_map_names[_ce_resource_strings], path, sizeof(path)))
+		return FALSE;
+	file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return FALSE;
+	file_size = GetFileSize(file, &file_size_high);
+	if (file_size == INVALID_FILE_SIZE || file_size_high || file_size > 0x7fffffff ||
+		!ce_read(file, 0, header, sizeof(header)) || header[0] != (unsigned long)(_ce_resource_strings + 1) ||
+		header[3] > CE_MAXIMUM_ELEMENTS || header[1] > header[2] ||
+		!ce_range_within(header[2], header[3] * sizeof(struct content_resource_entry), file_size) ||
+		!ce_range_within(header[1], header[2] - header[1], file_size))
+	{
+		error(_error_silent, "custom edition: '%s' is not a locale resource map", path);
+		CloseHandle(file);
+		return FALSE;
+	}
+	ce_locale.resources = system_malloc(header[3] * sizeof(struct content_resource_entry) + 1);
+	ce_locale.paths_size = header[2] - header[1];
+	ce_locale.paths = system_malloc(ce_locale.paths_size + 1);
+	if (!ce_locale.resources || !ce_locale.paths ||
+		!ce_read(file, header[2], ce_locale.resources, header[3] * sizeof(struct content_resource_entry)) ||
+		(ce_locale.paths_size && !ce_read(file, header[1], ce_locale.paths, ce_locale.paths_size)))
+	{
+		system_free(ce_locale.resources);
+		system_free(ce_locale.paths);
+		ce_locale.resources = NULL;
+		ce_locale.paths = NULL;
+		CloseHandle(file);
+		return FALSE;
+	}
+	content_resource_table_read(ce_locale.resources, header[3]);
+	ce_locale.paths[ce_locale.paths_size] = 0;
+	ce_locale.count = header[3];
+	ce_locale.file_size = file_size;
+	ce_locale.file = file;
+	return TRUE;
+}
+
+void custom_edition_locale_close(
+	void)
+{
+	if (ce_locale.file)
+	{
+		CloseHandle(ce_locale.file);
+		system_free(ce_locale.resources);
+		system_free(ce_locale.paths);
+	}
+	csmemset(&ce_locale, 0, sizeof(ce_locale));
+}
+
+struct custom_edition_string_list *custom_edition_locale_strings(
+	char const *name)
+{
+	struct content_resource_entry const *item = NULL;
+	struct custom_edition_string_list *list = NULL;
+	byte *tag;
+	long count, index;
+	unsigned long address, text_bytes = 0;
+	unsigned short *characters;
+
+	for (index = 0; ce_locale.file && (unsigned long)index < ce_locale.count && !item; index++)
+	{
+		unsigned long offset = ce_locale.resources[index].path_offset;
+
+		if (offset < ce_locale.paths_size && !_stricmp(ce_locale.paths + offset, name))
+			item = &ce_locale.resources[index];
+	}
+	if (!item || item->size < STRING_LIST_HEADER_BYTES || !ce_range_within(item->offset, item->size,
+		ce_locale.file_size) || !(tag = malloc(item->size)))
+	{
+		return NULL;
+	}
+	if (!ce_read(ce_locale.file, item->offset, tag, item->size))
+		goto done;
+	/* (the tag's addresses count from its start; every string lies within
+	it, so together they are no longer than it) */
+	memcpy(&count, tag, sizeof(count));
+	memcpy(&address, tag + 4, sizeof(address));
+	if (count <= 0 || count > STRING_LIST_MAXIMUM_COUNT || address > item->size ||
+		(unsigned long)count > (item->size - address) / STRING_LIST_ELEMENT_BYTES)
+	{
+		goto done;
+	}
+	for (index = 0; index < count; index++)
+	{
+		byte const *element = tag + address + (unsigned long)index * STRING_LIST_ELEMENT_BYTES;
+		long size;
+		unsigned long data;
+
+		memcpy(&size, element, sizeof(size));
+		memcpy(&data, element + STRING_LIST_ELEMENT_ADDRESS_OFFSET, sizeof(data));
+		if (size < 0 || (size & 1) || data > item->size || (unsigned long)size > item->size - data ||
+			(unsigned long)size > item->size - text_bytes)
+		{
+			goto done;
+		}
+		text_bytes += (unsigned long)size;
+	}
+	/* one block: the list, its strings' addresses and lengths, then their
+	characters, each terminated */
+	list = malloc(sizeof(*list) + (size_t)count * (sizeof(*list->strings) + sizeof(*list->lengths)) +
+		(size_t)text_bytes + (size_t)count * sizeof(unsigned short));
+	if (!list)
+		goto done;
+	list->count = count;
+	list->strings = (unsigned short const **)(list + 1);
+	list->lengths = (long *)(list->strings + count);
+	characters = (unsigned short *)(list->lengths + count);
+	for (index = 0; index < count; index++)
+	{
+		byte const *element = tag + address + (unsigned long)index * STRING_LIST_ELEMENT_BYTES;
+		long size;
+		unsigned long data;
+		long length;
+
+		memcpy(&size, element, sizeof(size));
+		memcpy(&data, element + STRING_LIST_ELEMENT_ADDRESS_OFFSET, sizeof(data));
+		memcpy(characters, tag + data, (size_t)size);
+		length = size / 2;
+		if (!length || characters[length - 1])
+			characters[length++] = 0;
+		list->strings[index] = characters;
+		list->lengths[index] = length;
+		characters += length;
+	}
+
+done:
+	free(tag);
+	return list;
 }
 
 #endif

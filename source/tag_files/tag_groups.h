@@ -165,7 +165,12 @@ and that function where something does not, which notes and handles it
 (__inline__: msvc_comdat.c makes __inline weak, which a static function
 cannot be) */
 #ifdef HALO_CUSTOM_EDITION
-extern boolean cache_file_is_ce;
+/* port: where a Custom Edition map's tags are (ce_map_checks.h's
+CE_IMAGE_TAG_CACHE_BASE and _SIZE, which ce_map_checks.c checks these
+against), for the inline TAG_BLOCK_GET_ELEMENT */
+#define TAG_GROUPS_CE_TAG_CACHE_BASE 0x40440000UL
+#define TAG_GROUPS_CE_TAG_CACHE_SIZE 0x01700000UL
+#include "map_kind.h"
 #endif
 static __inline__ void *tag_block_get_element_fast(
 	struct tag_block const *block,
@@ -181,7 +186,7 @@ static __inline__ void *tag_block_get_element_fast(
 	Edition sound) */
 	if (block && index >= 0 && index < block->count && block->address &&
 #ifdef HALO_CUSTOM_EDITION
-		!cache_file_is_ce &&
+		!map_kind_is(MAP_KIND_HALO_PC) &&
 #endif
 #ifdef HALO_64BIT
 		TRUE)

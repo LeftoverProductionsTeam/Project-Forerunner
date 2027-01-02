@@ -3201,7 +3201,7 @@ boolean scenario_structure_bsp_reference_is_valid(
 			mcc_cache_bsp_reference_checked(reference);
 #ifdef HALO_CUSTOM_EDITION
 	/* Only read CE references whose location was checked before tag conversion. */
-	if (cache_file_is_ce)
+	if (map_kind_is(MAP_KIND_HALO_PC))
 	{
 		extern boolean ce_map_bsp_reference_checked(void const *reference);
 
