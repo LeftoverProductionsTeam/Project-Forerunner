@@ -225,6 +225,7 @@ real const one_over_full_circle = 1.f / (2.f*_pi);
 
 /* ---------- public code */
 
+HALO2(short h2_build_sprite_group(struct build_sprite_data *data, struct bitmap_data *bitmap) { /* port: for a Halo 2 particle's model (h2_particle_draw.c) */ return build_sprite_get_group(data, bitmap); })
 void build_sprites_begin(
 	struct build_sprite_data *data,
 	short maximum_sprite_count,

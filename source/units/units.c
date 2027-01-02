@@ -4765,6 +4765,22 @@ void unit_port_play_user_animation(
 	object_compute_node_matrices_recursive(unit_index);
 }
 
+/* port: an OpenSauce map's actor variant transforms
+(port/linux/game/opensauce_transforms.c), as OpenSauce's do: the new actor's
+unit readies its weapon at once (an energy sword not readied goes off), and
+a rider moved to the new unit stands idle */
+void unit_port_ready_desired_weapon(
+	long unit_index)
+{
+	unit_ready_desired_weapon(unit_index, TRUE);
+}
+
+void unit_port_animation_set_idle(
+	long unit_index)
+{
+	unit_animation_set_state(unit_index, _unit_state_idle);
+}
+
 boolean unit_melee_attack_begin(
 	long unit_index,
 	boolean continuous,
@@ -13687,7 +13703,63 @@ void unit_set_animation_external(
 	unit_set_animation(unit_index, animation_graph_index, animation_index);
 }
 
+/* port: the game modes layer's host-given weapons (source/game/game_modes.c):
+every weapon of the unit gone, the one in hand too (unit_delete_all_weapons
+keeps that one), each let go of as a drop lets go of it and then deleted,
+so the next one given is the unit's only weapon */
+void unit_port_delete_weapons(
+	long unit_index)
+{
+	struct unit_datum *unit = unit_get(unit_index);
+	short slot;
+
+	for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
+	{
+		long weapon_index = unit->unit.weapon_object_indices[slot];
+
+		if (weapon_index == NONE)
+			continue;
+		if (unit->unit.current_weapon_index == slot)
+			first_person_weapon_message_from_unit(unit_index, 13);
+		unit_drop_item(unit_index, weapon_index);
+		unit->unit.weapon_object_indices[slot] = NONE;
+		object_delete(weapon_index);
+	}
+	unit->unit.current_weapon_index = NONE;
+	unit->unit.desired_weapon_index = NONE;
+}
+
 #ifdef HALO_HALO2
+/* (port) Halo 2 mode: Project Ark's functions its moved code (HALO2 hooks) calls */
+/* port: (a Halo 2 level) Halo 2's test: a biped whose definition is not
+"never unsuspecting" is unsuspecting of damage along DIRECTION when it plays its asleep animation, else when its
+look (+0x18c) and the damage's direction point the same way across the
+ground - the sign of their i, j dot product; not where the damage came from
+nor how high (this engine's test below: the epicenter to the unit's sphere
+centre in three dimensions - a melee's epicenter is its attacker's sphere
+centre, so a unit looking down at a taller attacker in front of it was
+taken from behind once the bipeds' centres were Halo 2's, the pelvis: 06a
+hall_c's Flood killed the deathless harness player through its cheat) */
+boolean unit_unsuspecting_h2(
+	long unit_index,
+	real_vector3d const *direction)
+{
+	struct unit_datum *unit = unit_try_and_get(unit_index);
+
+	if (unit != NULL && unit->object.type == _object_type_biped)
+	{
+		struct unit_definition *unit_definition = unit_definition_get(unit->definition_index);
+
+		if (!TEST_FLAG(unit_definition->unit.flags, _unit_never_unsuspecting_bit))
+		{
+			if (csstrcmp(base_seat_labels[_unit_base_seat_asleep], unit_get_seat_label(unit_index)) == 0)
+				return TRUE;
+			return unit->unit.looking_vector.j * direction->j + direction->i * unit->unit.looking_vector.i > 0.0f;
+		}
+	}
+	return FALSE;
+}
+
 /* port: the unit riding a vehicle's seat, NONE for none */
 long unit_seat_occupant(
 	long vehicle_index,
@@ -14344,3 +14416,5 @@ boolean unit_halo3_dying_airborne_animated(
 		animation_graph_animation_index_get(&seat->animations)[_unit_seat_animation_airborne_dead].animation_index != NONE;
 }
 #endif
+
+HALO2(static struct { real energy; boolean on; boolean seen; long last_tick; } h2_arbiter_camo[4]; real h2_arbiter_camo_energy( long player_index) { boolean h2_scripts_level(void); struct player_datum *player = player_index != NONE ? player_get(player_index) : NULL; short slot = (short)(DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index) & 3); if (!player || player->unit_index == NONE || !h2_scripts_level_fast() || !strstr(tag_get_name(object_get(player->unit_index)->definition_index), "\\elite_mp")) { return -1.f; } return h2_arbiter_camo[slot].seen ? h2_arbiter_camo[slot].energy : 1.f; })

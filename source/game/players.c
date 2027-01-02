@@ -2024,6 +2024,41 @@ static void player_spawn_at_location(
 	return;
 }
 
+static void players_coop_color_unit(
+	long unit_index,
+	real_rgb_color const *color)
+{
+	struct object_datum *object = object_get(unit_index);
+	struct object_definition *definition = object_definition_get(object->definition_index);
+	short index;
+
+	for (index = 0; index < definition->object.change_colors.count && index < NUMBER_OF_OBJECT_CHANGE_COLORS; index++)
+	{
+		struct object_change_color_definition *change_color = TAG_BLOCK_GET_ELEMENT(
+			&definition->object.change_colors, index, struct object_change_color_definition);
+
+		/* skip colours driven by a function, like the shield glow */
+		if (change_color->permutations.count > 0 && !change_color->scaled_by && !change_color->darken_by)
+		{
+			object->object.base_change_colors[index] = *color;
+			object->object.outgoing_change_colors[index] = *color;
+		}
+	}
+}
+
+/* port: the game modes layer's (game_modes.c): a player's unit in the
+player's color as it is now (its team's in a team game), where the unit's
+colors are not driven by a function */
+void player_port_recolor_unit(
+	long player_index)
+{
+	struct player_datum *player = player_get(player_index);
+	real_rgb_color storage;
+
+	if (player->unit_index != NONE)
+		players_coop_color_unit(player->unit_index, game_engine_player_get_change_color(&storage, player_index));
+}
+
 static void player_spawn(long player_index)
 {
 	player_spawn_at_location(player_index, NULL);
@@ -7474,7 +7509,7 @@ void players_update_after_game(
 
 /* port: a character of a player's name as the host's ban command reads it
 (typed in ASCII): itself in ASCII, a Latin letter with a mark its plain
-letter (an English keyboard has no "ÃƒÆ’Ã‚Â©"), else "?" */
+letter (an English keyboard has no "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©"), else "?" */
 char player_name_character_ascii(
 	wchar_t character)
 {
