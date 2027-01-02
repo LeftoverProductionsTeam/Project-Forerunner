@@ -11,6 +11,7 @@ Default puts them back.
 */
 
 #include "halo_console_features.h"
+#include "halo_port_features.h"
 #include "launcher.h"
 
 #if defined(HALO_GUIDE) || defined(HALO_LAUNCHER)
@@ -133,6 +134,23 @@ static const char *const brightness_names[] = { "0.5", "0.6", "0.7", "0.8", "0.9
 static const char *const light_effects_choices[] = { "auto", "high", "low", "off", "custom", NULL };
 static const char *const theme_names[] = { "HALO BLUE", "DASHBOARD GREEN", "VISOR ORANGE", "LIVE ORANGE", "CHUPATHINGY RED", NULL };
 
+#if HALO_MPBOTS
+/* the multiplayer bots' (port/linux/game/mpbots.c): a split screen game's
+count, and a hosted game's */
+static const char *const mpbots_count_choices[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+	"13", "14", "15", NULL };
+static const char *const mpbots_count_names[] = { "OFF", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+	"13", "14", "15", NULL };
+#endif
+static const char *const lighting_choices[] = { "xbox", "enhanced", "max", NULL };
+static const char *const button_style_choices[] = { "auto", "duke", "xbox", "xbox_360", "xbox_slim", "playstation",
+	"switch", NULL };
+static const char *const button_look_choices[] = { "gem", "flat", "dark_gems", NULL };
+static const char *const field_of_view_choices[] = { "0", "60", "65", "70", "75", "80", "85", "90", "95", "100", "105",
+	"110", "120", NULL };
+static const char *const field_of_view_names[] = { "STOCK", "60", "65", "70", "75", "80", "85", "90", "95", "100", "105",
+	"110", "120", NULL };
+
 static const struct settings_row settings_rows[] =
 {
 #ifdef HALO_BGFX
@@ -150,6 +168,10 @@ static const struct settings_row settings_rows[] =
 #ifdef HALO_TITLE_CHOICE
 	{ _in_display, "TITLE FONT", "display.title_font", _kind_choices, title_font_choices, NULL, 0, 0 },
 #endif
+	{ _in_display | _in_guide, "BUTTON STYLE", "input.button_style", _kind_choices, button_style_choices, NULL, 0, 0 },
+	{ _in_display | _in_guide, "MENU BUTTONS", "input.button_look", _kind_choices, button_look_choices, NULL, 0, 0 },
+	{ _in_display | _in_guide, "LIGHTING", "display.lighting", _kind_choices, lighting_choices, NULL, 0, 0 },
+	{ _in_guide, "FIELD OF VIEW", "display.fov", _kind_choices, field_of_view_choices, field_of_view_names, 0, 0 },
 	{ _in_display, "PERFORMANCE", "display.particle_limit", _kind_preset, NULL, NULL, 0, 0 },
 #if !defined(HALO_CONSOLE) && !defined(HALO_GL_ES) && !defined(HALO_BROWSER)
 	{ _in_display, "BRIGHTNESS", "display.gamma", _kind_choices, brightness_choices, brightness_names, 0, 0 },
@@ -162,6 +184,7 @@ static const struct settings_row settings_rows[] =
 	{ _in_audio, "SPEAKERS", "audio.channels", _kind_choices, channels_choices, NULL, 1, 0 },
 	{ _in_audio, "HEADPHONE 3D", "audio.hrtf", _kind_choices, hrtf_choices, NULL, 0, 0 },
 	{ _in_audio, "REVERB", "audio.reverb", _kind_toggle, NULL, NULL, 0, 0 },
+	{ _in_audio | _in_guide, "HIT SOUNDS", "audio.hit_sounds", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_audio, "DOPPLER", "audio.doppler", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_audio, "BUFFER SIZE", "audio.buffer_frames", _kind_choices, buffer_choices, NULL, 1, 0 },
 	{ _in_audio, "RESAMPLER", "audio.resampler", _kind_words, NULL, NULL, 0, 0 },
@@ -182,6 +205,17 @@ static const struct settings_row settings_rows[] =
 	{ _in_network, "HOSTED GAME STATS", "network.report_hosted_games", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_network, "JOINED GAME STATS", "network.report_joined_games", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_network, "DELTA STATS", "network.report_events", _kind_toggle, NULL, NULL, 0, 0 },
+#if HALO_MPBOTS
+	/* (the multiplayer bots: mpbots.c, mpbots_lobby.c) */
+	{ _in_network | _in_guide, "BOTS", "mpbots.count", _kind_choices, mpbots_count_choices, mpbots_count_names,
+	  0, 0 },
+	{ _in_network | _in_guide, "BOTS IN PUBLIC GAMES", "mpbots.public", _kind_toggle, NULL, NULL, 0, 0 },
+	{ _in_network | _in_guide, "BOT SKILL", "mpbots.skill", _kind_words, NULL, NULL, 0, 0 },
+	{ _in_network | _in_guide, "BOT TEAMS", "mpbots.teams", _kind_words, NULL, NULL, 0, 0 },
+	{ _in_network | _in_guide, "BOT VEHICLES", "mpbots.vehicles", _kind_toggle, NULL, NULL, 0, 0 },
+	{ _in_network | _in_guide, "BOT ROUTES", "mpbots.routes", _kind_words, NULL, NULL, 0, 0 },
+#endif
+	{ _in_guide, "FORGE", "game.forge", _kind_toggle, NULL, NULL, 0, 0 },
 	/* (the Guide's own, then the one it shares with Network) */
 	{ _in_guide, "OPEN KEY", "controls.delta", _kind_choices, guide_key_choices, NULL, 0, 0 },
 	/* (the Workshop's: Steam's link, where items go, a join's missing map) */
@@ -268,6 +302,12 @@ static int same(const char *a, const char *b)
 
 static void current(const char *key, char *text, int size)
 {
+	if (!strcmp(key, "display.lighting"))
+	{
+		const char *level = config_lighting_shown();
+		snprintf(text, (size_t)size, "%s", level ? level : "custom");
+		return;
+	}
 	if (!config_text(key, text, (size_t)size))
 		text[0] = '\0';
 }
@@ -602,7 +642,10 @@ void settings_row_change(const struct settings_row *row, int step)
 	if (found < 0)
 		found = step > 0 ? -1 : 0;
 	index = ((found + step) % values.count + values.count) % values.count;
-	config_write(row->key, values.value[index]);
+	if (!strcmp(row->key, "display.lighting"))
+		config_lighting_choose(values.value[index]);
+	else
+		config_write(row->key, values.value[index]);
 #ifdef HALO_LAUNCHER
 	if (row->window)
 		platform_display_apply();
@@ -615,6 +658,17 @@ void settings_row_reset(const struct settings_row *row)
 		return;
 	if (row->kind == _kind_preset)
 		preset_set(_preset_default);
+	else if (!strcmp(row->key, "display.lighting"))
+	{
+		int index;
+		const char *name;
+
+		if (!config_reset(row->key))
+			return;
+		for (index = 0; (name = config_lighting_knob(index)) != NULL; index++)
+			if (*name)
+				config_reset(name);
+	}
 	else
 		config_reset(row->key);
 #ifdef HALO_LAUNCHER
@@ -672,6 +726,8 @@ int settings_key_change(const char *key, int step)
 		if (!count)
 			return 0;
 		index = ((found + step) % count + count) % count;
+		if (!strcmp(key, "display.lighting"))
+			return config_lighting_choose(config_setting_word(key, index));
 		return config_write(key, config_setting_word(key, index));
 	default:
 		return 0;
