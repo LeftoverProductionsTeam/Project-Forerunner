@@ -6,14 +6,32 @@ static struct
 {
 	int enabled, frames, textures, parts, ticks, scripted, held;
 	Uint64 start;
-	unsigned bytes, triangles;
+	unsigned bytes, triangles, draws, first, copies, placed;
+	float rows[4097][3][4];
 	float camera[4];
 	struct { long id; bgfx_texture_handle_t handle; } texture[256];
-	struct { int slot; unsigned count; bgfx_vertex_buffer_handle_t buffer; } part[2048];
+	struct { int slot; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
 	bgfx_vertex_layout_t layout;
-	bgfx_uniform_handle_t eye, facing;
+	bgfx_uniform_handle_t eye, facing, row[3];
 	struct bg_shader *vs, *fs;
 } h2v;
+
+static int bg_h2_placements(const struct h2_placement *items, unsigned count)
+{
+	if (count>4097-h2v.placed) return 0;
+	h2v.first = h2v.placed;
+	h2v.copies = count;
+	for (unsigned i=0; i<count; i++)
+	{
+		float (*rows)[4] = h2v.rows[h2v.placed++];
+		for (int j=0; j<3; j++)
+		{
+			for (int k=0; k<3; k++) rows[j][k] = items[i].scale*items[i].axis[k][j];
+			rows[j][3] = items[i].translation[j];
+		}
+	}
+	return 1;
+}
 
 static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *pixels)
 {
@@ -34,7 +52,7 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	int slot;
 	for (slot=0; slot<h2v.textures && h2v.texture[slot].id!=id; slot++) {}
 	unsigned count = triangles*3, bytes = count*32;
-	if (slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
+	if (h2v.copies>2048-h2v.draws || slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
 	const bgfx_memory_t *mem = bgfx_alloc(bytes);
 	if (!mem) return 0;
 	memset(mem->data,0,bytes);
@@ -46,17 +64,21 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	}
 	bgfx_vertex_buffer_handle_t buffer = bgfx_create_vertex_buffer(mem,&h2v.layout,0);
 	if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
+	h2v.part[h2v.parts].first = h2v.first;
+	h2v.part[h2v.parts].copies = h2v.copies;
 	h2v.part[h2v.parts].slot = slot;
 	h2v.part[h2v.parts].count = count;
 	h2v.part[h2v.parts++].buffer = buffer;
 	h2v.bytes += bytes;
-	h2v.triangles += triangles;
+	h2v.draws += h2v.copies;
+	h2v.triangles += triangles*h2v.copies;
 	return 1;
 }
 
 static void bg_h2_finish(void)
 {
 	h2_view_leave();
+	for (int i=0; i<3; i++) if (BGFX_HANDLE_IS_VALID(h2v.row[i])) bgfx_destroy_uniform(h2v.row[i]);
 	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
 	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
 	if (BGFX_HANDLE_IS_VALID(h2v.eye)) bgfx_destroy_uniform(h2v.eye);
@@ -66,13 +88,15 @@ static void bg_h2_finish(void)
 
 static void bg_h2_view(void)
 {
-	static const struct h2_view_sink sink = {bg_h2_texture,bg_h2_triangles};
+	static const struct h2_view_sink sink = {bg_h2_placements,bg_h2_texture,bg_h2_triangles};
 	static const char vertex[] =
 		"layout(location = 0) in vec4 a_position;\n"
 		"layout(location = 1) in vec4 a_normal;\n"
+		"uniform vec4 h2_x;\nuniform vec4 h2_y;\nuniform vec4 h2_z;\n"
 		"uniform vec4 h2_eye;\nuniform vec4 h2_facing;\nout vec4 xT0;\n"
 		"void main()\n{\n"
-		"vec3 p=a_position.xyz-h2_eye.xyz;\n"
+		"vec4 q=vec4(a_position.xyz,1.0);\n"
+		"vec3 p=vec3(dot(h2_x,q),dot(h2_y,q),dot(h2_z,q))-h2_eye.xyz;\n"
 		"float z=dot(p.xy,h2_facing.xy);\n"
 		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),p.z*h2_facing.z,z-0.02,z);\n"
 		"xT0=a_normal;\n}\n";
@@ -82,6 +106,11 @@ static void bg_h2_view(void)
 		const char *name = getenv("FORERUNNER_H2_VIEW");
 		h2v.enabled = -1;
 		if (!name || !*name || !bg_vulkan) return;
+		h2v.row[0] = bgfx_create_uniform("h2_x",BGFX_UNIFORM_TYPE_VEC4,1);
+		h2v.row[1] = bgfx_create_uniform("h2_y",BGFX_UNIFORM_TYPE_VEC4,1);
+		h2v.row[2] = bgfx_create_uniform("h2_z",BGFX_UNIFORM_TYPE_VEC4,1);
+		h2v.placed = h2v.copies = 1;
+		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
 		h2v.eye = bgfx_create_uniform("h2_eye",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.facing = bgfx_create_uniform("h2_facing",BGFX_UNIFORM_TYPE_VEC4,1);
 		bgfx_vertex_layout_begin(&h2v.layout,BGFX_RENDERER_TYPE_NOOP);
@@ -89,7 +118,8 @@ static void bg_h2_view(void)
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_NORMAL,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_end(&h2v.layout);
 		if (!BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
-			!h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
+			!BGFX_HANDLE_IS_VALID(h2v.row[0]) || !BGFX_HANDLE_IS_VALID(h2v.row[1]) ||
+			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
 		{
 			platform_log("H2 view: load failed after %d parts",h2v.parts);
 			bg_h2_finish();
@@ -99,7 +129,7 @@ static void bg_h2_view(void)
 		h2v.fs = bg_shader_get(bg_blit_fragment_source,TRUE,0,"blit pixel",TRUE);
 		h2v.enabled = 1;
 		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
-		platform_log("H2 view: %s %d parts %u triangles %d textures %u bytes",name,h2v.parts,h2v.triangles,h2v.textures,h2v.bytes);
+		platform_log("H2 view: %s %d parts %u triangles %d textures %u bytes %u placements",name,h2v.parts,h2v.triangles,h2v.textures,h2v.bytes,h2v.placed-1);
 	}
 	if (++h2v.frames>360 && !h2v.start) { bg_h2_finish(); return; }
 	if (!bg_shader_ready(h2v.vs) || !bg_shader_ready(h2v.fs)) return;
@@ -128,18 +158,20 @@ static void bg_h2_view(void)
 		h2v.held = keys[SDL_SCANCODE_SPACE];
 		if (h2v.scripted)
 		{
-			f = t>65 && t<=85;
-			r = 0;
+			f = (t>65 && t<=85) || (t>86 && t<=150);
+			r = (t>86 && t<=150) ? .36f : 0;
 			jump = t==15;
 		}
 		else h2v.camera[3] += (keys[SDL_SCANCODE_LEFT]-keys[SDL_SCANCODE_RIGHT])*.05f;
-		float step = f && r ? .03535534f : .05f;
+		float step = f && r ? .05f/sqrtf(f*f+r*r) : .05f;
 		int state = h2_view_step(h2v.camera,f*step,r*step,jump);
 		if (!state) { platform_log("H2 view: invalid contacts at tick %d",t); bg_h2_finish(); return; }
+		if (h2v.scripted && (state&4))
+			platform_log("H2 view: placed wall tick %d at %.4f %.4f",t,h2v.camera[0],h2v.camera[1]);
 		if (h2v.scripted && (t==12 || t==37 || t==64 || t==86))
 		{
 			capture_tick = t;
-			platform_log("H2 view: tick %d eye %.4f %.4f %.4f grounded %d",t,h2v.camera[0],h2v.camera[1],h2v.camera[2],state==2);
+			platform_log("H2 view: tick %d eye %.4f %.4f %.4f grounded %d",t,h2v.camera[0],h2v.camera[1],h2v.camera[2],(state&2)!=0);
 			break;
 		}
 	}
@@ -148,7 +180,9 @@ static void bg_h2_view(void)
 	bg_view_set(framebuffer,rect,TRUE);
 	bgfx_set_view_clear(bg.view,BGFX_CLEAR_DEPTH|BGFX_CLEAR_COLOR,0x000000ff,1.f,0);
 	for (int p=0; p<h2v.parts; p++)
+	for (unsigned c=0; c<h2v.part[p].copies; c++)
 	{
+		for (int k=0; k<3; k++) bgfx_set_uniform(h2v.row[k],h2v.rows[h2v.part[p].first+c][k],1);
 		bgfx_set_vertex_buffer(0,h2v.part[p].buffer,0,h2v.part[p].count);
 		bgfx_set_texture(0,bg.samplers[0],h2v.texture[h2v.part[p].slot].handle,UINT32_MAX);
 		bgfx_set_uniform(h2v.eye,h2v.camera,1);

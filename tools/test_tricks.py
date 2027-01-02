@@ -292,6 +292,12 @@ def test_native_lockout_view(tmp_path):
                                   stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        # This route reaches the placed pillar after the open-ground walk.
+        # A terrain-only collision path can pass all four camera checks.
+        wall = re.search(r"H2 view: placed wall tick (\d+) at ([-.\d]+) ([-.\d]+)", output)
+        assert wall and 119 <= int(wall[1]) <= 125, output[-1200:]
+        assert math.dist((float(wall[2]), float(wall[3])), (5.3498, -1.7450)) < .05
+        assert "75 placements" in output
         frames = []
         points = []
         for tick, grounded in [(12, 1), (37, 0), (64, 1), (86, 1)]:
