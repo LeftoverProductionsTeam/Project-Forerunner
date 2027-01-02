@@ -745,6 +745,7 @@ struct delta_wire_header
    Never infer a title from the network version or the packet length. */
 /* CE peers using a private platform key cannot also set raw public bit
 27. Negotiate that same message via the separate title word in that case. */
+#define DELTA_TITLE_CE_BIPED_SEATS 0x04000000u
 #define DELTA_TITLE_CE_SPLIT_RULES 0x08000000u
 #define DELTA_TITLE_CE_GRENADE_COUNTS 0x10000000u
 #define DELTA_TITLE_H3_FORGE_92 0x40000000u
@@ -755,6 +756,7 @@ struct delta_wire_hello
 {
 	delta_u32 title_features;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
+	int biped_seats; /* public bit 28, separate from private Forge edits */
 	int grenade_counts; /* public bit 27, never the private Forge flag */
 	int script_rcon; /* public bit 30, distinct from private guest physics */
 	/* capability bits (1 << _delta_capability_...) */
@@ -781,6 +783,7 @@ struct delta_wire_welcome
 {
 	delta_u32 title_features, title_features_agreed;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
+	int biped_seats; /* public bit 28, separate from private Forge edits */
 	int grenade_counts; /* public bit 27, never the private Forge flag */
 	int script_rcon; /* public bit 30, distinct from private guest physics */
 	delta_u32 capabilities;

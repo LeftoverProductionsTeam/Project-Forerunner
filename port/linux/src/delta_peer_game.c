@@ -1264,6 +1264,10 @@ int delta_peer_protocol(void)
 #endif
 		{
 			local.grenade_counts = 1;
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+			local.biped_seats = 1;
+			local.title_features |= DELTA_TITLE_CE_BIPED_SEATS;
+#endif
 			local.title_features |= DELTA_TITLE_CE_GRENADE_COUNTS | DELTA_TITLE_CE_SPLIT_RULES;
 		}
 #endif

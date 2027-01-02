@@ -83,7 +83,6 @@ static void biped_riding_set(
 	biped->biped.riding_body_position = state->body_position;
 	biped->biped.riding_body_forward = state->body_forward;
 	biped->biped.riding_body_up = state->body_up;
-	biped->biped.riding_pad = 0;
 }
 
 void biped_riding_clear(
@@ -159,8 +158,7 @@ static boolean biped_riding_fields_clear(
 		biped_riding_zero3(biped->biped.riding_body_forward.i, biped->biped.riding_body_forward.j,
 			biped->biped.riding_body_forward.k) &&
 		biped_riding_zero3(biped->biped.riding_body_up.i, biped->biped.riding_body_up.j,
-			biped->biped.riding_body_up.k) &&
-		biped->biped.riding_pad == 0;
+			biped->biped.riding_body_up.k);
 }
 
 /* whether the riding hooks of this tick would write nothing new for the biped: riding cannot apply to it, and what

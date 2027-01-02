@@ -641,12 +641,15 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 	memset(&welcome, 0, sizeof(welcome));
 	welcome.match_ticket = peer->match_host && client->hello.match_ticket;
 	welcome.grenade_counts = peer->local.grenade_counts && client->hello.grenade_counts;
+	welcome.biped_seats = peer->local.biped_seats && client->hello.biped_seats;
 	welcome.script_rcon = peer->script_host && client->hello.script_rcon;
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
 	welcome.title_features = peer->local.title_features;
 	if (!(client->title_features_agreed & DELTA_TITLE_CE_GRENADE_COUNTS))
 		welcome.title_features &= ~DELTA_TITLE_CE_GRENADE_COUNTS;
+	if (!(client->title_features_agreed & DELTA_TITLE_CE_BIPED_SEATS))
+		welcome.title_features &= ~DELTA_TITLE_CE_BIPED_SEATS;
 	if (!(client->title_features_agreed & DELTA_TITLE_CE_SPLIT_RULES))
 		welcome.title_features &= ~DELTA_TITLE_CE_SPLIT_RULES;
 	welcome.title_features_agreed = client->title_features_agreed & welcome.title_features;
@@ -3387,6 +3390,16 @@ int delta_peer_machine_lacks(const struct delta_peer *peer, delta_u32 now, int m
 	const struct delta_peer_game_machine *machine;
 	const struct delta_peer_host_peer *client;
 
+	/* A seat attachment must not begin during the handshake grace period.
+	 * Legacy or absent peers have not agreed to accept a biped parent. */
+	if (capability == _delta_requirement_biped_seats)
+	{
+		if (peer->mode != _mode_host || !valid_machine(machine_index))
+			return 1;
+		client = &peer->peers[machine_index];
+		return !peer->local.biped_seats || !client->used ||
+			(!client->hello.biped_seats && !(client->title_features_agreed & DELTA_TITLE_CE_BIPED_SEATS));
+	}
 	if (peer->mode != _mode_host || !valid_machine(machine_index) || capability < 0 ||
 		capability >= NUMBER_OF_DELTA_CAPABILITIES)
 	{
@@ -3663,9 +3676,14 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 		(hello.match_ticket || !(hello.capabilities & DELTA_FORERUNNER_FEATURES));
 	hello.grenade_counts = peer->local.grenade_counts && (hello.match_ticket ||
 		!(hello.capabilities & DELTA_FORERUNNER_FEATURES));
+	hello.biped_seats = peer->local.biped_seats && (hello.match_ticket ||
+		!(hello.capabilities & DELTA_FORERUNNER_FEATURES));
 	hello.script_rcon = peer->script_offered;
 	hello.title_features = peer->local.title_features;
 	peer->grenades_offered = hello.grenade_counts;
+	peer->seats_offered = hello.biped_seats;
+	if (hello.biped_seats)
+		hello.title_features &= ~DELTA_TITLE_CE_BIPED_SEATS;
 	if (hello.grenade_counts)
 		hello.title_features &= ~DELTA_TITLE_CE_GRENADE_COUNTS;
 	if (hello.capabilities & CAPABILITY(_delta_capability_game_modes))
@@ -4149,6 +4167,7 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 			break;
 		peer->welcome = welcome;
 		peer->welcome.grenade_counts = peer->grenades_offered && welcome.grenade_counts;
+		peer->welcome.biped_seats = peer->seats_offered && welcome.biped_seats;
 		peer->welcome.script_rcon = peer->script_offered && peer->script_client && welcome.script_rcon;
 		/* (never more than this machine offered, whatever the host says) */
 		peer->agreed = welcome.agreed & welcome.capabilities & offered(peer);
@@ -4156,6 +4175,8 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 			peer->local.title_features;
 		if (peer->grenades_offered)
 			peer->title_features_agreed &= ~DELTA_TITLE_CE_GRENADE_COUNTS;
+		if (peer->seats_offered)
+			peer->title_features_agreed &= ~DELTA_TITLE_CE_BIPED_SEATS;
 		if (!(peer->agreed & CAPABILITY(_delta_capability_regional_bsp)) ||
 			peer->welcome.regional_protocol != peer->local.regional_protocol)
 			peer->welcome.regional_protocol = 0;

@@ -4432,6 +4432,7 @@ boolean biped_new(
 	biped->biped.elevator_object_index = NONE;
 	biped->biped.elevator_ticks = 0;
 	/* port: (vehicle_riding.c) */
+	biped->biped.opensauce_grenade_counts[0] = biped->biped.opensauce_grenade_counts[1] = 0;
 	biped_riding_clear(biped);
 
 	return TRUE;
@@ -4620,10 +4621,6 @@ boolean biped_update(
 		animation.crouching = TEST_FLAG(
 			biped->unit.control_flags,
 			_unit_control_crouch_modifier_bit);
-		/* port: Stubbs mode's crouch button is his sprint
-		(port/linux/game/stubbs_player.c) */
-		if (animation.crouching && stubbs_mode_active() && stubbs_player_never_crouches(biped_index))
-			animation.crouching = FALSE;
 
 		biped_verify_object_vectors(biped_index, "pre-turning");
 		if (!TEST_FLAG(biped->object.damage_flags, _object_dead_bit))

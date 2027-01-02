@@ -13663,6 +13663,22 @@ boolean unit_release_item(
 	return FALSE;
 }
 
+/* port: for OpenSauce's unit extensions (port/linux/game/opensauce_units.c),
+the animation functions of this file it needs */
+boolean unit_animation_state_interruptable_external(
+	long unit_index,
+	short desired_state)
+{
+	return unit_animation_state_interruptable(&unit_get(unit_index)->unit.animation, desired_state);
+}
+
+boolean unit_animation_set_state_external(
+	long unit_index,
+	short new_state)
+{
+	return unit_animation_set_state(unit_index, new_state);
+}
+
 void unit_set_animation_external(
 	long unit_index,
 	long animation_graph_index,

@@ -53,9 +53,7 @@ static long mcc_grenade_flash_time[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 boolean network_game_distributed_client(void);
 void network_damage_note_grenade(long unit,short type);
 
-/* (the biped's two bytes are padding the datum always had: its size is
-the object type's, biped_data_definition's 0x480) */
-typedef char verify_biped_datum_size[sizeof(struct biped_datum) == 0x480 ? 1 : -1];
+typedef char verify_biped_datum_size[sizeof(struct biped_datum) == BIPED_DATUM_SIZE ? 1 : -1];
 
 #ifdef HALO_HALO2
 boolean halo3_mode_active(void);

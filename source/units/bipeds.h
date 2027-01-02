@@ -82,7 +82,10 @@ struct _biped_datum
 	/* (where it last stood, in the frame of the vehicle's node it stood on) */
 	real_point3d riding_local_point;
 	short riding_node_index;
-	short riding_pad;
+	/* Milenko's two checkpointed OpenSauce counts. The original 0x480
+	layout's padding holds riding flags here, so use the adjacent spare
+	bytes after riding_node_index in Forerunner's extended biped. */
+	char opensauce_grenade_counts[2];
 	/* (the vehicle's own pose then, to tell a node that moves with the body
 	from one that moves on its own) */
 	real_point3d riding_body_position;

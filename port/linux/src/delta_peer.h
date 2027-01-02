@@ -653,6 +653,7 @@ struct delta_peer_grenades_client
 struct delta_peer_local
 {
 	int grenade_counts;
+	int biped_seats;
 	delta_u32 title_features;
 	delta_u32 capabilities;
 	delta_u32 modes;
@@ -891,6 +892,7 @@ struct delta_peer
 	/* grenade counts: the client's (NULL: none, and GRENADE_COUNTS is
 	dropped) */
 	const struct delta_peer_grenades_client *grenades_client;
+	int seats_offered;
 	int grenades_offered; /* public HELLO bit, separate from private title agreement */
 	int script_offered; /* actual HELLO for this session */
 	delta_u32 match_ticket_host;

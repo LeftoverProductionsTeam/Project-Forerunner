@@ -1180,6 +1180,14 @@ extern boolean debug_unit_all_animations;
 /* ---------- public code */
 
 
+/* port: units.c's animation functions, for OpenSauce's unit extensions
+(port/common/modes/opensauce/game/opensauce_units.c) */
+boolean unit_animation_state_interruptable_external(
+	long unit_index,
+	short desired_state);
+boolean unit_animation_set_state_external(
+	long unit_index,
+	short new_state);
 void unit_set_animation_external(
 	long unit_index,
 	long animation_graph_index,

@@ -1237,7 +1237,7 @@ boolean opensauce_units_active(
 boolean opensauce_units_biped_seats_allowed(
 	void)
 {
-	return opensauce_map_active() && network_game_server_machines_lacking(_delta_capability_biped_seats) == 0;
+	return opensauce_map_active() && network_game_server_machines_lacking(_delta_requirement_biped_seats) == 0;
 }
 
 void opensauce_units_update(

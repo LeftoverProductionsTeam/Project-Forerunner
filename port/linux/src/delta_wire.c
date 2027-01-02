@@ -295,6 +295,7 @@ int delta_wire_write_match_ticket(unsigned char *data, delta_u32 session, const 
 
 /* Upstream bit 29 occupies the raw word. Forerunner's private capabilities
  * live only in marked key flags. Never send both encodings together. */
+#define BIPED_SEATS_BIT ((delta_u32)1 << 28)
 #define GRENADE_COUNTS_BIT ((delta_u32)1 << 27)
 #define SCRIPT_RCON_BIT ((delta_u32)1 << 30)
 #define MATCH_TICKET_BIT ((delta_u32)1 << 29)
@@ -311,6 +312,8 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 	hello->capabilities = read_u32(payload);
 	hello->match_ticket = (hello->capabilities & MATCH_TICKET_BIT) != 0;
 	hello->grenade_counts = (hello->capabilities & GRENADE_COUNTS_BIT) != 0 &&
+		!(payload[19] == FR_KEY_REVISION && (payload[14] & FR_KEY_PRESENT));
+	hello->biped_seats = (hello->capabilities & BIPED_SEATS_BIT) != 0 &&
 		!(payload[19] == FR_KEY_REVISION && (payload[14] & FR_KEY_PRESENT));
 	hello->script_rcon = (hello->capabilities & SCRIPT_RCON_BIT) != 0;
 	hello->legacy_version = read_u16(payload + 4);
@@ -370,6 +373,8 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	/* Never mix a public bit with the private key encoding. */
 	if (hello->grenade_counts && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
 		capabilities |= GRENADE_COUNTS_BIT;
+	if (hello->biped_seats && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
+		capabilities |= BIPED_SEATS_BIT;
 	if (hello->script_rcon && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
 		capabilities |= SCRIPT_RCON_BIT;
 	if (hello->vehicle_hijack)
@@ -445,6 +450,8 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 	welcome->match_ticket = (welcome->agreed & welcome->capabilities & MATCH_TICKET_BIT) != 0;
 	welcome->grenade_counts = (welcome->capabilities & welcome->agreed & GRENADE_COUNTS_BIT) != 0 &&
 		!(payload[23] == FR_KEY_REVISION && (payload[18] & FR_KEY_PRESENT));
+	welcome->biped_seats = (welcome->capabilities & welcome->agreed & BIPED_SEATS_BIT) != 0 &&
+		!(payload[23] == FR_KEY_REVISION && (payload[18] & FR_KEY_PRESENT));
 	welcome->script_rcon = (welcome->capabilities & welcome->agreed & SCRIPT_RCON_BIT) != 0;
 	welcome->legacy_version = read_u16(payload + 8);
 	welcome->host_machine_index = payload[10];
@@ -479,6 +486,9 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 	if (welcome->grenade_counts && (welcome->match_ticket ||
 		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
 		public_flags |= GRENADE_COUNTS_BIT;
+	if (welcome->biped_seats && (welcome->match_ticket ||
+		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
+		public_flags |= BIPED_SEATS_BIT;
 	if (welcome->script_rcon && (welcome->match_ticket ||
 		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
 		public_flags |= SCRIPT_RCON_BIT;

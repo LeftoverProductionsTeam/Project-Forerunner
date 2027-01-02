@@ -2408,14 +2408,18 @@ static void test_grenade_negotiation(void)
 	{
 		int joined[3] = { 0, 1, 1 }, calls = 0, step;
 		delta_u32 now = 5000;
-		delta_u32 forge = (delta_u32)1 << _delta_capability_forge_physics;
+		delta_u32 forge = ((delta_u32)1 << _delta_capability_forge_physics) |
+			((delta_u32)1 << _delta_capability_forge_guest_edits);
 		struct delta_peer_grenades_client receiver = { &calls, receive_grenade_counts };
 		struct delta_wire_grenade_counts counts = { 0 };
 		node_start(0, HOST_IPV4, DELTA_PEER_PORT, forge, _delta_platform_pc_linux, 0, 0);
 		node_start(1, 0x0300007F, 40001, route ? forge : 0, _delta_platform_pc_linux, 0, 0);
 		node_start(2, 0x0400007F, 40002, forge, _delta_platform_pc_linux, 0, 0);
 		nodes[0].peer.local.grenade_counts = nodes[1].peer.local.grenade_counts = 1;
-		nodes[0].peer.local.title_features = nodes[1].peer.local.title_features = DELTA_TITLE_CE_GRENADE_COUNTS;
+		nodes[0].peer.local.title_features = nodes[1].peer.local.title_features =
+			DELTA_TITLE_CE_GRENADE_COUNTS | DELTA_TITLE_CE_BIPED_SEATS;
+		nodes[0].peer.local.biped_seats = nodes[1].peer.local.biped_seats = 1;
+		CHECK(delta_peer_machine_lacks(&nodes[0].peer, now, 1, _delta_requirement_biped_seats));
 		delta_peer_set_grenades_client(&nodes[1].peer, &receiver);
 		game_reset();
 		game_add(1);
@@ -2423,7 +2427,11 @@ static void test_grenade_negotiation(void)
 		for (step = 0; step < 4; step++, now += 300)
 			frame(now, 3, joined, 1);
 		CHECK(delta_peer_grenades_clients(&nodes[0].peer) == 1);
-		CHECK(!!(nodes[1].peer.agreed & forge) == route);
+		CHECK((nodes[1].peer.agreed & forge) == (route ? forge : 0));
+		CHECK(!delta_peer_machine_lacks(&nodes[0].peer, now, 1, _delta_requirement_biped_seats));
+		CHECK(delta_peer_machine_lacks(&nodes[0].peer, now, 2, _delta_requirement_biped_seats));
+		CHECK(!!nodes[1].peer.welcome.biped_seats == !route);
+		CHECK(!!(nodes[1].peer.title_features_agreed & DELTA_TITLE_CE_BIPED_SEATS) == route);
 		CHECK(nodes[2].peer.agreed & forge);
 		counts.count = 1;
 		counts.entries[0].object = 0xE1A00004u;

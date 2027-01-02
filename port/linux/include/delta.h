@@ -242,6 +242,10 @@ enum delta_capability
 	NUMBER_OF_DELTA_CAPABILITIES
 };
 
+/* Host requirement only. Never shift by this value: public bit 28 is
+ * already used by private Forge edits, negotiated separately below. */
+enum { _delta_requirement_biped_seats = 0x100 };
+
 #define DELTA_FORERUNNER_FEATURES (31u << _delta_capability_forge_physics)
 
 /* The platform registry: one byte in every machine's platform key. A
