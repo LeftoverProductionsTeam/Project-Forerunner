@@ -745,6 +745,23 @@ void render_interpolation_tick(void)
 			}
 			record->rotations = rotations;
 			{
+				real_matrix4x3 *locals = realloc(record->locals, 2 * node_count * sizeof(real_matrix4x3));
+
+				if (!locals)
+				{
+					record->object_index = NONE;
+					continue;
+				}
+				record->locals = locals;
+				rotations = realloc(record->local_rotations, 2 * node_count * sizeof(struct interpolation_rotation));
+				if (!rotations)
+				{
+					record->object_index = NONE;
+					continue;
+				}
+				record->local_rotations = rotations;
+			}
+			{
 				real *node_moves = realloc(record->node_moves, 2 * node_count * sizeof(real));
 
 				if (!node_moves)

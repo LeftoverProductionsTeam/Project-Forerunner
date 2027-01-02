@@ -21,6 +21,12 @@ def test_win64_texture_page_reuse_and_protection(tmp_path):
 #ifndef _WIN32
 #define _WIN32 1
 #endif
+#include <errno.h>
+typedef int BOOL;
+#define TRUE 1
+#define FALSE 0
+#define platform_log(...) ((void)0)
+static unsigned long mmap_last_error(char *msg, size_t size) { *msg = 0; return 0; }
 #define PAGE_SIZE_BYTES 4096
 #define PROT_READ 1
 #define PROT_WRITE 2
@@ -38,6 +44,7 @@ static int mprotect(void *addr, size_t n, int prot) {
 }
 static void *mmap(void *ptr, size_t n, int p, int f, int fd, long off) {
     ++remaps;
+    if (fail) return NULL;
     return memset(ptr, 0, n);
 }
 static unsigned char pages[5 * PAGE_SIZE_BYTES];
@@ -46,11 +53,14 @@ int main(void) {
     unsigned char *a = (unsigned char *)(((uintptr_t)pages + 4095) & ~(uintptr_t)4095) + 4096;
     int i;
     memset(pages, 0xaa, sizeof(pages));
-    clear_block(a, 4096);
-    assert(!remaps && a[-1]==0xaa && a[4096]==0xaa);
+    fail=1;
+    assert(!clear_block(a, 4096) && a[0]==0xaa);
+    fail=0;
+    assert(clear_block(a, 4096));
+    assert(remaps==2 && a[-1]==0xaa && a[4096]==0xaa);
     for (i=0; i<4096; ++i) assert(a[i]==0);
     clear_block(a, 8192);
-    assert(remaps==1 && a[8191]==0 && a[8192]==0xaa);
+    assert(remaps==3 && a[8191]==0 && a[8192]==0xaa);
     reprotect_host_pages(a,8192);
     assert(calls==1 && spans[0]==8192);
     calls=0;

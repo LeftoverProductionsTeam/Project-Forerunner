@@ -635,17 +635,6 @@ static BOOL clear_block(void *address, size_t size)
 	uintptr_t start = ((uintptr_t)address + mask) & ~mask;
 	uintptr_t end = ((uintptr_t)address + size) & ~mask;
 
-#ifdef _WIN32
-	/* The entire Win64 window is committed up front. A one-page texture
-	 * already has writable backing after reprotect_host_pages. Clear it
-	 * directly instead of querying, decommitting and recommitting its page.
-	 * Keep lazy backing for larger caches and the shared-page rules below. */
-	if (size == PAGE_SIZE_BYTES)
-	{
-		memset(address, 0, size);
-		return TRUE;
-	}
-#endif
 	if (end <= start || mmap((void *)start, end - start, PROT_READ | PROT_WRITE,
 		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != (void *)start)
 	{
