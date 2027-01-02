@@ -2976,26 +2976,21 @@ static boolean network_test_server_without_lobby(
 
 static void network_test_setup_host(char const *map)
 {
-	if (network_test.menu_request)
+	if (tag_loaded(UI_WIDGET_DEFINITION_TAG,
+		"ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen") != NONE)
 	{
-		if (tag_loaded(UI_WIDGET_DEFINITION_TAG,
-			"ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen") != NONE)
-		{
-			player_ui_fast_setup_network_server();
-#ifdef HALO_HALO2
-			/* (Halo 2's menu's Split Screen: this machine's players
-			alone, as the server made without the lobby) */
-			if (network_test.request_local)
-				network_game_accept_remote_connections(FALSE);
-#endif
-		}
-		else if (network_test_server_without_lobby())
-		{
-			platform_log("network test: these menus have no lobby screen; hosted without one");
-		}
-	}
-	else
 		player_ui_fast_setup_network_server();
+#ifdef HALO_HALO2
+		/* (Halo 2's menu's Split Screen: this machine's players
+		alone, as the server made without the lobby) */
+		if (network_test.request_local)
+			network_game_accept_remote_connections(FALSE);
+#endif
+	}
+	else if (network_test_server_without_lobby())
+	{
+		platform_log("network test: these menus have no lobby screen; hosted without one");
+	}
 	if (!global_network_game_server_get() || !global_network_game_client_get())
 	{
 		platform_log("network test: could not initialize the network lobby");
@@ -4020,6 +4015,25 @@ void network_test_update(
 			network_test.joined_seconds += seconds;
 			if (network_test.joined_seconds >= 3.0f && global_network_game_client_get())
 			{
+				if (!network_test.player_added)
+				{
+					network_test.player_added = TRUE;
+					/* (a map pack's own menus, SPV3's, have no pregame screen to
+					ask for the players: they are added as it adds them) */
+					if (tag_loaded(UI_WIDGET_DEFINITION_TAG,
+						"ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen") == NONE)
+					{
+						short controller;
+
+						for (controller = 0; controller < network_test.local_players; controller++)
+						{
+							if (network_game_client_add_player(global_network_game_client_get(), controller))
+								network_test.local_players_added++;
+						}
+						platform_log("network test: these menus have no lobby screen; %d player(s) added without one",
+							network_test.local_players_added);
+					}
+				}
 				/* (the probe: as OpenCE's client asks for a package it lacks,
 				in the lobby; the host's answer is in its log and ours) */
 				if (network_test.mcc_request && !network_test.mcc_requested)
