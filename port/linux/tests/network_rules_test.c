@@ -1797,8 +1797,21 @@ static void test_join_paths(void)
 }
 #endif
 
+static void test_first_frame_timeouts(void)
+{
+	/* Cold shader compilation, then steady traffic, then the hard window boundary. */
+	CHECK(!network_rules_first_frames_timed_out(94000, 94000, 0, 15000, 60000, 180000, 600000));
+	CHECK(!network_rules_first_frames_timed_out(180000, 200000, 0, 15000, 60000, 180000, 600000));
+	CHECK(network_rules_first_frames_timed_out(180001, 200000, 0, 15000, 60000, 180000, 600000));
+	CHECK(!network_rules_first_frames_timed_out(16000, 59000, 1, 15000, 60000, 180000, 600000));
+	CHECK(network_rules_first_frames_timed_out(16000, 60000, 1, 15000, 60000, 180000, 600000));
+	CHECK(network_rules_first_frames_timed_out(16000, 600000, 0, 15000, 60000, 180000, 600000));
+	CHECK(!network_rules_first_frames_timed_out(61000, 90000, 1, 90000, 60000, 180000, 600000));
+}
+
 int main(int argc, char **argv)
 {
+	test_first_frame_timeouts();
 	CHECK(network_rules_player_period(24*24, 0, 1) == 1);
 	CHECK(network_rules_player_period(30*30, 0, 1) == 3);
 	CHECK(network_rules_player_period(42*42, 0, 1) == 4);

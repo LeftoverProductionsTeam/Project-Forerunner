@@ -445,6 +445,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "network_rules.h"
 #include "game_modes.h" /* port: port/linux/game/game_modes.c */
 #include "bungie_net/common/message_header.h"
 #include "bungie_net/network/transport.h"
@@ -974,6 +975,26 @@ static long network_game_server_kicked_address_next;
 added no player this long after holds the lobby's countdown (a machine's
 player is asked for as it joins) */
 static unsigned long network_game_server_client_machine_join_times[MAXIMUM_NETWORK_MACHINE_COUNT];
+/* port: when each machine said its level was loaded (its first frames, a
+slow GPU's pipelines made in them, are given longer) */
+static unsigned long network_game_server_client_machine_loaded_times[MAXIMUM_NETWORK_MACHINE_COUNT];
+#define NETWORK_GAME_SERVER_FIRST_FRAMES_GRACE 60000UL
+/* port: whether each machine's first frames are over: heard with no gap of
+more than NETWORK_GAME_SERVER_FIRST_FRAMES_GAP for
+NETWORK_GAME_SERVER_FIRST_FRAMES_STEADY since it loaded (from when, in
+steady_since). Until then, and for at most NETWORK_GAME_SERVER_FIRST_FRAMES_WINDOW
+after it loaded, it may be silent up to NETWORK_GAME_SERVER_FIRST_FRAMES_LIMIT
+at once (network_rules_first_frames_timed_out): a Halo 3 level's first frame
+on a software renderer made its shaders for 94 s in one go, with nothing
+sent, after the machine said it was loaded (#4310) */
+static boolean network_game_server_client_machine_first_frames_over[MAXIMUM_NETWORK_MACHINE_COUNT];
+static unsigned long network_game_server_client_machine_steady_since[MAXIMUM_NETWORK_MACHINE_COUNT];
+#define NETWORK_GAME_SERVER_FIRST_FRAMES_GAP 3000UL
+#define NETWORK_GAME_SERVER_FIRST_FRAMES_STEADY 10000UL
+#define NETWORK_GAME_SERVER_FIRST_FRAMES_LIMIT 180000UL
+#define NETWORK_GAME_SERVER_FIRST_FRAMES_WINDOW 600000UL
+static void network_game_server_client_machine_first_frames_begin(
+	struct network_game_server_client_machine *machine);
 /* port: a machine still downloading the map when the game started. It is
 not sent the start with the others. Once the download is done it is started
 then, in progress if the game has begun. */
@@ -3455,6 +3476,8 @@ void network_game_server_client_machine_game_loading_complete(
 		return;
 	}
 
+	if (!TEST_FLAG(machine->flags, _network_client_machine_level_loaded_bit))
+		network_game_server_client_machine_first_frames_begin(machine);
 	SET_FLAG(machine->flags, _network_client_machine_level_loaded_bit, TRUE);
 	mcc_load_network_peer_left(machine->machine_index); /* port: retire its MCC loading lease */
 	if (!server->time_of_first_client_loading_completion)
@@ -4582,6 +4605,8 @@ void network_game_server_late_joiner_loaded(
 		network_event("ignoring machine #%d's load of a game it was not started in", machine->machine_index);
 		return;
 	}
+	if (!TEST_FLAG(machine->flags, _network_client_machine_level_loaded_bit))
+		network_game_server_client_machine_first_frames_begin(machine);
 	SET_FLAG(machine->flags, _network_client_machine_level_loaded_bit, TRUE);
 	machine->last_heard_time = system_milliseconds();
 	network_event("machine #%d has loaded the game in progress", machine->machine_index);
@@ -5539,12 +5564,38 @@ static boolean network_game_server_drop_client_machine(
 	return network_game_server_remove_client_machine_from_game(server, client);
 }
 
+/* port: a machine that has loaded starts its first frames (above) */
+static void network_game_server_client_machine_first_frames_begin(
+	struct network_game_server_client_machine *machine)
+{
+	if (!VALID_INDEX(machine->machine_index, MAXIMUM_NETWORK_MACHINE_COUNT))
+		return;
+	network_game_server_client_machine_first_frames_over[machine->machine_index] = FALSE;
+	network_game_server_client_machine_loaded_times[machine->machine_index] = system_milliseconds();
+	network_game_server_client_machine_steady_since[machine->machine_index] =
+		network_game_server_client_machine_loaded_times[machine->machine_index];
+}
+
 void network_game_server_client_machine_heard(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine)
 {
+	unsigned long now = system_milliseconds();
+	short index = machine->machine_index;
+
 	(void)server;
-	machine->last_heard_time = system_milliseconds();
+	/* port: a gap starts the steady time again; heard steadily long
+	enough, its first frames are over (above) */
+	if (VALID_INDEX(index, MAXIMUM_NETWORK_MACHINE_COUNT) &&
+		TEST_FLAG(machine->flags, _network_client_machine_level_loaded_bit) &&
+		!network_game_server_client_machine_first_frames_over[index])
+	{
+		if (now - machine->last_heard_time > NETWORK_GAME_SERVER_FIRST_FRAMES_GAP)
+			network_game_server_client_machine_steady_since[index] = now;
+		else if (now - network_game_server_client_machine_steady_since[index] >= NETWORK_GAME_SERVER_FIRST_FRAMES_STEADY)
+			network_game_server_client_machine_first_frames_over[index] = TRUE;
+	}
+	machine->last_heard_time = now;
 }
 
 boolean network_game_server_client_machine_is_local(
@@ -5611,7 +5662,25 @@ static boolean network_game_server_client_machine_timed_out(
 	/* port: network.client_timeout_seconds (NETWORK_GAME_SERVER_CLIENT_TIMEOUT
 	by default) */
 	if (TEST_FLAG(machine->flags, _network_client_machine_level_loaded_bit))
-		return silence > network_client_timeout_milliseconds();
+	{
+		unsigned long timeout = network_client_timeout_milliseconds();
+
+		if (!VALID_INDEX(machine->machine_index, MAXIMUM_NETWORK_MACHINE_COUNT) ||
+			TEST_FLAG(machine->flags, _network_client_machine_virtual_bit) ||
+			timeout >= NETWORK_GAME_SERVER_FIRST_FRAMES_LIMIT)
+			return silence > timeout;
+		/* port: (every mode) a machine's first minute after it loaded:
+		silent up to a minute. Its first frames make the map's pipelines,
+		17 s on a software renderer or with no pipeline cache, after it
+		said it was loaded; and until its first frames are over, silent up
+		to three minutes at once: a Halo 3 level's took a software renderer
+		94 s in one frame (network_rules.h, #4310) */
+		return network_rules_first_frames_timed_out(silence,
+			system_milliseconds() - network_game_server_client_machine_loaded_times[machine->machine_index],
+			network_game_server_client_machine_first_frames_over[machine->machine_index],
+			timeout, NETWORK_GAME_SERVER_FIRST_FRAMES_GRACE,
+			NETWORK_GAME_SERVER_FIRST_FRAMES_LIMIT, NETWORK_GAME_SERVER_FIRST_FRAMES_WINDOW);
+	}
 	/* (port: downloading the map, which it says every few seconds, before
 	its players join: port/linux/game/map_share.c) */
 	if (map_share_machine_downloading(machine->machine_index))
@@ -7488,7 +7557,6 @@ unsigned long network_game_server_machine_ipv4_address(
 
 #ifdef HALO_GAME_BROWSER
 #include "../../port/linux/src/delta_peer.h"
-#include "network_rules.h"
 
 /* Delta Peer's view of the hosted game (port/linux/src/delta_peer.h): its
 machines joined (the host's own, and each other's address, as
@@ -8138,6 +8206,8 @@ boolean network_game_server_port_adopt_connection(
 	}
 	network_game_server_client_machine_datagram_ports[machine_index] = 0;
 	network_game_server_client_machine_join_times[machine_index] = system_milliseconds();
+	if (TEST_FLAG(slot->flags, _network_client_machine_level_loaded_bit))
+		network_game_server_client_machine_first_frames_begin(slot);
 	network_game_server_frequent_updates_until[machine_index] = server->next_update_number + TICKS_PER_SECOND;
 	connected->connection = NULL;
 	connected->last_received_update_sequence_number = 0;
