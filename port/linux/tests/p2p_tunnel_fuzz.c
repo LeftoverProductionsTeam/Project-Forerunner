@@ -31,9 +31,19 @@ void Sleep(unsigned long milliseconds)
 	clock_now += milliseconds;
 }
 
+#include <stdarg.h>
+static int logged_bind_error;
+
 void platform_log(const char *format, ...)
 {
-	(void)format;
+	if (!strcmp(format, "Internet play: cannot bind network.tunnel_port %u (socket error %d)"))
+	{
+		va_list args;
+		va_start(args, format);
+		(void)va_arg(args, unsigned);
+		logged_bind_error = va_arg(args, int);
+		va_end(args);
+	}
 }
 
 void posix_random_bytes(void *buffer, posix_ulong size)

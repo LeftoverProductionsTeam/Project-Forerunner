@@ -342,6 +342,8 @@ struct join
 	host_nonce, which the proof carries) */
 	unsigned long nonce_time;
 	int answered;
+	struct p2p_candidate host_candidates[P2P_MAXIMUM_CANDIDATES];
+	int host_candidate_count;
 	/* port (this fork): the version of the machine's messages, once it
 	answered (0 before) */
 	int version;
@@ -938,11 +940,12 @@ address and port, then the WebRTC's kind and, unless none, the certificate's
 hash, the ICE username fragment and password, each after its length, and
 the count of mDNS names, each after its length and before its port; returns
 the bytes written */
-static int put_addresses(unsigned char *message, const unsigned char *identifier, int proven, int version)
+static int put_addresses(unsigned char *message, const unsigned char *identifier, int proven, int version,
+	const struct p2p_candidate *peer, int peer_count)
 {
 	struct p2p_candidate candidates[P2P_MAXIMUM_CANDIDATES];
 	struct p2p_webrtc webrtc;
-	int count = p2p_webrtc_describe(identifier, proven, &webrtc, candidates, P2P_MAXIMUM_CANDIDATES);
+	int count = p2p_webrtc_describe(identifier, proven, &webrtc, candidates, P2P_MAXIMUM_CANDIDATES, peer, peer_count);
 	int size;
 	int index;
 
@@ -1200,7 +1203,8 @@ static void send_join_version(struct join *join, int version)
 	size += P2P_KEY_SIZE;
 	memcpy(message + size, join->nonce, NONCE_SIZE);
 	size += NONCE_SIZE;
-	size += put_addresses(message + size, join->host, 1, version);
+	size += put_addresses(message + size, join->host, 1, version, join->host_candidates,
+		join->answered ? join->host_candidate_count : 0);
 	/* answered: the proof that this machine holds its key, of which the host
 	makes the session */
 	if (join->answered)
@@ -1307,7 +1311,8 @@ static int request_used(const unsigned char *request)
 
 /* the host's answer to a request, through the broker it came through */
 static void send_accept(struct broker *broker, const unsigned char *identifier, const unsigned char *nonce,
-	const unsigned char *host_nonce, const unsigned char *base, int proven, int version)
+	const unsigned char *host_nonce, const unsigned char *base, int proven, int version,
+	const struct p2p_candidate *peer, int peer_count)
 {
 	unsigned char answer[MAXIMUM_MESSAGE_SIZE];
 	unsigned char sealed[MAXIMUM_MESSAGE_SIZE + P2P_SEAL_OVERHEAD];
@@ -1322,7 +1327,7 @@ static void send_accept(struct broker *broker, const unsigned char *identifier, 
 	size += NONCE_SIZE;
 	memcpy(answer + size, host_nonce, NONCE_SIZE);
 	size += NONCE_SIZE;
-	size += put_addresses(answer + size, identifier, proven, version);
+	size += put_addresses(answer + size, identifier, proven, version, peer, proven ? peer_count : 0);
 	message_tag(base, "accept", answer, size, answer + size);
 	size += TAG_SIZE;
 	size = p2p_seal(signalling.host_key, answer, size, sealed);
@@ -1387,7 +1392,7 @@ static void join_received(struct broker *broker, const unsigned char *message, i
 		}
 		joiner->answered_time = p2p_now();
 		joiner->answered_broker_times[broker_index] = joiner->answered_time;
-		send_accept(broker, identifier, joiner->nonce, joiner->host_nonce, joiner->base, proven, joiner->version);
+		send_accept(broker, identifier, joiner->nonce, joiner->host_nonce, joiner->base, proven, joiner->version, candidates, count);
 		return;
 	}
 	memcpy(request, identifier, P2P_IDENTIFIER_SIZE);
@@ -1448,7 +1453,7 @@ static void join_received(struct broker *broker, const unsigned char *message, i
 		asker->answered_nonce_brokers[slot] = (signed char)broker_index;
 		asker->answered_nonce_times[slot] = asker->answered_time;
 		host_nonce_for(public_key, nonce, p2p_now() / HOST_NONCE_PERIOD, host_nonce);
-		send_accept(broker, identifier, nonce, host_nonce, asker->base, 0, version);
+		send_accept(broker, identifier, nonce, host_nonce, asker->base, 0, version, candidates, count);
 		return;
 	}
 	/* proven: with a nonce the host answered the request with lately, and a
@@ -1486,7 +1491,7 @@ static void join_received(struct broker *broker, const unsigned char *message, i
 	joiner->answered_broker_times[broker_index] = joiner->answered_time;
 	joiner->version = version;
 	joiner->used = 1;
-	send_accept(broker, identifier, nonce, host_nonce, base, 1, version);
+	send_accept(broker, identifier, nonce, host_nonce, base, 1, version, candidates, count);
 }
 
 /* the joiner: the host (or the player) asked answered */
@@ -1556,6 +1561,8 @@ static void accept_received(const unsigned char *message, int size, int version)
 		return;
 	}
 	memcpy(join->host_nonce, host_nonce, NONCE_SIZE);
+	memcpy(join->host_candidates, candidates, (size_t)count * sizeof(*candidates));
+	join->host_candidate_count = count;
 	join->answered = 1;
 	join->version = version;
 	/* the proof, at once */
@@ -2057,6 +2064,18 @@ static void start_brokers(void)
 		platform_log("Internet play: no signalling brokers (network.brokers_file), so invites cannot work");
 	else if (text[strspn(text, ", ")])
 		platform_log("Internet play: only the first %d signalling brokers are used", MAXIMUM_BROKERS);
+}
+
+int p2p_signal_connected(void)
+{
+	int index;
+
+	for (index = 0; index < signalling.broker_count; index++)
+	{
+		if (signalling.brokers[index].state == _broker_ready)
+			return 1;
+	}
+	return 0;
 }
 
 void p2p_signal_start(void)

@@ -15,6 +15,7 @@ tunnel's packets are sealed with keys only its two machines have.
 
 #include "posix.h"
 #include "p2p_internal.h"
+#include "../game/content_sha256.h"
 
 /* (platform.h's, declared here as p2p_webrtc.c does: the web build's tests
 compile this file without the game's headers) */

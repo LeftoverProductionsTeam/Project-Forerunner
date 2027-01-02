@@ -121,10 +121,13 @@ static void check_pings_to_unanswered_addresses(void)
 	static const unsigned char joiner2[P2P_IDENTIFIER_SIZE] = { 0x31, 0x32, 0x33 };
 	unsigned char secret[P2P_SHA256_SIZE];
 	struct p2p_candidate others[4];
+	static const unsigned char key[P2P_KEY_SIZE] = { 0x77 };
+	struct p2p_webrtc webrtc = {0};
 	struct peer *peer;
 	int index;
 
 	set_up(0);
+	webrtc.kind = _p2p_webrtc_native;
 	p2p.peers[0].used = 0;
 	p2p.stun_count = 1;
 	p2p.stun[0].has_mapped = 1;
@@ -136,7 +139,7 @@ static void check_pings_to_unanswered_addresses(void)
 		others[index].port = 0x4444;
 	}
 	memset(secret, 0x77, sizeof(secret));
-	check(p2p_peer_offered(joiner, secret, others, 4, 0), "a joiner is taken");
+	check(p2p_peer_offered(joiner, key, secret, others, 4, &webrtc, _p2p_offered_joiner), "a joiner is taken");
 	peer = find_peer(joiner);
 	check(peer && peer->candidate_count == 4, "a joiner's public addresses are kept");
 	sent_datagrams = 0;
@@ -156,13 +159,13 @@ static void check_pings_to_unanswered_addresses(void)
 	p2p.stun[0].mapped.port = 0x2222;
 	others[0].address = inside;
 	others[2].address = loopback;
-	p2p_peer_offered(joiner, secret, others, 3, 0);
+	p2p_peer_offered(joiner, key, secret, others, 3, &webrtc, _p2p_offered_joiner);
 	peer = find_peer(joiner);
 	check(peer && peer->candidate_count == 1 && peer->candidates[0].address == others[1].address,
 		"a machine on another network is reached at its public address alone");
 	others[1].address = public_address;
 	memset(secret, 0x78, sizeof(secret));
-	p2p_peer_offered(joiner2, secret, others, 2, 0);
+	p2p_peer_offered(joiner2, key, secret, others, 2, &webrtc, _p2p_offered_joiner);
 	peer = find_peer(joiner2);
 	check(peer && peer->candidate_count == 2, "a machine behind the same public address is reached inside it too");
 
@@ -176,7 +179,7 @@ static void check_pings_to_unanswered_addresses(void)
 
 		home.address = inside;
 		memset(secret, 0x79, sizeof(secret));
-		p2p_peer_offered(joiner3, secret, &home, 1, 0);
+		p2p_peer_offered(joiner3, key, secret, &home, 1, &webrtc, _p2p_offered_joiner);
 		peer = find_peer(joiner3);
 		check(peer && peer->candidate_count == 1 && peer->candidates[0].address == inside,
 			"a machine with no public address is reached at its home address");
@@ -185,7 +188,7 @@ static void check_pings_to_unanswered_addresses(void)
 		{
 			peer->punch_rounds = MAXIMUM_PUNCH_ROUNDS;
 			late.address = 0x0D6433C6;
-			p2p_peer_reoffered(joiner3, secret, &late, 1);
+			p2p_peer_reoffered(joiner3, secret, &late, 1, &webrtc);
 			check(peer->punch_rounds == 0, "a new address starts the rounds of pings again");
 		}
 	}
@@ -207,7 +210,7 @@ static void check_chosen_port_falls_back(void)
 		p2p.tunnel_port = 0;
 		socket = open_tunnel_socket(1);
 		check(socket >= 0, "a chosen port the system refuses falls back to one it picks");
-		check(open_socket_error == errors[index], "why the chosen port was refused is kept for the log");
+		check(logged_bind_error == errors[index], "why the chosen port was refused is kept for the log");
 		check(p2p.tunnel_port == (unsigned short)(socket * 7) && !p2p.port_fixed,
 			"the tunnel is on the picked port, not a fixed one");
 	}

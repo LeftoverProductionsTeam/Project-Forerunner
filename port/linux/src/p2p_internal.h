@@ -177,6 +177,7 @@ void p2p_probe_answer_heard(const unsigned char *token, const unsigned char *mes
 /* ---------- p2p_signal.c: signalling through public MQTT brokers */
 
 /* connects to the brokers, if not already; called from the p2p thread */
+int p2p_signal_connected(void);
 void p2p_signal_start(void);
 /* internet play turned off (network.online, network_gate.h): every broker's
 connection closed and none made, until it is turned on again */
@@ -362,7 +363,7 @@ int p2p_webrtc_ready(void);
 (the host joined, or a joiner answered: proven, or not yet), and the
 addresses it offers it; returns their count */
 int p2p_webrtc_describe(const unsigned char *identifier, int proven, struct p2p_webrtc *local,
-	struct p2p_candidate *candidates, int maximum_count);
+	struct p2p_candidate *candidates, int maximum_count, const struct p2p_candidate *peer, int peer_count);
 /* a new request to join (p2p_signal_join): a browser's connection for the
 last one, not taken up by a session, goes */
 void p2p_webrtc_new_request(void);

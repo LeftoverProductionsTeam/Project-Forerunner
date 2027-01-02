@@ -17,13 +17,13 @@ int p2p_webrtc_ready(void)
 }
 
 int p2p_webrtc_describe(const unsigned char *identifier, int proven, struct p2p_webrtc *local,
-	struct p2p_candidate *candidates, int maximum_count)
+	struct p2p_candidate *candidates, int maximum_count, const struct p2p_candidate *peer, int peer_count)
 {
 	(void)identifier;
 	(void)proven;
 	memset(local, 0, sizeof(*local));
 	local->kind = _p2p_webrtc_none;
-	return p2p_local_candidates(candidates, maximum_count);
+	return p2p_local_candidates(candidates, maximum_count, peer, peer_count);
 }
 
 void p2p_webrtc_new_request(void)

@@ -294,13 +294,15 @@ int p2p_webrtc_ready(void)
 }
 
 int p2p_webrtc_describe(const unsigned char *identifier, int proven, struct p2p_webrtc *local,
-	struct p2p_candidate *candidates, int maximum_count)
+	struct p2p_candidate *candidates, int maximum_count, const struct p2p_candidate *peer, int peer_count)
 {
 	char name[2 * P2P_IDENTIFIER_SIZE + 1];
 	int found = -1;
 	int count = 0;
 	int index;
 
+	(void)peer;
+	(void)peer_count;
 	memset(local, 0, sizeof(*local));
 	if (!has_fingerprint)
 		return 0;
