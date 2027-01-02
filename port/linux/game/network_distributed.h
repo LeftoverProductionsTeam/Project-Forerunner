@@ -66,6 +66,19 @@ enum
 	/* every player's ping as the host measures it, every two seconds, for
 	the scoreboard (unreliable) */
 	_distributed_message_pings,
+#ifdef HALO_HALO2
+	/* Upstream title slots. Only explicitly dispatched kinds are admitted.
+	   92 belongs to Forerunner's client build on this protocol. */
+	_distributed_message_props_states = 50,
+	_distributed_message_h2_medals = 52,
+	_distributed_message_h2_emblems = 53,
+	_distributed_message_h2_dual_wield = 55,
+	_distributed_message_h2_build_stamp = 57,
+	_distributed_message_h2_boot_request = 59,
+	_distributed_message_h3_appearance = 60,
+	_distributed_message_h3_equipment = 62,
+	_distributed_message_h3_host_migration = 63,
+#endif
 	/* the host's actors' units: their control and state (network_actors.c).
 	Retain its established number, separate from upstream's base kinds.
 	The shared checkpoint agreement now requires matching session versions. */
@@ -275,6 +288,28 @@ typedef char distributed_message_header_game_time_offset_assert[
 typedef char distributed_message_header_epoch_offset_assert[
 	offsetof(struct distributed_message_header, checkpoint_epoch) == 8 ? 1 : -1];
 typedef char distributed_vector_size_assert[sizeof(struct distributed_vector) == 6 ? 1 : -1];
+
+#ifdef HALO_HALO2
+/* (Halo 2 and Halo 3 modes, titles/h2_tag_map.c) where the kinds' entries
+name tags: each such field goes on the wire as the tag's key, by its name,
+not this machine's index; an animation of a graph goes as its name's 16-bit
+key (its unit's graph, or the graph field before it). Each kind's module
+checks its offset */
+enum
+{
+	H2_TAG_MAP_OBJECT_CHANGE_DEFINITION = 8,
+	H2_TAG_MAP_DAMAGE_EVENT_DEFINITION = 8,
+	H2_TAG_MAP_HIT_REPORT_DEFINITION = 4,
+	H2_TAG_MAP_PICKUP_DEFINITION = 4,
+	H2_TAG_MAP_PROPS_STATE_DEFINITION = 4,
+	H2_TAG_MAP_ACTOR_STATE_SPEECH = 44,
+	H2_TAG_MAP_ACTOR_STATE_GRAPH = 48,
+	H2_TAG_MAP_ACTOR_STATE_ANIMATION = 52,
+	H2_TAG_MAP_DAMAGE_ANIMATION_UNIT = 0,
+	H2_TAG_MAP_DAMAGE_ANIMATION = 4,
+};
+
+#endif
 
 /* ---------- macros */
 

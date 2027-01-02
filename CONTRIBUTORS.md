@@ -540,3 +540,11 @@ scaled glyphs and texture overrides (6e6701dc3ae200d7d582fd35cddec75981690f5c), 
 (a9aea7615d6b04506a5575abcd7dc5c01990413c, dd1b9ce6c550338447fab9910b5cde2ba25cce3f).
 Forerunner adapts atlas coordinates for cropped weapon artwork, local medal overrides and MCC texture tokens.
 Saira Semi Condensed by The Saira Project Authors is included unmodified under the [SIL Open Font License 1.1](port/assets/fonts/SairaSemiCondensed-OFL.txt).
+
+The native Halo 2 and Halo 3 network adapters use Milenko's [ChupathingyCE sources](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/linux/game), GPL-3.0-or-later.
+These include title isolation ([#3325](https://github.com/ChupathingyCE/chupathingyce/pull/3325), fcd462284d5de8855c354ef7d449d73c93681160),
+prop replication ([#3104](https://github.com/ChupathingyCE/chupathingyce/pull/3104), 9ef1cbd835d2fcb7d0687c9f0f9b58b7b21a9376),
+host build checks (62431df0f48f12837626ef79ce1d54580c183771), tag translation and cross-set checks
+(0fb146b10133a7b4a9f01bc3401872b6bf3d4c41, tests at f753287a9918689567b2125a31eb03c32076b94a),
+title update values (d10342da6f4346421d873d92a2f269e6f8fcfb52) and Workshop handling (70c1588e2a9be9ba3e8750dd332d6ed44e90168c).
+Forerunner retains its own checkpoint header, admission order and client build message 92.

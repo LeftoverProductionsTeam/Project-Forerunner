@@ -153,6 +153,12 @@ struct distributed_actor_state
 	struct distributed_vector forward;
 	struct distributed_vector up;
 };
+#ifdef HALO_HALO2
+typedef char distributed_actor_state_tag_offsets[
+	offsetof(struct distributed_actor_state, speech_sound) == H2_TAG_MAP_ACTOR_STATE_SPEECH &&
+	offsetof(struct distributed_actor_state, user_animation_graph) == H2_TAG_MAP_ACTOR_STATE_GRAPH &&
+	offsetof(struct distributed_actor_state, user_animation) == H2_TAG_MAP_ACTOR_STATE_ANIMATION ? 1 : -1];
+#endif
 
 /* the damage an AI unit is taking: its shield's flare and its body's wounds
 are drawn by it */

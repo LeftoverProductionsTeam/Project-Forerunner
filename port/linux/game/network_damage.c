@@ -375,6 +375,10 @@ struct distributed_damage_event
 	has it: its message shows it before the game type's state comes) */
 	long killer_score;
 };
+#ifdef HALO_HALO2
+typedef char distributed_damage_event_tag_offsets[
+	offsetof(struct distributed_damage_event, damage) + offsetof(struct distributed_damage, definition_index) == H2_TAG_MAP_DAMAGE_EVENT_DEFINITION ? 1 : -1];
+#endif
 
 typedef char distributed_damage_event_size_assert[sizeof(struct distributed_damage_event) == 0x6C ? 1 : -1];
 typedef char distributed_damage_event_damage_offset_assert[
@@ -396,6 +400,10 @@ struct distributed_hit_report
 	(the host looks back as far as that) */
 	long host_time;
 };
+#ifdef HALO_HALO2
+typedef char distributed_hit_report_tag_offsets[
+	offsetof(struct distributed_hit_report, damage) + offsetof(struct distributed_damage, definition_index) == H2_TAG_MAP_HIT_REPORT_DEFINITION ? 1 : -1];
+#endif
 
 typedef char distributed_hit_report_size_assert[sizeof(struct distributed_hit_report) == 0x6C ? 1 : -1];
 typedef char distributed_hit_report_host_time_offset_assert[

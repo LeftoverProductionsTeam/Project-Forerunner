@@ -351,6 +351,10 @@ struct distributed_object_change
 	real_rgb_color change_colors[NUMBER_OF_OBJECT_CHANGE_COLORS];
 	byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT];
 };
+#ifdef HALO_HALO2
+typedef char distributed_object_change_tag_offsets[
+	offsetof(struct distributed_object_change, definition_index) == H2_TAG_MAP_OBJECT_CHANGE_DEFINITION ? 1 : -1];
+#endif
 
 struct distributed_object_state
 {
@@ -1277,6 +1281,11 @@ struct distributed_damage_animation
 	byte type;
 	byte number;
 };
+#ifdef HALO_HALO2
+typedef char distributed_damage_animation_tag_offsets[
+	offsetof(struct distributed_damage_animation, unit_index) == H2_TAG_MAP_DAMAGE_ANIMATION_UNIT &&
+	offsetof(struct distributed_damage_animation, animation_index) == H2_TAG_MAP_DAMAGE_ANIMATION ? 1 : -1];
+#endif
 
 struct distributed_damage_animations_message
 {

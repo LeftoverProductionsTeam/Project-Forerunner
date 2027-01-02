@@ -546,6 +546,10 @@ struct distributed_pickup
 	short count;
 	long definition_index;
 };
+#ifdef HALO_HALO2
+typedef char distributed_pickup_tag_offsets[
+	offsetof(struct distributed_pickup, definition_index) == H2_TAG_MAP_PICKUP_DEFINITION ? 1 : -1];
+#endif
 
 typedef char distributed_pickup_size_assert[sizeof(struct distributed_pickup) == 8 ? 1 : -1];
 
@@ -677,6 +681,21 @@ typedef char distributed_unit_bits_assert[_distributed_unit_alive_bit == 0 && _d
 	_distributed_unit_part_powerups_bit == 3 && _distributed_unit_part_camouflage_bit == 4 &&
 	_distributed_unit_part_killer_bit == 5 && NUMBER_OF_PLAYER_POWERUPS == 2 ? 1 : -1];
 static boolean distributed_send_boundary(long machine_index);
+#ifdef HALO_HALO2
+/* ChupathingyCE titles/h2_tag_map.c maps entry fields, leaving the
+   native checkpoint header and its epoch intact. */
+boolean h2_net_kinds_on(void);
+boolean h2_net_kind(int type);
+boolean h2_net_kind_held_back(int type);
+unsigned short h2_net_stamp_entry_size(void);
+void h2_net_stamp_send(long machine_index);
+void h2_net_stamp_handle(void const *entries, short count, long machine_index);
+void *h2_tag_map_out(void *message, word size);
+void const *h2_tag_map_in(void const *message, word size);
+void ragdolls_props_network_host_tick(void);
+word ragdolls_props_network_entry_size(void);
+void ragdolls_props_network_handle_states(void const *entries, short count);
+#endif
 static boolean distributed_held_back(byte type);
 static void distributed_checkpoint_reset(boolean keep_receive_times);
 /* the checkpoint epoch: a host's own (counted up at each map and co-op
@@ -1576,6 +1595,11 @@ static boolean distributed_fill_header(
 {
 	struct distributed_message_header *header = (struct distributed_message_header *)message;
 
+#ifdef HALO_HALO2
+	if (h2_net_kind_held_back(type) ||
+		(h2_net_kind(type) && type != _distributed_message_props_states && type != _distributed_message_h2_build_stamp))
+		return FALSE;
+#endif
 	/* Until the ordered snapshot finishes, surviving local replicas are
 	still being replaced. They cannot supply new-world input or hit reports. */
 	if (game_in_progress() && game_connection() == _game_connection_network_client &&
@@ -1625,6 +1649,9 @@ void distributed_send(
 		return;
 	if (!distributed_fill_header(message, type, count, size))
 		return;
+#ifdef HALO_HALO2
+	message = h2_tag_map_out(message, size);
+#endif
 	WIRE_MESSAGE_OUT(message, size);
 	switch (destination)
 	{
@@ -1657,6 +1684,9 @@ void distributed_send_to_machine(
 		return;
 	if (!distributed_fill_header(message, type, count, size))
 		return;
+#ifdef HALO_HALO2
+	message = h2_tag_map_out(message, size);
+#endif
 	WIRE_MESSAGE_OUT(message, size);
 	distributed_batch_add((short)machine_index, message, size, distributed_entry_size(count, size));
 }
@@ -1670,6 +1700,9 @@ boolean distributed_send_to_machine_reliably(
 {
 	if (!distributed_fill_header(message, type, count, size))
 		return FALSE;
+#ifdef HALO_HALO2
+	message = h2_tag_map_out(message, size);
+#endif
 	WIRE_MESSAGE_OUT(message, size);
 	return distributed_wire_send(_distributed_wire_to_machine_reliably, machine_index, message, size);
 }
@@ -6028,6 +6061,10 @@ the last) */
 static boolean distributed_kind_known(
 	byte type)
 {
+#ifdef HALO_HALO2
+	if (type == _distributed_message_props_states || type == _distributed_message_h2_build_stamp)
+		return h2_net_kinds_on();
+#endif
 	/* Extensions keep their wire IDs, including gaps. */
 	return (type >= _distributed_message_player_prediction && type <= _distributed_message_pings) ||
 		(type >= _distributed_message_actor_states && type < NUMBER_OF_DISTRIBUTED_MESSAGES &&
@@ -6627,6 +6664,9 @@ void distributed_finish_client_ready(long machine_index, boolean loaded)
 	distributed_tell_player_policies(machine_index);
 	network_shield_effects_send(machine_index);
 	network_riding_map_send(machine_index);
+#ifdef HALO_HALO2
+	h2_net_stamp_send(machine_index);
+#endif
 	if (loaded)
 	{
 		distributed_send_all_statistics(machine_index);
@@ -6979,6 +7019,9 @@ void network_distributed_tick(
 			profile_scope(distributed_tick_send_statistics_section,
 				distributed_send_statistics(game_time_get() % STATISTICS_REFRESH_TICKS == 0);)
 		distributed_statistics_due = FALSE;
+#ifdef HALO_HALO2
+		ragdolls_props_network_host_tick();
+#endif
 		if (game_time_get() % PING_INTERVAL_TICKS == 0)
 			profile_scope(distributed_tick_send_pings_section, distributed_send_pings();)
 		if (game_time_get() % PING_REFRESH_TICKS == 0 && latency_meter_enabled())
@@ -7100,6 +7143,9 @@ static boolean distributed_message_stale(
 	case _distributed_message_coop_object_looks:
 	case _distributed_message_damage_animations:
 	case _distributed_message_coop_screen_effect:
+#ifdef HALO_HALO2
+	case _distributed_message_props_states:
+#endif
 	case _distributed_message_coop_device_states:
 	case _distributed_message_votekick_status:
 	case _distributed_message_mcc_grenades:
@@ -8823,6 +8869,10 @@ static word distributed_kind_entry_size(
 	case _distributed_message_coop_object_looks: size = network_coop_object_look_entry_size(); break;
 	case _distributed_message_damage_animations: size = network_objects_damage_animation_entry_size(); break;
 	case _distributed_message_coop_screen_effect: size = network_coop_screen_effect_entry_size(); break;
+#ifdef HALO_HALO2
+	case _distributed_message_props_states: size = ragdolls_props_network_entry_size(); break;
+	case _distributed_message_h2_build_stamp: size = h2_net_stamp_entry_size(); break;
+#endif
 	case _distributed_message_coop_device_states: size = network_coop_device_state_entry_size(); break;
 	case _distributed_message_pickups: size = sizeof(struct distributed_pickup); break;
 	case _distributed_message_forge_rotate: size = sizeof(struct distributed_forge_pose); break;
@@ -9021,6 +9071,15 @@ static void distributed_handle_message(
 	case _distributed_message_coop_object_looks: entry_size = network_coop_object_look_entry_size(); break;
 	case _distributed_message_damage_animations: entry_size = network_objects_damage_animation_entry_size(); break;
 	case _distributed_message_coop_screen_effect: entry_size = network_coop_screen_effect_entry_size(); break;
+#ifdef HALO_HALO2
+	case _distributed_message_props_states: entry_size = ragdolls_props_network_entry_size(); break;
+	case _distributed_message_h2_build_stamp:
+		entry_size = h2_net_stamp_entry_size();
+		if (machine_index != NONE || header.count != 1 || size != sizeof(header) + entry_size ||
+			distributed_handling_batch || network_connection_last_read_was_unreliable())
+			return;
+		break;
+#endif
 	case _distributed_message_coop_device_states: entry_size = network_coop_device_state_entry_size(); break;
 	case _distributed_message_pickups: entry_size = sizeof(struct distributed_pickup); break;
 	case _distributed_message_forge_rotate:
@@ -9166,6 +9225,29 @@ static void distributed_handle_message(
 	{
 		return;
 	}
+#ifdef HALO_HALO2
+	/* Resolve only after sender, epoch and timing admission. Ark's map
+	   translator derives the stride from the packet, so forbid trailing
+	   bytes on the fixed-size records it converts. */
+	if (h2_net_kinds_on())
+	{
+		switch (header.type)
+		{
+		case _distributed_message_object_changes:
+		case _distributed_message_damage_events:
+		case _distributed_message_hit_reports:
+		case _distributed_message_pickups:
+		case _distributed_message_props_states:
+		case _distributed_message_actor_states:
+		case _distributed_message_damage_animations:
+			if (!header.count || size != sizeof(header) + header.count * entry_size)
+				return;
+			message = (word const *)h2_tag_map_in(message, size);
+			entries = (byte const *)message + sizeof(header);
+			break;
+		}
+	}
+#endif
 	/* (a client: the host's latest tick, which its input messages tell it
 	back; and when it came, the latency meter's) */
 	if (machine_index == NONE &&
@@ -9276,6 +9358,14 @@ static void distributed_handle_message(
 	case _distributed_message_object_states:
 		distributed_handle_bsp_world_snapshot(header.type, header.game_time, entries, header.count);
 		break;
+#ifdef HALO_HALO2
+	case _distributed_message_h2_build_stamp:
+		h2_net_stamp_handle(entries, header.count, machine_index);
+		break;
+	case _distributed_message_props_states:
+		ragdolls_props_network_handle_states(entries, header.count);
+		break;
+#endif
 	case _distributed_message_actor_damage:
 		network_actors_handle_damage(entries, header.count);
 		break;

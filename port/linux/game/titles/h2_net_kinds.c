@@ -74,7 +74,7 @@ boolean h2_net_kind(int type)
 	case _distributed_message_h3_appearance:
 	case _distributed_message_h3_equipment:
 	case _distributed_message_h3_host_migration:
-	case _distributed_message_h3_forge_edits:
+	/* 92 is client_build on the native Forerunner transport. */
 		return TRUE;
 	}
 	return FALSE;
