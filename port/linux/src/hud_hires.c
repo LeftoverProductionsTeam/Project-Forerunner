@@ -46,6 +46,10 @@ map's decoded HUD pictures takes about 60 MB more at once) */
 
 /* the game's (port/linux/game/hud_hires_tags.c) */
 long hud_hires_asset_at(unsigned long address, long width, long height);
+#ifdef HALO_MODS
+/* (port/common/content/game/mod_hud_pictures.c) */
+long mod_hud_picture_at(unsigned long address, long width, long height);
+#endif
 long hud_hires_asset_stock_custom_edition(unsigned long address, long width, long height, long asset);
 
 /* Include every embedded HUD and button style, including stick frames (the

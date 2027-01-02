@@ -1463,6 +1463,7 @@ void *ce_tags_pointer(
 {
 	extern boolean cache_file_tags_are_ce(void);
 	extern boolean pc_menu_owns(unsigned long address, long size);
+	extern boolean mods_memory_contains(unsigned long address, long size);
 	/* (the zeroes: most reads are a block's few elements, so 16 KB; a
 	longer one, up to CE_TAGS_SCRATCH_LIMIT: each from memory taken the
 	first time one comes and kept, which a console spares only then) */
@@ -1477,7 +1478,7 @@ void *ce_tags_pointer(
 	if (!size || (address >= CE_IMAGE_TAG_CACHE_BASE && size > 0 &&
 		ce_range_within(address - CE_IMAGE_TAG_CACHE_BASE, (unsigned long)size,
 			CE_IMAGE_TAG_CACHE_SIZE + CE_CONVERSION_ROOM)) ||
-		!cache_file_tags_are_ce() || pc_menu_owns(address, size))
+		!cache_file_tags_are_ce() || pc_menu_owns(address, size) || mods_memory_contains(address, size))
 	{
 		return xbox_pointer(address);
 	}

@@ -80,6 +80,7 @@ static struct
 	boolean say;
 	/* how many of the map's sounds the mods play */
 	long sound_count;
+	long bitmap_count, shader_count, string_count, model_count;
 	/* how many of the map's HUD bitmaps they draw high-res pictures of */
 	long hud_picture_count;
 	/* why nothing is played on this map, or NULL (said once a map) */
@@ -87,6 +88,117 @@ static struct
 	/* the memory budget's refusal, said once a map */
 	boolean budget_told;
 } mods_globals;
+
+/* the memory the mods' tags made that the map's tags name (mods_memory_add),
+by address */
+static struct
+{
+	struct mods_memory_range
+	{
+		unsigned long address;
+		unsigned long size;
+	} *ranges;
+	long count;
+	long capacity;
+} mods_memory;
+
+/* an Xbox address, as the map's tags hold one (XBOX_ADDRESS) */
+static unsigned long mods_memory_address(
+	void const *pointer)
+{
+	return (unsigned long)POINTER_BITS(XBOX_ADDRESS(pointer));
+}
+
+static long mods_memory_find(
+	unsigned long address)
+{
+	long low = 0;
+	long high = mods_memory.count;
+
+	while (low < high)
+	{
+		long middle = low + (high - low) / 2;
+
+		if (mods_memory.ranges[middle].address <= address)
+			low = middle + 1;
+		else
+			high = middle;
+	}
+
+	return low - 1;
+}
+
+void mods_memory_add(
+	void const *pointer,
+	unsigned long size)
+{
+	unsigned long address;
+	long index;
+
+	if (!pointer || !size)
+	{
+		return;
+	}
+	address = mods_memory_address(pointer);
+	if (mods_memory.count == mods_memory.capacity)
+	{
+		long capacity = mods_memory.capacity ? 2 * mods_memory.capacity : 256;
+		struct mods_memory_range *ranges = malloc((size_t)capacity * sizeof(*ranges));
+
+		/* (unlisted, a Custom Edition map reads it as zeroes: logged there) */
+		if (!ranges)
+		{
+			return;
+		}
+		if (mods_memory.ranges)
+		{
+			memcpy(ranges, mods_memory.ranges, (size_t)mods_memory.count * sizeof(*ranges));
+			free(mods_memory.ranges);
+		}
+		mods_memory.ranges = ranges;
+		mods_memory.capacity = capacity;
+	}
+	index = mods_memory_find(address) + 1;
+	memmove(&mods_memory.ranges[index + 1], &mods_memory.ranges[index],
+		(size_t)(mods_memory.count - index) * sizeof(*mods_memory.ranges));
+	mods_memory.ranges[index].address = address;
+	mods_memory.ranges[index].size = size;
+	mods_memory.count++;
+
+	return;
+}
+
+void mods_memory_remove(
+	void const *pointer)
+{
+	unsigned long address;
+	long index;
+
+	if (!pointer || !mods_memory.count)
+	{
+		return;
+	}
+	address = mods_memory_address(pointer);
+	index = mods_memory_find(address);
+	if (index >= 0 && mods_memory.ranges[index].address == address)
+	{
+		memmove(&mods_memory.ranges[index], &mods_memory.ranges[index + 1],
+			(size_t)(mods_memory.count - index - 1) * sizeof(*mods_memory.ranges));
+		mods_memory.count--;
+	}
+
+	return;
+}
+
+boolean mods_memory_contains(
+	unsigned long address,
+	long size)
+{
+	long index = mods_memory_find(address);
+
+	return size >= 0 && index >= 0 &&
+		mods_in_file(address - mods_memory.ranges[index].address, (unsigned long)size, mods_memory.ranges[index].size);
+}
 
 /* ---------- private code */
 
@@ -97,7 +209,14 @@ static void mods_update(
 	boolean remove_all,
 	boolean at_load)
 {
+	boolean bitmap_change, shader_change;
+
+	mods_globals.string_count = mod_strings_update(remove_all, at_load);
+	mods_globals.bitmap_count = mod_bitmaps_update(remove_all, at_load, &bitmap_change);
 	mods_globals.sound_count = mod_sounds_update(remove_all, at_load);
+	mods_globals.model_count = mod_models_update(remove_all, at_load);
+	mods_globals.shader_count = mod_shaders_update(remove_all, at_load, &shader_change);
+	mod_bitmaps_refresh_channels(mods_globals.bitmap_count, at_load, bitmap_change, shader_change);
 	mods_globals.hud_picture_count = mod_hud_pictures_update(remove_all);
 
 	return;
@@ -244,6 +363,12 @@ void mods_memory_give(
 	return;
 }
 
+char const *mods_map_name(
+	void)
+{
+	return mods_globals.map_name;
+}
+
 boolean mods_map_loaded(
 	void)
 {
@@ -302,8 +427,16 @@ are still there to be given their own definitions back). */
 static void mods_let_go(
 	boolean give_back)
 {
-	(void)give_back;
 	mod_sounds_tags_unloaded();
+	mod_bitmaps_tags_unloaded();
+	mod_models_tags_unloaded(give_back);
+	mod_shaders_tags_unloaded(give_back);
+	mod_strings_tags_unloaded();
+	if (mods_memory.ranges)
+		free(mods_memory.ranges);
+	memset(&mods_memory, 0, sizeof(mods_memory));
+	mods_globals.bitmap_count = mods_globals.shader_count = 0;
+	mods_globals.string_count = mods_globals.model_count = 0;
 	mod_hud_pictures_update(TRUE);
 	mods_globals.hud_picture_count = 0;
 	mods_globals.map_loaded = FALSE;
