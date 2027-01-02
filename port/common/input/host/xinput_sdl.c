@@ -1498,6 +1498,19 @@ int halo_keyboard_prompts_player(int local_player_index)
 }
 #endif
 
+/* Forge's monitor's keys (halo_keyboard.h's halo_forge_key), read as the
+actions' are */
+static const char *const forge_binding_settings[NUMBER_OF_HALO_FORGE_KEYS] =
+{
+	"controls.forge_up", "controls.forge_down", "controls.forge_fast", "controls.forge_grab", "controls.forge_rotate",
+	"controls.forge_nearer", "controls.forge_farther", "controls.forge_copy", "controls.forge_delete",
+	"controls.forge_upright", "controls.forge_speed", "controls.forge_nudge", "controls.forge_menu",
+	"controls.forge_monitor",
+};
+static int forge_bindings[NUMBER_OF_HALO_FORGE_KEYS][MAXIMUM_BINDINGS];
+static unsigned long forge_keys_held;
+static unsigned long number_keys_held, game_menu_keys_held, menu_letters_held;
+
 static void bindings_read(void)
 {
 	int action;
@@ -1515,9 +1528,12 @@ static void bindings_read(void)
 	if (bindings_read_at == config_changes())
 		return;
 	bindings_read_at = config_changes();
-	for (action = 0; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; action++)
+	for (action = 0; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS + NUMBER_OF_HALO_FORGE_KEYS; action++)
 	{
-		const char *text = keyboard_setting_text(action);
+		int forge = action - NUMBER_OF_HALO_KEYBOARD_ACTIONS;
+		const char *setting = forge < 0 ? keyboard_setting(action) : forge_binding_settings[forge];
+		const char *text = forge < 0 ? keyboard_setting_text(action) : config_string(setting);
+		int *keys = forge < 0 ? bindings[action] : forge_bindings[forge];
 		int slot;
 
 		for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
@@ -1525,7 +1541,7 @@ static void bindings_read(void)
 			char name[64];
 			size_t length;
 
-			bindings[action][slot] = -1;
+			keys[slot] = -1;
 			while (*text == ' ' || *text == ',')
 				text++;
 			length = strcspn(text, ",");
@@ -1534,9 +1550,9 @@ static void bindings_read(void)
 			snprintf(name, sizeof(name), "%.*s", (int)length, text);
 			while (*name && name[strlen(name) - 1] == ' ')
 				name[strlen(name) - 1] = 0;
-			bindings[action][slot] = halo_input_from_name(name);
-			if (bindings[action][slot] < 0)
-				platform_log("controls: %s has no key or button named \"%s\"", keyboard_setting(action), name);
+			keys[slot] = halo_input_from_name(name);
+			if (keys[slot] < 0)
+				platform_log("controls: %s has no key or button named \"%s\"", setting, name);
 			text += length;
 		}
 	}
@@ -1668,6 +1684,122 @@ int halo_keyboard_action_bound(int action)
 			return TRUE;
 	}
 	return FALSE;
+}
+
+/* whether Forge is on (game.forge): its monitor's keys are read only then */
+static BOOL forge_keys_wanted(void)
+{
+#ifdef HALO_CONSOLE_NO_FORGE
+	return FALSE;
+#else
+	static BOOL on;
+	static unsigned long read_at = (unsigned long)-1;
+
+	if (read_at != config_changes())
+	{
+		read_at = config_changes();
+		on = config_boolean("game.forge") != 0;
+	}
+	return on;
+#endif
+}
+
+unsigned long halo_forge_keys(void)
+{
+	return forge_keys_held;
+}
+
+int halo_forge_key_shown(int key, char *shown, unsigned long size)
+{
+	char binding[64];
+	const char *text;
+	size_t length;
+
+	if (key < 0 || key >= NUMBER_OF_HALO_FORGE_KEYS || !size)
+		return 0;
+	text = config_string(forge_binding_settings[key]);
+	text += strspn(text, " ");
+	length = strcspn(text, ",");
+	while (length && text[length - 1] == ' ')
+		length--;
+	if (!length || length >= sizeof(binding))
+	{
+		shown[0] = 0;
+		return 0;
+	}
+	memcpy(binding, text, length);
+	binding[length] = 0;
+	halo_input_shown_name(binding, shown, size);
+	return shown[0] != 0;
+}
+
+unsigned long halo_keyboard_number_keys(void)
+{
+	return number_keys_held;
+}
+
+unsigned long halo_keyboard_game_menu_keys(void)
+{
+	return game_menu_keys_held;
+}
+
+unsigned long halo_keyboard_menu_letters(void)
+{
+	return menu_letters_held;
+}
+
+/* (the letters down, while the menus drive the controller with the
+keyboard and no text box takes them) */
+static unsigned long menu_letters(const struct platform_input_state *input)
+{
+	unsigned long letters = 0;
+	int letter;
+
+	if (text_typing)
+		return 0;
+	for (letter = 0; letter < 26; letter++)
+	{
+		if (input->keys[SDL_SCANCODE_A + letter])
+			letters |= 1UL << letter;
+	}
+	return letters;
+}
+
+
+static void keyboard_mode_actions(const struct platform_input_state *input, BOOL camera_flying)
+{
+	int action, slot;
+	unsigned long held;
+	{
+		int key;
+
+		number_keys_held = 0;
+		for (key = 0; key < 9; key++)
+		{
+			if (!camera_flying && input->keys[SDL_SCANCODE_1 + key])
+				number_keys_held |= 1UL << key;
+		}
+		game_menu_keys_held = 0;
+		if (!camera_flying && input->keys[SDL_SCANCODE_B])
+			game_menu_keys_held |= HALO_KEYBOARD_GAME_MENU_B;
+		if (!camera_flying && (input->keys[SDL_SCANCODE_ESCAPE] || input->keys[SDL_SCANCODE_BACKSPACE]))
+			game_menu_keys_held |= HALO_KEYBOARD_GAME_MENU_BACK;
+	}
+	/* (Forge's keys: the monitor's, which only Forge reads, and only while
+	Forge is on) */
+	held = 0;
+	if (forge_keys_wanted())
+	{
+		for (action = 0; action < NUMBER_OF_HALO_FORGE_KEYS; action++)
+		{
+			for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
+			{
+				if (binding_held(input, forge_bindings[action][slot]))
+					held |= 1UL << action;
+			}
+		}
+	}
+	forge_keys_held = held;
 }
 
 static unsigned long keyboard_bound_actions(const struct platform_input_state *input)
@@ -4402,6 +4534,7 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 #endif
 		mouse_poll(&input);
 		keyboard_actions_held = 0;
+		forge_keys_held = number_keys_held = game_menu_keys_held = menu_letters_held = 0;
 		title_keys = 0;
 		test_input_menu_keys(&input);
 		keys_held_over_switch(&input);
@@ -4500,13 +4633,17 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 			else
 #endif
 			if (input.menus)
+			{
+				menu_letters_held = menu_letters(&input);
 				keyboard_gamepad(&input, &state->Gamepad);
+			}
 			else
 				{
 					int action;
 					for (action = HALO_KEYBOARD_VEHICLE_SECONDARY_FIRE; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; ++action)
 						if (keyboard_action_down(&input, action))
 							title_keys |= 1ULL << action;
+					keyboard_mode_actions(&input, camera_owns_wheel);
 					keyboard_controls(held, &state->Gamepad);
 				}
 		}
