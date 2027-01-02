@@ -51,6 +51,7 @@ no NULL and which calloc is not: this file's memory is all its own) */
 #undef malloc
 #undef free
 #undef realloc
+#define strcasecmp _stricmp
 
 
 int halo_thread_index(void);
@@ -1606,6 +1607,21 @@ H2_ALIGN static boolean mcc_shared_tags_match(struct h2_cache *cache, char *why,
 	return FALSE;
 }
 
+/* Forerunner opens Steam files in place using absolute host paths. */
+static boolean h2_host_workshop_folder(const char *path)
+{
+	const char *prefix="workshop\\content\\976730\\";
+	if (h2_map_storage_workshop_folder(path)) return TRUE;
+	for (const char *p=path; p && *p; p++)
+		if ((p==path || p[-1]=='/' || p[-1]=='\\') && h2_map_storage_folder_under(p,prefix))
+		{
+			p+=strlen(prefix);
+			while (*p>='0' && *p<='9') ++p;
+			return *p=='/' || *p=='\\';
+		}
+	return FALSE;
+}
+
 H2_ALIGN static boolean mcc_load(struct h2_cache *cache, boolean shared_maps, char *why, long why_size)
 {
 	unsigned char *p;
@@ -1756,7 +1772,7 @@ H2_ALIGN static boolean mcc_load(struct h2_cache *cache, boolean shared_maps, ch
 	/* (an MCC Workshop map may keep its bitmaps' pixels in itself: read
 from its file when it is stored whole, from its image's chunks when it is
 stored in chunks - h2_cache_image_open) */
-	if (h2_map_storage_workshop_folder(cache->directory))
+	if (h2_host_workshop_folder(cache->directory))
 	{
 		long probed, in_map, in_dat, inside;
 
@@ -2191,7 +2207,6 @@ int halo_thread_index(void);
 int halo_game_thread_index(void);
 unsigned long system_milliseconds(void);
 void platform_log(const char *format, ...);
-#define strcasecmp _stricmp
 
 static struct
 {
