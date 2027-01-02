@@ -5686,6 +5686,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 	pthread_mutex_lock(&input_lock);
 	active = input_state.ui_pointer;
 	*pointer = ui_pointer;
+	pointer->left_down = (mouse_buttons_down >> SDL_BUTTON_LEFT) & 1u;
 	ui_pointer.moved = FALSE;
 	ui_pointer.left_clicks = 0;
 	ui_pointer.right_clicks = 0;
@@ -5722,6 +5723,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 	pthread_mutex_lock(&input_lock);
 	active = input_state.ui_pointer;
 	touch_input_menu_read(pointer);
+	pointer->left_down = FALSE;
 	pthread_mutex_unlock(&input_lock);
 	return active;
 }
@@ -6041,3 +6043,14 @@ int platform_movie_skip_pressed(void)
 	movie_skip_presses = 0;
 	return pressed;
 }
+
+#ifdef HALO_HALO2
+int platform_power_state(int *percent)
+{
+	SDL_PowerState state;
+
+	*percent = -1;
+	state = SDL_GetPowerInfo(NULL, percent);
+	return state == SDL_POWERSTATE_ON_BATTERY ? 1 : state == SDL_POWERSTATE_CHARGING ? 2 : 0;
+}
+#endif

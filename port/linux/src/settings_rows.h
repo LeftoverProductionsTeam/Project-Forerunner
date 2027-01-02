@@ -60,4 +60,39 @@ in its SETTINGS only then (guide_workshop.c, each frame) */
 void settings_rows_set_workshop_offered(int offered);
 int settings_key_change(const char *key, int step);
 
+#ifdef HALO_HALO2
+enum
+{
+	SETTINGS_PAGE_DISPLAY,
+	SETTINGS_PAGE_SOUND,
+	SETTINGS_PAGE_GAME,
+	/* (the mods' switches: Chimera's scripts, the mods folder, OpenSauce's
+	looks) */
+	SETTINGS_PAGE_MODS,
+	SETTINGS_PAGE_GUIDE,
+#ifdef SETTINGS_ALL_IN_GUIDE
+	/* (ALL: its lines are the Guide's own, from settings_all_*; the page's
+	are none) */
+	SETTINGS_PAGE_ALL,
+#endif
+#ifdef HALO_STEAM_DECK
+	/* (the Steam Deck build's settings for the Deck: frame rates, the
+	battery's, HDR) */
+	SETTINGS_PAGE_STEAM_DECK,
+#endif
+#ifdef HALO_ANDROID
+	/* (the app's settings for phones and handhelds: heat, speed) */
+	SETTINGS_PAGE_HANDHELD,
+#endif
+	SETTINGS_PAGE_ABOUT,
+	NUMBER_OF_SETTINGS_PAGES,
+
+	/* the page a row no page lists goes on, at its end */
+	SETTINGS_PAGE_OTHER = SETTINGS_PAGE_GAME,
+};
+const char *const *settings_page_names(void);
+int settings_page_count(void);
+const char *const *settings_page_lines(int page);
+#endif
+
 #endif

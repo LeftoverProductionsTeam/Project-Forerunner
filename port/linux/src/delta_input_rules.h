@@ -91,4 +91,8 @@ void delta_hint_text(char *text, int size, int pad, const char *key, int guide_b
 button: Hold Back, else the keyboard's key, never Guide */
 void delta_hint_text_for(char *text, int size, int pad, const char *key, int guide_button, int hold_back, int apple);
 
+const char *delta_pad_guide_label(int pad);
+const char *delta_pad_back_name(int pad);
+const char *delta_pad_guide_name(int pad);
+
 #endif

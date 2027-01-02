@@ -3936,6 +3936,7 @@ int halo_scoreboard_pointer_update(int offered, struct halo_ui_pointer *pointer)
 	ui_point_from_window_on(state.x, state.y, FALSE, &pointer->x, &pointer->y);
 	ui_point_from_window_on(state.click_x, state.click_y, FALSE, &pointer->click_x, &pointer->click_y);
 	pointer->moved = state.moved != FALSE;
+	pointer->left_down = state.left_down != 0;
 	pointer->left_clicks = (unsigned char)(state.left_clicks < 255 ? state.left_clicks : 255);
 	return 1;
 }
@@ -3980,6 +3981,7 @@ int halo_ui_pointer_update(int menus_active, struct halo_ui_pointer *pointer)
 	ui_point_from_window_now(state.x, state.y, &pointer->x, &pointer->y);
 	ui_point_from_window_now(state.click_x, state.click_y, &pointer->click_x, &pointer->click_y);
 	pointer->moved = state.moved != FALSE;
+	pointer->left_down = state.left_down != 0;
 	pointer->left_clicks = (unsigned char)(state.left_clicks < 255 ? state.left_clicks : 255);
 	pointer->right_clicks = (unsigned char)(state.right_clicks < 255 ? state.right_clicks : 255);
 	pointer->wheel_steps = (signed char)(state.wheel_steps < -8 ? -8 : state.wheel_steps > 8 ? 8 : state.wheel_steps);

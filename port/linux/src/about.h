@@ -44,4 +44,7 @@ void about_render(struct about_view *view, float left, float top, float right, f
 const char *about_a_word(const struct about_view *view);
 const char *about_b_word(const struct about_view *view, const char *close);
 
+void about_platform(char *text, int size);
+void about_version(char *text, int size);
+
 #endif

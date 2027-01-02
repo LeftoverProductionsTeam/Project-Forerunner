@@ -162,8 +162,6 @@ DELTA counts what waits ("DELTA 2": invites and requests).
 
 int config_boolean(char const *name);
 long config_integer(char const *name);
-int config_menus_retired_pending(void);
-void config_menus_retired_seen(void);
 char const *config_string(char const *name);
 int config_write(char const *name, char const *value);
 int config_write_boolean(char const *name, int value);
@@ -519,9 +517,6 @@ enum
 	_toast_clan_invite,
 	/* the main menu's note: how to open DELTA (its key opens it) */
 	_toast_hint,
-	/* the main menu's note, once: the Gearbox menus, which the player's
-	config.toml chose, were retired (config_menus_retired_pending) */
-	_toast_menus_retired,
 };
 
 /* PARTY's items: members (or, out of a party, its invites), then its
@@ -664,7 +659,6 @@ static struct
 	started (hint_update) */
 	int hints_this_run;
 	/* (the retired Gearbox menus' note, put in line once a run) */
-	boolean menus_retired_queued;
 	/* the toast's item (an invite's ID, a handle) and its sender's initial */
 	short toast_kind;
 	char toast_key[SOCIAL_INVITE_ID_SIZE];
@@ -1002,7 +996,9 @@ static boolean player_verified(struct player_datum const *player, char *handle, 
 	struct delta_peer_identity identity;
 
 	if (delta_peer_game_on_delta() && delta_peer_game_player_identity(player->network_player_data.machine_index,
-		player->network_player_data.controller_index, &identity) && !identity.other_network &&
+		player->network_player_data.controller_index, &identity) &&
+		/* Forerunner's game_identity_check only admits local trusted roots.
+		   Federated cards require upstream's !identity.other_network here. */
 		social_handle_valid(identity.handle))
 	{
 		social_copy_text(handle, SOCIAL_HANDLE_SIZE, identity.handle);
@@ -1460,7 +1456,7 @@ static void setting_change(short setting, short direction)
 		settings_all_change(key, direction < 0 ? -1 : 1);
 		/* (what shows with it: HDR's rows) */
 		all_rows_read();
-		if (shared && settings_row_restart_in_game(shared))
+		if (shared && settings_row_restart(shared))
 			message_set("Takes effect next time Chupathingy starts");
 		return;
 	}
@@ -2718,7 +2714,7 @@ static boolean toast_go(void)
 	short kind = guide.toast_kind == _toast_invite ? _item_invite : guide.toast_kind == _toast_request ? _item_request :
 		guide.toast_kind == _toast_friend ? _item_friend : NONE;
 
-	if (guide.toast_kind == _toast_hint || guide.toast_kind == _toast_menus_retired)
+	if (guide.toast_kind == _toast_hint)
 	{
 		guide.toast_shown = FALSE;
 		return TRUE;
@@ -4910,14 +4906,7 @@ static void hint_update(boolean menu_open)
 	if (noted || now - since < HINT_SETTLE)
 		return;
 	noted = TRUE;
-	/* (the Gearbox menus retired: said first, once, in the same note;
-	display.menus is written as "xbox" once it is drawn, render_toast) */
-	if (config_menus_retired_pending() && !guide.menus_retired_queued)
-	{
-		guide.menus_retired_queued = TRUE;
-		social_toast_push(&guide.toasts, _toast_menus_retired, "menus_retired", "Gearbox menus were retired.",
-			"You're on the Xbox menus now. MENU STYLE is in the Guide.", "");
-	}
+	/* Forerunner still supports PC menus. Leave display.menus intact. */
 	game_files_note();
 	shown = guide.hints_this_run;
 	if (delta_hint_due(shown, config_boolean("delta.menu_item")))
@@ -6149,14 +6138,12 @@ static void render_settings(void)
 			settings_row_value(row, value, sizeof(value));
 			/* (STEAM ACCOUNT and WORKSHOP FOLDER open something: a chevron;
 			one that can't be changed now, UNAVAILABLE: no arrows) */
-			if (settings_row_unavailable(row))
-				ui_style_setting_plain();
-			else if (!settings_row_arrows(row))
+			if (!settings_row_arrows(row))
 				ui_style_setting_opens();
 			/* (a change that shows after a restart says so, as the setup
 			screen's rows do) */
 			ui_style_setting(CONTENT_LEFT, y, CONTENT_RIGHT - CONTENT_LEFT, SETTING_HEIGHT, 1.0f, settings_label(row),
-				settings_row_restart_in_game(row) ? "NEEDS A RESTART" : NULL, value, on);
+				settings_row_restart(row) ? "NEEDS A RESTART" : NULL, value, on);
 		}
 #ifdef HALO_PORT_VOICE_AUDIO
 		else if (voice_setting_of(setting) != NONE)
@@ -6171,7 +6158,7 @@ static void render_settings(void)
 
 			settings_all_value(key, value, sizeof(value));
 			ui_style_setting(CONTENT_LEFT, y, CONTENT_RIGHT - CONTENT_LEFT, SETTING_HEIGHT, 1.0f,
-				settings_all_label(key), shared && settings_row_restart_in_game(shared) ? "NEEDS A RESTART" : NULL,
+				settings_all_label(key), shared && settings_row_restart(shared) ? "NEEDS A RESTART" : NULL,
 				value, on);
 		}
 #endif
@@ -6207,11 +6194,6 @@ static void render_settings(void)
 	}
 	if (guide.message[0] && system_milliseconds() - guide.message_time < MESSAGE_TIME)
 		ui_style_text(UI_TEXT_LINE, CONTENT_LEFT + 12, y + 4, UI_ALIGN_LEFT, guide.message);
-	/* (a row that can't be on here: why, RAY TRACING's NO RAY TRACING ON
-	THIS GPU and so on) */
-	else if (settings_row_at(SETTINGS_GROUP_GUIDE, chosen) && settings_row_note(settings_row_at(SETTINGS_GROUP_GUIDE, chosen)))
-		ui_style_text(UI_TEXT_WARNING, CONTENT_LEFT, BODY_BOTTOM - 14, UI_ALIGN_LEFT,
-			settings_row_note(settings_row_at(SETTINGS_GROUP_GUIDE, chosen)));
 	/* (STEAM ACCOUNT's: where its sign-in is kept, when that's worth saying) */
 	else if (settings_row_at(SETTINGS_GROUP_GUIDE, chosen) &&
 		!strcmp(settings_row_key(settings_row_at(SETTINGS_GROUP_GUIDE, chosen)), "game.workshop_steam") &&
@@ -6970,14 +6952,9 @@ static void render_toast(void)
 		fade(COLOR_PANEL_EDGE, share));
 	/* the main menu's note: its words alone (they name the key), counted
 	once drawn (delta.hint_shown) */
-	if (guide.toast_kind == _toast_hint || guide.toast_kind == _toast_menus_retired)
+	if (guide.toast_kind == _toast_hint)
 	{
-		if (!guide.toast_counted && guide.toast_kind == _toast_menus_retired)
-		{
-			guide.toast_counted = TRUE;
-			config_menus_retired_seen();
-		}
-		else if (!guide.toast_counted)
+		if (!guide.toast_counted)
 		{
 			char count[16];
 			int shown = (int)config_integer("delta.hint_shown") + 1;

@@ -210,7 +210,13 @@ static int line_wrap(int count, int kind, const char *text, float width)
 	return count;
 }
 
-static void version_text(char *text, int size)
+void about_platform(char *text, int size)
+{
+	snprintf(text, (size_t)size, "%s %s, %d-bit", build_identity_platform(), build_identity_architecture(),
+		(int)sizeof(void *) * 8);
+}
+
+void about_version(char *text, int size)
 {
 	const char *watermark = build_identity_watermark();
 	/* (without an update's notice after it) */
@@ -234,7 +240,7 @@ static int lines_make(const struct about_entry *entries, int entry_count, float 
 		case _line_version:
 			/* (a long version, a test build's or a nightly's, broken at its
 			spaces to fit; about_render shrinks a piece still too wide) */
-			version_text(text, sizeof(text));
+			about_version(text, sizeof(text));
 			count = line_wrap(count, _line_version, text, width);
 			break;
 		case _line_platform:

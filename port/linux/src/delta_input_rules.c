@@ -128,6 +128,34 @@ int delta_hint_due(int shown, int menu_item)
 	return !menu_item && shown >= 0 && shown < DELTA_HINT_TIMES;
 }
 
+static const char *const back_names[] = { "Back", "Back", "Share", "Minus", "View", "Minus", "Back" };
+static const char *const guide_names[] =
+{
+	"the Guide button", "the Guide button", "the PS button", "the Home button", "the Steam button",
+	"the Home button", "the Steam button",
+};
+static const char *const guide_labels[] =
+{
+	"GUIDE BUTTON", "GUIDE BUTTON", "PS BUTTON", "HOME BUTTON", "STEAM BUTTON", "HOME BUTTON", "STEAM BUTTON",
+};
+
+#define PAD_NAMES ((int)(sizeof(back_names) / sizeof(back_names[0])))
+
+const char *delta_pad_back_name(int pad)
+{
+	return back_names[pad > 0 && pad < PAD_NAMES ? pad : 1];
+}
+
+const char *delta_pad_guide_name(int pad)
+{
+	return guide_names[pad > 0 && pad < PAD_NAMES ? pad : 1];
+}
+
+const char *delta_pad_guide_label(int pad)
+{
+	return guide_labels[pad > 0 && pad < PAD_NAMES ? pad : 1];
+}
+
 void delta_hint_text(char *text, int size, int pad, const char *key, int guide_button, int hold_back)
 {
 	if (size <= 0)

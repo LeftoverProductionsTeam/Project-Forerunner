@@ -194,6 +194,10 @@ static const struct settings_row settings_rows[] =
 	{ _in_network | _in_guide, "WORKSHOP ON JOIN", "network.workshop_downloads", _kind_words, NULL, NULL, 0, 0 },
 	{ _in_guide, "MISSION ORDER", "game.mcc_campaigns", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_guide, "GUIDE BUTTON", "controls.delta_button", _kind_toggle, NULL, NULL, 0, 0 },
+#ifdef HALO_HALO2
+	{ _in_guide, "RUMBLE", "delta.rumble", _kind_toggle, NULL, NULL, 0, 0 },
+	{ _in_guide, "CONFIRM BUTTON", "delta.confirm_button", _kind_words, NULL, NULL, 0, 0 },
+#endif
 	{ _in_guide, "SHOW IN MENUS", "delta.menu_item", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_guide, "NOTIFICATIONS IN GAME", "delta.notify_in_game", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_guide, "FRIEND ONLINE ALERTS", "delta.notify_online", _kind_toggle, NULL, NULL, 0, 0 },
@@ -674,4 +678,153 @@ int settings_key_change(const char *key, int step)
 	}
 }
 
+#endif
+
+#ifdef HALO_HALO2
+/* ---------- the Guide's SETTINGS pages (settings_rows.h) */
+
+static const char *const page_names[NUMBER_OF_SETTINGS_PAGES] =
+{
+	"DISPLAY", "SOUND", "GAME", "MODS", "GUIDE",
+#ifdef SETTINGS_ALL_IN_GUIDE
+	"ALL",
+#endif
+#ifdef HALO_STEAM_DECK
+	"STEAM DECK",
+#endif
+#if defined(HALO_ANDROID)
+	"HANDHELD",
+#endif
+	"ABOUT",
+};
+
+static const char *const display_lines[] =
+{
+	"#MENUS", "display.menus", "display.menus_engine", "halo2.menus", "halo3.menus", "display.theme",
+	"delta.guide_background",
+	"#BUTTONS", "input.button_style", "input.button_look", "input.hud_buttons",
+#ifdef HALO_STEAM_DECK
+	/* (FRAME RATE on the STEAM DECK page) */
+	"#VIEW", "display.field_of_view",
+#else
+	"#VIEW", "display.field_of_view", "display.max_fps",
+#endif
+	/* (Apple's Metal HUD, the frame rate's and frame time's: macOS with
+	Metal only, row_shown; NEEDS A RESTART, as it is read at the start, #2746) */
+	"display.metal_hud",
+	"#HUD", "display.reticle_scale", "display.crosshair_position", "display.ping_meter", "display.net_info",
+	"display.scoreboard_icons", "display.kill_feed",
+	"#EFFECTS", "display.first_person_weapon", "display.first_person_legs", "display.camo_weapon_fix", "display.plasma_sparks",
+	"display.shield_look", "display.ragdolls",
+	"display.developer_flames",
+	/* (LIGHTING; ray tracing's rows are parked, row_shown) */
+	"#LIGHTING", "display.lighting", "halo2.shadows", "display.ray_tracing", "display.ray_tracing_quality",
+	NULL
+};
+static const char *const sound_lines[] =
+{
+	"audio.hit_sounds",
+	"#VOICE", "audio.voice_chat", "audio.voice_channel", "audio.voice_positional", "display.voice_speakers",
+	"#VOLUME", "audio.voice_volume", "audio.voice_volume_party", "audio.voice_volume_team",
+	"audio.voice_volume_proximity", "audio.voice_volume_everyone",
+	NULL
+};
+static const char *const game_lines[] =
+{
+	"game.forge",
+	"#MOUSE", "input.mouse_sensitivity",
+#ifndef HALO_ANDROID
+	/* (the back paddles: Android's are on its HANDHELD page) */
+	"#PADDLES", "input.paddle_1", "input.paddle_2", "input.paddle_3", "input.paddle_4",
+#endif
+	"#CAPTURE", "clips.enabled", "clips.seconds",
+	/* (IMPORT MAPS: Android's, the Guide's own row, guide.c) */
+	"#MAPS", "@import_maps",
+	"#WORKSHOP", "game.workshop_steam", "paths.steam_downloads", "game.workshop_maps", "network.workshop_downloads",
+	"game.mcc_campaigns",
+#if HALO_MPBOTS
+	/* (the multiplayer bots: mpbots.c) */
+	"#BOTS", "mpbots.count", "mpbots.public", "mpbots.skill", "mpbots.teams", "mpbots.vehicles", "mpbots.routes",
+#endif
+	NULL
+};
+/* (every switch for mods in one place: Chimera's scripts and the mods
+folder, then OpenSauce's looks, which only its maps draw) */
+static const char *const mods_lines[] =
+{
+	"lua.scripts", "game.mods",
+	"#OPENSAUCE", "display.opensauce_effects", "display.opensauce_motion_blur", "display.opensauce_motion_blur_amount",
+	"display.opensauce_weapon_forward", "display.opensauce_weapon_right",
+	"display.opensauce_weapon_up",
+	NULL
+};
+static const char *const guide_lines[] =
+{
+	"#OPENING", "controls.delta", "controls.delta_button", "delta.menu_item",
+	"#CONTROLLER", "delta.confirm_button", "delta.rumble",
+	"#NOTIFICATIONS", "delta.notify_in_game", "delta.notify_online",
+	"#PRIVACY", "network.share_presence",
+	"#DEVICES", "@devices", "@link",
+	NULL
+};
+#ifdef HALO_STEAM_DECK
+/* (the Steam Deck build's settings for the Deck in one place: the frame
+rates of its refresh slider, the battery's, the OLED Deck's HDR. FRAME
+RATE is here instead of DISPLAY's #VIEW: a setting has one home) */
+static const char *const steam_deck_lines[] =
+{
+	"#FRAME RATE", "display.max_fps", "display.vsync", "tuning.menu_fps", "tuning.frame_wait",
+	"#PICTURE", "display.preset", "display.hdr",
+	NULL
+};
+#endif
+#if defined(HALO_ANDROID)
+/* (the app's settings for phones and handhelds in one place: the heat's
+and the speed's, android64_handheld.c) */
+static const char *const handheld_lines[] =
+{
+	"#SCREENS", "display.second_screen",
+	"#HEAT", "tuning.heat_resolution", "tuning.sustained_performance",
+	"#CONTROLLER", "input.swap_ab", "input.paddle_1", "input.paddle_2", "input.paddle_3", "input.paddle_4",
+	NULL
+};
+#endif
+static const char *const about_lines[] =
+{
+	"#CHUPATHINGY", "=version", "=platform", "@setup", "@about",
+	"#LOGS", "@logs0", "@logs1",
+	NULL
+};
+/* (the Shadowrun prototype's mode's, shown only with it loaded:
+settings_page_count) */
+
+#ifdef SETTINGS_ALL_IN_GUIDE
+/* (ALL's rows are the Guide's own: settings_all_*) */
+static const char *const all_lines[] = { NULL };
+#endif
+static const char *const *const page_lines[NUMBER_OF_SETTINGS_PAGES] =
+{
+	display_lines, sound_lines, game_lines, mods_lines, guide_lines,
+#ifdef SETTINGS_ALL_IN_GUIDE
+	all_lines,
+#endif
+#ifdef HALO_STEAM_DECK
+	steam_deck_lines,
+#endif
+#if defined(HALO_ANDROID)
+	handheld_lines,
+#endif
+	about_lines,
+};
+
+
+int settings_page_count(void) { return NUMBER_OF_SETTINGS_PAGES; }
+const char *const *settings_page_names(void)
+{
+	return page_names;
+}
+const char *const *settings_page_lines(int page)
+{
+	return page >= 0 && page < NUMBER_OF_SETTINGS_PAGES ? page_lines[page] : NULL;
+}
 #endif

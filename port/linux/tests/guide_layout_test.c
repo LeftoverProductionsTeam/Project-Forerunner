@@ -428,6 +428,22 @@ static void check_scroll(void)
 	CHECK(guide_layout_scroll_clamp(-3, 40, 10) == 0, "scrolled above the top");
 	CHECK(guide_layout_scroll_clamp(99, 40, 10) == 30, "scrolled past the last line");
 	CHECK(guide_layout_scroll_clamp(5, 8, 10) == 0, "a box that shows it all scrolled");
+#ifdef HALO_HALO2
+	{
+		struct guide_scroll_bar bar = { 0 };
+		int taken;
+		bar.track = track;
+		bar.count = 40;
+		bar.shown = 10;
+		CHECK(guide_layout_scroll_thumb(track, 40, 10, 0, 8, &bar.thumb), "missing workshop thumb");
+		guide_layout_scroll_bar_pointer(&bar, 0, 301, 105, 1, 1, 301, 105, &taken);
+		CHECK(taken && bar.dragging, "thumb press fell through to a row");
+		CHECK(guide_layout_scroll_bar_pointer(&bar, 0, 301, 230, 1, 0, 0, 0, &taken) == 30,
+			"thumb did not reach the last page");
+		guide_layout_scroll_bar_pointer(&bar, 30, 301, 230, 0, 0, 0, 0, &taken);
+		CHECK(!bar.dragging, "drag remained active after release");
+	}
+#endif
 	CHECK(!guide_layout_scroll_thumb(track, 8, 10, 0, 8, &thumb), "a bar for words that all show");
 	before = track;
 	before.y = -1;

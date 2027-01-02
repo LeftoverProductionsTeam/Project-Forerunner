@@ -54,6 +54,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/browser.h"
 #include "../src/settings_rows.h"
 #include "../src/guide_layout.h"
+#ifdef HALO_HALO2
+#include "halo_ui_pointer.h"
+#endif
 #include "guide_workshop.h"
 #include "mcc_maps.h"
 
@@ -253,6 +256,9 @@ static struct
 	it took the focus (guide_layout_marquee) */
 	int marquee_key;
 	unsigned long marquee_time, marquee_drawn;
+#ifdef HALO_HALO2
+	struct guide_scroll_bar list_bar, description_bar;
+#endif
 } workshop_view;
 
 /* ---------- private code */
@@ -1570,6 +1576,44 @@ static void sort_step(short step)
 	workshop_view.first = 0;
 }
 
+#ifdef HALO_HALO2
+boolean guide_workshop_side_offered(void)
+{
+	if (workshop_view.searching || workshop_view.page)
+		return TRUE;
+	rows_sync();
+	return workshop_view.row_kind[workshop_view.row] == _row_show || workshop_view.row_kind[workshop_view.row] == _row_sort ||
+		workshop_view.row_kind[workshop_view.row] == _row_page;
+}
+
+boolean guide_workshop_scroll_pointer(struct halo_ui_pointer const *pointer)
+{
+	int taken_list = 0, taken_description = 0, scroll;
+	boolean pressed = pointer->left_clicks > 0;
+
+	/* (the list: its rows move, the focus where it was, as the wheel) */
+	scroll = guide_layout_scroll_bar_pointer(&workshop_view.list_bar, workshop_view.first, pointer->x, pointer->y,
+		pointer->left_down, pressed, pointer->click_x, pointer->click_y, &taken_list);
+	if (scroll >= 0)
+	{
+		workshop_view.first = (short)scroll;
+		workshop_view.follow = FALSE;
+	}
+	scroll = guide_layout_scroll_bar_pointer(&workshop_view.description_bar, workshop_view.description_scroll,
+		pointer->x, pointer->y, pointer->left_down, pressed && !taken_list, pointer->click_x, pointer->click_y,
+		&taken_description);
+	if (scroll >= 0)
+		workshop_view.description_scroll = (short)scroll;
+	return taken_list || taken_description;
+}
+
+void guide_workshop_scroll_release(void)
+{
+	workshop_view.list_bar.hover = workshop_view.list_bar.dragging = 0;
+	workshop_view.description_bar.hover = workshop_view.description_bar.dragging = 0;
+}
+
+#endif
 void guide_workshop_side(short step)
 {
 	if (workshop_view.searching || workshop_view.page)
@@ -1937,6 +1981,14 @@ static void description_render(struct workshop_browser_item const *item, struct 
 	track.height = lines * DESCRIPTION_LINE - 2;
 	if (guide_layout_scroll_thumb(track, count, lines, workshop_view.description_scroll, 8.0f, &thumb))
 	{
+#ifdef HALO_HALO2
+		struct guide_scroll_bar *bar = &workshop_view.description_bar;
+
+		bar->track = track;
+		bar->thumb = thumb;
+		bar->count = count;
+		bar->shown = lines;
+#endif
 		ui_overlay_rect(track.x, track.y, track.width, track.height, 1.5f, 0xFFFFFF1F);
 		ui_overlay_rect(thumb.x, thumb.y, thumb.width, thumb.height, 1.5f,
 			workshop_view.description_on && workshop_view.page ? COLOR_VALUE : 0xFFFFFF80);
@@ -2213,6 +2265,14 @@ static void list_render(float left, float top, float bottom,
 		if (guide_layout_scroll_thumb(track, workshop_view.row_count, workshop_view.shown_rows, workshop_view.first,
 			10.0f, &thumb))
 		{
+#ifdef HALO_HALO2
+			struct guide_scroll_bar *bar = &workshop_view.list_bar;
+
+			bar->track = track;
+			bar->thumb = thumb;
+			bar->count = workshop_view.row_count;
+			bar->shown = workshop_view.shown_rows;
+#endif
 			ui_overlay_rect(track.x, track.y, track.width, track.height, 1.5f, 0xFFFFFF1A);
 			ui_overlay_rect(thumb.x, thumb.y, thumb.width, thumb.height, 1.5f, 0xFFFFFF80);
 		}
@@ -2348,6 +2408,10 @@ void guide_workshop_render(float left, float top, float right, float bottom,
 
 	rows_sync();
 	workshop_view.description_x0 = workshop_view.description_x1 = 0;
+#ifdef HALO_HALO2
+	workshop_view.list_bar.thumb.height = 0;
+	workshop_view.description_bar.thumb.height = 0;
+#endif
 	list_render(left, top, bottom, target);
 	/* the chosen item's page (the last one chosen while the focus is above
 	the items) */

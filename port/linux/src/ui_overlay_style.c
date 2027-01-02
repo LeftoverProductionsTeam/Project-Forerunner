@@ -5,7 +5,7 @@ The Guide's look as pieces any screen of the overlay can draw (ui_overlay.h,
 "the Guide's look"): the Xbox menus' plasma under translucent panels and
 rows, a glow on the selected row and on the edges, the section tabs with
 their bumpers, the prompt bar and the player's card. The Guide
-(port/linux/game/guide.c) draws with them, and the setup launcher
+(port/common/ui/game/guide.c) draws with them, and the setup launcher
 (launcher.c) is to. Built only on ui_overlay.h's own drawing, so it is the
 same over every back end (ui_overlay.c's OpenGL and bgfx, the Switch's
 deko3d).
@@ -13,7 +13,7 @@ deko3d).
 
 #ifdef HALO_GAME_BROWSER
 
-#include "ui_overlay.h"
+#include "../../../linux/src/ui_overlay.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -604,12 +604,27 @@ void ui_style_panel(float x, float y, float width, float height, float share)
 	ui_overlay_outline(x, y, width, height, 12, 1.0f, fade(PALETTE(PANEL_EDGE), share));
 }
 
+/* ui_style_selection_rest's */
+static int selection_rest;
+
+void ui_style_selection_rest(int rest)
+{
+	selection_rest = rest != 0;
+}
+
 void ui_style_row(float x, float y, float width, float height, int selected)
 {
-	if (selected)
+	if (selected && selection_rest)
+		ui_style_glass(x, y, width, height, 7, PALETTE(ROW), PALETTE(SELECTED_EDGE));
+	else if (selected)
 		ui_style_surface(x, y, width, height, 7, PALETTE(ROW_ON), PALETTE(SELECTED_EDGE), 1);
 	else
 		ui_style_glass(x, y, width, height, 7, PALETTE(ROW), PALETTE(ROW_EDGE));
+}
+
+void ui_style_row_chosen(float x, float y, float width, float height)
+{
+	ui_style_glass(x, y, width, height, 7, PALETTE(ROW), PALETTE(SELECTED_EDGE));
 }
 
 /* a setting's value in room (UI_FONT_MENU at size): as it is, or cut with
@@ -647,23 +662,77 @@ static void value_fit(const char *value, float size, float room, char *out, int 
 	snprintf(out, (size_t)out_size, "...");
 }
 
-/* the next ui_style_setting's value without its arrows (ui_style_setting_plain) */
-static int setting_plain;
+/* the next ui_style_setting's value without its arrows (ui_style_setting_plain),
+and with a chevron (ui_style_setting_opens) */
+static int setting_plain, setting_opens;
 
 void ui_style_setting_plain(void)
 {
 	setting_plain = 1;
 }
 
+void ui_style_setting_opens(void)
+{
+	setting_opens = 1;
+}
+
+/* the last ui_style_setting's arrows (ui_style_setting_arrows) */
+static float setting_arrow_left, setting_arrow_middle;
+
+void ui_style_setting_arrows(float *left, float *middle)
+{
+	*left = setting_arrow_left;
+	*middle = setting_arrow_middle;
+}
+
+int ui_style_setting_arrow_step(float left, float middle, float x)
+{
+	if (left <= 0.0f || x < left)
+		return 0;
+	return x < middle ? -1 : 1;
+}
+
+void ui_style_info(float x, float y, float width, float height, const char *label, const char *value, int rule)
+{
+	float size = ui_style_text_size(UI_TEXT_NAME), scale = 1.0f, label_end, room, value_width;
+	float right = x + width - size * 1.2f;
+	char shown[160];
+
+	label_end = x + size * 1.1f + ui_style_text(UI_TEXT_LABEL, x + size * 1.1f, y + (height -
+		ui_style_text_size(UI_TEXT_LABEL)) * 0.5f, UI_ALIGN_LEFT, label);
+	if (rule)
+		ui_overlay_rect(x + size * 0.6f, y + height - 1, width - size * 1.2f, 1, 0, fade(PALETTE(RULE), 0.5f));
+	if (!value || !value[0])
+		return;
+	/* (a long value, a nightly's version: smaller, then cut) */
+	room = right - (label_end + size * 1.5f);
+	value_width = ui_overlay_text_width(UI_FONT_MENU, size, value);
+	if (value_width > room && room > 0)
+		scale = room / value_width < 0.75f ? 0.75f : room / value_width;
+	value_fit(value, size * scale, room, shown, sizeof(shown));
+	ui_style_text_scaled(UI_TEXT_NAME, scale, right, y + (height - size * scale) * 0.5f, UI_ALIGN_RIGHT, shown);
+}
+
+float ui_style_row_chevron(float x, float y, float width, float height, float size)
+{
+	float right = x + width - size * 0.6f;
+
+	ui_overlay_text(UI_FONT_MENU, size, right, y + (height - size) * 0.5f, UI_ALIGN_RIGHT, PALETTE(TAB),
+		"\xE2\x80\xBA");
+	return size * 0.6f + ui_overlay_text_width(UI_FONT_MENU, size, "\xE2\x80\xBA") + size * 0.5f;
+}
+
 void ui_style_setting(float x, float y, float width, float height, float scale, const char *label, const char *badge,
 	const char *value, int selected)
 {
-	int plain = setting_plain;
+	int plain = setting_plain, opens = setting_opens;
 	float size = ui_style_text_size(UI_TEXT_NAME) * scale;
 	float text_y = y + (height - size) * 0.5f, right = x + width - size * 1.2f, label_end;
 	float value_width;
 	char shown[160];
 
+	setting_arrow_left = 0.0f;
+	setting_arrow_middle = 0.0f;
 	ui_style_row(x, y, width, height, selected);
 	label_end = x + size * 1.1f + ui_style_text_scaled(UI_TEXT_NAME, scale, x + size * 1.1f, text_y, UI_ALIGN_LEFT,
 		label);
@@ -680,6 +749,18 @@ void ui_style_setting(float x, float y, float width, float height, float scale, 
 		label_end = badge_x + badge_width;
 	}
 	setting_plain = 0;
+	setting_opens = 0;
+	/* (a row that opens a list or a screen: the chevron at the arrow's
+	place, its value before it) */
+	if (opens)
+	{
+		ui_overlay_text(UI_FONT_MENU, size, right, text_y, UI_ALIGN_RIGHT, PALETTE(TAB), "\xE2\x80\xBA");
+		if (!value)
+			return;
+		value_fit(value, size, right - size * 1.2f - (label_end + size * 1.5f), shown, sizeof(shown));
+		ui_style_text_scaled(UI_TEXT_NAME, scale, right - size * 1.2f, text_y, UI_ALIGN_RIGHT, shown);
+		return;
+	}
 	/* (an action row, ABOUT's or SEND MY LOGS': no value, no arrows) */
 	if (!value)
 		return;
@@ -700,6 +781,11 @@ void ui_style_setting(float x, float y, float width, float height, float scale, 
 	ui_style_text_scaled(UI_TEXT_NAME, scale, right - size * 1.2f, text_y, UI_ALIGN_RIGHT, value);
 	ui_overlay_text(UI_FONT_MENU, size, right - size * 1.8f - value_width, text_y, UI_ALIGN_RIGHT, PALETTE(TAB),
 		"\xE2\x80\xB9");
+	/* (a click from just left of the left arrow on steps the value: back
+	left of its middle, on past it) */
+	setting_arrow_left = right - size * 2.8f - value_width -
+		ui_overlay_text_width(UI_FONT_MENU, size, "\xE2\x80\xB9");
+	setting_arrow_middle = right - size * 1.2f - value_width * 0.5f;
 }
 
 /* a bumper's glyph: the device's, or (the keyboard) the screen's own key */
@@ -710,12 +796,23 @@ static float bumper(int button, const char *key, float size, float x, float y, i
 	return measure_only ? ui_overlay_button_width(button, size) : ui_overlay_button(button, size, x, y, 0xFFFFFFFF);
 }
 
+/* the next ui_style_tabs' end buttons (ui_style_tabs_buttons); the bumpers
+when unset */
+static int tabs_left_button = UI_BUTTON_LEFT_SHOULDER, tabs_right_button = UI_BUTTON_RIGHT_SHOULDER;
+
+void ui_style_tabs_buttons(int left_button, int right_button)
+{
+	tabs_left_button = left_button;
+	tabs_right_button = right_button;
+}
+
 void ui_style_tabs(float left, float right, float y, float height, const char *const *names, int count,
 	int selected, const char *left_key, const char *right_key, float *starts, float *ends)
 {
 	float size = height * 0.45f, pad = height * 0.4f, gap = 3.0f, total = 0.0f, x;
 	float glyph = height * 0.64f;
 	int index;
+	int left_button = tabs_left_button, right_button = tabs_right_button;
 
 	float text = 0.0f, room;
 
@@ -723,8 +820,8 @@ void ui_style_tabs(float left, float right, float y, float height, const char *c
 		text += ui_overlay_text_width(UI_FONT_MENU, size, names[index]);
 	/* (more tabs than fit between the bumpers: their padding narrowed, then
 	their text made smaller, so none runs under a bumper) */
-	room = right - left - bumper(UI_BUTTON_LEFT_SHOULDER, left_key, glyph, 0, 0, 1) -
-		bumper(UI_BUTTON_RIGHT_SHOULDER, right_key, glyph, 0, 0, 1) - 4 * gap;
+	room = right - left - bumper(left_button, left_key, glyph, 0, 0, 1) -
+		bumper(right_button, right_key, glyph, 0, 0, 1) - 4 * gap;
 	if (count > 0 && text + count * 2 * pad + (count - 1) * gap > room)
 	{
 		pad = (room - text - (count - 1) * gap) / (2.0f * count);
@@ -737,10 +834,12 @@ void ui_style_tabs(float left, float right, float y, float height, const char *c
 				text += ui_overlay_text_width(UI_FONT_MENU, size, names[index]);
 		}
 	}
+	tabs_left_button = UI_BUTTON_LEFT_SHOULDER;
+	tabs_right_button = UI_BUTTON_RIGHT_SHOULDER;
 	total = text + count * 2 * pad + (count - 1) * gap;
-	bumper(UI_BUTTON_LEFT_SHOULDER, left_key, glyph, left, y + (height - glyph) * 0.5f, 0);
-	bumper(UI_BUTTON_RIGHT_SHOULDER, right_key, glyph,
-		right - bumper(UI_BUTTON_RIGHT_SHOULDER, right_key, glyph, 0, 0, 1), y + (height - glyph) * 0.5f, 0);
+	bumper(left_button, left_key, glyph, left, y + (height - glyph) * 0.5f, 0);
+	bumper(right_button, right_key, glyph,
+		right - bumper(right_button, right_key, glyph, 0, 0, 1), y + (height - glyph) * 0.5f, 0);
 	x = (left + right) * 0.5f - total * 0.5f;
 	for (index = 0; index < count; index++)
 	{
@@ -804,6 +903,10 @@ void ui_style_card(float left, float right, float y, const char *name, const cha
 	const char *title)
 {
 	char initial[2];
+	/* (the letter dark on a light color: white on a white player's square
+	was a blank square) */
+	unsigned int light = ((color >> 24) & 0xFF) * 299 + ((color >> 16) & 0xFF) * 587 + ((color >> 8) & 0xFF) * 114;
+	unsigned int letter = light > 160 * 1000 ? 0x10182AFF : 0xFFFFFFFF;
 
 	if (title && title[0])
 		ui_overlay_text_glow(UI_FONT_TITLE, 17.0f, right, y + 6, UI_ALIGN_RIGHT, PALETTE(TITLE), PALETTE(TITLE), title);
@@ -816,7 +919,7 @@ void ui_style_card(float left, float right, float y, const char *name, const cha
 	initial[0] = name[0] >= 'a' && name[0] <= 'z' ? (char)(name[0] - 32) : name[0];
 	initial[1] = 0;
 	if ((unsigned char)initial[0] < 0x80)
-		ui_overlay_text(UI_FONT_MENU, 15.0f, left + 16, y + 6, UI_ALIGN_CENTER, 0xFFFFFFFF, initial);
+		ui_overlay_text(UI_FONT_MENU, 15.0f, left + 16, y + 6, UI_ALIGN_CENTER, letter, initial);
 	ui_overlay_text(UI_FONT_MENU, 15.0f, left + 44, y + 1, UI_ALIGN_LEFT, PALETTE(NAME), name);
 	if (status && status[0])
 		ui_overlay_text(UI_FONT_MENU_SMALL, 10.0f, left + 44, y + 20, UI_ALIGN_LEFT, PALETTE(STATUS), status);

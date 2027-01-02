@@ -208,6 +208,7 @@ struct platform_ui_pointer
 	float click_x, click_y;
 	BOOL moved;
 	int left_clicks, right_clicks;
+	int left_down;
 	int wheel_steps;
 	/* fingers down since the last read, and where the latest went down
 	(the touchscreen only; the debug view of the menus' targets shows it) */

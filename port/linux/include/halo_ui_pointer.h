@@ -20,6 +20,7 @@ struct halo_ui_pointer
 	short click_x, click_y;
 	unsigned char moved;
 	unsigned char left_clicks;
+	unsigned char left_down;
 	unsigned char right_clicks;
 	/* whole wheel notches, away from the user positive */
 	signed char wheel_steps;

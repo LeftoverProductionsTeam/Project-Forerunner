@@ -380,4 +380,15 @@ void ui_style_card(float left, float right, float y, const char *name, const cha
 the window, x and y its lower left corner in GL's window coordinates) */
 void ui_overlay_present(int x, int y, int width, int height, int window_width, int window_height);
 
+void ui_overlay_set_confirm_swap(int swap);
+int ui_overlay_prompt_scheme(void);
+void ui_style_selection_rest(int rest);
+void ui_style_row_chosen(float x, float y, float width, float height);
+void ui_style_setting_opens(void);
+void ui_style_setting_arrows(float *left, float *middle);
+int ui_style_setting_arrow_step(float left, float middle, float x);
+void ui_style_info(float x, float y, float width, float height, const char *label, const char *value, int rule);
+float ui_style_row_chevron(float x, float y, float width, float height, float size);
+void ui_style_tabs_buttons(int left_button, int right_button);
+
 #endif

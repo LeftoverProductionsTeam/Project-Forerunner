@@ -1188,10 +1188,32 @@ static float pill_width(const char *label, float size)
 	return width > size * 1.3f ? width : size * 1.3f;
 }
 
+/* ui_overlay_set_confirm_swap's: the menus' A and B drawn swapped */
+static int confirm_swap;
+
+void ui_overlay_set_confirm_swap(int swap)
+{
+	confirm_swap = swap != 0;
+}
+
+/* the button a prompt's A or B is pressed with (the pad's keys stay) */
+static int confirm_button(int button)
+{
+	if (!confirm_swap || scheme() == PROMPT_SCHEME_KEYBOARD)
+		return button;
+	return button == UI_BUTTON_A ? UI_BUTTON_B : button == UI_BUTTON_B ? UI_BUTTON_A : button;
+}
+
+int ui_overlay_prompt_scheme(void)
+{
+	return scheme();
+}
+
 float ui_overlay_button_width(int button, float size)
 {
 	int device = scheme();
 
+	button = confirm_button(button);
 	if (button < 0 || button >= NUMBER_OF_UI_BUTTONS)
 		return 0.0f;
 	/* (an Xbox-like pad's: its icon) */
@@ -1215,6 +1237,7 @@ float ui_overlay_button(int button, float size, float x, float y, unsigned int c
 	float share = (float)(color & 0xFF) / 255.0f;
 	const char *label;
 
+	button = confirm_button(button);
 	if (button < 0 || button >= NUMBER_OF_UI_BUTTONS)
 		return 0.0f;
 	label = pill_label(device, button);

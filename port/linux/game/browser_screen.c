@@ -2856,6 +2856,14 @@ static void link_profile_button(
 
 /* ---------- public code */
 
+#ifdef HALO_HALO2
+boolean browser_screen_join_screen_shown(void)
+{
+	return browser_screen.active && (browser_screen.connecting || browser_screen.connect_open ||
+		browser_screen.offer != _offer_none);
+}
+#endif
+
 boolean browser_screen_active(
 	void)
 {

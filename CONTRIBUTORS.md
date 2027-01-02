@@ -513,3 +513,9 @@ Milenko supplied the restored bitmap path (476c5d4112f9cecab86fcb56988f717cf7736
 host file checks (52fd9db8fd5a50f3b9f334e763acb9c25cd514e3) and custom map identity checks (09f1943b18ef1bead230f5876c652b040e5d8b22).
 Forerunner retains its CE map sharing and rechecks the generated header before use.
 Milenko supplied blocking load handling (1c8b8d4b736569d9f47afaba30848861b5ae4772). BirchWoodGod supplied Halo 3 cooperative updates (ea417d7d33c90b7ff1a47492b512a9141a3f764d) and object physics (e291376343c37194d2be3bbd76872f8490e75201).
+
+Native Guide adapters use Milenko’s [ChupathingyCE UI and input sources](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/common), GPL-3.0-or-later.
+Settings pages and hit testing (b6af310ff80bae699b4c8a73c65697a35c834653, 8678eabeca41231ea1597ac68f2f827cff73df73),
+Workshop dragging (dfcc1d1d6fbf2e5ce30ed3cab9fc9a92aff21dac), controller labels (96db4901a87f559d49dbf60f542ec3cfdb227646),
+Guide confirm swap (333b8013e3e3e2eaff1244552ca6c71081ee8fe2) and rumble (54a4b677089aed32063957c9b391e372b47f836f).
+Forerunner adapts the compact sign-in panel and retains its own PC menus, identity verification and OpenXR input.

@@ -170,6 +170,9 @@ static void test_hint(void)
 
 int main(void)
 {
+	CHECK(!strcmp(delta_pad_guide_label(2), "PS BUTTON"));
+	CHECK(!strcmp(delta_pad_guide_label(3), "HOME BUTTON"));
+	CHECK(!strcmp(delta_pad_guide_label(-1), "GUIDE BUTTON"));
 	test_hint();
 	test_keys();
 	test_back_hold();

@@ -485,7 +485,15 @@ void guide_layout_page(struct guide_rect pane, int note, int buttons, float line
 
 void guide_layout_modal(struct guide_rect area, int qr, struct guide_modal_layout *out)
 {
-	const float padding = 16, gap = 8, title = 16, line = 12, button = 26;
+	const float gap = 8, title = 16, line = 12, button = 26;
+	float padding = 16;
+#ifdef HALO_HALO2
+	/* Fit the extra sign-in row in Forerunner's compact panel without
+	   shrinking the minimum readable QR square or its buttons. */
+	const float minimum = title + 5 * gap + 3 * line + 8 + 2 * button + 64;
+	if (qr && area.height < minimum + 2 * padding)
+		padding = area.height > minimum ? (area.height - minimum) * 0.5f : 0;
+#endif
 	float side = 0, width, height, y, x;
 
 	memset(out, 0, sizeof(*out));
