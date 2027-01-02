@@ -28,39 +28,39 @@ Prior 830402de12 Win64 db36845f15c214d7ba987e82609b9294b52501f4070cfd79a6d5be3a9
 
 Prior 3d8424e792 Win64 6c49e43b30d596e6caf1263f887c507235f5d466d2f0fd7148d734eb8df337af both names, MegaWorld and forest simulation passed. Ark 245c9bff3c restored (08797a0e). Rendered Cyclotron Slayer, Sierra 117 and Tayari Plaza. Spark edited 1aaeb752 and 9fd35370 played, blue lines and sky seam open. Private 211c03b19d defaults Classic, optional Native/Super. Select Game to Sierra 117 1080p Vulkan 60 cap fresh profiles: cold/warm Ark cache loading 8786/6786 ms, worst entry 3100/937 ms, pipeline work 237/51 ms, 50 warm hits. Prior Super handoff 3840x2160 internal reached checkpoints 55/173/340. Next isolate warm first draws and saved-profile relaunch (same-profile second run had no 010_jungle frame samples). Matched MCC reference, shader parity and full transitions pending. No visual promotion.
 
-Earlier 6384937a48 Â· Win64 8a18e15dd93dd27c9723d8c37014c98cb0e94b913670a7a8e9af9838eb9122ba verified under both names. Rendered MegaWorld and forest simulation passed before promotion. OpenGL comparison below. 2d166785f7 separates load-to-frame delay from the interval spanning load. Matched 720p MSAA2x replay hashes, fresh profiles (driver cache uncontrolled), GL/D3D11/Vulkan. Blood Gulch 360 ticks: 130/54/50 ms after load. Sidewinder 450 ticks: 101/56/122 ms. All six peaks at tick 1. Sidewinder after tick 60 P99 2.06/1.93/3.06 ms, worst 6.21/6.42/15.02 ms. Next isolate first-frame preparation on Sidewinder Vulkan. Entry stalls and live Firefight transport acceptance remain open.
+Earlier 6384937a48 · Win64 8a18e15dd93dd27c9723d8c37014c98cb0e94b913670a7a8e9af9838eb9122ba verified under both names. Rendered MegaWorld and forest simulation passed before promotion. OpenGL comparison below. 2d166785f7 separates load-to-frame delay from the interval spanning load. Matched 720p MSAA2x replay hashes, fresh profiles (driver cache uncontrolled), GL/D3D11/Vulkan. Blood Gulch 360 ticks: 130/54/50 ms after load. Sidewinder 450 ticks: 101/56/122 ms. All six peaks at tick 1. Sidewinder after tick 60 P99 2.06/1.93/3.06 ms, worst 6.21/6.42/15.02 ms. Next isolate first-frame preparation on Sidewinder Vulkan. Entry stalls and live Firefight transport acceptance remain open.
 
-Latest bb9a10dd61 passed assisted B40 â†’ C10 with matching Normal credit on separate local profiles, three paired samples through C10 tick 900 and guest frame 1ef8a71d. Private Win64 c850f178 (15dfab7c3e test changes) passed Black Echo CE bce7a0a3 Heroic save â†’ restart with Normal default â†’ Heroic Continue, both simulation-only and rendered (guest e721587a). Tick 184 restored, six paired samples through 360 with zero max position delta. Solo sentinel unchanged. Earlier GPU pressure resolved. Independent machines and unassisted campaign runs remain separate.
+Latest bb9a10dd61 passed assisted B40 → C10 with matching Normal credit on separate local profiles, three paired samples through C10 tick 900 and guest frame 1ef8a71d. Private Win64 c850f178 (15dfab7c3e test changes) passed Black Echo CE bce7a0a3 Heroic save → restart with Normal default → Heroic Continue, both simulation-only and rendered (guest e721587a). Tick 184 restored, six paired samples through 360 with zero max position delta. Solo sentinel unchanged. Earlier GPU pressure resolved. Independent machines and unassisted campaign runs remain separate.
 
-bb9a10dd61 Â· Latest only, both Win64 names SHA-256 1a9432570f9d97bdfa32c19dec734b36cdb844ab5908daf2ab8174dab5986717. Managed cap 20 decimal GB supersedes older 10 GB holds. Guarded build 77.25 s, incremental correction 5.72 s. Fixed local server rejecting its own completed round. Six local guests also passed scripted dedicated B30 easy â†’ A30 hard on installed bb9a10dd61, all armed through ticks 1200 and 960 respectively, one rendered guest sampled each mission. 105.22 s, staged 7,649,399,660 bytes, VRAM delta 5,823 MiB, minimum commit headroom 5,204 MiB. Independent PCs and natural mission endings remain open. Two local clients passed dedicated B30 easy â†’ A30 hard (28.41 s), stock host checkpoint 184 and restart through tick 360 (54.22 s, solo slot preserved). Peak staging 3,428,822,416 bytes, minimum available RAM 16,365 MiB. Black Echo CE paired checkpoint and restart passed on 4853f4ae before the rotation correction. MegaWorld and original forest passed rendered load and simulation on the final binary. Full missions and independent computers remain outside this evidence.
+bb9a10dd61 · Latest only, both Win64 names SHA-256 1a9432570f9d97bdfa32c19dec734b36cdb844ab5908daf2ab8174dab5986717. Managed cap 20 decimal GB supersedes older 10 GB holds. Guarded build 77.25 s, incremental correction 5.72 s. Fixed local server rejecting its own completed round. Six local guests also passed scripted dedicated B30 easy → A30 hard on installed bb9a10dd61, all armed through ticks 1200 and 960 respectively, one rendered guest sampled each mission. 105.22 s, staged 7,649,399,660 bytes, VRAM delta 5,823 MiB, minimum commit headroom 5,204 MiB. Independent PCs and natural mission endings remain open. Two local clients passed dedicated B30 easy → A30 hard (28.41 s), stock host checkpoint 184 and restart through tick 360 (54.22 s, solo slot preserved). Peak staging 3,428,822,416 bytes, minimum available RAM 16,365 MiB. Black Echo CE paired checkpoint and restart passed on 4853f4ae before the rotation correction. MegaWorld and original forest passed rendered load and simulation on the final binary. Full missions and independent computers remain outside this evidence.
 
-25a8509002 Â· Spark standalone CE lighting. Reproduced scenario replacement before hashing and new sidecar during discovery. Staged checks rejected both before private profile creation and removed temporary files. Admission fixtures only.
+25a8509002 · Spark standalone CE lighting. Reproduced scenario replacement before hashing and new sidecar during discovery. Staged checks rejected both before private profile creation and removed temporary files. Admission fixtures only.
 
 86cf00b8f2 Live baked lightmap group, table or count changes invalidate traced BSP geometry and history once. Native fallback recovery and unchanged frames passed. Win64 provider compiled. Rendered live replacement pending.
 
-56aa84fe83 Same-index sky updates now refresh traced lighting and history once per change. Native direction, radiance, diameter, fallback and baked exposure checks passed. Win64 OpenRemix unit compiled. Rendered acceptance pending. f0a7d5196f Â· Vulkan tracing. Native fixture reproduced stale history on local-light return. The first traced frame after fallback now resets once, retaining history on consecutive frames. Win64 provider compiled. Next grouped live check should toggle the only light in an unbaked indoor scene with a fixed camera and compare the history epoch and image. Managed build storage gate unchanged.
+56aa84fe83 Same-index sky updates now refresh traced lighting and history once per change. Native direction, radiance, diameter, fallback and baked exposure checks passed. Win64 OpenRemix unit compiled. Rendered acceptance pending. f0a7d5196f · Vulkan tracing. Native fixture reproduced stale history on local-light return. The first traced frame after fallback now resets once, retaining history on consecutive frames. Win64 provider compiled. Next grouped live check should toggle the only light in an unbaked indoor scene with a fixed camera and compare the history epoch and image. Managed build storage gate unchanged.
 
 75375bae01 Native reconnect regression reproduced 99 kills inherited from a rejected extra screen. Fixed result kept the prior 4-kill quit until the fresh player scored 3. Pending proof and Win64 dedicated compilation passed. Live rejoin pending. ee1e8c0577 / a389301f0b Matchmaking roster growth and expiry. Reproduced stale invite before correction. Native deadline, extension, loading and in-game transition checks passed. Win64 dedicated unit compiled. Native director reproduced acceptance of a changed minimum, then preserved both rosters and the invite on rejection and admitted a corrected offer. Live service verification pending.
 
-c008c71aae / af7f7b2471 Â· Matchmaking. Guarded Win64 object compilation passed for client and dedicated game_state, coop_enemies and port_config plus dedicated server_matchmaking using dedicated.c flags and the identical client tags generation rule. Peak job commit 59.4 MiB, scratch cleaned. No link or gameplay claim. Native director withheld an undersized split-screen invite, admitted exact fit, retired a shrinking lobby and rejected a minimum above server capacity. Live service acceptance pending. Reproduced a one-player ticket retaining admission while a second player triggered removal. Native pregame retry and active split-screen settlement now release the seat immediately and retain only the owner's four kills and quit. Win64 dedicated unit compiled. Verify live service rejoin and settlement in the next admitted build.
+c008c71aae / af7f7b2471 · Matchmaking. Guarded Win64 object compilation passed for client and dedicated game_state, coop_enemies and port_config plus dedicated server_matchmaking using dedicated.c flags and the identical client tags generation rule. Peak job commit 59.4 MiB, scratch cleaned. No link or gameplay claim. Native director withheld an undersized split-screen invite, admitted exact fit, retired a shrinking lobby and rejected a minimum above server capacity. Live service acceptance pending. Reproduced a one-player ticket retaining admission while a second player triggered removal. Native pregame retry and active split-screen settlement now release the seat immediately and retain only the owner's four kills and quit. Win64 dedicated unit compiled. Verify live service rejoin and settlement in the next admitted build.
 
-0e088b1527 / e739a2d27b / 408f49cd8b Â· Co-op. Win64 --server director compiled. Native lobby preserves configured limits of 6 after deferred MCC admission and 24 on a subsequent stock selection. Live rotation and capacity unverified. Native lobby reproduced a six-player cap resetting to 16 on difficulty change, now preserves six in the outgoing update. Client and dedicated Win64 units compiled. Verify the advertised limit in the paired restart. Private offline Continue applies the selected stock or CE host checkpoint difficulty before admission. Native selection regression and Win64 network_test compile passed. Next paired restart should use a non-Normal save on the same host profile and CE wire map. Local split-screen remains session-only. Installed acceptance pending the same managed build reservation below.
+0e088b1527 / e739a2d27b / 408f49cd8b · Co-op. Win64 --server director compiled. Native lobby preserves configured limits of 6 after deferred MCC admission and 24 on a subsequent stock selection. Live rotation and capacity unverified. Native lobby reproduced a six-player cap resetting to 16 on difficulty change, now preserves six in the outgoing update. Client and dedicated Win64 units compiled. Verify the advertised limit in the paired restart. Private offline Continue applies the selected stock or CE host checkpoint difficulty before admission. Native selection regression and Win64 network_test compile passed. Next paired restart should use a non-Normal save on the same host profile and CE wire map. Local split-screen remains session-only. Installed acceptance pending the same managed build reservation below.
 
-f1f8849090 / 9625a9f1cc / 12753be0ae Â· Campaign passenger recovery. Native local and Windows host writers rejected unreadable replacements after reproducing both failures. Retained CE save reopened. Legacy duplicate seats resolved in final boarding order without altering preview state or shifting queued riders. Invalid superseded seats still rejected. Reboarding duplicated a rider before roster cleanup. Native profile round-trip now retained both distinct passengers in seats 3 and 4. Installed bb9a10dd61 B30 Continue restored tick 601 after host slot reversal. Both peers agreed on each separate Pelican and seat across ten resumed samples, on foot by 1230. Mid-drop tick 1471 survived repeated rewinds, restart and party wipe, with Ghost replacement at 1980 and no persistent actor divergence across 169 resumed samples. Shared-aircraft duplicate-seat migration remains fixture-only. Duplicate-name profile isolation passed rendered restart on installed B30 and private c850f178 Heroic Black Echo. Both resumed tick 184 through 360 with the second profile and solo sentinel unchanged.
+f1f8849090 / 9625a9f1cc / 12753be0ae · Campaign passenger recovery. Native local and Windows host writers rejected unreadable replacements after reproducing both failures. Retained CE save reopened. Legacy duplicate seats resolved in final boarding order without altering preview state or shifting queued riders. Invalid superseded seats still rejected. Reboarding duplicated a rider before roster cleanup. Native profile round-trip now retained both distinct passengers in seats 3 and 4. Installed bb9a10dd61 B30 Continue restored tick 601 after host slot reversal. Both peers agreed on each separate Pelican and seat across ten resumed samples, on foot by 1230. Mid-drop tick 1471 survived repeated rewinds, restart and party wipe, with Ghost replacement at 1980 and no persistent actor divergence across 169 resumed samples. Shared-aircraft duplicate-seat migration remains fixture-only. Duplicate-name profile isolation passed rendered restart on installed B30 and private c850f178 Heroic Black Echo. Both resumed tick 184 through 360 with the second profile and solo sentinel unchanged.
 
-9dcb3152b1 Â· Bigger Battles reuses scheduled campaign ownership. Native fixture eliminated 64 repeat searches after scheduler initialization. Authored control, local checkpoint, waiting and authority passed. Installed campaign performance pending the same build gate.
+9dcb3152b1 · Bigger Battles reuses scheduled campaign ownership. Native fixture eliminated 64 repeat searches after scheduler initialization. Authored control, local checkpoint, waiting and authority passed. Installed campaign performance pending the same build gate.
 
-2659f5a390 / 5d67d70a30 Â· Desktop GL geometry reuse. OpenGL Buffers, Infection Look and Bigger Battles passed native Windows defaults, save, restart and reset checks. Menu layout and section checks passed after correcting the split game table. Win64 renderer and config compiled. Mock GL rotated three pairs for nine frames without replacing storage after setup, with allocation and fence fallback covered. 6384937a48 makes the additional 80 MiB opt-in. RTX 4070 Ti 621.40, GL Blood Gulch Slayer 1280x720 MSAA2x 600 ticks, first 90 excluded. Matched simulation, ring off/on/on/off FPS 725.8/472.8/551.4/787.4. Default bb9a10dd vs candidate, alternating order: FPS 496.1â†’668.0 and 495.6â†’632.4, P95 ms 2.61â†’1.93 and 2.60â†’2.01, P99 3.01â†’2.32 and 2.98â†’2.33. 1% lows 284.1â†’242.4 and 296.0â†’374.9. Worst gameplay 5.28â†’35.96 and 4.62â†’5.48 ms. Candidate entry-inclusive max 377.34 then 105.91 ms. Hitch not resolved. Native default, explicit opt-in across restart and reset passed.
+2659f5a390 / 5d67d70a30 · Desktop GL geometry reuse. OpenGL Buffers, Infection Look and Bigger Battles passed native Windows defaults, save, restart and reset checks. Menu layout and section checks passed after correcting the split game table. Win64 renderer and config compiled. Mock GL rotated three pairs for nine frames without replacing storage after setup, with allocation and fence fallback covered. 6384937a48 makes the additional 80 MiB opt-in. RTX 4070 Ti 621.40, GL Blood Gulch Slayer 1280x720 MSAA2x 600 ticks, first 90 excluded. Matched simulation, ring off/on/on/off FPS 725.8/472.8/551.4/787.4. Default bb9a10dd vs candidate, alternating order: FPS 496.1→668.0 and 495.6→632.4, P95 ms 2.61→1.93 and 2.60→2.01, P99 3.01→2.32 and 2.98→2.33. 1% lows 284.1→242.4 and 296.0→374.9. Worst gameplay 5.28→35.96 and 4.62→5.48 ms. Candidate entry-inclusive max 377.34 then 105.91 ms. Hitch not resolved. Native default, explicit opt-in across restart and reset passed.
 
-125cf10511 and 519ae32803 â€” Firefight. Temporary recording exhaustion aborted boarding before correction. Simulated Pelican and Spirit approach, unloading, departure, retirement and bounded failure passed with occupied and foreign recording controls. Blocked default and mixed Flood orders can use additional starts of the same variant. Native retry, placement and quota checks passed, both Win64 director units compiled. a06e8b739f reproduced stale seat lookup after loading craft loss. Native boarding and failure cleanup controls passed for missing, dead, scripted and idle vehicles. Both Win64 director units compiled. Rendered blocked starts and dual flights require a compiled scenario with ff_pelican and ff_spirit plus both recorded legs per aircraft. Neither binding found in the installed custom caches.
+125cf10511 and 519ae32803 — Firefight. Temporary recording exhaustion aborted boarding before correction. Simulated Pelican and Spirit approach, unloading, departure, retirement and bounded failure passed with occupied and foreign recording controls. Blocked default and mixed Flood orders can use additional starts of the same variant. Native retry, placement and quota checks passed, both Win64 director units compiled. a06e8b739f reproduced stale seat lookup after loading craft loss. Native boarding and failure cleanup controls passed for missing, dead, scripted and idle vehicles. Both Win64 director units compiled. Rendered blocked starts and dual flights require a compiled scenario with ff_pelican and ff_spirit plus both recorded legs per aircraft. Neither binding found in the installed custom caches.
 
-f5fb0c4ef0 â€” Windows interrupted promotion now retains recovery data after same-byte owner swaps during notice publication. Three cases failed before correction. All 20 isolated interruption cases passed, peak commit 73.1 MiB. c0e00275b1 â€” native ground orders rejected stale pass-by and retry renewal, Win64 client/server compiled. Spark Marine route and installed promotion pending.
+f5fb0c4ef0 — Windows interrupted promotion now retains recovery data after same-byte owner swaps during notice publication. Three cases failed before correction. All 20 isolated interruption cases passed, peak commit 73.1 MiB. c0e00275b1 — native ground orders rejected stale pass-by and retry renewal, Win64 client/server compiled. Spark Marine route and installed promotion pending.
 
-043472e22d and a36cf03441 â€” native dedicated admission reproduced and fixed a stale waiting invite after service settlement and a repeated offer. Unrelated acknowledgments preserved the lobby. Windows host save and offline restore passed with invalid replacement metadata rejected. Affected Win64 units compiled. Live matchmaking and paired campaign restart pending.
+043472e22d and a36cf03441 — native dedicated admission reproduced and fixed a stale waiting invite after service settlement and a repeated offer. Unrelated acknowledgments preserved the lobby. Windows host save and offline restore passed with invalid replacement metadata rejected. Affected Win64 units compiled. Live matchmaking and paired campaign restart pending.
 
-1d76f0036a â€” bgfx shader preparation. A second sweep of 64 alternating programs takes at most 128 key comparisons (previous linear algorithm requires 2,144). Native declaration, collision and table bounds fixtures passed and Win64 d3d8_gl compiled. Entry frame timing remains open until guarded native build admission.
+1d76f0036a — bgfx shader preparation. A second sweep of 64 alternating programs takes at most 128 key comparisons (previous linear algorithm requires 2,144). Native declaration, collision and table bounds fixtures passed and Win64 d3d8_gl compiled. Entry frame timing remains open until guarded native build admission.
 
-Multiplayer 9e02afea43 â€” same-region body replacement between samples inherited aim history before correction. Full unit identity now gates independent combat history. Native replacement, unaffected peer, delivery and checkpoint tests passed. Both Win64 damage objects compiled. Verify respawn during live regional combat with d9ccb9b27a.
+Multiplayer 9e02afea43 — same-region body replacement between samples inherited aim history before correction. Full unit identity now gates independent combat history. Native replacement, unaffected peer, delivery and checkpoint tests passed. Both Win64 damage objects compiled. Verify respawn during live regional combat with d9ccb9b27a.
 
 Multiplayer 1dcc75ea17 and 23074738eb. Native terrain fixture also passed an off-center projectile hit across a rotated boundary at 75% of the flight segment, with no edge-only transfer. Guided shots ignore targets outside their recorded region even when the host views the source BSP. Native tests passed separation, view changes, reacquisition across a seam and classic fallback. Client and dedicated Win64 units compiled. Live combat pending.
 
@@ -113,7 +113,7 @@ Native survival-refund-disconnect and survival-issued-disconnect passed with wri
 
 ## Survival refund and reissue
 
-ded6ab13e5 / 4564bf68ec Â· Windows process death and denied replacement preserved the full reservation. A synthetic account recovered all 32 weapon records in order and both grenade limits once across two reopens. Shared gear validation now rejects unrefundable preparations. Native bank reopened at exact capacity after rejecting both weapon and grenade overflow. Client and dedicated Win64 gear objects compiled. Authenticated restart remains open.
+ded6ab13e5 / 4564bf68ec · Windows process death and denied replacement preserved the full reservation. A synthetic account recovered all 32 weapon records in order and both grenade limits once across two reopens. Shared gear validation now rejects unrefundable preparations. Native bank reopened at exact capacity after rejecting both weapon and grenade overflow. Client and dedicated Win64 gear objects compiled. Authenticated restart remains open.
 
 Native harness cases survival-refund-win and survival-refund-loss passed against the Firefight lobby decision and Extraction gear code. Both held the lobby through a failed refund retry, returned once after storage recovered, restored the original weapon ID and issued seven loaded rounds next match. Guarded batch 3.36 s, peak commit 131.3 MiB. Fixture storage and units only. Installed gameplay and authenticated restart remain open.
 
@@ -161,7 +161,7 @@ Departed and recycled player records no longer delay a shared switch. A connecte
 
 ## Patrol command sequence
 
-1ac2de1bca Â· Reproduced steering completion inside the authored ground radius before path arrival refreshed. Native arrival now accepts that stop and rejects distant intermediate steps. Client and dedicated Win64 units compiled. For Sparkâ€™s stationary Marine, correlate ai order and ai control by tick and unit to distinguish missing orders, rejected paths and zero throttle. Live cause remains unverified.
+1ac2de1bca · Reproduced steering completion inside the authored ground radius before path arrival refreshed. Native arrival now accepts that stop and rejects distant intermediate steps. Client and dedicated Win64 units compiled. For Spark’s stationary Marine, correlate ai order and ai control by tick and unit to distinguish missing orders, rejected paths and zero throttle. Live cause remains unverified.
 
 Win64 action_obey compiled with the initial byte sentinel explicit. Native ground-command-sequence exercised the production dispatcher and selected command branches for radius 0.30, stop, pause 0.25 and stop. A rejected second request stayed active until simulated navigation recovered and the actor reached point two. Removing recovery in the generated test copy failed the sequence as expected. Grounded aircraft halt passed. Position and navigation were supplied by the fixture. After 159a4a318d, completed paths outside the authored radius no longer renew retries indefinitely. Win64 object compiled, three native ground-command cases passed and restoring the old condition failed recovery. Live Blood Gulch remains open.
 
@@ -426,7 +426,7 @@ termination and installation remain pending. No installed files changed.
 ## Native campaign reader follow-up
 
 Win64 Workshop driver with the Spark ordered fixture in the existing QA
-folder preserved second â†’ first. Six failures named chapter two and
+folder preserved second → first. Six failures named chapter two and
 returned zero chapters for missing, repeated or parent-relative metadata,
 a parent-relative ScenarioFile, unsupported kind and duplicate map.
 The latter reported the original chapter and normalized map name.
@@ -501,7 +501,7 @@ Win64 network objects compiled. Fourteen native inventory cases passed including
 
 ## Windows Spark map pair diagnostics
 
-Win64 map list, server mode and platform helpers compiled. A focused Windows executable opened Creator Test é›ª.map from a wide command line, distinguished missing and malformed receipts, reached the stubbed catalog boundary with 32,767 bytes and rejected 32,768. Real JSON parser, no gameplay or installed catalog claim.
+Win64 map list, server mode and platform helpers compiled. A focused Windows executable opened Creator Test 雪.map from a wide command line, distinguished missing and malformed receipts, reached the stubbed catalog boundary with 32,767 bytes and rejected 32,768. Real JSON parser, no gameplay or installed catalog claim.
 
 ## Win64 cache file sizing
 
@@ -716,7 +716,7 @@ transfers and promotion remain open.
 
 [Host and guest stamp exchange](TEST_EVIDENCE.md#ark-preview-stamp-exchange) passed in-process. Two-machine transport remains open.
 
-[Win64 object checks](TEST_EVIDENCE.md#ark-windows-object-checks-through-0080) cover 0071â€“0075, the spatial include parent and Jolt props. [Fresh connection reset](TEST_EVIDENCE.md#ark-preview-fresh-connections) passed timer tests and both updated 0080 translation units compiled for Win64. Matching packets during pending rejection no longer change physics in the three receiver tests. Live mixed-version join and promotion remain open.
+[Win64 object checks](TEST_EVIDENCE.md#ark-windows-object-checks-through-0080) cover 0071–0075, the spatial include parent and Jolt props. [Fresh connection reset](TEST_EVIDENCE.md#ark-preview-fresh-connections) passed timer tests and both updated 0080 translation units compiled for Win64. Matching packets during pending rejection no longer change physics in the three receiver tests. Live mixed-version join and promotion remain open.
 
 ## CE peer revision matching
 
@@ -915,7 +915,7 @@ passed privately. [Two-player rules handoff](TEST_EVIDENCE.md#ce-host-rotation-g
 passed on local System Link. [Active cache and guest title](TEST_EVIDENCE.md#ce-team-rotation-readback)
 confirmed in both games. Provider promotion remains open.
 
-## Streaming Mode â€” Ark OpenGL exposure
+## Streaming Mode — Ark OpenGL exposure
 
 [Patch 0075 applied to the pinned files](TEST_EVIDENCE.md#ark-gl-meter-queue).
 One new compiled case exercised the queue with simulated GL responses.
@@ -925,7 +925,7 @@ compare Guardian and an ODST night scene against the prior build on
 the same route. Check brightness changes, map reload, resize and
 frame waits. Keep Preview 68 pinned until the component is qualified.
 
-## Streaming Mode â€” CE download policy and material residency
+## Streaming Mode — CE download policy and material residency
 
 [Eight checks passed on eb5ed8a6f34](TEST_EVIDENCE.md#ce-download-and-tracing-batch).
 Four new focused cases cover the desktop preference matrix,
@@ -940,13 +940,13 @@ Use only the test profile. For Fissurefall include both material flags,
 the neutral control and a region change without resizing the target.
 Private BSP 0 rendering passed. Region change and installation remain pending.
 
-## Streaming Mode â€” traced CE highlight color
+## Streaming Mode — traced CE highlight color
 
 [Native color, binding and shader checks](TEST_EVIDENCE.md#ce-traced-specular-colors)
 passed for patch 0014. Three new focused cases. Linked discovery passed
 on eec8513e. Matched floor colors passed. Installation remains open.
 
-## Streaming Mode â€” private CE rotations
+## Streaming Mode — private CE rotations
 
 [Host and parser checks](TEST_EVIDENCE.md#ce-private-rotation-handoff)
 passed for full-length lists, individual entry limits, score overrides
@@ -955,7 +955,7 @@ on 9c0d02ac. Local host-only rotation accepted. Both peers confirmed
 the actual cache, engine, title, score and vehicle rule on 81eb734f.
 No installation or online claim.
 
-## Streaming Mode â€” traced CE texture selection
+## Streaming Mode — traced CE texture selection
 
 [Native selection and upload checks](TEST_EVIDENCE.md#ce-traced-texture-budget)
 passed. Count one new focused case. Include an authored CE mip chain
@@ -963,7 +963,7 @@ in the pending traced material comparison. Check that detail and
 metal masks remain visible under pressure, with unmodified lightmaps.
 After streaming, bcc89a4390 fixed the reproduced 0014/0015 shader conflict. CPU filter and mask exclusions passed. Seven combined Vulkan stages compiled, optimized and passed SPIR-V validation, peak commit 2582.9 MiB, scratch cleared. Private 0015 linked in 306.4 s, peak commit 4534 MiB. Provider b17d7d4ce8ff5c79a656ad5961b54b1aab3a3b00a1f0085b25601ae5c13ac3cc, client b68808b4/e5ddfe3f. Fissurefall CE fixed overhead/grazing, RGB 34583c05 and white dd1051ee, 640x480 Vulkan capped 30. Ray e5ua1lto/pr2v_mv9 and Path 8kv4ck_k/1kqf24z2 reached tick 1680 with 1 RGB mask, 14 tints, zero/one indirect bounce and identical decoded hashes for four pages. P99 33.341-33.350 ms, worst 60.987 ms. Frame 0 black at startup in ray captures. Matched 0014 Ray baseline tsr7pux6 passed against e5ua1lto with identical page hashes, camera ticks and bindings. P99 33.342 vs 33.344 ms, worst 35.577 vs 58.394 ms. Mean absolute RGB difference across central 80% of each dimension 3.86/255 overhead and 0.41/255 grazing. No speed or shimmer improvement inferred. Ray sweeps 6f87z5s5 (0014) and qnbaz7xy (0015) matched at ticks 810/870/930, camera X -4.0/-4.6/-5.2, same four pages through capture and both reached tick 1680. Two-second sampling verifies traversal only. Frame-to-frame shimmer, mip pressure and release client remain open. Private provider excluded from promotion.
 
-## Streaming Mode â€” CE and Ark source checks
+## Streaming Mode — CE and Ark source checks
 
 [24 focused checks passed](TEST_EVIDENCE.md#ce-match-state-and-ark-handoff).
 Six new behavioral cases cover server turnover, offset impacts, settings
@@ -971,11 +971,11 @@ selection, the stale-reset negative control, invite dispatch and partial
 audio sharing. The two upstream source assertions, expanded launcher
 case and disposable probes do not add to this count. No new installed
 or live-play acceptance. Preserve the Ark 70 comparison before testing
-0071â€“0074 together on the existing private fixture. Include device
+0071–0074 together on the existing private fixture. Include device
 selection, refusal recovery, resource reads and the shared settings
 handoff. Include back-to-back CE matches in the dedicated session.
 
-## Streaming hold â€” private 0eebd4dcab5
+## Streaming hold — private 0eebd4dcab5
 
 [The Win64 client linked and Spark discovery ran](TEST_EVIDENCE.md#private-win64-0eebd4dcab5).
 Dedicated syntax and an in-process machine-slot reuse check passed.
@@ -1010,7 +1010,7 @@ After Streaming Mode ends, resume the pending checks under the shared guard.
   with `--require-rgb-masks` on the two traced modes only.
   Keep installed files unchanged until their acceptance gates pass.
 
-## CE late-join count â€” software checks
+## CE late-join count — software checks
 
 [Two independent packet readers and the compiled host decision](TEST_EVIDENCE.md#ce-late-join-count--independent-codecs)
 passed. Count only the new local-player wait case. The existing
@@ -1018,23 +1018,23 @@ session suite and external-codec experiment add no cases. The client
 link passed separately. Live split joining, dedicated linkage and
 release installation remain open.
 
-## Private 1d46218999a â€” Ark session transfer
+## Private 1d46218999a — Ark session transfer
 
 The [compiled launcher case and native catalog](TEST_EVIDENCE.md#ce-client-and-ark-preferences--private-1d46218999a)
-passed. One additional focused case. **Select Game â†’ Use Forerunner
+passed. One additional focused case. **Select Game → Use Forerunner
 Settings in Ark** now includes motion interpolation, high-resolution
 text and HUD, compatible Headphone 3D modes, reverb and Doppler.
 Off by default. Child presentation and installation remain open.
 
-## CE Delta private features â€” native session check
+## CE Delta private features — native session check
 
 The [wire and session checks](TEST_EVIDENCE.md#ce-delta-private-feature-negotiation)
 now distinguish Forerunner guest editing and regional offers from
-ChupathingyCE's public bits 27â€“31. Legacy peers retain shared lower
+ChupathingyCE's public bits 27–31. Legacy peers retain shared lower
 features. Advanced Forge and regional sessions need matching updated
 builds. Live peer and installation qualification remain open.
 
-## CE environment reflections â€” 46ac9db0903
+## CE environment reflections — 46ac9db0903
 
 The private Win64 client passed linked Spark authoring discovery with
 the RGB mask binding compiled. Patch 0013 (1b8fcfd6bf8) corrects the
@@ -1044,7 +1044,7 @@ The CPU guard test and affected Vulkan shader variants passed.
 The optimized provider, rendered comparisons and installation remain
 open. Latest retains the previous provider and Ark Preview 68.
 
-## Win64 dc13b5ebac2 â€” private Ark Preview 70
+## Win64 dc13b5ebac2 — private Ark Preview 70
 
 Scripted Halo 2 Jolt props and Halo 2/3 model shader preparation
 compiled. Two new focused checks bring the scoped count to 917.
@@ -1055,7 +1055,7 @@ rendering and performance, and package promotion remain open.
 [Evidence and resumption checks](TEST_EVIDENCE.md#elongation-conveyor).
 Latest remains on Preview 68.
 
-## Windows 780a339e7ca â€” Preview 68 installed
+## Windows 780a339e7ca — Preview 68 installed
 
 The first Halo 3 HUD frame on MCC Guardian improved from 1149.7 to
 205.9 ms and Sandbox from 1086.2 to 176.9 ms. A separate Sandbox
@@ -1067,7 +1067,7 @@ CE packages, credits and Spark discovery passed. The existing 915
 count includes the new compiled reader check once.
 [Evidence and limits](TEST_EVIDENCE.md#extended-sandbox-comparison).
 
-## Windows 6f0f54a1b71 â€” Preview 66 installed
+## Windows 6f0f54a1b71 — Preview 66 installed
 
 Halo 3 MCC dedicated Guardian and Sandbox matched every network tag
 with a Vulkan guest through local tick 600. The Sandbox comparison
@@ -1078,35 +1078,35 @@ and rendered CE simulation checks passed. [Evidence](TEST_EVIDENCE.md).
 The existing model request case now has paired gameplay evidence.
 No additional focused checks counted.
 
-## CE installed d1909f1910d â€” co-op facing and empty dedicated matches
+## CE installed d1909f1910d — co-op facing and empty dedicated matches
 
 The controlling guest now receives host-scripted turns. Both peers
-agreed on opposing headings and completed the assisted C40 â†’ D20
+agreed on opposing headings and completed the assisted C40 → D20
 handoff. A private Blood Gulch server stayed in play with one client,
 returned to lobby after the last left and started a second match.
 [Windows evidence and boundaries](TEST_EVIDENCE.md).
 
-## CE installed 6b5b71f58a7 â€” Keyes to The Maw
+## CE installed 6b5b71f58a7 — Keyes to The Maw
 
 Two local peers matched both Banshee drivers, credited D20 alone
 on both profiles and recorded movement of both players after D40's
 opening vote. Assisted final hangar and first boarding. [Evidence](TEST_EVIDENCE.md).
 
-## CE installed 6b5b71f58a7 â€” Two Betrayals to Keyes
+## CE installed 6b5b71f58a7 — Two Betrayals to Keyes
 
 The host walked into the final generator after assisted staging.
 Stock ending, two votes, both profiles credited for C40 alone.
 Both players armed and on foot in Keyes after the opening cinematic.
 [Local Windows evidence](TEST_EVIDENCE.md).
 
-## CE installed 6b5b71f58a7 â€” The Library to Two Betrayals
+## CE installed 6b5b71f58a7 — The Library to Two Betrayals
 
 Stock Index ending after assisted setup on Windows. Both profiles
 recorded only C20 on Normal. Three paired armed on-foot samples after
 the C40 intro vote. The destination vote used the existing input files
 during the run. [Scope and evidence](TEST_EVIDENCE.md).
 
-## Halo 2 Preview 65 â€” Lockout, installed 6b5b71f58a7
+## Halo 2 Preview 65 — Lockout, installed 6b5b71f58a7
 
 Latest passed both executable identity checks, the Spark contract check,
 the component and credits checks and both rendered startup gates.
@@ -1115,7 +1115,7 @@ Two rendered local peers matched the Spark-authored weapon swap and
 the guest taking the sword. The same map failed with Preview 64.
 This closes the confirmed single-weapon pickup defect. [Evidence](TEST_EVIDENCE.md).
 
-## Windows tracing and Ark Preview 64 â€” installed 8198b197e7c
+## Windows tracing and Ark Preview 64 — installed 8198b197e7c
 
 Both executable names, component identities, installed discovery,
 authored map pairs and rendered startup/simulation checks passed.
@@ -1129,20 +1129,20 @@ Page skips confirmed. One ammo difference and short position and
 aim mismatches. The 3709 ms entry frame remains unresolved.
 [Measurements and limits](TEST_EVIDENCE.md).
 
-## CE installed aaedfc25dc â€” B30 evacuation to B40
+## CE installed aaedfc25dc — B30 evacuation to B40
 
 Stock script after assisted objective and boarding setup. Both peers
 confirmed distinct seats on the same ship, both votes, B40 play and
 Normal credit for B30 alone. Local session. [Evidence](TEST_EVIDENCE.md).
 
-## CE installed aaedfc25dc â€” A50 hangar through B30 landing
+## CE installed aaedfc25dc — A50 hangar through B30 landing
 
 Assisted setup. The stock ending credited only A50 on both Normal
 profiles. Both clients observed each player on a different Pelican
 through 34 paired samples. Four paired on-foot samples after landing.
 Separate saves untouched. Local session only. [Evidence](TEST_EVIDENCE.md).
 
-## Installed Win64 aaedfc25dc â€” Ark Preview 63
+## Installed Win64 aaedfc25dc — Ark Preview 63
 
 Both runtime names, notices, installed Spark discovery and protected
 map pairs verified. Rendered startup and simulation advanced on both
@@ -1161,7 +1161,7 @@ Original Xbox-format Lockout on PC matched all 9623 nonempty strings
 with the fallback path. Guardian entry stalls and Elongation belt
 contact remain open. [Measurements and limits](TEST_EVIDENCE.md).
 
-## Installed Win64 13cedb6698 â€” dedicated Halo 2 and 3 Preview 60
+## Installed Win64 13cedb6698 — dedicated Halo 2 and 3 Preview 60
 
 Guardian and Lockout MCC passed short private dedicated checks with
 two bots and one rendered guest. Matched tag tables and weapon IDs.
@@ -1172,14 +1172,14 @@ Entry stalls, temporary ammo differences, long matches and public
 interoperability remain open. Both executable names, approved map
 startup and Spark discovery passed. [Measurements](TEST_EVIDENCE.md).
 
-## Halo CE campaign finale â€” The Maw to The Pillar of Autumn
+## Halo CE campaign finale — The Maw to The Pillar of Autumn
 
 Installed f5771198dc. Assisted escape triggered the stock ending.
 Only The Maw earned Normal completion on both private profiles. Both
 solo saves survived. Two local players moved after returning to A10.
 No full campaign or remote claim. [Details](TEST_EVIDENCE.md).
 
-## Installed Win64 f5771198dc â€” dedicated Halo 3 MCC Preview
+## Installed Win64 f5771198dc — dedicated Halo 3 MCC Preview
 
 Guardian and Sandbox generated identical host and guest object tables.
 Guardian's persistent clock divergence cleared with bounded catch-up.
@@ -1189,7 +1189,7 @@ executable names, map smoke checks, attribution and Spark discovery
 passed. Cold entry stalls, transient startup differences and independent
 online acceptance remain open. [Evidence](TEST_EVIDENCE.md).
 
-## Halo CE A50 â€” combat and late joining after Continue
+## Halo CE A50 — combat and late joining after Continue
 
 Two private Win64 runs verified ordinary host and guest weapon input
 after a disk Continue, reversed lobby order and a second section rewind.
@@ -1199,7 +1199,7 @@ Assisted setup on one computer. These checks close this stock hangar
 case, not full campaign progression or online acceptance.
 [Exact scopes, snapshots and costs](TEST_EVIDENCE.md).
 
-## Installed Win64 0e7dc613eb â€” ChupathingyCE channels and Preview 55
+## Installed Win64 0e7dc613eb — ChupathingyCE channels and Preview 55
 
 Nightly 0b53ca8218 remains the default. Stable v0.9.3 compared separately.
 The optional Preview adds selected development changes through #4372.
@@ -1208,9 +1208,9 @@ on 55 passed. The Storm passenger comparison passed on 53. Discovery,
 installed credits, map startup and both executable names passed on the
 release. Remaining gates include other levels, extended campaign play,
 independent hardware, cold stalls and full LT2 rendering parity.
-[Evidence](TEST_EVIDENCE.md) Â· [Credits](CONTRIBUTORS.md).
+[Evidence](TEST_EVIDENCE.md) · [Credits](CONTRIBUTORS.md).
 
-## Installed Win64 249aa8b346 â€” Halo CE co-op passenger recovery
+## Installed Win64 249aa8b346 — Halo CE co-op passenger recovery
 
 The Silent Cartographer passed Continue after a fresh start in reversed
 lobby order on two local Windows processes. Both players returned to
@@ -1219,7 +1219,7 @@ checkpoint. The release relink passed both map checks, both executable
 names and Ark verification. Full campaign, other vehicles and separate
 PCs remain open. [Results and limits](TEST_EVIDENCE.md).
 
-## Installed Win64 adb308fb7c â€” Halo CE Continue with a changed lobby order
+## Installed Win64 adb308fb7c — Halo CE Continue with a changed lobby order
 
 Stock A50, local two-process Windows. A host who returned in the
 guest's former slot and the guest both recovered in the hangar.
@@ -1229,9 +1229,9 @@ encounter orders. Full mission, independent hardware, live combat
 damage and restores while aboard vehicles remain separate checks.
 [Exact scope and results](TEST_EVIDENCE.md).
 
-## Installed Win64 d6cf0250dc â€” Halo 3 campaign, Ark Preview 49
+## Installed Win64 d6cf0250dc — Halo 3 campaign, Ark Preview 49
 
-Select Game â†’ Halo 2 + 3 Build â†’ Preview, then Halo 3 on both
+Select Game → Halo 2 + 3 Build → Preview, then Halo 3 on both
 machines. Nightly remains the default. In The Storm on one PC,
 two local processes recovered both passengers and their ammunition
 after a host checkpoint restore. There was a one-sample positional
@@ -1239,37 +1239,37 @@ difference. The bitmap wait fell from 10 s to about 1.6 s.
 First draw, initial clock skew, full missions and independent PCs
 remain open. [Scope and measurements](TEST_EVIDENCE.md).
 
-## Installed Win64 38212e0768 â€” Ark Preview 45 and Halo CE recovery
+## Installed Win64 38212e0768 — Ark Preview 45 and Halo CE recovery
 
 A50 passed a third local client joining after host Continue and
 a second section rewind. Three clients agreed on surviving units,
 cleared Grunts and the scenario sniper allowance. AI decisions were
 frozen. Live combat recovery and independent PCs remain open.
 
-Select Game â†’ Halo 2 + 3 Build â†’ Preview. Use the same selection on
+Select Game → Halo 2 + 3 Build → Preview. Use the same selection on
 both PCs. Nightly remains the default. Cairo Station and Delta Halo
-rendered and wrote checkpoints. Delta Haloâ€™s 2Ã— rocket scope was
+rendered and wrote checkpoints. Delta Halo’s 2× rocket scope was
 circular at 16:9. The Storm reached tick 31 about six seconds sooner
 on each process in one local comparison. Both players were seated and
 equipped consistently from tick 60 through 990. The initial mismatch,
 long entry frames, full campaign and live online acceptance remain open.
 [Measurements, source credits and limits](TEST_EVIDENCE.md).
 
-## Installed Win64 1680086bbc â€” campaign recovery and Preview 37
+## Installed Win64 1680086bbc — campaign recovery and Preview 37
 
 Halo CE two-player A50 passed the assisted host checkpoint, rewind
 and fresh Continue case below. Campaign starting ammunition and
 subsequent troop scaling survived the restore.
 
-Select Game â†’ Halo 2 + 3 Build â†’ Preview â†’ Halo 3. MCC Arrival
+Select Game → Halo 2 + 3 Build → Preview → Halo 3. MCC Arrival
 followed its shot cameras and advanced to Sierra 117 with checkpoints.
 Scene actors, animation and dialogue remain incomplete. No full
 campaign, independent machines or new Halo 2 gameplay acceptance.
 Nightly remains the default. [Test scopes and hashes](TEST_EVIDENCE.md).
 
-## Installed Win64 da63c6c612 â€” Ark campaign Preview 35
+## Installed Win64 da63c6c612 — Ark campaign Preview 35
 
-Select Game â†’ Halo 2 + 3 Build â†’ Preview, then Halo 3. Use the
+Select Game → Halo 2 + 3 Build → Preview, then Halo 3. Use the
 same build on both PCs. Nightly remains the default. No change to
 Halo CE gameplay. [Results and hashes](TEST_EVIDENCE.md).
 
@@ -1286,10 +1286,10 @@ script gaps and multi-second crossing stalls remain. Page reuse is
 opt-in because it slowed this campaign workload. Prior checkpoints
 below describe their own installed or private builds.
 
-## Installed Win64 eb05ef639c â€” Ark campaign checkpoint, Preview 29
+## Installed Win64 eb05ef639c — Ark campaign checkpoint, Preview 29
 
 Latest has matching forerunner.exe and halo.exe, the unchanged default
-Ark Nightly, and Preview d757d12b. Select Game â†’ Halo 2 + 3 Build â†’
+Ark Nightly, and Preview d757d12b. Select Game → Halo 2 + 3 Build →
 Preview. ODST uses the offline component. Both installed executables
 returned the same catalog. Package and credits verified, and the
 MegaWorld and original Zombie packages passed load and simulation.
@@ -1300,7 +1300,7 @@ players and dispatches all three AI drivers to the scripted volumes.
 After a forced wipe, all four recovered at tick 396 beyond the tunnel.
 Matched two-player builds reduced separation on recovery from 99.7
 to 7.6 units. This closes the opening convoy and local checkpoint
-case only. Player twoâ€™s camera clips the tunnel edge in transit.
+case only. Player two’s camera clips the tunnel edge in transit.
 Unimplemented campaign calls and a cold entry over two seconds remain.
 Full mission, networked convoy and campaign continuity remain open.
 
@@ -1309,7 +1309,7 @@ Alpha Site two-player wipe recovery. Lost Platoon awarded 40 points
 for four assisted kills. Full wave progression and sky fidelity remain
 open. The older installed and private results below are historical.
 
-## Halo 3 co-op falls â€” private Win64 328eacb3
+## Halo 3 co-op falls — private Win64 328eacb3
 
 [Patch 0027](tools/ark-patches/0027-campaign-falls.patch) fixes the
 Sierra 117 ledge freeze on matching local clients. In [two forced falls
@@ -1321,12 +1321,12 @@ Opening snapshots, respawn timing
 and cold loading still have visible or measured differences. No full
 campaign, mixed-version or online sign-off. Installed patch 12 unchanged.
 
-## Halo 3 campaign reserve â€” private Win64 2da97039
+## Halo 3 campaign reserve — private Win64 2da97039
 
 [Patch 0026](tools/ark-patches/0026-campaign-reserve.patch) corrects
 the guest pickup clamp for authored co-op starting ammo. [Sierra 117
 on two local clients](TEST_EVIDENCE.md) matched all 37 stationary live
-inventories, including both playersâ€™ 512-round rifles. After Arrival,
+inventories, including both players’ 512-round rifles. After Arrival,
 all 61 same-weapon pairs were within one round. Earlier ammo failures
 below remain baseline evidence. First snapshot equipment still differed
 in both moving runs. Direct start had persistent position drift in a
@@ -1334,7 +1334,7 @@ fall (7.908 units). Transition host entry reached 20.236 s. Network
 campaign remains open. Installed patch 12 unchanged. No Halo 2 gameplay
 credit for this change, no new full campaign or release acceptance.
 
-## Halo 3 carry and vehicle poses â€” private patch 0025
+## Halo 3 carry and vehicle poses — private patch 0025
 
 [Win64 5701e1fb](TEST_EVIDENCE.md) rendered the carried machine gun on
 Sierra 117, fired two bursts, moved right in third person and returned to
@@ -1342,10 +1342,10 @@ first person with the hammer. Switching only the aim grid reproduced the
 twisted standing pose. Scripted grants, offline solo. Upward view obscured
 by foliage, no stand removal, vehicle or co-op pose acceptance. Native
 map checks selected the matching grid for 16 of 246 entries across
-Sierra 117, Crowâ€™s Nest and Guardian. No new automated case. The
+Sierra 117, Crow’s Nest and Guardian. No new automated case. The
 installed Ark companion stays at 12.
 
-## Installed Halo 2 MCC â€” solo mid-level Resume
+## Installed Halo 2 MCC — solo mid-level Resume
 
 [Cairo Station](TEST_EVIDENCE.md) on installed c1df9d55 restored a
 requested save at tick 3633 across process exit. Position matched the
@@ -1355,11 +1355,11 @@ pickups, weapon switching, firing and reloading. The next run reached the first
 boarding action. An automatic checkpoint at 2491 restored the objective
 and restarted the fight after each of two deaths to an Elite. A separate
 run credited four Grunt kills to the player with scripted aim and fire.
-Campaign â†’ Resume restored its automatic tick 2061 save in a new process
+Campaign → Resume restored its automatic tick 2061 save in a new process
 and combat resumed. No new automated case. Full mission and co-op
 acceptance remain open.
 
-## Private Halo 2 MCC â€” The Armory â†’ Cairo Station
+## Private Halo 2 MCC — The Armory → Cairo Station
 
 [Win64 ca3c1c4c](TEST_EVIDENCE.md) completed calibration, shields,
 elevator and tram through normal inputs on Normal. Direct Armory start
@@ -1374,9 +1374,9 @@ Station entry and switch prompts rendered. The delayed LOOK hint
 was subsequently verified on private patch 27 (frame 2100).
 No additional automated case.
 
-## Installed Halo 2 Preview â€” new solo profile
+## Installed Halo 2 Preview — new solo profile
 
-[The Heretic â†’ The Armory](TEST_EVIDENCE.md) passed with the fresh
+[The Heretic → The Armory](TEST_EVIDENCE.md) passed with the fresh
 MCC profile, All Levels off and no skip or forced win on c1df9d55.
 A separate new profile with the intro skipped persisted completion
 across process exit. The next process selected The Armory as the
@@ -1396,22 +1396,22 @@ cinematic clipping remains unresolved.
 ## Private Halo 3 campaign guest equipment
 
 [Patch 0023](tools/ark-patches/0023-h3-campaign-join-profile.patch)
-on f901146bd0, Win64 44cb11c6. Crowâ€™s Nest now grants the selected
+on f901146bd0, Win64 44cb11c6. Crow’s Nest now grants the selected
 mission profile to late unarmed guests. Both peers saw the guest
 armed on every live sample through a wipe and recovery from tick 588.
-Reverting to a tick 71 save that predated the guestâ€™s first body also
+Reverting to a tick 71 save that predated the guest’s first body also
 restored both weapons. Life-state differences were transient.
 [Evidence](TEST_EVIDENCE.md) includes the initial remote host readback
-transient. This is separate from Sierra 117â€™s ammunition disagreement.
+transient. This is separate from Sierra 117’s ammunition disagreement.
 
 ## Private Halo 3 campaign handoff
 
 Patch 0021 on f901146bd0, Win64 b628f10a. Two local processes passed
-the [Arrival â†’ Sierra 117 transition](TEST_EVIDENCE.md) that stalled
+the [Arrival → Sierra 117 transition](TEST_EVIDENCE.md) that stalled
 on installed c1df9d55. The test forced the solo intro into co-op.
 Both players moved and fired after loading. Position drift during
 a fall and incorrect rifle ammo still block campaign synchronization.
-Patch 0022 on top, Win64 227dfaaa, fixed the guestâ€™s fatal stale
+Patch 0022 on top, Win64 227dfaaa, fixed the guest’s fatal stale
 bitmap lookup at Tsavo Highway BSP 2. The two-second host tour then
 reached The Storm on both local processes with matching spawn
 positions and rifles. The tour bypasses mission scripts. Death and ammo
@@ -1421,7 +1421,7 @@ solo intro restriction.
 ## Installed Ark Preview level 12
 
 [MCC campaign evidence](TEST_EVIDENCE.md) on c1df9d55. Halo 2 local
-split-screen Outskirts â†’ Metropolis passed the transition and loadout
+split-screen Outskirts → Metropolis passed the transition and loadout
 check after a test game_won command. Difficulty stayed Normal. Both
 players spawned in valid leaves with rifles and HUDs. Separate loopback
 System Link passed the same transition with only the host issuing the
@@ -1430,7 +1430,7 @@ No saved host profile, natural objective completion or WAN credit.
 Sierra 117 split-screen tour reached 33/44 stops, with a 16.303 s
 frame. Player 1 was in leaf -1 at tick 340 after the tour moved only
 player 0. No handoff or normal traversal credit for that run.
-Crow's Nest â†’ Tsavo Highway transferred two armed local players in the
+Crow's Nest → Tsavo Highway transferred two armed local players in the
 forced tour. The second view lost terrain on forced separation. Tsavo
 BSP 4 preparation blocked for 6588 ms. Without the tour, both Tsavo
 views retained geometry and showed the checkpoint and chapter title
@@ -1461,14 +1461,14 @@ at tick 1156 after a test death at 54 s and continued to 72 s. This covers
 an in-session, same-BSP revert. A separate Crow's Nest split-screen
 wipe in the opening cinematic returned both players to tick zero with
 no later save. With mission scripts on and the cinematic off, a test
-relocation triggered a 57 ms BSP 0 â†’ 5 change. Reverting restored both
+relocation triggered a 57 ms BSP 0 → 5 change. Reverting restored both
 players to their distinct BSP 0 leaves, AI tasks and script clock 55.
 A new checkpoint followed at 207. Sierra 117 split-screen restored both
 players after a wipe at tick 961 and took a new checkpoint at tick 423
 after the rollback to 194. Outskirts reverted to tick 388 and resumed
-movement. Separate Halo 2 menu run verified Campaign â†’ Resume after
-process exit, Outskirts on Normal at tick 373. Halo 2 Campaign â†’
-Cooperative â†’ Outskirts passed two local views, single death, respawn
+movement. Separate Halo 2 menu run verified Campaign → Resume after
+process exit, Outskirts on Normal at tick 373. Halo 2 Campaign →
+Cooperative → Outskirts passed two local views, single death, respawn
 and restoration of both positions after a revert to 373. Controller
 sign-in was simulated. Halo 3 retains the mission
 and difficulty across restarts, with checkpoints held in memory only.
@@ -1574,11 +1574,11 @@ separate private gameplay results. These are not additional distinct cases.
 ### Grouped verification resumed after e21f5de207
 
 Completion-first mode. One lead. Targeted upstream work resumed for
-path tracing and Halo 2 and 3 at the ownerâ€™s request.
+path tracing and Halo 2 and 3 at the owner’s request.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification â€” 948 distinct scoped cases passed across revisions.**
+**Grouped verification — 948 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
 928 distinct focused cases, nineteen integrated Windows campaign cases
@@ -1611,7 +1611,7 @@ and render comparisons receive no extra count.
 B30 evacuation adds one negative control and one integrated transition.
 A50 hangar to B30 landing adds one. The earlier mid-flight Continue
 case does not include the handoff.
-One new compiled Halo 2 cache and prop lifecycle case across 61â€“63.
+One new compiled Halo 2 cache and prop lifecycle case across 61–63.
 Its extension for client recycling, the three existing credit checks,
 discovery and private LAN comparisons receive no extra count.
 One new paired walking check with negative controls and one D40 finale.
@@ -1815,7 +1815,7 @@ mixed heights under low ceilings, airborne and occupied starts,
 a packed room, unscaled control, natural turn and return, clearance
 under movement and a guest joining after the return.
 [A50 after saving](TEST_EVIDENCE.md) passed on two local clients with
-assisted 2 â†’ 3 â†’ 2 switches and fresh host Continue. The surviving
+assisted 2 → 3 → 2 switches and fresh host Continue. The surviving
 Grunts had distinct locations and unchanged handles. The six erased
 Grunts stayed gone. Two-times scaling applied to new Jackals even
 when the fresh lobby had scaling off. Both peers retained 68 sniper
@@ -1828,12 +1828,12 @@ Legendary's extra 1.5 rounded up to two. In [live combat](TEST_EVIDENCE.md)
 the two Legendary squads had 8/12/16 living units on first contact and
 after four in-session returns per choice. Normal 3x placed 15 after the
 checkpoint and again after each of three returns. No duplicate growth.
-Campaign â†’ New Game â†’ B40 Normal, Save and Quit, then Continue after
+Campaign → New Game → B40 Normal, Save and Quit, then Continue after
 exit with Off restored tick 1003 and spawned the saved 3x population
-at 1065 (3 + 12). Private cc4623a5, two profiles via Multiplayer â†’
+at 1065 (3 + 12). Private cc4623a5, two profiles via Multiplayer →
 Co-op Campaign, B40 Normal 2x showed 2 + 8 at 1065 before and after
 the first return. Both views rendered the checkpoint and took damage.
-Settings â†’ Gameplay confirmed Defaults, save, reopen and Cancel.
+Settings → Gameplay confirmed Defaults, save, reopen and Cancel.
 The resulting 2x game had 2 + 8. On loopback, holding local choices
 constant, host None vs 2x gave 1 + 4 vs 2 + 8. Peer actor handles
 matched in 10/10 samples per rule. Latest B30 Normal Off vs 3x placed
@@ -1917,7 +1917,7 @@ Native difficulty selection, isolated solo save and Spark discovery passed.
 Interactive ODST menu cycling, Restart Solo via the menu, multiplayer
 combat and progression beyond those starts remain separate checks.
 
-With the next guarded Ark launch, check Select Game â†’ H3 + ODST Bloom
+With the next guarded Ark launch, check Select Game → H3 + ODST Bloom
 and Exposure. Save Half and Level, restart, read the profile and Spark
 frame_lighting, compare bright and shaded views, then restore Original
 and Auto. Cover Halo 3 and offline ODST during existing mission checks.
@@ -1933,7 +1933,7 @@ For the underlying exchange and settings, 29 focused checks passed in
 2.24 s (44.8 MiB peak job commit). Serial Win64 syntax passed in 1.41 s.
 No linked build, rendered play or installed acceptance for these changes yet.
 
-In the next local CE campaign run check Gameplay â†’ Vehicle Hijack off
+In the next local CE campaign run check Gameplay → Vehicle Hijack off
 and on, saved choice and Spark discovery. Check a friendly seat, a moving
 Ghost, Warthog gunner, hovering Banshee, tank melee and jump, blocked
 landing and checkpoint recovery during the vault. Verify the Action prompt,
@@ -1943,7 +1943,7 @@ Installed CE 9bc47e24d0 passed [B30 co-op death and session rewind](TEST_EVIDENC
 for each role. The surviving guest retained its view. With Co-op Eyes in
 guest TOML, Vulkan showed the dead guest's body, then the stationary host's
 rifle and spectator label, then the guest's own HUD and viewpoint after
-revert. Both players were alive on both peers at 1620â€“1950. Both exe names
+revert. Both players were alive on both peers at 1620–1950. Both exe names
 advertised coop_eyes via --spark-authoring 1.
 
 B30 in-flight checkpoint restoration passed on two local processes. The
@@ -1965,7 +1965,7 @@ network, six physical PCs, natural mission completion or promotion credit.
 
 Remaining camera checks include moving teammates on foot and in a turning
 Ghost, rider ejection, vehicle removal, target changes, normal respawn and
-interpolation on/off. Check Death Camera â†’ Co-op Eyes in profile and pause
+interpolation on/off. Check Death Camera → Co-op Eyes in profile and pause
 menus, save and restart, aim smoothing, zoom, per-view body and marker
 hiding, seated fallback, firing, reload, weapon switches and independent
 owner controls and audio.
@@ -1974,8 +1974,8 @@ owner controls and audio.
 
 Host Continue and the scripted dedicated transition are in `4f8cf0a8fa`.
 A stock CE listen host can choose the saved mission and cycle Game Setup
-â†’ Difficulty past Legendary to Continue Checkpoint. In the Gearbox menu use
-Host Co-op â†’ Singleplayer â†’ Continue. The host profile slot is separate from
+→ Difficulty past Legendary to Continue Checkpoint. In the Gearbox menu use
+Host Co-op → Singleplayer → Continue. The host profile slot is separate from
 solo saves. Dedicated games follow the scheduled mission after a scripted win.
 See the [Spark contract](SPARK_INTEGRATION_CONTRACT.md) and
 [upstream credits](CONTRIBUTORS.md).
@@ -1997,13 +1997,13 @@ and 900. Full unassisted progression remains open.
 
 ### Installed Windows x64 cde21677d3
 
-* CE dedicated panel â†’ Rotation â†’ Co-op. Choose a campaign, Difficulty
+* CE dedicated panel → Rotation → Co-op. Choose a campaign, Difficulty
   and Vehicle riding, then Add and Save. Co-op rules edits a saved entry.
-  A Windows LAN guest followed b30 Easy â†’ a30 Heroic on the same host
+  A Windows LAN guest followed b30 Easy → a30 Heroic on the same host
   and received private and broadcast notices on each. Normal host exit
   now has its own desktop message. This was an admin rotation on one PC.
   Scripted completion and independent online play remain separate.
-* Play â†’ Select Game â†’ Halo 2 + 3 Build â†’ Preview, Halo 3 Menus â†’
+* Play → Select Game → Halo 2 + 3 Build → Preview, Halo 3 Menus →
   Compact. After playing solo, choose Restart Solo for that profile in
   the title menu. ODST offline has its own profile. Fresh processes
   restarted Sierra 117 and ONI Alpha Site on Normal from the beginning.
@@ -2016,7 +2016,7 @@ and 900. Full unassisted progression remains open.
 
 ### Installed Windows x64 e53904baed
 
-* CE Video Settings â†’ Frame Rate â†’ Prepare Shaders is on by default.
+* CE Video Settings → Frame Rate → Prepare Shaders is on by default.
   Verified 69 Blood Gulch Vulkan submissions from the built-in list
   and the separate config opt-out. [Paired measurements](TEST_EVIDENCE.md)
   cover the integrated Radeon and RTX 4070 Ti. Both shortened the first
@@ -2031,7 +2031,7 @@ and 900. Full unassisted progression remains open.
 
 ### Installed Windows x64 352104ffd0
 
-* Play â†’ Select Game â†’ Ark Renderer. A separate Win64 preference and
+* Play → Select Game → Ark Renderer. A separate Win64 preference and
   child-only Vulkan alias translation cover both Ark builds. The
   [Spark contract](SPARK_INTEGRATION_CONTRACT.md) describes the launch
   boundary, process override priority, limits and actual-backend check.
@@ -2056,7 +2056,7 @@ and 900. Full unassisted progression remains open.
   confirmed 36 living squad placements. Reuse the three previous starts.
   CE and Ark have different Vulkan selectors. Use the child renderer
   diagnostic. The notices update 55bd00bd36 leaves both binaries intact.
-* CE Settings â†’ Display â†’ Brightness or Video Settings â†’ Lighting.
+* CE Settings → Display → Brightness or Video Settings → Lighting.
   Both executable names advertise the Spark desktop picture contract.
   Blood Gulch rendered at 1.0 and 1.6 on Vulkan, D3D11 and GL.
 * Reused native unit lighting, browser list pacing, campaign return,
@@ -2071,7 +2071,7 @@ and 900. Full unassisted progression remains open.
 
 ### Installed Windows x64 8e61db5661
 
-* CE Launcher â†’ Settings â†’ Network exposes Internet Play and Lobby
+* CE Launcher → Settings → Network exposes Internet Play and Lobby
   Timeout. The host default is 30 seconds, zero disables it. The rule
   frees a silent map-ready slot and leaves active downloads and loading
   alone. [Spark discovery](SPARK_INTEGRATION_CONTRACT.md) describes
@@ -2240,8 +2240,8 @@ online recovery remain open. See TEST_EVIDENCE.md for the workloads.
 
 ### CE saved rules and experimental Halo 2 controls on Win64
 
-Private 8c39b10e7f includes 4ebf38bae2. Create Game â†’ Game Setup â†’
-Game Type â†’ Edit Game Type imported a generated CE preset, kept its
+Private 8c39b10e7f includes 4ebf38bae2. Create Game → Game Setup →
+Game Type → Edit Game Type imported a generated CE preset, kept its
 renamed file, and changed its score from 50 to 60. Both rendered
 loopback clients confirmed 60 with the file on the host only. PC and
 Mac decoding have fixture coverage. Launcher and Spark discovery now
@@ -2259,7 +2259,7 @@ comparison point, not the pinned Ark binary.
 
 ### CE desktop, LAN and Workshop on private Win64
 
-Game Setup â†’ Game Type â†’ Edit Game Type saved an existing Oddball
+Game Setup → Game Type → Edit Game Type saved an existing Oddball
 variant on 54c486cbaa. A fresh host loaded the edited file. Both
 peers reported 60 with no guest file. Spark d7232164 separately
 verified a 50 limit, rendered movement and a fresh Invader cache.
@@ -2274,7 +2274,7 @@ gameplay through tick 540 and exposed the saved game type contract.
 The primary name also checked the installed MegaWorld and original
 forest map pairs. Latest still lacks file-based game type discovery.
 
-Video Setup â†’ Frame Rate â†’ Menu Frame Rate saves and applies live.
+Video Setup → Frame Rate → Menu Frame Rate saves and applies live.
 The 30 FPS lobby returned to 100 FPS gameplay on both clients. Entry
 still has slow frames. The cold guest also logged a 65 ms outlier. See TEST_EVIDENCE.md for the measured intervals
 and exact scope. These local sessions cannot establish public network
@@ -2318,7 +2318,7 @@ Ark Halo 2 and 3 remote joins, Sierra 117 recovery and mission progression.
 Keep these distinct from the accepted opening and parser checks. See
 [measured resource and release evidence](TEST_EVIDENCE.md).
 
-Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04â€“#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
+Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
 Creator direction applies across the ledger. Use Spark-authored Halo tags,
 scripts and mode receipts as inputs. Keep flagship maps as editable regression
@@ -2344,7 +2344,7 @@ GPU bake provenance and physical VR open. No release promotion.
 
 ## PC compatibility and profile checkpoint
 
-Delta Profile â†’ Privacy â†’ Friends â†’ My Game on My Page controls profile-page game visibility. The service owns the value. Local tests cover parsing, partial replies, request encoding and rejection of invalid selections. Authenticated save and reread remain open.
+Delta Profile → Privacy → Friends → My Game on My Page controls profile-page game visibility. The service owns the value. Local tests cover parsing, partial replies, request encoding and rejection of invalid selections. Authenticated save and reread remain open.
 
 The CE model converter now repairs invalid strip references in memory. A native C fixture covers leading and consecutive invalid references across read windows, intact strips, missing vertices and truncated data. A visual comparison on a historically affected map remains open. Neither check qualifies gameplay, rendering performance or multiplayer acceptance.
 
@@ -2611,21 +2611,21 @@ remain in scope.
 
 - **Death Island vehicle traversal.** The private placement derivative
   `abc29c35` completed a two-peer Warthog round trip through
-  BSP 0â†’3â†’4â†’3â†’0 on Win64 `ad6960b2`. The host stayed in BSP 0 and the
+  BSP 0→3→4→3→0 on Win64 `ad6960b2`. The host stayed in BSP 0 and the
   guest held the same driver seat with full health and shields. The
   existing Spark contract records raised overlap surfaces at both mouths.
   Spark's latest apron survey measured a 27% stock-edge cross slope
   against the 25% vehicle-grade limit. Full-width clearance still needs
   an authored landing. The full compact world and the Ice
-  Fieldsâ€“Carousel Warthog route remain separate gates.
+  Fields–Carousel Warthog route remain separate gates.
   The earlier d0c4c13b route passed the solo Ghost round trip from Ice
   Fields through Carousel and back. Spark's 36d29660 Ice Fields correction
   passed local foot travel both ways. A two-peer diagnosis on the exact
   cache found a host assertion in AI firing-position sight testing. The
-  BSP-aware fix passed the 11â†’10â†’11 LAN foot loop on a controlled hub-start
+  BSP-aware fix passed the 11→10→11 LAN foot loop on a controlled hub-start
   copy with the same route geometry. See [the replay](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai).
   Private stage 99627c1f / d2e0cb3a passed a continuous occupied Ghost
-  round trip through BSP 11â†’10â†’3â†’10â†’11 via the upper Carousel landing.
+  round trip through BSP 11→10→3→10→11 via the upper Carousel landing.
   The host stayed in BSP 0. Both peers agreed the guest retained the
   same driver seat, equipment and full vitality. A separate lower-deck
   attempt overturned before the return switch. Spark `e5b2aeeb` confirmed
@@ -3002,7 +3002,7 @@ and multiplayer special physics remain open. Evidence:
 SparkLink's acknowledged placement export from Spark `cfe0a2c` now passes
 native interchange on the identical Blood Gulch cache. Export SHA-256 begins
 `1dab0542`. Forerunner placed the edited red-team Warthog, displayed the
-revision title and Ã‰quipe Forge credit, and kept the metadata when saved.
+revision title and Équipe Forge credit, and kept the metadata when saved.
 Chupathingy nightly `7e2024d2` placed the same record with zero skipped
 and reported team 0. The native receipts are in
 `build/native-sparklink-1dab-forerunner` and `build/native-sparklink-1dab-chupa`.
@@ -3021,14 +3021,14 @@ single host selected a Pelican, stepped clear, rotated it, undid the turn
 and redid it on the same object. Evidence: `build/native-forge-redo-validated/result.json`.
 Two-client redo remains an acceptance check.
 
-**Forge â†’ Local Forge** uses the existing loopback-only Halo host and can
+**Forge → Local Forge** uses the existing loopback-only Halo host and can
 place normal HMV machine and control records from the exact base cache.
 Windows x64 placed and saved a Danger Canyon holo control and a Wizard
 alert-light machine, with all game UDP listeners on loopback. Both input
 caches and imports retained their hashes. A Spark-exported Danger Canyon
 HMV also completed import, byte-identical save, Undo Copy and Load Saved
 in the native runtime. The native scenario switch fixture then passed host
-Use twice on Windows x64. Its group and platform phase went 0.25 â†’ 1 â†’ 0
+Use twice on Windows x64. Its group and platform phase went 0.25 → 1 → 0
 locally and on a connected loopback client. The stock Wizard light is a
 continuous gear. The tested position-driven copy needed a positive powered
 acceleration time. See the Spark contract for the authoring settings and
@@ -3043,7 +3043,7 @@ Evidence is in `build/native-local-forge-hmv-physics/`. Windows x64 keyboard
 input on Blood Gulch also passed through a Phased Warthog and stopped short
 of a Fixed Warthog in separate Local Forge trials. The occupancy fix then
 let the native Forge Tools rotate, undo and redo a solid boulder sharing
-space with two Phased boulders. Spark's HMV reader confirmed 90Â°, 0Â°, 90Â°
+space with two Phased boulders. Spark's HMV reader confirmed 90°, 0°, 90°
 and no changes to either Phased placement. Fourteen focused cases passed.
 Receipts: `build/native-forge-physics-walking/result.json` and
 `build/native-forge-phased-overlap/result.json`.
@@ -3546,7 +3546,7 @@ first scripted appearance, refresh and recycled ownership; the old glide fails
 the negative control. `build/native-campaign-a10-cinematic-appearance/result.json`
 PASSES two bound accounts on unchanged owned a10 through tick 960: 32 item
 snapshots agree, all 15 new host items are seen, and all 24 original-interval
-fighter comparisons are within 0.421 world units (previously about 2.0â€“2.8).
+fighter comparisons are within 0.421 world units (previously about 2.0–2.8).
 28 player observations agree; no native exception. Both final PNGs inspected:
 the formation has matching apparent scale, without a pixel-exact camera claim.
 Binary `a43c05f472c7deaeb6f426fe243a96920cdb37fc26c57d484b1662941b0ab164`.
@@ -3585,7 +3585,7 @@ the original exception and gives both players control. That separate run remains
 FAIL in `build/native-campaign-a10-natural-opening/result.json`: its 260-second
 bound leaves only 300 controlled ticks before the unchanged 900-tick minimum,
 and its item check finds 22 moving-fighter discrepancies during the cinematic
-(about 2.0â€“2.8 world units). All 103 new host items are seen, player comparison
+(about 2.0–2.8 world units). All 103 new host items are seen, player comparison
 has no mismatches over 244 seconds/255 living observations, and non-cinematic
 AI comparison passes 16 snapshots/655 units. Do not promote this failed run or
 relax the item tolerance. Both final PNGs inspected; the host's cryopod boarding
@@ -3638,7 +3638,7 @@ a fresh countdown. No role/health/position/outcome setter or mode rewrite.
 `build/native-infection-longest-complete/result.json` retains separate first-round
 and restarted-round comparisons: 14/6 seconds, 28/12 observations, no mismatches;
 25/10 item snapshots agree. Both native victory PNGs inspected. This uses accepted
-binary `6744161câ€¦1cc09`; timeout victories, late joins, other maps/platforms and
+binary `6744161c…1cc09`; timeout victories, late joins, other maps/platforms and
 human acceptance remain open. Earlier attempts stay rejected: omitted lobby cache,
 terrain-blocked walking, then a premature check that counted stdout/debug twice.
 The corrected check requires two distinct starts plus actual next-game/game-2
@@ -3650,11 +3650,11 @@ Creek. `game_engine_playlist_next` now uses the existing native multiplayer list
 only when the implicit desktop default is absent; installed classic defaults,
 explicit choices/refusals and dedicated rotations stay unchanged. Windows64
 incremental build, two focused checks and the exact host-only native reproduction
-pass without carousel (Beaver Creek reaches tick 900). Binary `7413fc2bâ€¦59a36`;
+pass without carousel (Beaver Creek reaches tick 900). Binary `7413fc2b…59a36`;
 evidence `build/native-host-default-map-fixed/result.json`. No Infection rerun or
 broader multiplayer acceptance is attributed to this later binary. Original maps/
 identities preserved and stopped-job runtime copies removed. Black Echo was
-revisited immediately: Spark `17d6349` still retains the same `31505afbâ€¦3ebab`
+revisited immediately: Spark `17d6349` still retains the same `31505afb…3ebab`
 cache. The existing contract now gives its exact blocked body/control/hull
 coordinates, native landing thresholds and required clear spawn/pad/boarding
 geometry, plus the crash's full offending datum and fixed runtime review boundary.
@@ -3673,7 +3673,7 @@ the native inventory. No forced boarding, objective setters, damage injection,
 teleport, restart, settlement bypass or mandatory raid timer. Existing native
 HSC/AI/transport/inventory systems run the operation; the finite director is OFF.
 Native Invader compile/readback and the actual two-peer run use cache
-`940a49c2â€¦ca098`, binary `6744161câ€¦1cc09`. Comparisons: 674 player seconds/1,348
+`940a49c2…ca098`, binary `6744161c…1cc09`. Comparisons: 674 player seconds/1,348
 observations, no persistent divergence under unchanged limits; transient aim,
 position, riding and grenade differences remain recorded (position maximum 3.837).
 All 678 item snapshots agree, all 12 new host items seen; 663 AI snapshots/2,652
@@ -3696,9 +3696,9 @@ profile-saving screen's successor difficulty menu; that widget retained old-map
 tag indices after replacement. Close-all now suppresses successor openings while
 retaining deletion cleanup and ordinary profile transitions. Windows64 incremental
 build and 10 focused teardown/keyboard checks pass, including detection of the
-old successor leak. The same unchanged Spark `31505afbâ€¦3ebab` cache now starts,
+old successor leak. The same unchanged Spark `31505afb…3ebab` cache now starts,
 admits its native Extraction hub and renders without an exception in the bounded
-repeat. Screenshot inspected. Binary `6744161câ€¦1cc09`; exact logs/hashes and scope
+repeat. Screenshot inspected. Binary `6744161c…1cc09`; exact logs/hashes and scope
 are in `build/native-campaign-profile-crash/result.json`. This is an engine-side
 startup repair, not full Black Echo acceptance or a Spark installation update.
 Original accounts were not used in the crash reproduction. Owned runtime/map
@@ -3712,7 +3712,7 @@ two queued physical evacuations, independent banks, normal hub exits and
 uninterrupted re-equipping of each exact banked weapon ID. Both native weapons
 and issued records agree; the two IDs remain distinct. No game/process restart,
 forced boarding, teleport, flight/settlement change or relaxed acceptance rule.
-The native cache is byte-identical to the previous `205f6a16â€¦13dc8` candidate.
+The native cache is byte-identical to the previous `205f6a16…13dc8` candidate.
 Normal walking follows the already observed outward footpath in reverse instead
 of the earlier direct path into the parked hull/terrain. Player comparison:
 698 seconds / 1,396 observations, zero mismatches; 702 item snapshots agree,
@@ -3754,7 +3754,7 @@ reserved or escrow gear. No victory or recovery reward. Native lobby return
 restarts the encounter with both living players, fresh issued runs and reset
 lives. Comparisons: 45/8 player seconds, 56/16 living observations, zero mismatches;
 49/12 item snapshots match, all 13/5 new host items seen. This reuses the accepted
-CE609 and binary `f02fd1bfâ€¦145d9`; no rebuild for either native check.
+CE609 and binary `f02fd1bf…145d9`; no rebuild for either native check.
 
 The defeat PNGs exposed a separate spectator HUD defect: casualties with nobody
 to watch were labeled JOINING THE GAME. `coop_spectate_draw` now uses native
@@ -3779,7 +3779,7 @@ gameplay, packet, save or victory gate changes. Windows64 compiles; seven focuse
 existing log-parser checks pass. `build/native-firefight-roundtrip-fixed/result.json`
 records the accepted bounded run: each controlled native death spends exactly one
 life and produces a distinct healthy body with the native loss kit. Survivor
-rifle reserves refill 240â†’638 and stowed pistol 72â†’132. First/second-round player
+rifle reserves refill 240→638 and stowed pistol 72→132. First/second-round player
 comparisons cover 59/10 seconds and 85/20 living observations, zero mismatches;
 63/14 item snapshots match, including all 17/3 new host items. Two inspected PNGs
 show native victory; disposable runtime/maps and 9,830,508B of BMP scratch removed.
@@ -3809,7 +3809,7 @@ checks (`build/firefight-life-regression-checks.log`).
 
 `build/native-firefight-life-resupply/result.json` separately verifies two real
 accounts' first-wave weapon combat and the surviving client's readied rifle
-240â†’637 / stowed pistol 72â†’132 refill. A real host death spends one life; the fresh
+240→637 / stowed pistol 72→132 refill. A real host death spends one life; the fresh
 body at tick 540 has health/shield 1/1, versus 0 health before this repair. Salted
 body handles differ; this is a new native spawn, not a cleared dead flag. Player
 comparison: 37 seconds / 67 living observations, zero mismatches; 41 item snapshots
@@ -6052,7 +6052,7 @@ Forerunner was inspected on root master at `d831ee13d`; the pending generator,
 binding and generated-menu edits were preserved, unbuilt and untested. That cycle
 produces integration requirements, not new gameplay or acceptance evidence.
 
-Current source increment exposes finite Firefight OFF/ON through Server Setup â†’
+Current source increment exposes finite Firefight OFF/ON through Server Setup →
 Co-op Options, binding `network.firefight_encounter` through existing settings
 init/save/cancel and row fitting. Only the existing server-settings XML was
 regenerated from `tools/port_settings.py`; no new menu system or runtime controller.
