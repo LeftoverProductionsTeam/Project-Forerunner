@@ -50,6 +50,7 @@ Variants (Halo 2's next variant sibling) are this engine's permutations.
 #undef realloc
 /* Forerunner Win64: retain the host allocator and the upstream
  * h2_port.h environment cache without replacing CE's engine headers. */
+#define strtok_r strtok_s
 #define HALO_ENV_ONCE(name) (__extension__ ({ \
 	static int halo_env_read_; \
 	static char const *halo_env_value_; \
@@ -613,7 +614,7 @@ H2_ALIGN static void quaternion_conjugate(float const *q, float *out)
 	out[3] = q[3];
 }
 
-H2_ALIGN static void quaternion_normalize(float *q)
+H2_ALIGN static void h2_clip_quaternion_normalize(float *q)
 {
 	float m = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
 
@@ -641,7 +642,7 @@ H2_ALIGN static void quaternion_lerp(float const *a, float const *b, float t, fl
 		t = -t;
 	for (k = 0; k < 4; k++)
 		out[k] = a[k] * v + b[k] * t;
-	quaternion_normalize(out);
+	h2_clip_quaternion_normalize(out);
 }
 
 /* (model_animations.c's quaternion_decompress_6byte, the other way: 12 bits
@@ -684,7 +685,7 @@ H2_ALIGN static void quaternion_decompress_6(unsigned char const *in, float *q)
 	q[1] = j / 32767.0f;
 	q[2] = k / 32767.0f;
 	q[3] = w / 32767.0f;
-	quaternion_normalize(q);
+	h2_clip_quaternion_normalize(q);
 }
 
 /* ---------- private code: decoding Halo 2's */
@@ -778,7 +779,7 @@ H2_ALIGN static boolean codec_decode_port(struct decoded *out, unsigned char con
 
 				for (k = 0; k < 4; k++)
 					q[k] = codec == 8 ? readf(v + 4 * k) : read16(v + 2 * k) / 32767.0f;
-				quaternion_normalize(q);
+				h2_clip_quaternion_normalize(q);
 			}
 			if (node != NONE)
 				out->sets[node] |= 1;
@@ -4251,7 +4252,8 @@ void h2_animation_compressed_sample_unused(void)
 struct h2_view_rig
 {
 	struct h2_graph *graph;
-	short clips[3];
+	short clips[3], hand;
+	real_matrix4x3 marker, weapon;
 	real_matrix4x3 inverse[64], skin[64];
 };
 
@@ -4286,12 +4288,40 @@ struct h2_view_rig *h2_view_rig_make(struct h2_cache *cache, unsigned long model
 		memcpy(&rig->inverse[i],n+40,52);
 		if (!h2_cache_string(cache,read32(n),names[i],32)) goto failed;
 	}
+	/* h2_biped.c model_make: the right_hand marker is node-local. */
+	rig->hand=NONE;
+	unsigned long groups;
+	long group_count;
+	if (h2_cache_block(cache,model+0x58,12,&group_count,&groups))
+	{
+		for (long group=0;group<group_count;group++)
+		{
+			char name[32];
+			unsigned long markers, at=groups+12*group;
+			long instances;
+			if (!h2_cache_string(cache,h2_cache_read32(cache,at),name,sizeof(name)) ||
+				(strcmp(name,"right_hand") && strcmp(name,"right hand")) ||
+				!h2_cache_block(cache,at+4,0x24,&instances,&markers) || !instances) continue;
+			const unsigned char *m=h2_cache_at(cache,markers,0x24);
+			if (!m || m[2]>=count) continue;
+			real_quaternion rotation;
+			real_point3d offset;
+			memcpy(&offset,m+4,12);
+			float q[4];
+			memcpy(q,m+16,sizeof(q));
+			for (int axis=0;axis<3;axis++) q[axis]=-q[axis];
+			memcpy(&rotation,q,sizeof(q));
+			matrix4x3_from_point_and_quaternion(&rig->marker,&offset,&rotation);
+			rig->hand=m[2];
+			break;
+		}
+	}
 	rig->graph=h2_graph_make(cache,jmad,names,defaults,parents,(short)count,0,why,sizeof(why));
 	if (!rig->graph) goto failed;
 	h2_graph_cache_set(rig->graph,NULL);
-	for (int i=0;i<rig->graph->seat_count;i++)
+	for (int seat_index=0;seat_index<rig->graph->seat_count;seat_index++)
 	{
-		const struct ce_seat *seat=&rig->graph->seats[i];
+		const struct ce_seat *seat=&rig->graph->seats[seat_index];
 		if (strcmp(seat->label,"stand")) continue;
 		for (int j=0;j<seat->class_count;j++)
 		{
@@ -4331,6 +4361,15 @@ int h2_view_rig_sample(struct h2_view_rig *rig, int lateral, int tick)
 		else matrix4x3_multiply(&world[g->parents[i]],&local,&world[i]);
 		matrix4x3_multiply(&world[i],&rig->inverse[i],&rig->skin[i]);
 	}
+	if (rig->hand!=NONE) matrix4x3_multiply(&world[rig->hand],&rig->marker,&rig->weapon);
+	return 1;
+}
+
+int h2_view_rig_weapon(struct h2_view_rig *rig, float rows[3][4])
+{
+	if (!rig || rig->hand==NONE) return 0;
+	for (int axis=0;axis<3;axis++)
+		for (int col=0;col<4;col++) rows[axis][col]=rig->weapon.n[col][axis];
 	return 1;
 }
 
@@ -4350,6 +4389,6 @@ void h2_view_rig_transform(struct h2_view_rig *rig, const float *point, const un
 		out[2]+=v.z*weights[4+i];
 		total+=weights[4+i];
 	}
-	if (total) for (int i=0;i<3;i++) out[i]/=total;
+	if (total) for (int axis=0;axis<3;axis++) out[axis]/=total;
 	else memcpy(out,point,12);
 }

@@ -37,6 +37,7 @@ struct h2_view_skin
 {
 	const unsigned char *map;
 	unsigned size;
+	int rigid;
 };
 struct h2_view_rig;
 struct h2_view_sink
@@ -52,6 +53,7 @@ struct h2_cache;
 struct h2_view_rig *h2_view_rig_make(struct h2_cache *cache, unsigned long model, long graph);
 void h2_view_rig_free(struct h2_view_rig *rig);
 int h2_view_rig_sample(struct h2_view_rig *rig, int lateral, int tick);
+int h2_view_rig_weapon(struct h2_view_rig *rig, float rows[3][4]);
 void h2_view_rig_transform(struct h2_view_rig *rig, const float *point, const unsigned char *weights, float *out);
 int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float eye_yaw[4]);
 int h2_view_collision(struct h2_cache *cache, unsigned long collision, const struct h2_placement *items, unsigned count);

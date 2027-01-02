@@ -192,6 +192,7 @@ struct h2_view_source
 	unsigned page_count;
 	float bounds[10];
 	boolean weapon;
+	short rigid;
 };
 
 /* BirchWoodGod, ChupathingyCE #3017, h2_level.c page_unused_texels_fill,
@@ -388,7 +389,7 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 		h2_view_detail(source,decoded.detail_tag);
 		if (decoded.blended) h2_view_detail(source,decoded.secondary_tag);
 	}
-	struct h2_view_skin skin={part->node_map,part->node_map_size};
+	struct h2_view_skin skin={part->node_map,part->node_map_size,source->rigid};
 	return source->sink->triangles(index,part->triangles,part->indices,part->xyz,part->uv,
 		part->light_uv,part->light_uv ? h2_view_page(source,part->cluster,FALSE) : NONE,
 		part->cluster==-2 ? source->bounds : NULL,part->cluster==-2 ? part->xyz_stride : 12,known ? &view : NULL,&skin);
@@ -465,6 +466,7 @@ static void h2_view_section(struct h2_view_source *source, struct h2_cache_tag m
 	const unsigned char *data=h2_cache_at(cache,bounds,40);
 	if (!data || !h2_world_finite(data,10)) return;
 	memcpy(source->bounds,data,40);
+	source->rigid=(short)h2_cache_read32(cache,sections+0x2c);
 	h2_world_section(cache,sections+0x10,-2,h2_view_part,source);
 }
 

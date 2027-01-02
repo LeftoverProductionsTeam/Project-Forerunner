@@ -128,7 +128,7 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	}
 	unsigned count = triangles*3, bytes = count*32;
 	if (h2v.copies>2048-h2v.draws || slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
-	int skinned=h2v.rig && h2v.opponent_row && stride>=16;
+	int skinned=h2v.rig && h2v.opponent_row && (stride>=16 || stride==12);
 	unsigned char *bind=NULL;
 	if (skinned)
 	{
@@ -160,6 +160,13 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 			unsigned char *dst=bind+40*i;
 			const unsigned char *src=xyz+v*stride+12;
 			memcpy(dst,mem->data+32*i,32);
+			if (stride==12)
+			{
+				memset(dst+32,0,8);
+				dst[32]=skin->rigid>=0 && skin->rigid<64 ? skin->rigid : 0;
+				dst[36]=255;
+				continue;
+			}
 			for (int k=0;k<4;k++)
 			{
 				dst[32+k]=skin->map && src[k]<skin->size ? skin->map[src[k]] : src[k];
@@ -615,7 +622,15 @@ static void bg_h2_view(void)
 	float rifle[3][4];
 	unsigned armed=h2v.duel.active && h2v.opponent.body>0;
 	unsigned gun=armed ? h2v.weapon_first+h2v.duel.slot-1 : 0;
-	if (armed)
+	float grip[3][4];
+	if (armed && h2_view_rig_weapon(h2v.rig,grip))
+	{
+		float (*body)[4]=h2v.rows[h2v.opponent_row];
+		for (int r=0;r<3;r++)
+			for (int j=0;j<4;j++)
+				rifle[r][j]=body[r][0]*grip[0][j]+body[r][1]*grip[1][j]+body[r][2]*grip[2][j]+(j==3 ? body[r][3] : 0);
+	}
+	else if (armed)
 	{
 		float c=cosf(h2v.opponent.yaw), s=sinf(h2v.opponent.yaw);
 		float cp=cosf(h2v.duel.pitch), sp=sinf(h2v.duel.pitch);
