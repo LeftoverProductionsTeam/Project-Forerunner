@@ -631,6 +631,7 @@ from the roster */
 struct delta_peer_machine
 {
 	int known;
+	unsigned char legacy;
 	/* DELTA_ROSTER_* */
 	unsigned char flags;
 	delta_u32 capabilities;
@@ -773,6 +774,9 @@ struct delta_peer
 	int roster_dirty;
 	delta_u32 roster_time;
 	int roster_sent;
+	/* the machines of the game that are the host's computer players
+	(delta_peer_set_bot_machines) */
+	unsigned char bot_machines[DELTA_PEER_MAXIMUM_MACHINES];
 	/* the game's map (delta_peer_set_map), and a number raised each time it
 	changes (0: none set) */
 	struct delta_wire_map map;
@@ -1022,6 +1026,34 @@ int delta_peer_machine_lacks(const struct delta_peer *peer, delta_u32 now, int m
 no session yet and its window not over (a game that needs the capability
 waits for it) */
 int delta_peer_machine_pending(const struct delta_peer *peer, delta_u32 now, int machine_index);
+/* ... and whether a machine of the game speaks Delta with the host: 1 a
+session, 0 none after its window (an OpenCE machine, or one whose Delta
+cannot reach the host), -1 not known (still in its window, the host's own,
+a machine not in the game, or not the host) */
+int delta_peer_machine_session(const struct delta_peer *peer, delta_u32 now, int machine_index);
+/* (the host's) the build text a machine's HELLO said, into text: 1, else 0
+(no session) */
+int delta_peer_machine_build(const struct delta_peer *peer, int machine_index, char *text, int size);
+/* ... and the platform its HELLO's key names: 0 (unknown) for one without a
+session */
+int delta_peer_machine_platform(const struct delta_peer *peer, int machine_index);
+int delta_peer_machine_memory_class(const struct delta_peer *peer, int machine_index);
+/* the host's: which machines of its game are its own computer players (the
+multiplayer bots, port/linux/game/mpbots.c: a machine with no connection,
+one player each), bots[machine_index] not 0 for each (NULL: none). Each
+client that agreed to platform is told in its roster (DELTA_ROSTER_BOT);
+others hear nothing of them. Called each frame, before delta_peer_host_frame */
+void delta_peer_set_bot_machines(struct delta_peer *peer, const unsigned char *bots);
+/* whether a machine of the game is a computer player's: the host's as it
+set them, a client's as its host's roster said (12 seconds after the roster
+last named it, no longer) */
+int delta_peer_machine_is_bot(const struct delta_peer *peer, delta_u32 now, int machine_index);
+/* whether a machine of the game is a Legacy game's (no Delta: OpenCE's):
+the host's from its handshakes (delta_peer_machine_session 0, not a bot), a
+client's as its host's roster said (an entry without Delta and not a bot;
+12 seconds after the roster last named it, no longer) */
+int delta_peer_machine_is_legacy(const struct delta_peer *peer, delta_u32 now, int machine_index);
+
 /* ... and the OpenCE network version a machine of the game said in its
 HELLO, the newest whose rules it plays (DELTA_LEGACY_NEWEST; earlier builds
 said their HALO_PORT_NETWORK_VERSION, 32 or older): 0 for one without a session

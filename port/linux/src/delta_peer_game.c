@@ -21,6 +21,7 @@ HALO_GAME_BROWSER; network.protocol = "opence" turns all of it off.
 #include "halo_port_features.h" /* HALO_MCC */
 #include "delta.h"
 #include "delta_compat.h"
+#include "server_bots_hooks.h"
 #include "delta_peer.h"
 #ifdef HALO_HALO2
 #include "titles.h"
@@ -1221,6 +1222,19 @@ void delta_peer_game_host_frame(const struct delta_peer_game_machine *machines, 
 #ifdef HALO_SERVER
 	host_badge();
 #endif
+#if HALO_MPBOTS
+	/* (the multiplayer bots' machines, port/common/modes/mpbots/game/mpbots.c: marked in
+	the rosters of the clients that agreed to platform) */
+	{
+		int mpbots_machine_is_bot(long machine_index);
+		unsigned char bots[DELTA_PEER_MAXIMUM_MACHINES];
+		int index;
+
+		for (index = 0; index < DELTA_PEER_MAXIMUM_MACHINES; index++)
+			bots[index] = (unsigned char)(mpbots_machine_is_bot(index) SERVER_BOTS(|| server_bots_machine_is_bot(index)) ? 1 : 0);
+		delta_peer_set_bot_machines(&delta_game.peer, bots);
+	}
+#endif
 	delta_peer_host_frame(&delta_game.peer, GetTickCount(), machines, count, player_machines);
 	host_map();
 	delta_peer_set_traits(&delta_game.peer, delta_game.has_traits ? &delta_game.traits : NULL);
@@ -1662,6 +1676,57 @@ int delta_peer_game_machine_local_players(int machine_index)
 	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
 		return 0;
 	return delta_peer_machine_local_players(&delta_game.peer, machine_index);
+}
+
+int delta_peer_game_machine_is_bot(int machine_index)
+{
+#if HALO_MPBOTS
+	int mpbots_machine_is_bot(long machine_index);
+
+	/* (this machine's own bots: a split screen game's too, with no Delta) */
+	if (machine_index >= 0 && mpbots_machine_is_bot(machine_index))
+		return 1;
+#endif
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || !delta_game.ready || delta_game.role != _role_client)
+		return 0;
+	return delta_peer_machine_is_bot(&delta_game.peer, GetTickCount(), machine_index);
+}
+
+int delta_peer_game_machine_is_legacy(int machine_index)
+{
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || !delta_game.ready || !delta_peer_game_on_delta())
+		return 0;
+	return delta_peer_machine_is_legacy(&delta_game.peer, GetTickCount(), machine_index);
+}
+
+int delta_peer_game_machine_session(int machine_index)
+{
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
+		return -1;
+	return delta_peer_machine_session(&delta_game.peer, GetTickCount(), machine_index);
+}
+
+int delta_peer_game_machine_build(int machine_index, char *text, int size)
+{
+	if (size > 0)
+		text[0] = 0;
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
+		return 0;
+	return delta_peer_machine_build(&delta_game.peer, machine_index, text, size);
+}
+
+int delta_peer_game_machine_platform(int machine_index)
+{
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
+		return 0;
+	return delta_peer_machine_platform(&delta_game.peer, machine_index);
+}
+
+int delta_peer_game_machine_memory_class(int machine_index)
+{
+	if (delta_peer_protocol() == _delta_peer_protocol_opence || delta_game.role != _role_host || !delta_game.port)
+		return 0;
+	return delta_peer_machine_memory_class(&delta_game.peer, machine_index);
 }
 
 int delta_peer_game_machine_legacy_version(int machine_index)
