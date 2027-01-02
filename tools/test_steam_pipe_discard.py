@@ -22,6 +22,7 @@ STUBS = r"""
 #define pthread_mutex_lock(m) assert(++*(m) == 1)
 #define pthread_mutex_unlock(m) assert(--*(m) == 0)
 #define pthread_mutex_trylock(m) (*(m) ? 1 : (++*(m), 0))
+static int depot_parts;
 static int state, cancels, parts, installs, reject;
 static const char *blocked = "";
 const char *platform_data_root(void) { return "A"; }
@@ -35,6 +36,22 @@ const char *steam_content_error_text(int error) { return "Failed"; }
 """
 
 DRIVE = r"""
+const struct steam_bridge_title *steam_bridge_title(int title)
+{
+    static const struct steam_bridge_title known = {
+        .name = "Offline", .depots = {{ 42, { "halo3/" }, 1 }}, .depot_count = 1
+    };
+    return title == 1 ? &known : NULL;
+}
+int steam_content_get_depot(unsigned depot, const char *const *paths, int count, const char *library,
+                            const char *install)
+{
+    assert(pipe_lock && depot == 42 && count == 1 && !strcmp(paths[0], "halo3/"));
+    assert(!strcmp(library, "A") && !strcmp(install, STEAM_BRIDGE_MCC_INSTALL));
+    if (reject) return 0;
+    state = STEAM_CONTENT_ITEM_QUEUED;
+    return 1;
+}
 int steam_content_get_item(unsigned long long id, const char *library)
 {
     assert(pipe_lock && id == 123 && !strcmp(library, "A"));
@@ -44,14 +61,14 @@ int steam_content_get_item(unsigned long long id, const char *library)
 }
 int steam_content_progress(unsigned long long id, struct steam_content_progress *progress)
 {
-    assert(pipe_lock && id == 123);
+    assert(pipe_lock && (id == 123 || id == STEAM_CONTENT_DEPOT_ID(42)));
     memset(progress, 0, sizeof(*progress));
     progress->state = state;
     return 1;
 }
 void steam_content_cancel(unsigned long long id)
 {
-    assert(pipe_lock && id == 123);
+    assert(pipe_lock && (id == 123 || id == STEAM_CONTENT_DEPOT_ID(42)));
     cancels++;
     if (state == STEAM_CONTENT_ITEM_QUEUED) state = STEAM_CONTENT_ITEM_NONE;
 }
@@ -61,6 +78,7 @@ int steam_bridge_platform_remove_folder(const char *path)
     assert(pipe_lock && state != STEAM_CONTENT_ITEM_QUEUED && state != STEAM_CONTENT_ITEM_DOWNLOADING);
     if (!strcmp(path, "A/steamapps/workshop/downloads/976730/123")) parts++;
     else if (!strcmp(path, "A/steamapps/workshop/content/976730/123")) installs++;
+    else if (!strcmp(path, "A/steamapps/downloading/976730/42")) depot_parts++;
     else abort();
     return 1;
 }
@@ -119,6 +137,29 @@ int main(void)
     blocked = "";
     assert(steam_link_remove("123", "A"));
     assert(parts == 3 && installs == 1 && !pipe_lock);
+
+    reject = 0;
+    assert(!steam_link_get_title(0) && steam_link_get_title(1));
+    state = STEAM_CONTENT_ITEM_DOWNLOADING;
+    assert(!steam_link_title_part_kept(1));
+    steam_link_title_stop(1);
+    steam_link_title_discard(1);
+    steam_link_discard_follow();
+    assert(!depot_parts);
+    state = STEAM_CONTENT_ITEM_NONE;
+    assert(steam_link_title_part_kept(1));
+    assert(steam_link_get_title(1));
+    state = STEAM_CONTENT_ITEM_NONE;
+    steam_link_discard_follow();
+    assert(!depot_parts);
+    steam_link_discard("9223372036854775850");
+    steam_link_discard_follow();
+    assert(!depot_parts);
+    steam_link_title_discard(1);
+    reject = 1;
+    assert(!steam_link_get_title(1));
+    steam_link_discard_follow();
+    assert(depot_parts == 1 && parts == 3 && installs == 1 && !pipe_lock);
     return 0;
 }
 """

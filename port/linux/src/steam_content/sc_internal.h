@@ -227,6 +227,13 @@ int sc_name_safe(const char *name);
 server's rest (first, longest), in milliseconds */
 extern int sc_retry_wait_first, sc_retry_wait_most;
 extern int sc_server_rest_first, sc_server_rest_most;
+/* after a refused logon, how long before the next one is tried (first,
+longest, doubling with each refusal in a row); how long the logged-on CM
+connection is kept once no item is left, for the next one asked; and the
+host (with :port) and TLS of the item details call */
+extern int sc_logon_rest_first, sc_logon_rest_most, sc_session_linger;
+extern const char *sc_details_host;
+extern int sc_details_tls;
 
 /* an item's content, as a download fetches it once the logon has given the
 depot key, the content servers ("host" or "host:port") and the manifest
@@ -234,5 +241,20 @@ depot key, the content servers ("host" or "host:port") and the manifest
 library/steamapps/workshop/content/976730/<id>/, else why */
 int sc_fetch_content(unsigned long long id, const char *library, const unsigned char key[32],
 	const char *const *hosts, int host_count, int tls, const struct sc_manifest *manifest, char *why, size_t why_size);
+
+/* a depot's content the same way (steam_content_get_depot): the manifest
+first cut to the files under parts (sc_manifest_keep, the caller's
+manifest changed), then into library/steamapps/common/<install>/ */
+int sc_fetch_depot(unsigned depot, const char *const *parts, int part_count, const char *install,
+	const char *library, const unsigned char key[32], const char *const *hosts, int host_count, int tls,
+	struct sc_manifest *manifest, char *why, size_t why_size);
+/* placed (steam_content_get_depot_placed): the files place wants, each
+into its part's target */
+int sc_fetch_depot_placed(unsigned depot, const struct steam_content_place *place, const char *library,
+	const unsigned char key[32], const char *const *hosts, int host_count, int tls, struct sc_manifest *manifest,
+	char *why, size_t why_size);
+/* a manifest cut to the files (and folders) under one of parts, any case;
+its total made again. part_count 0 keeps all */
+void sc_manifest_keep(struct sc_manifest *manifest, const char (*parts)[STEAM_CONTENT_PART_SIZE], int part_count);
 
 #endif

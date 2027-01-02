@@ -86,6 +86,15 @@ enum
 	STEAM_CONTENT_DISK_FULL,
 	/* Steam's content servers kept failing (they had answered: not offline) */
 	STEAM_CONTENT_SERVERS,
+	/* a password sign-in: Steam refused the name or password */
+	STEAM_CONTENT_WRONG_PASSWORD,
+	/* a password sign-in: Steam refused the Steam Guard code (asked again) */
+	STEAM_CONTENT_WRONG_CODE,
+	/* a password sign-in: too many tries, Steam wants a wait */
+	STEAM_CONTENT_TOO_MANY,
+	/* a password sign-in: Steam's request ran out (or was turned down in the
+	Steam app) before it was approved; steam_content_sign_in_password_again */
+	STEAM_CONTENT_EXPIRED,
 };
 
 /* the size limits when the program gives none: an item's files together, and one file */
@@ -281,7 +290,8 @@ void steam_content_sign_out(void);
 /* the threads told to stop and waited for (the game closing) */
 void steam_content_shutdown(void);
 
-/* "Not owned", "Sign in", "Offline", "Steam busy", "Failed", "Cancelled"; "" for OK */
+/* "Not owned", "Sign in", "Offline", "Steam busy", "Failed", "Cancelled",
+"Wrong password", "Wrong code", "Too many tries"; "" for OK */
 const char *steam_content_error_text(int error);
 
 /* ---------- the pieces, for the tests */

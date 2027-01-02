@@ -85,7 +85,8 @@ def build_win64(example, sources, binary, *, content=False):
     # win32_posix normally redirects stderr and starts the game crash logger.
     # These headless test processes have neither a game nor a data root.
     startup = binary.with_name("steam_test_startup.c")
-    startup.write_text("int crash_reporter_process(void) { return 1; }\n"
+    startup.write_text("int config_discovery_query(void) { return 0; }\n"
+                       "int crash_reporter_process(void) { return 1; }\n"
                        "int platform_logs_folder_early(char *p, unsigned long n) { return 0; }\n"
                        "void mcc_memory_log_startup(void) {}\n")
     deps = [objects / "windows/src/win32_posix.o"]
