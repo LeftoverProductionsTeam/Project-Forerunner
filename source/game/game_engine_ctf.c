@@ -931,7 +931,11 @@ static wchar_t *ctf_get_score_header_string(
 	return buffer;
 }
 
-static boolean ctf_engine_display_score(
+/* port: CTF's messages on a game type's own two scores (the Shadowrun
+prototype's game type formats the same messages on its rounds won:
+game_engine_shadowrun.c) */
+boolean ctf_format_message_with_scores(
+	long const *scores,
 	long player_index,
 	long message,
 	long parameter2,
@@ -961,8 +965,8 @@ static boolean ctf_engine_display_score(
 			buffer,
 			buffer_size,
 			ustring_format_checked(string, "dd"),
-			ctf_globals.scores[_team_red],
-			ctf_globals.scores[_team_blue]);
+			scores[_team_red],
+			scores[_team_blue]);
 		break;
 
 	case _ctf_message_you_scored:
@@ -979,8 +983,8 @@ static boolean ctf_engine_display_score(
 			buffer,
 			buffer_size,
 			ustring_format_checked(string, "dd"),
-			ctf_globals.scores[team_index],
-			ctf_globals.scores[other_team_index]);
+			scores[team_index],
+			scores[other_team_index]);
 		break;
 
 	case _ctf_message_enemy_scored:
@@ -997,8 +1001,8 @@ static boolean ctf_engine_display_score(
 			buffer,
 			buffer_size,
 			ustring_format_checked(string, "dd"),
-			ctf_globals.scores[team_index],
-			ctf_globals.scores[other_team_index]);
+			scores[team_index],
+			scores[other_team_index]);
 		break;
 
 	case _ctf_message_good_guys_scored:
@@ -1015,8 +1019,8 @@ static boolean ctf_engine_display_score(
 			buffer,
 			buffer_size,
 			ustring_format_checked(string, "dd"),
-			ctf_globals.scores[team_index],
-			ctf_globals.scores[other_team_index]);
+			scores[team_index],
+			scores[other_team_index]);
 		break;
 
 	case _ctf_message_you_have_the_flag:
@@ -1160,6 +1164,17 @@ static boolean ctf_engine_display_score(
 	}
 
 	return result;
+}
+
+static boolean ctf_engine_display_score(
+	long player_index,
+	long message,
+	long parameter2,
+	wchar_t *buffer,
+	long buffer_size)
+{
+	return ctf_format_message_with_scores(ctf_globals.scores, player_index, message, parameter2, buffer,
+		buffer_size);
 }
 
 static real ctf_engine_starting_location_rating(
@@ -1759,5 +1774,22 @@ void game_engine_ctf_network_state_byte_swap(
 	/* (the flags' warnings are booleans: bytes) */
 	GAME_ENGINE_NETWORK_STATE_SWAP(state, flag_warning_ticks, flag_indices, sizeof(long));
 	GAME_ENGINE_NETWORK_STATE_SWAP(state, flag_team_indices, flag_team_indices, sizeof(short));
+}
+#endif
+
+#if defined(HALO_GAME_BROWSER) && defined(HALO_CUSTOM_EDITION) && !defined(HALO_CONSOLE) && !defined(HALO_SWITCH_CONSOLE)
+/* port: a Custom Edition server's Capture the Flag state (port/linux/game/
+ce_game.c): the teams' scores, and the flag swap timer (NONE: as it is) */
+void game_engine_ctf_set_state(
+	long const scores[2],
+	long flag_swap_timer)
+{
+	if (scores)
+	{
+		ctf_globals.scores[0] = scores[0];
+		ctf_globals.scores[1] = scores[1];
+	}
+	if (flag_swap_timer != NONE)
+		ctf_globals.flag_swap_timer = flag_swap_timer;
 }
 #endif
