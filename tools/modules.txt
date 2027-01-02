@@ -821,6 +821,7 @@ port/linux/src/voice.c                                              delta       
 port/linux/src/voice_jitter.c                                       delta             platform
 port/linux/src/vrr.c                                                render            platform
 port/linux/src/workshop_browser.c                                   workshop          platform
+port/linux/src/workshop_collections.c                               workshop          platform
 port/linux/src/workshop_list.c                                      workshop          platform
 port/linux/src/xbdm.c                                               platform/core     platform
 port/linux/src/xbox_files.c                                         platform/core     platform

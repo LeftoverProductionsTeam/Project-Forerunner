@@ -45,6 +45,8 @@ struct mcc_pause_tag {
 /* Builds independent, owned definitions. The caller appends these records
  * to a copied live tag table before selecting/opening any of the widgets. */
 boolean mcc_pause_build(long first_index, short first_salt, struct mcc_pause_assets const *assets);
+short mcc_pause_key_button(long parent, long child);
+short mcc_pause_key_offset(long parent, long child, short accept_width, short back_width);
 long mcc_pause_tag_count(void);
 struct mcc_pause_tag const *mcc_pause_tag_at(long ordinal);
 boolean mcc_pause_owns(long handle);

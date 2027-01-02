@@ -667,7 +667,7 @@ static void setup_rows_update(void)
 {
 	struct workshop_browser_item rows[4];
 	int count = 0, ready = 1, index, steamcmd = setup_steamcmd();
-	int mcc_state = steam_bridge_mcc_state();
+	int mcc_state = steam_bridge_title_state(STEAM_TITLE_HALO1);
 	/* ChupathingyCE 65d745f757 (Milenko), adapted to CE bank
 	resolution. An MCC manifest alone can belong to another title. */
 	int missing = steam_workshop_shared_missing();

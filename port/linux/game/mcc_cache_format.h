@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define MCC_CACHE_VERSION 13u
 #define MCC_CACHE_HEADER_BYTES 0x800u
 #define MCC_CACHE_TAG_CAPACITY 0x04000000u
 #define MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE "maps.mcc13_tag_space_64m.v1"

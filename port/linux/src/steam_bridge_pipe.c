@@ -437,8 +437,9 @@ static int pipe_needs_sign_in(void)
 	return !pipe_linked(NULL, 0);
 }
 
-static int pipe_mcc_state(void)
+static int pipe_title_state(int title)
 {
+	(void)title;
 	return STEAM_BRIDGE_ITEM_NONE;
 }
 
@@ -535,7 +536,7 @@ const struct steam_bridge_backend steam_bridge_pipe_backend =
 	pipe_tick,
 	pipe_needs_sign_in,
 	NULL,
-	pipe_mcc_state,
+	pipe_title_state,
 	pipe_remove,
 	pipe_update,
 	pipe_holds,
@@ -839,11 +840,11 @@ static int none_id(unsigned long long id) { (void)id; return 0; }
 static int none_query(unsigned long long id, struct steam_bridge_item *item) { (void)id; (void)item; return 0; }
 static void none_tick(void) {}
 static int none_needs_sign_in(void) { return 0; }
-static int none_mcc_state(void) { return 0; }
+static int none_title_state(int title) { (void)title; return 0; }
 
 const struct steam_bridge_backend steam_bridge_pipe_backend =
 {
-	none_connect, none_disconnect, none_id, none_id, none_query, none_tick, none_needs_sign_in, NULL, none_mcc_state,
+	none_connect, none_disconnect, none_id, none_id, none_query, none_tick, none_needs_sign_in, NULL, none_title_state,
 	none_id, none_id, none_id,
 };
 

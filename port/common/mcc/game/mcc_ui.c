@@ -88,6 +88,21 @@ void mcc_ui_settings_profile_released(void)
     mcc_settings_controller = NONE;
 }
 
+boolean mcc_ui_settings_profile_reopen(long profile_index)
+{
+    short controller = mcc_settings_controller;
+    if (!mcc_cache_tags_loaded() || controller == NONE ||
+        !player_ui_get_edit_player_profile() ||
+        player_ui_get_edit_profile_index() != profile_index) return FALSE;
+    /* Native Gamepads saves and reopens the same profile. Keep ownership
+     * across that reload, but never claim an unrelated profile editor. */
+    player_ui_begin_editing_profile(profile_index);
+    if (player_ui_get_edit_player_profile() &&
+        player_ui_get_edit_profile_index() == profile_index)
+        mcc_settings_controller = controller;
+    return TRUE;
+}
+
 void mcc_ui_settings_close(short controller)
 {
     if (mcc_settings_controller != NONE &&

@@ -273,6 +273,7 @@ with no logon of their own */
 int steam_content_logon_rest(void);
 /* 0 when the stored token is linked but only in the private file (no
 secret store took it), so the program can say so; 1 otherwise */
+const char *steam_content_store(void);
 int steam_content_store_secure(void);
 /* stop everything, forget the sign-in (the file and the stored token
 deleted, LoginID with them) and revoke the token at Steam (in the background) */
