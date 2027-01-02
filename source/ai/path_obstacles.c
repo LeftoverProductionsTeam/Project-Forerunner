@@ -264,7 +264,11 @@ void obstacles_get_discs_in_sphere(
 							word node_index = pathfinding_sphere->node_index;
 							real transformed_radius;
 
+#ifdef HALO_HALO2
+							if (node_index != (word)NONE HALO2(&& (!HALO2_MODE() || object_has_node(object_index, (short)node_index))))
+#else
 							if (node_index != (word)NONE)
+#endif
 							{
 								real_matrix4x3 const *node_matrix = object_get_node_matrix(object_index, node_index);
 

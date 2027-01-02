@@ -1488,6 +1488,9 @@ boolean actor_action_can_stop_guarding(
 
 	if (actor->state.action_data.guard.cower)
 	{
+#ifdef HALO_HALO2
+	HALO2(if (h2_player_physics_level_fast() && actor->state.action_data.guard.h2_cower && actor->state.action_data.guard.h2_cower_forced_ticks > 0) return FALSE;)
+#endif
 		return (boolean)(actor->state.combat_status >=
 			cower_investigate_threshold);
 	}
@@ -2180,6 +2183,9 @@ boolean actor_action_allow_cover_seeking(
 	struct actor_definition *definition =
 		actor_definition_get(actor->meta.definition_index);
 	boolean allow = TRUE;
+#ifdef HALO_HALO2
+	HALO2({ extern short h2_ai_spec_cover_allowed(long actor_index); short h2_spec_cover = unopposable ? -1 : h2_ai_spec_cover_allowed(actor_index); if (h2_spec_cover >= 0) return h2_spec_cover != 0; })
+#endif
 
 	if (!unopposable && !actor->external_orders.playfighting)
 	{
@@ -2428,6 +2434,9 @@ boolean actor_action_handle_combat_selection(
 		{
 			desires_charge = TRUE;
 		}
+#ifdef HALO_HALO2
+		HALO2(if (actor->meta.swarm && h2_player_physics_level_fast()) { desires_charge = actor->target.target_prop_index != NONE && !actor->external_orders.disable_charging; if (!desires_charge) return action_changed; })
+#endif
 
 		if (actor->state.action == _actor_action_charge)
 		{
@@ -2519,6 +2528,9 @@ boolean actor_action_handle_combat_selection(
 				desires_charge = FALSE;
 			}
 		}
+#ifdef HALO_HALO2
+		HALO2(if (actor->meta.swarm && h2_player_physics_level_fast() && !desires_charge) return action_changed;)
+#endif
 
 		if (!desires_charge &&
 			!action_changed &&
@@ -2709,7 +2721,11 @@ boolean actor_action_handle_lost_contact(
 				controlling_group_pursuit,
 				controlled_by_group_pursuit,
 				should_return_to_idle,
+#ifdef HALO_HALO2
+				actor->emotions.forced_to_charge HALO2(|| (actor->meta.swarm && HALO2_MODE())),
+#else
 				actor->emotions.forced_to_charge,
+#endif
 				&allow_target_uncover,
 				&allow_indefinite_target_uncover,
 				&allow_target_search,
@@ -3367,16 +3383,27 @@ boolean actor_action_consider_grenade(
 		result = TRUE;
 	}
 	else if (ai_globals->grenades_enabled &&
+#ifdef HALO_HALO2
+	HALO2(({ extern boolean h3_ai1_grenades_allowed(long actor_index, boolean *started); h3_ai1_grenades_allowed(actor_index, &result); }) &&)
+#endif
 		variant_definition->grenade_combat.grenade_type != NONE &&
 		variant_definition->grenade_combat.trajectory_type != NONE)
 	{
 		real chance;
 		long current_time = game_time_get();
 		{
+#ifdef HALO_HALO2
+			/* port: Firefight's Tough Luck skull on an ODST level: 4 seconds between an actor's grenade checks (h3_survival.h) */
+			HALO2(real h3_throw_delay = HALO2_MODE() && __extension__ ({ boolean h3_survival_tough_luck(void); h3_survival_tough_luck(); }) ? 4.0f : variant_definition->grenade_combat.throw_grenade_delay;)
+#endif
 			if (actor->control.grenade_last_check_time == NONE ||
 				(real)current_time >=
 					(real)actor->control.grenade_last_check_time +
+#ifdef HALO_HALO2
+					HALO2_ELSE(h3_throw_delay, variant_definition->grenade_combat.throw_grenade_delay) *
+#else
 					variant_definition->grenade_combat.throw_grenade_delay *
+#endif
 						ACTOR_GRENADE_TICKS_PER_SECOND)
 			{
 				chance =
@@ -3698,6 +3725,9 @@ boolean actor_action_try_to_panic(
 {
 	struct action_state_data state;
 	boolean result = FALSE;
+#ifdef HALO_HALO2
+	HALO2({ extern boolean h2_ai_actor_style_no_cover(long actor_index); if (h2_ai_actor_style_no_cover(actor_index)) return FALSE; })
+#endif
 
 	if (action_flee_setup(
 		actor_index,
@@ -4302,6 +4332,9 @@ boolean actor_action_handle_evasion(
 			}
 		}
 	}
+#ifdef HALO_HALO2
+	HALO2(if (!result && h2_player_physics_level_fast()) { real threshold = definition->defensive.evasion_danger_threshold_attacking; if (!h2_ai_behaviour_enabled(actor_index, 0x2e)) return result; real proximity = *(real const *)&definition->defensive.unused[0]; real chance = *(real const *)&definition->defensive.unused[1]; struct prop_datum const *prop = actor->target.target_prop_index != NONE ? prop_get(actor->target.target_prop_index) : NULL; if (prop && prop->visibility > 0 && actor->input.vehicle_index == NONE && ((threshold > 0.0f && actor->emotions.perceived_danger > threshold) || proximity > prop->distance) && !actor->emotions.evasion_delay_timer) { chance = 1.0f - (real)pow(1.0f - PIN(chance, 0.0f, 1.0f), 1.0f / 30.0f); if (real_seed_random(get_global_random_seed_address()) < chance && actor_action_try_to_evade(actor_index)) { if (HALO_ENV_ONCE("HALO_H2_EVADE_LOG")) { short t; char threats[160] = ""; for (t = 0; t < NUMBER_OF_ACTOR_THREAT_TYPES; t++) snprintf(threats + strlen(threats), sizeof(threats) - strlen(threats), " %d", (int)actor->situation.specific_threats[t]); platform_log("h2 evade: tick %ld actor %08lx danger %.2f (instant %.2f) threshold %.2f proximity %.2f distance %.2f threats%s shooting %d", (long)game_time_get(), (unsigned long)actor_index, actor->emotions.perceived_danger, actor->emotions.instantaneous_danger, threshold, proximity, prop->distance, threats, (int)prop->shooting); } actor->emotions.perceived_danger = 0.0f; actor->emotions.evasion_delay_timer = (short)(definition->defensive.evasion_delay_timer * 30.0f); actor->firing_positions.moved_away_from_firing_position = TRUE; result = TRUE; } } return result; })
+#endif
 
 	if (!result)
 	{
@@ -4418,6 +4451,9 @@ boolean actor_action_try_to_seek_cover(
 	struct action_state_data state;
 	struct actor_datum *actor = actor_get(actor_index);
 	boolean result = FALSE;
+#ifdef HALO_HALO2
+	HALO2({ extern boolean h2_ai_actor_style_no_cover(long actor_index); if (h2_ai_actor_style_no_cover(actor_index)) return FALSE; })
+#endif
 
 	if (action_flee_setup(
 		actor_index,
@@ -4732,6 +4768,9 @@ boolean actor_action_handle_danger_avoidance(
 						}
 						break;
 					}
+#ifdef HALO_HALO2
+					HALO2(if (should_dive && h2_player_physics_level_fast() && !h2_ai_behaviour_enabled(actor_index, 0x2f)) should_dive = FALSE;)
+#endif
 
 					if (should_dive)
 					{
@@ -4775,7 +4814,11 @@ try_avoid_action:
 	if (!result && within_escape_radius &&
 		(actor_path_at_destination(actor_index) ||
 			!actor->control.moving || path_re_enters_danger) &&
+#ifdef HALO_HALO2
+		!actor->emotions.forced_to_charge HALO2(&& !(actor->meta.swarm && HALO2_MODE())))
+#else
 		!actor->emotions.forced_to_charge)
+#endif
 	{
 		struct action_state_data action_data;
 		short action_class = actor_action_class(actor_index);

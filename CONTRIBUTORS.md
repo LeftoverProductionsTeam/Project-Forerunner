@@ -618,3 +618,9 @@ Halo 1 distributed shot timing, spread, impact diagnostics and the comparison
 tool adapted from [Milenko's ChupathingyCE implementation](https://github.com/ChupathingyCE/chupathingyce/commit/fcc8bd7d6e716df65873d3890fb88f8f42e9955f)
 (GPL-3.0-or-later), using the 245c9bff3cee5126653f16de5f2b6330d070bbf7
 title exclusion and Forerunner's existing regional snapshot admission.
+
+Ark AI simulation and navigation adapters from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/ai)
+by BirchWoodGod (414dd2941657, 05c00995e444, d652a67b081a, 422fa8921132)
+and Milenko (30c351abefd1 #3502, caaf8a17acb6 #3493, d9fff688562f #3564,
+d6f7eeefac66 #3128), with recovery work by Jonas Volman (6be078ec96b1).
+GPL-3.0-or-later. Forerunner retains its regional BSP queries and aircraft controls.

@@ -218,6 +218,9 @@ void actor_type_decide_action(
 
 	match_assert("c:\\halo\\SOURCE\\ai\\actor_types.c", 129, actor_type_definition->decide_action);
 	actor_type_definition->decide_action(actor_index);
+#ifdef HALO_HALO2
+	HALO2({ extern void h2_ai_vehicle_action_done(long actor_index); if (HALO2_MODE()) h2_ai_vehicle_action_done(actor_index); })
+#endif
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 	/* port: Stubbs's actor types are its own list, read as Halo's by their
 	numbers (actors.c), and some of its drivers land on a Halo type that
