@@ -1576,6 +1576,17 @@ machine knows it (its own, the host's, the roster's); none for a player
 without one */
 int delta_peer_game_player_has(int player_index, int capability);
 int delta_peer_game_machine_pending(int machine_index);
+/* ... and whether its HELLO is under its platform's floor in the legacy
+table in use (delta_platform_floor_refuses: delta.h): 0 while this host has
+no Delta, or the machine no session */
+int delta_peer_game_machine_under_floor(int machine_index);
+/* ... and the platform its HELLO's key names (0 as for the version) */
+int delta_peer_game_machine_platform(int machine_index);
+/* whether this machine is under its own platform's floor in the legacy
+table in use, by the network version its HELLO says: a host of ours drops
+it, so it joins no Delta host (and the floor, through *oldest, if asked) */
+int delta_peer_game_under_floor(int *oldest);
+
 int delta_peer_game_machine_independent_ready(int machine_index);
 /* ... and the network version its HELLO said (delta_peer_machine_legacy_version;
 0 while this host has no Delta, or the machine no session) */

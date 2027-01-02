@@ -7559,7 +7559,7 @@ messages name definitions by tag index). Every Delta build offers the
 platform capability, consoles' too. Such a machine is dropped once its
 handshake's window is over, in the lobby or a game in progress (it may join
 again: the next game may be another), with a notice; the host plays on.
-Nothing happens in any other game */
+A platform minimum applies to every Delta session, including stock games. */
 static void network_game_server_delta_refusals(
 	struct network_game_server *server)
 {
@@ -7572,6 +7572,10 @@ static void network_game_server_delta_refusals(
 	{
 		struct network_game_server_client_machine *machine = &server->client_machines[index];
 		unsigned long address;
+		boolean under_floor = network_game_server_client_machine_is_joined_to_game(server, machine) &&
+			!network_game_server_client_machine_is_local(server, machine) &&
+			machine->machine_index >= 0 && machine->machine_index < MAXIMUM_NETWORK_MACHINE_COUNT &&
+			delta_peer_game_machine_under_floor(machine->machine_index);
 		boolean bomb = server->game.variant.game_engine_index == game_engine_bomb;
 		boolean mcc_map = !bomb && mcc_level_name(server->game.map.name);
 		boolean pack_map = !bomb && !mcc_map && cache_files_map_needs_delta(server->game.map.name);
@@ -7585,7 +7589,7 @@ static void network_game_server_delta_refusals(
 		boolean regional_bsp = regional &&
 			delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_regional_bsp);
 
-		if ((!bomb && !pack_map && !mcc_map && !number_changed && !forge_physics && !regional_bsp) ||
+		if ((!under_floor && !bomb && !pack_map && !mcc_map && !number_changed && !forge_physics && !regional_bsp) ||
 			!network_game_server_client_machine_is_joined_to_game(server, machine) ||
 			network_game_server_client_machine_is_local(server, machine) ||
 			machine->machine_index < 0 || machine->machine_index >= MAXIMUM_NETWORK_MACHINE_COUNT)
@@ -7593,7 +7597,7 @@ static void network_game_server_delta_refusals(
 			refused_addresses[index] = 0;
 			continue;
 		}
-		if (!regional_bsp && !forge_physics && number_changed && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) &&
+		if (!under_floor && !regional_bsp && !forge_physics && number_changed && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) &&
 			!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_mcc_maps))
 		{
 			number_changed = FALSE;
@@ -7601,16 +7605,16 @@ static void network_game_server_delta_refusals(
 				continue;
 		}
 		/* (bomb_traits: a Grifball test build 2 or 3 says TRAITS as 18) */
-		if (!regional_bsp && !forge_physics && !number_changed && bomb && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_bomb) &&
+		if (!under_floor && !regional_bsp && !forge_physics && !number_changed && bomb && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_bomb) &&
 			!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_bomb_traits))
 		{
 			continue;
 		}
-		if (!regional_bsp && !forge_physics && !number_changed && pack_map && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform))
+		if (!under_floor && !regional_bsp && !forge_physics && !number_changed && pack_map && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform))
 			continue;
 		/* (an MCC map: a machine without Delta, OpenCE's own, plays it by its own
 		MCC support; a Delta machine needs mcc_maps: docs/delta.md, bit 24) */
-		if (!regional_bsp && !forge_physics && !number_changed && mcc_map && (delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) ||
+		if (!under_floor && !regional_bsp && !forge_physics && !number_changed && mcc_map && (delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) ||
 			!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_mcc_maps)))
 		{
 			continue;
@@ -7649,7 +7653,15 @@ static void network_game_server_delta_refusals(
 				}
 				names[length] = 0;
 			}
-			if (regional_bsp)
+			if (under_floor)
+			{
+				snprintf(notice, sizeof(notice), "%s left: needs a newer build for their platform",
+					names[0] ? names : "A player");
+				network_event("client machine #%ld says network version %d, under its platform's floor (%d): dropped",
+					(long)machine->machine_index, delta_peer_game_machine_legacy_version(machine->machine_index),
+					delta_platform_floor(delta_peer_game_machine_platform(machine->machine_index)));
+			}
+			else if (regional_bsp)
 			{
 				snprintf(notice, sizeof(notice), "%s needs regional BSP support to join this match.",
 					names[0] ? names : "A player");
