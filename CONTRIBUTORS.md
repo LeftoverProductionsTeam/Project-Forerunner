@@ -548,3 +548,9 @@ host build checks (62431df0f48f12837626ef79ce1d54580c183771), tag translation an
 (0fb146b10133a7b4a9f01bc3401872b6bf3d4c41, tests at f753287a9918689567b2125a31eb03c32076b94a),
 title update values (d10342da6f4346421d873d92a2f269e6f8fcfb52) and Workshop handling (70c1588e2a9be9ba3e8750dd332d6ed44e90168c).
 Forerunner retains its own checkpoint header, admission order and client build message 92.
+
+Halo 2's native GAME voice channel, host routing, local block handling and Delta voice regressions come from
+[Milenko's ChupathingyCE change](https://github.com/ChupathingyCE/chupathingyce/commit/6543a1113c86865532b3b1bb7c45a43663ea4b28)
+([#3741](https://github.com/ChupathingyCE/chupathingyce/pull/3741), GPL-3.0-or-later).
+Halo 3 matchmade voice eligibility comes from [BirchWoodGod](https://github.com/ChupathingyCE/chupathingyce/commit/386e712eb0321dee99bc4441187235c033ac0f97).
+Forerunner retains its regional BSP and positional audio checks and advertises GAME reception only on a supporting Halo 2 host.
