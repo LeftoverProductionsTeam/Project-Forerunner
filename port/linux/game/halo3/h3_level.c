@@ -2161,7 +2161,7 @@ H3_ALIGN static unsigned long mip_bytes(unsigned short format, unsigned long w, 
 		case 15: case 16: case 33: case 39:
 			return ((w + 3) / 4) * ((h + 3) / 4) * 16;
 		case 10: case 11: return w * h * 4;
-		case 3: case 6: case 8: case 9: return w * h * 2;
+		case 3: case 6: case 8: case 9: case 22: return w * h * 2;
 		case 0: case 1: case 2: return w * h;
 	}
 	return 0;
@@ -2858,6 +2858,13 @@ H3_ALIGN static boolean image_decode(unsigned short format, unsigned long w, uns
 
 			switch (format)
 			{
+				case 22:
+					/* V8U8 uses the signed XY convention from h3_spartan.c.
+					 * Supply the same channels as decoded DXN to both bump paths. */
+					o[0] = (unsigned char)(p[2 * i] ^ 0x80);
+					o[1] = (unsigned char)(p[2 * i + 1] ^ 0x80);
+					o[2] = o[3] = 255;
+					break;
 				case 10: case 11:
 					o[0] = p[4 * i + 2]; o[1] = p[4 * i + 1]; o[2] = p[4 * i]; o[3] = format == 11 ? p[4 * i + 3] : 255;
 					break;
@@ -15260,7 +15267,7 @@ H3_ALIGN static unsigned char *bitmap_made(struct bitmap *b, float const *scale_
 	else if (!(b->format >= 14 && b->format <= 16))
 	{
 		unsigned long bpp = b->format == 10 || b->format == 11 ? 4 : b->format == 3 || b->format == 6 ||
-			b->format == 8 || b->format == 9 ? 2 : 1;
+			b->format == 8 || b->format == 9 || b->format == 22 ? 2 : 1;
 		unsigned long w = b->width, h = b->height, x, y, m = w < h ? w : h;
 		unsigned char *swizzled = got < w * h * bpp ? NULL : malloc(w * h * bpp);
 

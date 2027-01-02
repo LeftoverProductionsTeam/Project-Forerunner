@@ -6734,3 +6734,5 @@ checkpoint restoration and installed acceptance remain separate.
 - Unified private Win64 e8b58579 linked with H3/ODST save cancellation, revert and status bindings to the existing HS engine callbacks. Sierra 117 console revert at 480 restored scripts and AI at 243, reproduced player XYZ at 450 and saved again at 505. Tayari Plaza had no safe checkpoint by 480 and restarted. Script-originated recovery and ODST acceptance remain open. Latest unchanged.
 
 - Unified private Win64 d99a3c42, D3D11 960x540 loopback Slayer. Restored upstream host and peer setup for menus without CE pregame widgets. Lockout previously exited 2 before lobby creation. Lockout and Guardian host and guest now show movement through tick 270 and exit 0 at 300. No public join, combat, prolonged sync or installed acceptance inferred. Guardian rejected Elite zbump format 0x16.
+
+- Private Win64 0338dcdcf2 Guardian local Slayer D3D11 requested 1920x1080, 300 ticks, exit 0. Tex4 decoded previously refused signed V8U8 Elite 1024, techsuit 2048 and golf divot 128 normal maps. All channel byte values and truncated input checked. Visual comparison with MCC pending.
