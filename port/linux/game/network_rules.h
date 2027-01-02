@@ -879,6 +879,7 @@ int network_rules_fork_settings(unsigned version, unsigned total_size);
 byte of its option_values is (-1 for none) */
 int network_rules_fork_options_size(int fork);
 int network_rules_fork_option_at(int fork);
+int network_rules_fork_fold_mcc(unsigned char *record, unsigned version, unsigned total_size, int fork, int *option);
 /* whether a fork's host sends kind in its plain games, which this build drops */
 int network_rules_fork_drops(int fork, unsigned kind);
 /* why this build does not play a fork's game, as one sentence in text (size

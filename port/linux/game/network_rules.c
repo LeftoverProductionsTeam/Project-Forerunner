@@ -983,6 +983,25 @@ int network_rules_fork_drops(int fork, unsigned kind)
 	return row && kind >= row->dropped_first && kind <= row->dropped_last;
 }
 
+/* Content Evolved v44 extends the options in front of the local data and
+MCC digests. Keep both, unlike the legacy non-MCC settings fold. */
+int network_rules_fork_fold_mcc(unsigned char *record, unsigned version, unsigned total_size, int fork, int *option)
+{
+	const unsigned head = NETWORK_RULES_SETTINGS_HEAD_SIZE;
+	int size = network_rules_fork_options_size(fork);
+	int at = network_rules_fork_option_at(fork);
+
+	if (!record || !option || fork < 0 || size <= NETWORK_RULES_OPTIONS_EXTENDED_SIZE ||
+		total_size != NETWORK_RULES_SETTINGS_MCC_SIZE + size - NETWORK_RULES_OPTIONS_EXTENDED_SIZE ||
+		network_rules_fork_settings(version, total_size) != fork || at < 0 || at >= size)
+		return 0;
+	*option = record[head + at];
+	memmove(record + head + NETWORK_RULES_OPTIONS_EXTENDED_SIZE, record + head + size,
+		total_size - head - size);
+	memset(record + NETWORK_RULES_SETTINGS_MCC_SIZE, 0, total_size - NETWORK_RULES_SETTINGS_MCC_SIZE);
+	return NETWORK_RULES_SETTINGS_MCC_SIZE;
+}
+
 /* text + what, no further than size bytes (ended) */
 static void fork_append(char *text, int size, int *length, char const *what)
 {

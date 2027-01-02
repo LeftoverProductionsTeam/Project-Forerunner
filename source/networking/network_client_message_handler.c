@@ -1161,12 +1161,25 @@ static struct
 static long network_game_client_settings_staging_size = 0;
 static long network_game_client_settings_staging_total = 0; /* port: pin a fragmented layout */
 
+/* port: the project whose plain game the host plays, by its last record
+(network_rules.h's NETWORK_RULES_FORK_NONE, -1: none, an OpenCE host's or
+ours) */
+static int network_game_client_host_fork = -1;
+
+/* (network_distributed.c's: the kinds such a host sends, dropped quietly) */
+int network_game_client_host_fork_get(
+	void)
+{
+	return network_game_client_host_fork;
+}
+
 /* port: the record may be incomplete when its connection is disposed. */
 void network_game_client_reset_settings_staging(void)
 {
 	csmemset(&network_game_client_settings_staging, 0, sizeof(network_game_client_settings_staging));
 	network_game_client_settings_staging_size = 0;
 	network_game_client_settings_staging_total = 0;
+	network_game_client_host_fork = -1;
 }
 
 /* port: OpenCE's network versions 35 on (port/linux/game/network_rules.c):
@@ -1188,6 +1201,46 @@ int delta_legacy_announce(void);
 unsigned network_rules_client_settings_version(unsigned joined, int hosting, unsigned announce);
 int network_rules_settings_options_size(unsigned version, unsigned total_size);
 int network_rules_settings_fold_extended(unsigned char *record, int total_size, int options_size);
+void display_error_text_when_main_menu_loaded(wchar_t const *text);
+int network_rules_fork_settings(unsigned version, unsigned total_size);
+int network_rules_fork_fold_mcc(unsigned char *record, unsigned version, unsigned total_size, int fork, int *option);
+char const *network_rules_fork_name(int fork);
+char const *network_rules_fork_refusal(int fork, long engine, int modded, unsigned flags, int option_value,
+	char *text, int size);
+
+static boolean network_game_client_leave_unsupported_fork(
+	struct network_game_client *client,
+	struct network_game const *game,
+	struct transport_address *source_address,
+	int fork,
+	int option)
+{
+	/* (another project's game this build doesn't play: Firefight in its
+	engine slot, its take on a mode; said in the project's words) */
+	if (fork >= 0)
+	{
+		char reason[96];
+		static wchar_t wide[96];
+
+		if (network_rules_fork_refusal(fork, game->variant.game_engine_index, FALSE, 0,
+			option, reason, (int)sizeof(reason)))
+		{
+			long length;
+
+			for (length = 0; reason[length] && length < (long)NUMBEROF(wide) - 1; length++)
+				wide[length] = (wchar_t)(unsigned char)reason[length];
+			wide[length] = 0;
+			network_event("cross-play: leaving the %s host's game (engine %d, option %d): %s",
+				network_rules_fork_name(fork), (int)game->variant.game_engine_index,
+				option, reason);
+			display_error_text_when_main_menu_loaded(wide);
+			network_game_client_rejected_by_game(client, source_address, _rejection_code_game_is_closed);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 
 enum
 {
@@ -1236,8 +1289,14 @@ static boolean network_game_client_receive_game_settings_piece(
 	(network_game_layout_from_version), a newer one folded. The host's own
 	machine's by the number its server announces) */
 	unsigned int host_version = network_game_client_settings_version();
+	/* port: or another project's plain game's, by its own layout at the
+	version (network_rules.h, "other projects' hosts") */
+	boolean standard_layout = network_rules_settings_size_taken(host_version, piece->total_size);
+	int fork = standard_layout ? -1 :
+		network_rules_fork_settings(host_version, piece->total_size);
+	int fork_option = -1;
 
-	if (!network_rules_settings_size_taken(host_version, piece->total_size) ||
+	if ((fork < 0 && !standard_layout) ||
 		piece->total_size > NETWORK_GAME_CLIENT_SETTINGS_MAXIMUM ||
 		!piece->length ||
 		piece->length > sizeof(piece->data) ||
@@ -1280,15 +1339,16 @@ static boolean network_game_client_receive_game_settings_piece(
 				long received;
 
 				network_game_client_settings_staging_size = 0;
-				/* port: the host's MCC content digest, at the end of a 43 record
-				(mcc_identity.c) */
-				mcc_identity_wire_record((unsigned char const *)&network_game_client_settings_staging,
-					(long)piece->total_size);
-				/* port (this fork): a newer layout's (a signed legacy table's,
-				network_rules.h), this version's: its options past 35's and
-				the bytes after its local data left out */
 				received = piece->total_size;
-				if (piece->total_size > NETWORK_GAME_CLIENT_SETTINGS_MCC_SIZE)
+				if (fork >= 0)
+				{
+					received = network_rules_fork_fold_mcc((byte *)&network_game_client_settings_staging,
+						host_version, piece->total_size, fork, &fork_option);
+					if (!received)
+						return FALSE;
+				}
+				mcc_identity_wire_record((unsigned char const *)&network_game_client_settings_staging, received);
+				if (received > NETWORK_GAME_CLIENT_SETTINGS_MCC_SIZE)
 				{
 					static long logged = 0;
 
@@ -1392,6 +1452,9 @@ static boolean network_game_client_receive_game_settings_piece(
 					return TRUE;
 				}
 #endif
+				if (network_game_client_leave_unsupported_fork(client, &network_game_client_settings_folded, source_address, fork, fork_option))
+					return TRUE;
+				network_game_client_host_fork = fork;
 				/* (the bounded name validated before any string consumers) */
 				result = memchr(network_game_client_settings_folded.map.name, 0,
 					sizeof(network_game_client_settings_folded.map.name)) != NULL &&
@@ -1400,6 +1463,9 @@ static boolean network_game_client_receive_game_settings_piece(
 #ifdef HALO_BIG_ENDIAN
 				network_game_byte_swap(&network_game_client_settings_staging.game, TRUE);
 #endif
+				if (network_game_client_leave_unsupported_fork(client, &network_game_client_settings_staging.game, source_address, fork, fork_option))
+					return TRUE;
+				network_game_client_host_fork = fork;
 				/* (the bounded name validated before any string consumers) */
 				result = memchr(network_game_client_settings_staging.game.map.name, 0,
 					sizeof(network_game_client_settings_staging.game.map.name)) != NULL &&

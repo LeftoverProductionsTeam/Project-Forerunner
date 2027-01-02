@@ -163,6 +163,7 @@ int config_boolean(char const *name);
 unsigned long config_changes(void);
 long config_integer(char const *name);
 unsigned int network_game_client_host_network_version(void);
+int network_game_client_host_fork_get(void);
 /* port/linux/src/delta_peer.c's: the network version a machine's Delta HELLO said (0: none) */
 int delta_peer_game_machine_legacy_version(int machine_index);
 unsigned long system_milliseconds(void);
@@ -6531,6 +6532,11 @@ static void distributed_unknown_kind(
 		}
 		return;
 	}
+	/* (another project's host's own kinds in its plain games, a third
+	person policy, its game privacy, platforms: dropped unread and unlogged,
+	network_rules.h, "other projects' hosts") */
+	if (machine_index == NONE && network_rules_fork_drops(network_game_client_host_fork_get(), type))
+		return;
 	if (distributed_unknown_kinds_seen[type >> 3] & (1 << (type & 7)))
 		return;
 	distributed_unknown_kinds_seen[type >> 3] |= (byte)(1 << (type & 7));

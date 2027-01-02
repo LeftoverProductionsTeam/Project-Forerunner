@@ -1003,6 +1003,37 @@ static void test_layout_record(void)
 /* port (this fork): a host whose own record is 35's layout makes the record
 of any layout from it (the older, its own, a table's newer), and a client
 folds a newer one into it */
+static void test_content_evolved_record(void)
+{
+	static unsigned char record[NETWORK_RULES_SETTINGS_MAXIMUM];
+	unsigned char tail[68];
+	unsigned size = NETWORK_RULES_SETTINGS_MCC_SIZE + 0x58 - NETWORK_RULES_OPTIONS_EXTENDED_SIZE;
+	int fork = network_rules_fork_settings(44, size);
+	int option = -1;
+	unsigned i;
+	char reason[96];
+
+	CHECK(fork >= 0);
+	CHECK(network_rules_fork_settings(44, NETWORK_RULES_SETTINGS_MCC_SIZE) < 0);
+	CHECK(network_rules_fork_settings(NETWORK_RULES_VERSION_UNKNOWN, size) < 0);
+	memset(record, 0, sizeof(record));
+	record[NETWORK_RULES_SETTINGS_HEAD_SIZE + 0x2B] = 2;
+	for (i = 0; i < sizeof(tail); ++i)
+		tail[i] = (unsigned char)(i + 1);
+	memcpy(record + size - sizeof(tail), tail, sizeof(tail));
+	CHECK(!network_rules_fork_fold_mcc(record, 43, size, fork, &option));
+	CHECK(!network_rules_fork_fold_mcc(record, 44, size - 1, fork, &option));
+	CHECK(option == -1);
+	CHECK(network_rules_fork_fold_mcc(record, 44, size, fork, &option) == NETWORK_RULES_SETTINGS_MCC_SIZE);
+	CHECK(option == 2);
+	CHECK(!memcmp(record + NETWORK_RULES_SETTINGS_MCC_SIZE - sizeof(tail), tail, sizeof(tail)));
+	CHECK(network_rules_fork_refusal(fork, 1, 0, 0, option, reason, sizeof(reason)) != NULL);
+	CHECK(network_rules_fork_refusal(fork, 1, 0, 0, 0, reason, sizeof(reason)) == NULL);
+	CHECK(network_rules_fork_refusal(fork, 6, 0, 0, 0, reason, sizeof(reason)) != NULL);
+	CHECK(network_rules_fork_drops(fork, 160) && network_rules_fork_drops(fork, 167));
+	CHECK(!network_rules_fork_drops(fork, 159) && !network_rules_fork_drops(fork, 168));
+}
+
 static void test_fork_layout_record(void)
 {
 	/* (42's: 35's layout and the MCC digests after it) */
@@ -1793,6 +1824,7 @@ int main(int argc, char **argv)
 	test_layouts_join_request();
 	test_layout_record();
 	test_fork_layout_record();
+	test_content_evolved_record();
 	/* (port, this fork: ChupathingyCE's tests of chupa-43a's facts, taken
 	from a table's row of 44 and over the fork's 12-byte header) */
 	test_layouts_43();
