@@ -124,7 +124,7 @@ symbols in this file:
 
 #include "cseries.h"
 #ifdef HALO_HALO2
-#include "halo2_mode.h"
+#include "ark_direct.h"
 void tag_validate_allow_tool_maximums(boolean allowed);
 #endif
 #include "cseries_windows.h"
@@ -1419,6 +1419,16 @@ pack's Xbox map's (<file>@<pack>) is its file's fingerprint
 unsigned long cache_files_map_version(
 	char const *map_name)
 {
+#ifdef HALO_HALO2
+	/* (a Halo 2 or Halo 3 mode map: which files it is, and their digest -
+	port/linux/game/halo2_mode.c; a client before it reads nothing of it) */
+	{
+		unsigned long identity = halo2_mode_map_identity(map_name);
+
+		if (identity)
+			return identity;
+	}
+#endif
 	/* port: an MCC map's version is its checksum (mcc_cache.c) */
 	if (mcc_level_name(map_name))
 		return mcc_cache_checksum(map_name);
@@ -1473,6 +1483,14 @@ unsigned long cache_files_map_choose(
 	char *map_name,
 	long size)
 {
+#ifdef HALO_HALO2
+	if (halo2_mode_active())
+	{
+		unsigned long chosen = cache_files_map_version(map_name);
+		halo2_mode_map_name_identity(map_name, size);
+		return chosen;
+	}
+#endif
 #ifdef HALO_CUSTOM_EDITION
 	/* (port/linux/src/map_archive.h) */
 	int map_archive_hashed_name(char const *name, char *base, int base_size, unsigned int *prefix);
@@ -1607,6 +1625,11 @@ boolean cache_files_map_present(
 			return TRUE;
 		return mcc_cache_require_join(map_name, version);
 	}
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: a Halo 2 map in maps_halo2, port/linux/game/halo2_mode.c) */
+	if (halo2_mode_map_installed(map_name))
+		return TRUE;
+#endif
 	family = map_family_parse(map_name, file, sizeof(file));
 	/* (a pack's Xbox map: its maps_<pack> folder's file, of the host's
 	fingerprint when the host says which) */
@@ -1898,6 +1921,11 @@ boolean cache_files_map_installed(
 		return FALSE;
 	if (mcc_level_name(map_name))
 		return mcc_cache_available(map_name);
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: a Halo 2 map in maps_halo2, port/linux/game/halo2_mode.c) */
+	if (halo2_mode_map_installed(map_name))
+		return TRUE;
+#endif
 	family = map_family_parse(map_name, file, sizeof(file));
 #ifdef HALO_MAP_LIST
 	if (family == _map_family_pack)
@@ -2314,16 +2342,43 @@ long scenario_tags_load(
 			if (!halo3_mode_tag_cache_fill(tag_cache_base_address, tag_cache_base_address, TAG_CACHE_SIZE))
 #endif
 				csmemset(tag_cache_base_address, 0xCD, TAG_CACHE_SIZE);
-			cache_file_read(
-				NONE,
-				cache_file_globals.header.tag_data_offset,
-				cache_file_globals.header.tag_data_size,
-				tag_cache_base_address,
-				&read_complete,
-				TRUE);
-			while (!read_complete)
+#ifdef ARK_DIRECT_LEVELS
+			/* port: a Halo 2 mode or Project Ark level, made into the tag cache
+			from the player's own map as it loads - no level file, nothing
+			read from a cache file (port/linux/game/halo2_mode.c) */
+			extern boolean cache_file_open_is_direct(void);
+			extern void cache_file_open_direct_header_set(struct cache_file_header const *header);
+
+			if (cache_file_open_is_direct())
 			{
-				SwitchToThread();
+				char why[192] = "invalid generated header";
+
+				if (!ark_direct_make(stripped_scenario_name, tag_cache_base_address, (unsigned long)TAG_CACHE_SIZE,
+					&cache_file_globals.header, why, sizeof(why)) ||
+					!cache_file_header_verify(&cache_file_globals.header, scenario_name, FALSE))
+				{
+					error(_error_silent, "the level '%s' could not be made: %s", scenario_name, why);
+					cache_file_close();
+
+					return NONE;
+				}
+				cache_file_open_direct_header_set(&cache_file_globals.header);
+				read_complete = TRUE;
+			}
+			else
+#endif
+			{
+				cache_file_read(
+					NONE,
+					cache_file_globals.header.tag_data_offset,
+					cache_file_globals.header.tag_data_size,
+					tag_cache_base_address,
+					&read_complete,
+					TRUE);
+				while (!read_complete)
+				{
+					SwitchToThread();
+				}
 			}
 
 			/* port: tags that did not all read, or whose header cannot be

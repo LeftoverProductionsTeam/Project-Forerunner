@@ -121,8 +121,7 @@ int main(int argc, char **argv)
 """
 
 
-@pytest.fixture(scope="module")
-def families(tmp_path_factory):
+def build_families(tmp_path_factory, *flags):
     cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
     if not cc:
         pytest.skip("no C compiler")
@@ -136,7 +135,7 @@ def families(tmp_path_factory):
     shutil.copy(ROOT / "port/linux/include/halo_join_reasons.h", work / "halo_join_reasons.h")
     binary = work / "families"
     # (the file stubs this build leaves unused: its Custom Edition folders' lists)
-    subprocess.run([cc, "-std=gnu99", "-Wall", "-Werror", "-Wno-unused-function", "-I", str(work),
+    subprocess.run([cc, *flags, "-std=gnu99", "-Wall", "-Werror", "-Wno-unused-function", "-I", str(work),
                     str(work / "harness.c"), str(ROOT / "port/linux/game/map_families.c"), "-o", str(binary)],
                    check=True)
 
@@ -144,6 +143,18 @@ def families(tmp_path_factory):
         output = subprocess.run([str(binary), mode, *names], check=True, capture_output=True, text=True).stdout
         return output.splitlines()
     return run
+
+
+@pytest.fixture(scope="module")
+def families(tmp_path_factory):
+    return build_families(tmp_path_factory)
+
+
+def test_ark_title_wire_names(tmp_path_factory):
+    ark = build_families(tmp_path_factory, "-DHALO_HALO2")
+    wire = ark("wire", "lockout@halo2", "guardian@halo3", "infinity@ce")
+    assert wire == [r"maps_halo2\lockout.halo2", r"maps_halo3\guardian.halo3", r"custom_maps\infinity"]
+    assert ark("read", *wire) == ["4 lockout@halo2", "4 guardian@halo3", "1 infinity@ce"]
 
 
 def test_wire_names(families):

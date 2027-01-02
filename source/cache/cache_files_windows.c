@@ -459,6 +459,30 @@ static short cached_map_files_find_map(
 /* ---------- globals */
 
 static struct cache_file_runtime_globals cache_file_globals;
+#ifdef HALO_HALO2
+#include "ark_direct.h"
+#endif
+#ifdef ARK_DIRECT_LEVELS
+/* port: a Project Ark level (Halo 3's) is made in memory as it loads, from
+the player's own map read in place (port/linux/game/halo2_mode.c): its slot holds the
+header the mode made, and no file of it - nothing is copied into the slot's
+cache file, nor read from it. Its reads are the mode's (the level's virtual
+file); its tags are made into the tag cache (cache_files.c) */
+static boolean direct_slots[NUMBER_OF_CACHED_MAP_FILES];
+/* (a precache that took a direct level: over at once, nothing copied) */
+static boolean direct_precache;
+
+/* the slot no longer holds a direct level (another map is copied into it) */
+static void direct_slot_release(
+	short map_file_index)
+{
+	if (map_file_index < 0 || map_file_index >= NUMBER_OF_CACHED_MAP_FILES || !direct_slots[map_file_index])
+		return;
+	ark_direct_unload(cached_map_file_get(map_file_index)->header.name);
+	direct_slots[map_file_index] = FALSE;
+	memset(&cached_map_file_get(map_file_index)->header, 0, sizeof(struct cache_file_header));
+}
+#endif
 
 #ifdef HALO_CUSTOM_EDITION
 /* port: the maps past the Xbox's (halo_map_families.h): Halo PC's Custom
@@ -1181,6 +1205,14 @@ boolean cache_files_map_loadable(
 		error(_error_silent, "no map named");
 		return FALSE;
 	}
+#ifdef HALO_HALO2
+	/* (Halo 2 or Halo 3 mode: that game's maps and Halo's own ui map, its
+	menus' level, alone, as a dedicated server in the mode takes; a Halo 1
+	map named at the console or in init.txt would play with the mode's hooks
+	on: halo2_mode.c) */
+	if (halo2_mode_refuses_map(map_name, reason, reason_size))
+		return FALSE;
+#endif
 	if (mcc_level_name(map_name))
 		return TRUE;
 	if (cache_files_precache_map_loaded(map_name))
@@ -1291,6 +1323,38 @@ boolean cache_files_precache_map_begin(
 
 				return FALSE;
 			}
+#ifdef ARK_DIRECT_LEVELS
+			/* (a Project Ark level: its header in the slot, nothing copied) */
+			direct_slot_release(map_file_index);
+			if (ark_direct_header(cache_map_name, &header))
+			{
+				SYSTEMTIME system_time;
+
+				map_file = cached_map_file_get(map_file_index);
+				memcpy(&map_file->header, &header, sizeof(struct cache_file_header));
+				/* (named in memory as the game names it - <file>@halo3 for a
+				menus' row - so that it is found by that name: its file is
+				never written, cached_map_file_name_family) */
+				if (strlen(cache_map_name) < sizeof(map_file->header.name))
+				{
+					memset(map_file->header.name, 0, sizeof(map_file->header.name));
+					strncpy(map_file->header.name, cache_map_name, sizeof(map_file->header.name) - 1);
+				}
+				GetSystemTime(&system_time);
+				SystemTimeToFileTime(&system_time, &map_file->last_modification_date);
+				direct_slots[map_file_index] = TRUE;
+				direct_precache = TRUE;
+				cache_file_globals.copy_in_progress = TRUE;
+				cache_file_globals.copying_to_map_file_index = map_file_index;
+				strncpy(cache_file_globals.copying_to_map_file_name, cache_map_name,
+					sizeof(cache_file_globals.copying_to_map_file_name) - 1);
+				cache_file_globals.copying_to_map_file_name[sizeof(cache_file_globals.copying_to_map_file_name) - 1] = 0;
+				platform_log("map cache: %s is a Project Ark level made as it loads (cache file %d: no file, no copy)",
+					cache_map_name, (int)map_file_index);
+
+				return TRUE;
+			}
+#endif
 			/* port: the slot names no map on its drive until the copy is
 			done. The copy writes the map's header last; one stopped before
 			that (cache_files_precache_map_end, when another map is asked
@@ -1393,6 +1457,16 @@ void cache_files_precache_map_end(
 		error(_error_silent, "cache file: no map was being precached; nothing to finish");
 		return;
 	}
+#ifdef ARK_DIRECT_LEVELS
+	/* (a direct level's: nothing was copied, its header is the slot's) */
+	if (direct_precache)
+	{
+		direct_precache = FALSE;
+		cache_file_globals.copy_in_progress = FALSE;
+		cache_file_globals.copying_to_map_file_index = NONE;
+		return;
+	}
+#endif
 	cache_copy_end();
 	texture_cache_return_memory();
 	/* A reported write failure already closed this slot. */
@@ -1425,6 +1499,9 @@ void cache_files_precache_map_abandon(
 	{
 		struct cached_map_file *map_file = cached_map_file_get(map_file_index);
 
+#ifdef ARK_DIRECT_LEVELS
+		direct_slot_release(map_file_index);
+#endif
 		memset(&map_file->header, 0, sizeof(struct cache_file_header));
 		memset(&map_file->last_modification_date, 0, sizeof(FILETIME));
 	}
@@ -1439,6 +1516,10 @@ void cache_files_precache_map_queue_end(
 		"c:\\halo\\SOURCE\\cache\\cache_files_windows.c",
 		1022,
 		cache_file_globals.copy_in_progress);
+#ifdef ARK_DIRECT_LEVELS
+	if (direct_precache)
+		return;
+#endif
 	cache_copy_queue_end();
 
 	return;
@@ -1496,6 +1577,27 @@ void cache_file_close(
 
 	return;
 }
+#ifdef ARK_DIRECT_LEVELS
+/* (port, cache_files.c) whether the open map is a Project Ark level made as
+it loads: its tags are made, not read */
+boolean cache_file_open_is_direct(
+	void)
+{
+	return cache_file_globals.open_map_file_index >= 0 &&
+		cache_file_globals.open_map_file_index < NUMBER_OF_CACHED_MAP_FILES &&
+		direct_slots[cache_file_globals.open_map_file_index];
+}
+
+/* (port, cache_files.c) the open direct level's header, made whole by its
+make: its slot's too */
+void cache_file_open_direct_header_set(
+	struct cache_file_header const *header)
+{
+	if (cache_file_open_is_direct())
+		memcpy(&cached_map_file_get(cache_file_globals.open_map_file_index)->header, header,
+			sizeof(struct cache_file_header));
+}
+#endif
 
 boolean cache_file_open(
 	const char *scenario_name,
@@ -1560,6 +1662,20 @@ short cache_file_read(
 			(boolean)_cache_file_read_failed;
 		return 0;
 	}
+#ifdef HALO_HALO2
+	/* port: a Halo 2 mode level's bitmap left in the player's textures.dat,
+	or made full size on demand: served at once, as an MCC map's reads are
+	(port/linux/game/halo2_mode.c) */
+	{
+		boolean read;
+
+		if (halo2_mode_bitmap_read(tag_index, offset, size, buffer, &read))
+		{
+			*completion_flag_reference = read ? TRUE : (boolean)_cache_file_read_failed;
+			return 0;
+		}
+	}
+#endif
 	request_index = cache_request_next_free_index();
 	request = cache_request_get(request_index);
 	match_assert(
@@ -1632,6 +1748,14 @@ short cache_files_precache_map_status(
 		"c:\\halo\\SOURCE\\cache\\cache_files_windows.c",
 		984,
 		cache_file_globals.copy_in_progress);
+#ifdef ARK_DIRECT_LEVELS
+	if (direct_precache)
+	{
+		if (progress)
+			*progress = 1.0f;
+		return _cached_map_file_success;
+	}
+#endif
 	copy_status = cache_copy_get_status(progress);
 	switch (copy_status)
 	{
@@ -2076,6 +2200,23 @@ static void cache_file_windows_thread_proc(
 				break;
 			}
 
+#ifdef ARK_DIRECT_LEVELS
+			/* (a direct level's: from its virtual file, here, and done) */
+			if (cache_file_globals.open_map_file_index >= 0 &&
+				cache_file_globals.open_map_file_index < NUMBER_OF_CACHED_MAP_FILES &&
+				direct_slots[cache_file_globals.open_map_file_index])
+			{
+				boolean read;
+
+				best_request->running = TRUE;
+				read = ark_direct_read((unsigned long)best_request->overlapped.Offset,
+					(unsigned long)best_request->size, best_request->buffer);
+				*(volatile boolean *)best_request->overlapped.hEvent = read ? TRUE : _cache_file_read_failed;
+				best_request->running = FALSE;
+				best_request->pending = FALSE;
+				continue;
+			}
+#endif
 			file = cached_map_file_get_handle(cache_file_globals.open_map_file_index);
 #ifdef HALO_CUSTOM_EDITION
 			/* (a Custom Edition map's indexed tag's pixels or samples: its
@@ -2168,6 +2309,12 @@ static void cache_file_get_map_path(
 		error(_error_silent, "map path for '%.64s' is too long", map_name);
 		path[0] = 0;
 	}
+#ifdef ARK_DIRECT_LEVELS
+	/* (Project Ark: a map of the game it plays, prepared to be made as it
+	loads: port/linux/game/halo2_mode.c) */
+	else
+		ark_direct_map_path(map_name, path, MAXIMUM_MAP_PATH_LENGTH);
+#endif
 
 	return;
 }
@@ -2184,6 +2331,13 @@ static boolean cache_file_read_header_checked(
 	HANDLE file;
 
 	cache_file_get_map_path(map_name, path);
+#ifdef ARK_DIRECT_LEVELS
+	/* (a Project Ark level: its header made by the mode, read from no file) */
+	if (ark_direct_header(map_name, header))
+	{
+		return TRUE;
+	}
+#endif
 	file = CreateFileA(
 		path,
 		GENERIC_READ,

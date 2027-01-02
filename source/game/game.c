@@ -300,6 +300,10 @@ PROFILE_SECTION(game_tick_players_after_section, "game_tick.players_after")
 PROFILE_SECTION(game_tick_hud_section, "game_tick.hud")
 PROFILE_SECTION(game_tick_player_effect_section, "game_tick.player_effect")
 
+#ifdef HALO_HALO2
+#include "halo2_mode.h"
+#endif
+
 static unsigned long game_loading_screen_hold_milliseconds(
 	char const *map_name);
 static void game_loading_screen_hold_progress(
@@ -450,12 +454,27 @@ void game_tick(
 	/* port: keep doors, triggers and objectives running in Firefight too.
 	   The finite director yields to authored round scripts in coop_enemies.c. */
 	if (!(network_game_distributed_client() && network_coop_active()))
+	{
 		profile_scope(game_tick_hs_section, hs_update();)
+	}
+#ifdef HALO_HALO2
+	else if (halo3_mode_active())
+	{
+		extern void halo3_mode_coop_client_update(void);
+		halo3_mode_coop_client_update();
+	}
+#endif
 	profile_scope(game_tick_recorded_animations_section, recorded_animations_update();)
 	HALO_PERF_BEGIN(_halo_perf_tick_objects);
 	if (game_connection() == _game_connection_local)
 		coop_enemies_update();
 	vehicle_hijack_tick();
+#ifdef HALO_HALO2
+	{
+		extern void h3_objphys_tick(void);
+		h3_objphys_tick();
+	}
+#endif
 	profile_scope(game_tick_objects_section, objects_update();)
 	cheats_forge_update();
 	HALO_PERF_END(_halo_perf_tick_objects);
@@ -1143,11 +1162,28 @@ static boolean game_precache_map(
 	return TRUE;
 }
 
+/* ChupathingyCE game_precache_map_marked: bracket all blocking exits,
+   including a refused load. Lobby precache must not begin a level make. */
+static boolean game_precache_map_marked(char *map_name, boolean blocking, boolean refusable)
+{
+	boolean result;
+#ifdef HALO_HALO2
+	if (blocking)
+		halo2_mode_level_load(map_name, TRUE);
+#endif
+	result = game_precache_map(map_name, blocking, refusable);
+#ifdef HALO_HALO2
+	if (blocking)
+		halo2_mode_level_load(map_name, FALSE);
+#endif
+	return result;
+}
+
 boolean game_precache_new_map(
 	char *map_name,
 	boolean blocking)
 {
-	return game_precache_map(map_name, blocking, FALSE);
+	return game_precache_map_marked(map_name, blocking, FALSE);
 }
 
 /* port: a map precached, blocking, as game_precache_new_map does, but a map
@@ -1157,7 +1193,7 @@ Based on work by goatbutt and the OpenH1 team. */
 boolean game_precache_new_map_refusable(
 	char *map_name)
 {
-	return game_precache_map(map_name, TRUE, TRUE);
+	return game_precache_map_marked(map_name, TRUE, TRUE);
 }
 
 void game_dispose_from_old_map(
@@ -1327,6 +1363,10 @@ static unsigned long game_loading_screen_hold_milliseconds(
 	char const *map_name)
 {
 	double seconds, maximum = 30.0;
+#ifdef HALO_HALO2
+	if (halo3_mode_active())
+		return 0;
+#endif
 
 	if (!config_boolean("display.loading_screen") || !_stricmp(tag_name_strip_path(map_name), "ui"))
 		return 0;

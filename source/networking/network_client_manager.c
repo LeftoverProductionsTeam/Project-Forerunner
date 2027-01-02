@@ -397,6 +397,9 @@ void network_game_client_reset_settings_staging(void); /* port: discard partial 
 #include "networking/network_messages.h"
 #include "networking/network_server_manager_internal.h" /* network_game_server_get_game for a self-join */
 #include "text/unicode.h"
+#ifdef HALO_HALO2
+#include "halo2_mode.h"
+#endif
 #include "halo_map_families.h" /* port: map_family_from_wire_name */
 #include "map_share.h" /* port: port/linux/game/map_share.c */
 #include "halo_join_reasons.h" /* port: why a game can't be joined, as the game lists say it */
@@ -1543,6 +1546,11 @@ static void network_game_client_localize_map(struct network_game *game)
 
 	if (mcc_level_name(game->map.name))
 		return;
+#ifdef HALO_HALO2
+	/* Keep the custom content identity after the wire name. */
+	if (halo2_mode_active())
+		csmemcpy(local, game->map.name, sizeof(local));
+#endif
 	map_family_from_wire_name(game->map.name, local, sizeof(local));
 	csmemcpy(game->map.name, local, sizeof(local));
 }
@@ -1554,6 +1562,9 @@ static boolean network_game_client_map_changed(
 	struct network_game const *next)
 {
 	return csstrcmp(next->map.name, current->map.name) ||
+#ifdef HALO_HALO2
+		(halo2_mode_active() && memcmp(next->map.name, current->map.name, sizeof(next->map.name))) ||
+#endif
 		/* port: MCC validation also belongs to the advertised origin in the name tail. */
 		(mcc_level_name(next->map.name) &&
 		 memcmp(next->map.name, current->map.name, sizeof(next->map.name))) ||
@@ -1618,6 +1629,18 @@ boolean network_game_client_game_settings_updated(
 			/* port: resolve MCC locally before native presence checks, retaining the host's wire name */
 			if (!mcc_identity_accept(message_packet)) return FALSE;
 
+#ifdef HALO_HALO2
+			/* port: Halo 2 mode's joins: a map of the player's own Halo 2
+			files, the host's files (the game record's map version,
+			halo2_mode_map_identity) (port/linux/game/halo2_mode.c) */
+			if (!network_game_is_splitscreen_local() && !global_network_game_server_get() &&
+				halo2_mode_join_refused(message_packet->map.name,
+				(unsigned long)message_packet->map.version, client))
+			{
+				display_error_when_main_menu_loaded(_error_network_failed_to_join_game);
+				return FALSE;
+			}
+#endif
 			/* port: Stubbs mode's games and Halo's kept apart, said in a
 			message (port/linux/game/stubbs_multiplayer.c); a host's own
 			client is the host */

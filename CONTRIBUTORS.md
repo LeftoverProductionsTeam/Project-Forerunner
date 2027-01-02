@@ -506,3 +506,10 @@ Milenko supplied title action translation (f7d1b7ae462f7ac2e08477ac323d99ed47b35
 and separate left reload (d59e3c83b47f24754617b2a246a644a99c888e38, [#3314](https://github.com/ChupathingyCE/chupathingyce/pull/3314)).
 The validator adapts BirchWoodGod’s Project Ark graph support (bee1feb096d27677f1d9e1ca91ce2f9a94acc3d4) and Milenko’s ODST collision limits (9c07f17998e4bb1c2043130e023fdb0a041540a6).
 Forerunner keeps the extra keyboard actions outside its 32-bit gameplay mask.
+
+The native cache and multiplayer adapters use [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7), GPL-3.0-or-later.
+BirchWoodGod supplied Project Ark direct levels (504d2be4ee96157eee23ea76b6cc21dc87d8df86).
+Milenko supplied the restored bitmap path (476c5d4112f9cecab86fcb56988f717cf77361b7),
+host file checks (52fd9db8fd5a50f3b9f334e763acb9c25cd514e3) and custom map identity checks (09f1943b18ef1bead230f5876c652b040e5d8b22).
+Forerunner retains its CE map sharing and rechecks the generated header before use.
+Milenko supplied blocking load handling (1c8b8d4b736569d9f47afaba30848861b5ae4772). BirchWoodGod supplied Halo 3 cooperative updates (ea417d7d33c90b7ff1a47492b512a9141a3f764d) and object physics (e291376343c37194d2be3bbd76872f8490e75201).

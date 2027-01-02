@@ -482,6 +482,9 @@ symbols in this file:
 #include "saved games/player_profile.h"
 #include "text/unicode.h"
 
+#ifdef HALO_HALO2
+#include "halo2_mode.h"
+#endif
 #include "cache/cache_files.h"
 #include "halo_map_families.h" /* port: map_family_parse */
 #ifdef HALO_GAME_BROWSER
@@ -5292,8 +5295,15 @@ boolean network_game_server_change_map_name(
 	/* port: a Halo PC map's version (cache_files_map_version); a Custom
 	Edition map by its own name, its version (its hash's) telling which one
 	it is (port/linux/game/map_share.c) */
-	map_share_level_name_choose(server->game.map.name, NETWORK_GAME_MAP_NAME_LENGTH);
-	server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+#ifdef HALO_HALO2
+	if (halo2_mode_active())
+		server->game.map.version = (long)cache_files_map_choose(server->game.map.name, NETWORK_GAME_MAP_NAME_LENGTH);
+	else
+#endif
+	{
+		map_share_level_name_choose(server->game.map.name, NETWORK_GAME_MAP_NAME_LENGTH);
+		server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+	}
 	/* (renamed so, a map of another version's file by its own name: this
 	machine plays it by that name too, as its clients do: ChupathingyCE's) */
 	if (csstrcmp(server->game.map.name, map_name))
@@ -6141,8 +6151,15 @@ static boolean network_game_server_cooperative_round(
 	csstrncpy(server->game.map.name, network_game_server_cooperative_next_map, sizeof(server->game.map.name) - 1);
 	server->game.map.name[sizeof(server->game.map.name) - 1] = 0;
 	/* port: by its own name, and its version (port/linux/game/map_share.c) */
-	map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
-	server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+#ifdef HALO_HALO2
+	if (halo2_mode_active())
+		server->game.map.version = (long)cache_files_map_choose(server->game.map.name, sizeof(server->game.map.name));
+	else
+#endif
+	{
+		map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
+		server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+	}
 	main_set_multiplayer_map_name(server->game.map.name);
 	server->game.maximum_teams = 1;
 	network_game_server_cooperative_next_map[0] = 0;
@@ -6349,8 +6366,15 @@ static boolean network_game_server_setup_game_from_playlist(
 		ustrncpy(server->game.name, machine_name, NETWORK_GAME_NAME_LENGTH - 1);
 		server->game.name[NETWORK_GAME_NAME_LENGTH - 1] = L'\0';
 		/* port: by its own name, and its version (port/linux/game/map_share.c) */
-		map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
-		server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+#ifdef HALO_HALO2
+		if (halo2_mode_active())
+			server->game.map.version = (long)cache_files_map_choose(server->game.map.name, sizeof(server->game.map.name));
+		else
+#endif
+		{
+			map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
+			server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+		}
 		server->game.minimum_players = network_game_solo_game() ? 1 : 2;
 		server->game.maximum_players = MAXIMUM_HOSTED_PLAYER_COUNT;
 		network_game_server_port_settings_apply(server);
