@@ -102,6 +102,8 @@ this fork: the browser build's too, which hosts) */
 #include "halo_keyboard.h"
 #include "network_coop.h"
 #include "network_distributed.h"
+#include "networking/opence_wire.h"
+#include "opence_welcome.h"
 #include "network_recording.h"
 #include "../src/delta_chat.h"
 #include "../src/delta_chat_bridge.h"
@@ -109,6 +111,11 @@ this fork: the browser build's too, which hosts) */
 #include "../src/delta_moderation.h"
 
 #include "chat.h"
+#include "lua_sapp.h"
+#ifdef HALO_GAME_BROWSER
+#include "../src/ui_overlay.h"
+#include "lobby_screen.h"
+#endif
 #ifdef HALO_OPENXR
 #include "vr_render.h"
 #endif

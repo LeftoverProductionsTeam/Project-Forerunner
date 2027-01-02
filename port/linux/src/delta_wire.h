@@ -74,6 +74,16 @@ enum
 	everyone's and the carrier's movement traits */
 	DELTA_WIRE_TRAITS_MOVEMENT_SIZE = 48,
 	DELTA_WIRE_TRAITS_MOVEMENT_VERSION = 1,
+	/* grenade counts (docs/delta/peer.md, Grenade counts): GRENADE_COUNTS's
+	count and reserved bytes, then 8-byte entries, as many as a datagram
+	holds; a count is at most 127 (a unit's grenade count is a signed byte) */
+	DELTA_WIRE_GRENADE_COUNTS_SIZE = 4,
+	DELTA_WIRE_GRENADE_COUNTS_ENTRY_SIZE = 8,
+	/* (148) */
+	DELTA_WIRE_MAXIMUM_GRENADE_COUNTS =
+		(DELTA_WIRE_MAXIMUM_PAYLOAD - DELTA_WIRE_GRENADE_COUNTS_SIZE) / DELTA_WIRE_GRENADE_COUNTS_ENTRY_SIZE,
+	DELTA_WIRE_MAXIMUM_GRENADE_COUNT = 127,
+
 	DELTA_WIRE_PLAYER_MOVEMENT_SIZE = 8,
 	/* a trait's range, in percent (the game's own: game_engine.h's
 	player_traits); a value past one is refused, never mended */
@@ -560,6 +570,9 @@ enum delta_message_type
 	/* host to client: who is ready, and whether the host started the
 	countdown, whenever it changes and every few seconds */
 	_delta_message_lobby_state = 41,
+	/* host to client, if both agreed to grenade_counts: units' third and
+	fourth grenade counts, as they change and every second */
+	_delta_message_grenade_counts = 42,
 	_delta_message_match_ticket = 43,
 	/* the scripts' rcon (both agreed to script_rcon): host to client, a
 	line the host's scripts sent this machine's player (SAPP's rprint), for
@@ -675,6 +688,11 @@ enum
 	DELTA_WIRE_HOST_LATE_JOIN_HOLD = 0x04,
 	/* the host takes no new machines now (sv_lock) */
 	DELTA_WIRE_HOST_JOINS_LOCKED = 0x08,
+	/* Upstream HOST_RULES byte 1. These overlap the older private VR
+	   flags on the wire only. Never store them in rules.flags. */
+	DELTA_WIRE_HOST_AIR_TURN_AIM = 0x10,
+	DELTA_WIRE_HOST_DELTA_ONLY = 0x20,
+	DELTA_WIRE_HOST_PUBLIC_MASK = 0x30,
 	DELTA_WIRE_HOST_VR_POSE = 0x10,
 	DELTA_WIRE_HOST_VR_PAIR = 0x20,
 	DELTA_WIRE_HOST_VR_TOUCH = 0x40,
@@ -725,6 +743,10 @@ struct delta_wire_header
 /* ChupathingyCE ecc3bbe5ed, Milenko. Title-specific bits in the
    existing second-word trailer. These two assignments are Forerunner's.
    Never infer a title from the network version or the packet length. */
+/* CE peers using a private platform key cannot also set raw public bit
+27. Negotiate that same message via the separate title word in that case. */
+#define DELTA_TITLE_CE_SPLIT_RULES 0x08000000u
+#define DELTA_TITLE_CE_GRENADE_COUNTS 0x10000000u
 #define DELTA_TITLE_H3_FORGE_92 0x40000000u
 #define DELTA_TITLE_ODST_FORGE_92 0x20000000u
 #define DELTA_WIRE_HELLO_WORDS_SIZE 8
@@ -733,6 +755,7 @@ struct delta_wire_hello
 {
 	delta_u32 title_features;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
+	int grenade_counts; /* public bit 27, never the private Forge flag */
 	int script_rcon; /* public bit 30, distinct from private guest physics */
 	/* capability bits (1 << _delta_capability_...) */
 	delta_u32 capabilities;
@@ -758,6 +781,7 @@ struct delta_wire_welcome
 {
 	delta_u32 title_features, title_features_agreed;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
+	int grenade_counts; /* public bit 27, never the private Forge flag */
 	int script_rcon; /* public bit 30, distinct from private guest physics */
 	delta_u32 capabilities;
 	/* the bits both have: what this client and the host use */
@@ -1090,6 +1114,7 @@ struct delta_wire_host_rules
 	/* DELTA_WIRE_HOST_TEAM_CHANGE_*, and its margin (balanced's) */
 	unsigned char team_change;
 	unsigned char team_change_margin;
+	unsigned char public_flags;
 	/* Optional VRM1 tag in the four previously zero HOST_RULES bytes. */
 	unsigned char vr_muzzle;
 	/* Optional FHJ1 trailer after the unchanged eight-byte rules. */
@@ -1202,6 +1227,21 @@ struct delta_wire_unit_vital
 	unsigned short shield;
 	/* Only meaningful with UNIT_VITALS_MEDICAL; 0 stable, 1 downed/alive. */
 	unsigned char medical;
+};
+
+/* a unit's third and fourth grenade counts (GRENADE_COUNTS) */
+struct delta_wire_grenade_count
+{
+	/* the host's object (its datum index: a client's copy has the same) */
+	delta_u32 object;
+	/* the third and fourth grenade types' counts, 0 to 127 */
+	unsigned char counts[2];
+};
+
+struct delta_wire_grenade_counts
+{
+	int count;
+	struct delta_wire_grenade_count entries[DELTA_WIRE_MAXIMUM_GRENADE_COUNTS];
 };
 
 struct delta_wire_unit_vitals
@@ -1425,6 +1465,11 @@ average share, and 16 more, never past DELTA_WIRE_VOICE_PACKET_SIZE */
 int delta_wire_voice_packet_cap(int kbps);
 /* object sync's messages. A count past what the datagram holds, unknown
 flags, or names past DELTA_WIRE_MAXIMUM_OBJECT_NAMES are refused */
+/* GRENADE_COUNTS. A count of entries past what the datagram holds, or a
+grenade count past 127, is refused; the reserved bytes are ignored */
+int delta_wire_read_grenade_counts(const unsigned char *payload, int size, struct delta_wire_grenade_counts *counts);
+/* (0 for what the reader would refuse) */
+int delta_wire_write_grenade_counts(unsigned char *data, delta_u32 session, const struct delta_wire_grenade_counts *counts);
 int delta_wire_read_unit_vitals(const unsigned char *payload, int size, struct delta_wire_unit_vitals *vitals);
 int delta_wire_read_object_names(const unsigned char *payload, int size, struct delta_wire_object_names *names);
 /* (0 for what the reader would refuse) */

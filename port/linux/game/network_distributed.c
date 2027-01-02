@@ -110,6 +110,7 @@ machine (their datum identifiers need not be).
 #include "profile_sections.h"
 #include "mcc_network_messages.h"
 #include "network_rules.h"
+#include "networking/opence_wire.h"
 #include "../src/delta_chat_bridge.h"
 #ifdef HALO_GAME_BROWSER
 #include "../src/delta_peer.h"
@@ -1417,6 +1418,116 @@ boolean network_distributed_mcc_share_request(char const *level)
 	(void)level;
 	return FALSE;
 }
+
+/* port: OpenCE's lobby kinds (108 to 112: network_rules.h's
+NETWORK_RULES_LOBBY_*), between a network game's rounds: the lobby's chat
+(chat.c, through the chat bridge) and version 46's lobby status
+(opence_wire_lobby.c). Each is one entry under a header of no tick and no
+checkpoint (the header's further bytes of the game's layout, the epoch 0),
+reliably over the sender's stream, as OpenCE's builds send them. A message
+of ours (its versioned header, then the entry) to the machine, or the host
+(NONE): the size sent, 0 for none */
+boolean network_distributed_between_rounds(
+	void)
+{
+	/* (the lobby shows over the main menu's scene, which runs as a game) */
+	return !game_in_progress() || main_menu_is_active();
+}
+
+/* (the host, at the round's carnage report: the server's postgame) a
+client's message it still takes: one line of the round's chat, which an
+OpenCE player says there (their builds from 2026-12-14), as wide as its
+layout's header makes it; nothing else of the round */
+boolean network_distributed_postgame_message(
+	void const *message,
+	word size)
+{
+	struct network_rules_layout const *layout = distributed_wire_layout();
+	byte const *bytes = (byte const *)message;
+
+	return message && size >= sizeof(struct distributed_message_header) && bytes[2] == _distributed_message_chat_up &&
+		bytes[3] == 1 && size <= sizeof(struct distributed_message_header) + layout->header_extra +
+		NETWORK_RULES_LOBBY_ENTRY_LIMIT;
+}
+
+/* Milenko, ChupathingyCE 6c2272f5cf and 8414807a8a. Our base header
+already includes the epoch from version 42. Lobby tick and epoch are zero. */
+static int distributed_lobby_header_size(boolean hosting)
+{
+	struct network_rules_layout layout;
+	unsigned int version = hosting ? (unsigned int)delta_legacy_announce() :
+		network_game_client_host_network_version();
+	network_rules_layout(version, &layout);
+	return (version < NETWORK_RULES_EPOCH_VERSION ? NETWORK_RULES_LEGACY_HEADER_SIZE :
+		NETWORK_RULES_HEADER_SIZE) + layout.header_extra;
+}
+
+int network_distributed_lobby_send(
+	long machine_index,
+	byte type,
+	void const *body,
+	int body_size)
+{
+	byte wide[NETWORK_RULES_HEADER_SIZE + NETWORK_RULES_HEADER_EXTRA_LIMIT + NETWORK_RULES_LOBBY_ENTRY_LIMIT];
+	int offset = distributed_lobby_header_size(machine_index != NONE);
+	int wide_size;
+	word header = 0;
+
+	if (body_size < 0 || body_size > NETWORK_RULES_LOBBY_ENTRY_LIMIT || type < NETWORK_RULES_LOBBY_FIRST_KIND ||
+		type > NETWORK_RULES_LOBBY_LAST_KIND || (body_size && !body))
+		return 0;
+	wide_size = offset + body_size;
+	build_message_header(&header, (word)wide_size, 2, 0);
+	csmemset(wide, 0, (size_t)offset);
+	csmemcpy(wide, &header, sizeof(header));
+	wide[2] = type;
+	wide[3] = 1;
+	if (body_size)
+		csmemcpy(wide + offset, body, (size_t)body_size);
+	if (machine_index == NONE)
+		network_distributed_client_send_reliably(wide, (word)wide_size);
+	else
+		network_distributed_server_send_to_machine_reliably(machine_index, wide, (word)wide_size);
+	return wide_size;
+}
+
+boolean network_distributed_lobby_message(
+	long machine_index,
+	void const *message,
+	word size,
+	boolean from_stream)
+{
+	byte const *bytes = (byte const *)message;
+	int offset;
+	byte type;
+
+	/* In a round, 108..111 belong to Forge, regional state and VR. */
+	if (!message || size < NETWORK_RULES_LEGACY_HEADER_SIZE || !network_distributed_between_rounds())
+		return FALSE;
+	type = bytes[2];
+	if (type < NETWORK_RULES_LOBBY_FIRST_KIND || type > NETWORK_RULES_LOBBY_LAST_KIND)
+		return FALSE;
+	offset = distributed_lobby_header_size(machine_index != NONE);
+	if (!from_stream || size < offset || size > offset + NETWORK_RULES_LOBBY_ENTRY_LIMIT || bytes[3] != 1)
+		return TRUE;
+	for (int i = 4; i < offset; ++i)
+		if (bytes[i])
+			return TRUE;
+	if (type <= NETWORK_RULES_LOBBY_CHAT_LAST_KIND)
+	{
+#ifdef HALO_PORT_CHAT
+		chat_bridge_lobby_message(machine_index, type, bytes + offset,
+			size - offset);
+#endif
+	}
+	else
+	{
+		opence_wire_lobby_message(machine_index, type, bytes + offset,
+			size - offset);
+	}
+	return TRUE;
+}
+
 
 /* where a message goes at the transport */
 enum

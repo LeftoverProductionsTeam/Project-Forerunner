@@ -255,6 +255,7 @@ static void forget_all(struct delta_peer *peer)
 	peer->client_voice_has_config = 0;
 	memset(&peer->client_voice_config, 0, sizeof(peer->client_voice_config));
 	peer->client_voice_said = 0;
+	peer->grenades_offered = 0;
 	peer->script_offered = 0;
 	memset(peer->script_rates, 0, sizeof(peer->script_rates));
 	memset(&peer->client_script_line_rate, 0, sizeof(peer->client_script_line_rate));
@@ -639,10 +640,15 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 
 	memset(&welcome, 0, sizeof(welcome));
 	welcome.match_ticket = peer->match_host && client->hello.match_ticket;
+	welcome.grenade_counts = peer->local.grenade_counts && client->hello.grenade_counts;
 	welcome.script_rcon = peer->script_host && client->hello.script_rcon;
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
 	welcome.title_features = peer->local.title_features;
+	if (!(client->title_features_agreed & DELTA_TITLE_CE_GRENADE_COUNTS))
+		welcome.title_features &= ~DELTA_TITLE_CE_GRENADE_COUNTS;
+	if (!(client->title_features_agreed & DELTA_TITLE_CE_SPLIT_RULES))
+		welcome.title_features &= ~DELTA_TITLE_CE_SPLIT_RULES;
 	welcome.title_features_agreed = client->title_features_agreed & welcome.title_features;
 	if (welcome.agreed & CAPABILITY(_delta_capability_game_modes))
 		welcome.modes = peer->local.modes;
@@ -2386,6 +2392,56 @@ int delta_peer_objects_clients(const struct delta_peer *peer)
 	return count;
 }
 
+/* ---------- grenade counts */
+
+/* (whether a client's session takes grenade counts) */
+static int host_grenades_client(const struct delta_peer *peer, const struct delta_peer_host_peer *client)
+{
+	return peer->mode == _mode_host && client->used &&
+		peer->local.grenade_counts && (client->hello.grenade_counts ||
+		(client->title_features_agreed & DELTA_TITLE_CE_GRENADE_COUNTS));
+}
+
+int delta_peer_grenades_clients(const struct delta_peer *peer)
+{
+	int count = 0;
+	int index;
+
+	for (index = 0; index < DELTA_PEER_MAXIMUM_MACHINES; index++)
+	{
+		if (host_grenades_client(peer, &peer->peers[index]))
+			count++;
+	}
+	return count;
+}
+
+int delta_peer_send_grenade_counts(struct delta_peer *peer, int machine_index,
+	const struct delta_wire_grenade_counts *counts)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	int sent = 0;
+	int index;
+
+	for (index = 0; index < DELTA_PEER_MAXIMUM_MACHINES; index++)
+	{
+		struct delta_peer_host_peer *client = &peer->peers[index];
+		int size;
+
+		if ((machine_index >= 0 && index != machine_index) || !host_grenades_client(peer, client))
+			continue;
+		size = delta_wire_write_grenade_counts(data, client->session, counts);
+		if (!size)
+			return sent;
+		peer_send(peer, client->ipv4, client->port, data, size);
+		sent++;
+	}
+	return sent;
+}
+
+void delta_peer_set_grenades_client(struct delta_peer *peer, const struct delta_peer_grenades_client *client)
+{
+	peer->grenades_client = client;
+}
 int delta_peer_send_unit_vitals(struct delta_peer *peer, int machine_index, const struct delta_wire_unit_vitals *vitals)
 {
 	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
@@ -3112,6 +3168,16 @@ static void host_send_rules(struct delta_peer *peer, delta_u32 now)
 		if (!client->used || !(client->agreed & CAPABILITY(_delta_capability_host_rules)))
 			continue;
 		effective = peer->rules;
+		if (peer->local.title_features & DELTA_TITLE_CE_SPLIT_RULES)
+		{
+			if (!client->hello.vr_pose)
+			{
+				effective.flags &= 0x0F;
+				effective.vr_muzzle = 0;
+			}
+			else if (!(client->title_features_agreed & DELTA_TITLE_CE_SPLIT_RULES))
+				effective.public_flags = 0; /* legacy VRM1 */
+		}
 		effective.vehicle_hijack = (unsigned char)(enabled && client->hello.vehicle_hijack);
 		if (client->rules_sent_generation == peer->rules_generation &&
 			client->rules_sent_hijack == effective.vehicle_hijack &&
@@ -3595,8 +3661,13 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 	hello.capabilities = offered(peer);
 	peer->script_offered = peer->script_client &&
 		(hello.match_ticket || !(hello.capabilities & DELTA_FORERUNNER_FEATURES));
+	hello.grenade_counts = peer->local.grenade_counts && (hello.match_ticket ||
+		!(hello.capabilities & DELTA_FORERUNNER_FEATURES));
 	hello.script_rcon = peer->script_offered;
 	hello.title_features = peer->local.title_features;
+	peer->grenades_offered = hello.grenade_counts;
+	if (hello.grenade_counts)
+		hello.title_features &= ~DELTA_TITLE_CE_GRENADE_COUNTS;
 	if (hello.capabilities & CAPABILITY(_delta_capability_game_modes))
 		hello.modes = peer->local.modes;
 	hello.local_players = peer->local.local_players;
@@ -4077,11 +4148,14 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		if (peer->client_state == _delta_peer_client_delta)
 			break;
 		peer->welcome = welcome;
+		peer->welcome.grenade_counts = peer->grenades_offered && welcome.grenade_counts;
 		peer->welcome.script_rcon = peer->script_offered && peer->script_client && welcome.script_rcon;
 		/* (never more than this machine offered, whatever the host says) */
 		peer->agreed = welcome.agreed & welcome.capabilities & offered(peer);
 		peer->title_features_agreed = welcome.title_features_agreed & welcome.title_features &
 			peer->local.title_features;
+		if (peer->grenades_offered)
+			peer->title_features_agreed &= ~DELTA_TITLE_CE_GRENADE_COUNTS;
 		if (!(peer->agreed & CAPABILITY(_delta_capability_regional_bsp)) ||
 			peer->welcome.regional_protocol != peer->local.regional_protocol)
 			peer->welcome.regional_protocol = 0;
@@ -4317,6 +4391,22 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		}
 		break;
 	}
+	case _delta_message_grenade_counts:
+	{
+		static struct delta_wire_grenade_counts counts;
+
+		if (peer->client_state != _delta_peer_client_delta || !peer->grenades_client ||
+			!peer->local.grenade_counts || (!peer->welcome.grenade_counts &&
+			!(peer->title_features_agreed & DELTA_TITLE_CE_GRENADE_COUNTS)) ||
+			!delta_wire_read_grenade_counts(payload, header.length, &counts))
+		{
+			peer->dropped++;
+			break;
+		}
+		if (peer->grenades_client->counts)
+			peer->grenades_client->counts(peer->grenades_client->context, &counts);
+		break;
+	}
 	case _delta_message_unit_vitals:
 	case _delta_message_object_names:
 	{
@@ -4396,7 +4486,9 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 
 		if (peer->client_state != _delta_peer_client_delta ||
 			!(peer->agreed & offered(peer) & CAPABILITY(_delta_capability_host_rules)) ||
-			!delta_wire_read_host_rules(payload, header.length, &rules))
+			!delta_wire_read_host_rules(payload, header.length, &rules) ||
+			(rules.public_flags && (rules.flags & 0xF0) &&
+				!(peer->title_features_agreed & DELTA_TITLE_CE_SPLIT_RULES)))
 		{
 			peer->dropped++;
 			break;

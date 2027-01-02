@@ -414,7 +414,7 @@ boolean host_rules_air_turn_aim(void)
 		return host_rules_host_air_turn_aim();
 #ifdef HOST_RULES_DELTA
 	if (host_rules_heard(&rules))
-		return (rules.flags & DELTA_WIRE_HOST_AIR_TURN_AIM) != 0;
+		return (rules.public_flags & DELTA_WIRE_HOST_AIR_TURN_AIM) != 0;
 #endif
 	return FALSE;
 }
@@ -461,9 +461,9 @@ void host_rules_update(void)
 	if (host_rules.joins_locked)
 		rules.flags |= DELTA_WIRE_HOST_JOINS_LOCKED;
 	if (host_rules_host_air_turn_aim())
-		rules.flags |= DELTA_WIRE_HOST_AIR_TURN_AIM;
+		rules.public_flags |= DELTA_WIRE_HOST_AIR_TURN_AIM;
 	if (host_rules_delta_only())
-		rules.flags |= DELTA_WIRE_HOST_DELTA_ONLY;
+		rules.public_flags |= DELTA_WIRE_HOST_DELTA_ONLY;
 	rules.team_change = (unsigned char)(policy == _team_change_allow ? DELTA_WIRE_HOST_TEAM_CHANGE_ALLOW :
 		policy == _team_change_balanced ? DELTA_WIRE_HOST_TEAM_CHANGE_BALANCED : DELTA_WIRE_HOST_TEAM_CHANGE_OFF);
 	rules.team_change_margin = (unsigned char)(margin < 0 ? 0 : margin > DELTA_WIRE_HOST_TEAM_CHANGE_MAXIMUM_MARGIN ?

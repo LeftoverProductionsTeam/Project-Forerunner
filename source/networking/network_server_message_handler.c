@@ -298,6 +298,10 @@ boolean network_map_vote_handles_message(word const *message, word size);
 void network_map_vote_handle_message(long machine_index, word const *message, word size, boolean from_stream);
 void map_share_handle_message(long machine_index, word const *message, word size, boolean from_stream);
 void network_distributed_handle_stream_message(long machine_index, word const *message, word size);
+boolean network_distributed_lobby_message(long machine_index, void const *message, word size, boolean from_stream);
+/* (port: network_distributed.c's) whether a client's message on its stream
+is one the host takes at the round's carnage report (postgame): a chat line */
+boolean network_distributed_postgame_message(void const *message, word size);
 boolean network_distributed_mcc_share_message(long machine_index, void const *message, word size);
 /* (the host's budget for a client machine's lobby messages) */
 boolean network_distributed_lobby_message_allowed(long machine_index);
@@ -2174,11 +2178,24 @@ boolean network_game_server_handle_client_message(
 					}
 					break;
 				}
+				if (network_game_server_client_machine_is_joined_to_game(server, machine))
+				{
+					long machine_index;
+
+					if (network_game_server_get_client_machine(server, machine, &machine_index) &&
+						network_distributed_lobby_message(machine_index, message, message_buffer_size, TRUE))
+					{
+						break;
+					}
+				}
 				/* (in game, from a machine that has loaded it, as a datagram
-				is: else dropped) */
+				is; and at the round's carnage report, its chat line alone,
+				an OpenCE player's: else dropped) */
 				if (network_game_server_client_machine_is_joined_to_game(server, machine) &&
-					network_game_server_get_state(server, NULL) == _network_game_server_state_ingame &&
-					network_game_server_client_machine_is_loaded(server, machine))
+					network_game_server_client_machine_is_loaded(server, machine) &&
+					(network_game_server_get_state(server, NULL) == _network_game_server_state_ingame ||
+						(network_game_server_get_state(server, NULL) == _network_game_server_state_postgame &&
+							network_distributed_postgame_message(message, message_buffer_size))))
 				{
 					long machine_index;
 

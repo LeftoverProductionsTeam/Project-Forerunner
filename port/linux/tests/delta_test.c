@@ -608,6 +608,12 @@ static void test_chat_bridge_wire(void)
 	memcpy(entry + 4, "   ", 3);
 	CHECK(!delta_chat_bridge_read_line(entry, sizeof(entry), &line_in));
 
+	/* OpenCE 45 preserves accents while the legacy destination gets ASCII. */
+	memset(entry, 0, sizeof(entry));
+	memcpy(entry + 4, "caf\xC3\xA9", 5);
+	CHECK(delta_chat_bridge_read_line(entry, sizeof(entry), &line_in) && !strcmp(line_in.text, "caf\xC3\xA9"));
+	CHECK(delta_chat_bridge_text_for(line_in.text, 5, 0, line.text) == 4 && !strcmp(line.text, "cafe"));
+
 	/* (the settings: flags and three bytes of 0) */
 	memset(entry, 0xAA, sizeof(entry));
 	delta_chat_bridge_write_config(entry, DELTA_CHAT_BRIDGE_ALLOWED | DELTA_CHAT_BRIDGE_LINKS);
@@ -624,7 +630,13 @@ static void test_chat_bridge_wire(void)
 			entry[at] = (unsigned char)next_random();
 		if (delta_chat_bridge_read_line(entry, sizeof(entry), &line_in))
 		{
-			CHECK(opence_text(line_in.text));
+			char legacy[DELTA_CHAT_BRIDGE_TEXT_SIZE], utf8[DELTA_CHAT_BRIDGE_TEXT_SIZE];
+			int length = (int)strlen(line_in.text);
+			CHECK(length > 0 && length < DELTA_CHAT_BRIDGE_TEXT_SIZE && !strchr(line_in.text, '|'));
+			CHECK(delta_chat_bridge_text_for(line_in.text, length, 1, utf8) == length && !strcmp(utf8, line_in.text));
+			/* Latin spaces can fold to an empty legacy line; never send it. */
+			if (delta_chat_bridge_text_for(line_in.text, length, 0, legacy))
+				CHECK(opence_text(legacy));
 			CHECK(delta_wire_chat_text_valid(line_in.text, (int)strlen(line_in.text),
 				DELTA_WIRE_CHAT_SAY_CHARACTERS) > 0);
 		}
@@ -684,7 +696,8 @@ static void test_chat_bridge_rules(void)
 	CHECK(delta_chat_bridge_host_config(_delta_chat_mode_off, 1) == 0);
 	CHECK(delta_chat_bridge_host_config(_delta_chat_mode_on, 0) == 0);
 	CHECK(delta_chat_bridge_host_config(_delta_chat_mode_team, 0) == 0);
-	CHECK(delta_chat_bridge_host_config(_delta_chat_mode_on, 1) == (DELTA_CHAT_BRIDGE_ALLOWED | DELTA_CHAT_BRIDGE_LINKS));
+	CHECK(delta_chat_bridge_host_config(_delta_chat_mode_on, 1) ==
+		(DELTA_CHAT_BRIDGE_ALLOWED | DELTA_CHAT_BRIDGE_LINKS | DELTA_CHAT_BRIDGE_UTF8));
 	CHECK(delta_chat_bridge_host_config(_delta_chat_mode_team, 1) & DELTA_CHAT_BRIDGE_ALLOWED);
 
 	CHECK(!delta_chat_bridge_client_allowed(0, DELTA_CHAT_BRIDGE_ALLOWED));
@@ -1459,6 +1472,21 @@ static void test_wire_host_rules(void)
 	CHECK(data[DELTA_WIRE_HEADER_SIZE] == DELTA_WIRE_HOST_RULES_VERSION);
 	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) &&
 		!memcmp(&read, &rules, sizeof(read)));
+	/* Public bit 4 is air turn, not a VR offer. Both namespaces can
+	   coexist on a split-rules connection, including the boarding trailer. */
+	rules.public_flags = DELTA_WIRE_HOST_AIR_TURN_AIM | DELTA_WIRE_HOST_DELTA_ONLY;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size);
+	CHECK(data[DELTA_WIRE_HEADER_SIZE + 1] == 0x31);
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) &&
+		!memcmp(&read, &rules, sizeof(read)));
+	rules.flags |= DELTA_WIRE_HOST_VR_POSE | DELTA_WIRE_HOST_VR_MANUAL;
+	rules.vehicle_hijack = rules.vr_muzzle = 1;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size + 4);
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length + 4, &read) &&
+		!memcmp(&read, &rules, sizeof(read)));
+	rules.public_flags = rules.vehicle_hijack = rules.vr_muzzle = 0;
+	rules.flags = DELTA_WIRE_HOST_PLAYER_NAMES;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size);
 	/* A later version can be longer. The last flags bit now advertises manual reload. */
 	data[DELTA_WIRE_HEADER_SIZE] = 7;
 	data[DELTA_WIRE_HEADER_SIZE + 1] |= 0x80;
@@ -2366,6 +2394,51 @@ static void test_objects_names(void *context, const struct delta_wire_object_nam
 
 static const struct delta_peer_objects_client test_objects_client = { NULL, test_objects_vitals, test_objects_names };
 
+static void receive_grenade_counts(void *context, const struct delta_wire_grenade_counts *counts)
+{
+	CHECK(counts->count == 1 && counts->entries[0].object == 0xE1A00004u);
+	CHECK(counts->entries[0].counts[0] == 3 && counts->entries[0].counts[1] == 127);
+	(*(int *)context)++;
+}
+
+static void test_grenade_negotiation(void)
+{
+	int route;
+	for (route = 0; route < 2; route++)
+	{
+		int joined[3] = { 0, 1, 1 }, calls = 0, step;
+		delta_u32 now = 5000;
+		delta_u32 forge = (delta_u32)1 << _delta_capability_forge_physics;
+		struct delta_peer_grenades_client receiver = { &calls, receive_grenade_counts };
+		struct delta_wire_grenade_counts counts = { 0 };
+		node_start(0, HOST_IPV4, DELTA_PEER_PORT, forge, _delta_platform_pc_linux, 0, 0);
+		node_start(1, 0x0300007F, 40001, route ? forge : 0, _delta_platform_pc_linux, 0, 0);
+		node_start(2, 0x0400007F, 40002, forge, _delta_platform_pc_linux, 0, 0);
+		nodes[0].peer.local.grenade_counts = nodes[1].peer.local.grenade_counts = 1;
+		nodes[0].peer.local.title_features = nodes[1].peer.local.title_features = DELTA_TITLE_CE_GRENADE_COUNTS;
+		delta_peer_set_grenades_client(&nodes[1].peer, &receiver);
+		game_reset();
+		game_add(1);
+		game_add(2);
+		for (step = 0; step < 4; step++, now += 300)
+			frame(now, 3, joined, 1);
+		CHECK(delta_peer_grenades_clients(&nodes[0].peer) == 1);
+		CHECK(!!(nodes[1].peer.agreed & forge) == route);
+		CHECK(nodes[2].peer.agreed & forge);
+		counts.count = 1;
+		counts.entries[0].object = 0xE1A00004u;
+		counts.entries[0].counts[0] = 3;
+		counts.entries[0].counts[1] = 127;
+		CHECK(delta_peer_send_grenade_counts(&nodes[0].peer, 2, &counts) == 0);
+		CHECK(delta_peer_send_grenade_counts(&nodes[0].peer, -1, &counts) == 1);
+		deliver(now);
+		CHECK(calls == 1);
+		counts.entries[0].counts[1] = 128;
+		CHECK(delta_peer_send_grenade_counts(&nodes[0].peer, -1, &counts) == 0);
+		delta_peer_set_grenades_client(&nodes[1].peer, NULL);
+	}
+}
+
 static void test_objects(void)
 {
 	int joined[3] = { 0, 1, 1 };
@@ -3018,6 +3091,7 @@ static void test_local_feature_namespace(void)
 	payload[19] ^= 1;
 	payload[3] |= 0x08;
 	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(!decoded.grenade_counts);
 	CHECK(decoded.capabilities == PLATFORM_BIT);
 
 	memset(&welcome, 0, sizeof(welcome));
@@ -5833,6 +5907,7 @@ int main(int argc, char **argv)
 	test_badge();
 	test_wire_objects();
 	test_wire_medical();
+	test_grenade_negotiation();
 	test_objects();
 	test_wire_identity();
 	test_identity();

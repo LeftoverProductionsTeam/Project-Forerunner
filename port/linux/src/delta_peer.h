@@ -641,8 +641,18 @@ struct delta_peer_card
 };
 
 /* this machine */
+/* the client's grenade counts (docs/delta/peer.md, Grenade counts): what its
+host's GRENADE_COUNTS said, as it comes (both agreed to grenade_counts;
+read and checked for its shape, not what it names) */
+struct delta_peer_grenades_client
+{
+	void *context;
+	void (*counts)(void *context, const struct delta_wire_grenade_counts *counts);
+};
+
 struct delta_peer_local
 {
+	int grenade_counts;
 	delta_u32 title_features;
 	delta_u32 capabilities;
 	delta_u32 modes;
@@ -878,6 +888,10 @@ struct delta_peer
 	delta_u32 agreed;
 	delta_u32 title_features_agreed;
 	int match_host, has_match_ticket, match_ticket_sent;
+	/* grenade counts: the client's (NULL: none, and GRENADE_COUNTS is
+	dropped) */
+	const struct delta_peer_grenades_client *grenades_client;
+	int grenades_offered; /* public HELLO bit, separate from private title agreement */
 	int script_offered; /* actual HELLO for this session */
 	delta_u32 match_ticket_host;
 	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
@@ -1334,6 +1348,21 @@ units' shield and health (UNIT_VITALS) and objects' scenario names
 int delta_peer_objects_clients(const struct delta_peer *peer);
 /* (host) to each of them (machine_index -1), or to one: how many it went
 to */
+/* ---------- grenade counts (docs/delta/peer.md, Grenade counts)
+
+The host's game says its units' third and fourth grenade counts, which the
+game's own messages leave out (an OpenSauce map's four grenade types), to
+every client that agreed to grenade_counts. */
+
+/* (host) the clients that agreed to grenade_counts now */
+int delta_peer_grenades_clients(const struct delta_peer *peer);
+/* (host) to each of them (machine_index -1), or to one: how many it went
+to */
+int delta_peer_send_grenade_counts(struct delta_peer *peer, int machine_index,
+	const struct delta_wire_grenade_counts *counts);
+/* (client) where what the host says goes (NULL: nowhere, dropped) */
+void delta_peer_set_grenades_client(struct delta_peer *peer, const struct delta_peer_grenades_client *client);
+
 int delta_peer_send_unit_vitals(struct delta_peer *peer, int machine_index, const struct delta_wire_unit_vitals *vitals);
 int delta_peer_send_object_names(struct delta_peer *peer, int machine_index, const struct delta_wire_object_names *names);
 /* (client) whether the host agreed to object_sync */
@@ -1711,6 +1740,12 @@ unsigned int delta_peer_game_report_result(struct delta_wire_report_result *resu
 that agreed to it and what goes to them; the client's, where what its host
 says goes */
 int delta_peer_game_objects_clients(void);
+/* grenade counts (port/linux/game/mcc_network.c): the host's, the clients
+that agreed to it and what goes to them; the client's, where what its host
+says goes */
+int delta_peer_game_grenades_clients(void);
+int delta_peer_game_send_grenade_counts(int machine_index, const struct delta_wire_grenade_counts *counts);
+void delta_peer_game_set_grenades_client(const struct delta_peer_grenades_client *client);
 int delta_peer_game_send_unit_vitals(int machine_index, const struct delta_wire_unit_vitals *vitals);
 /* (client) whether the host agreed to object_sync */
 int delta_peer_game_objects_ready(void);

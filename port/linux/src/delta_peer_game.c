@@ -1258,6 +1258,15 @@ int delta_peer_protocol(void)
 		number the host announces; past DELTA_LEGACY_NEWEST, a signed legacy
 		table's layouts' newest) */
 		local.legacy_version = network_rules_layout_newest();
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER)
+#ifdef HALO_HALO2
+		if (title_current() == TITLE_HALO1)
+#endif
+		{
+			local.grenade_counts = 1;
+			local.title_features |= DELTA_TITLE_CE_GRENADE_COUNTS | DELTA_TITLE_CE_SPLIT_RULES;
+		}
+#endif
 #ifdef HALO_HALO2
 		if (title_current() == TITLE_HALO3)
 			local.title_features = DELTA_TITLE_H3_FORGE_92;
@@ -2951,6 +2960,28 @@ int delta_peer_game_objects_clients(void)
 	if (!delta_game.ready || delta_game.role != _role_host)
 		return 0;
 	return delta_peer_objects_clients(&delta_game.peer);
+}
+
+/* ---------- grenade counts (port/linux/game/mcc_network.c) */
+
+int delta_peer_game_grenades_clients(void)
+{
+	if (!delta_game.ready || delta_game.role != _role_host)
+		return 0;
+	return delta_peer_grenades_clients(&delta_game.peer);
+}
+
+int delta_peer_game_send_grenade_counts(int machine_index, const struct delta_wire_grenade_counts *counts)
+{
+	if (!delta_game.ready || delta_game.role != _role_host)
+		return 0;
+	return delta_peer_send_grenade_counts(&delta_game.peer, machine_index, counts);
+}
+
+void delta_peer_game_set_grenades_client(const struct delta_peer_grenades_client *client)
+{
+	delta_peer_protocol();
+	delta_peer_set_grenades_client(&delta_game.peer, client);
 }
 
 int delta_peer_game_send_unit_vitals(int machine_index, const struct delta_wire_unit_vitals *vitals)

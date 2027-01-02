@@ -295,6 +295,7 @@ int delta_wire_write_match_ticket(unsigned char *data, delta_u32 session, const 
 
 /* Upstream bit 29 occupies the raw word. Forerunner's private capabilities
  * live only in marked key flags. Never send both encodings together. */
+#define GRENADE_COUNTS_BIT ((delta_u32)1 << 27)
 #define SCRIPT_RCON_BIT ((delta_u32)1 << 30)
 #define MATCH_TICKET_BIT ((delta_u32)1 << 29)
 int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_wire_hello *hello)
@@ -309,6 +310,8 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 		return 0;
 	hello->capabilities = read_u32(payload);
 	hello->match_ticket = (hello->capabilities & MATCH_TICKET_BIT) != 0;
+	hello->grenade_counts = (hello->capabilities & GRENADE_COUNTS_BIT) != 0 &&
+		!(payload[19] == FR_KEY_REVISION && (payload[14] & FR_KEY_PRESENT));
 	hello->script_rcon = (hello->capabilities & SCRIPT_RCON_BIT) != 0;
 	hello->legacy_version = read_u16(payload + 4);
 	hello->machine_index = payload[6];
@@ -365,6 +368,8 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 
 	if (hello->match_ticket) capabilities |= MATCH_TICKET_BIT;
 	/* Never mix a public bit with the private key encoding. */
+	if (hello->grenade_counts && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
+		capabilities |= GRENADE_COUNTS_BIT;
 	if (hello->script_rcon && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
 		capabilities |= SCRIPT_RCON_BIT;
 	if (hello->vehicle_hijack)
@@ -438,6 +443,8 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 	welcome->capabilities = read_u32(payload);
 	welcome->agreed = read_u32(payload + 4);
 	welcome->match_ticket = (welcome->agreed & welcome->capabilities & MATCH_TICKET_BIT) != 0;
+	welcome->grenade_counts = (welcome->capabilities & welcome->agreed & GRENADE_COUNTS_BIT) != 0 &&
+		!(payload[23] == FR_KEY_REVISION && (payload[18] & FR_KEY_PRESENT));
 	welcome->script_rcon = (welcome->capabilities & welcome->agreed & SCRIPT_RCON_BIT) != 0;
 	welcome->legacy_version = read_u16(payload + 8);
 	welcome->host_machine_index = payload[10];
@@ -469,6 +476,9 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 
 	delta_u32 public_flags = welcome->match_ticket ? MATCH_TICKET_BIT : 0;
 
+	if (welcome->grenade_counts && (welcome->match_ticket ||
+		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
+		public_flags |= GRENADE_COUNTS_BIT;
 	if (welcome->script_rcon && (welcome->match_ticket ||
 		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
 		public_flags |= SCRIPT_RCON_BIT;
@@ -1710,6 +1720,21 @@ int delta_wire_read_host_rules(const unsigned char *payload, int size, struct de
 	rules->team_change_margin = payload[3];
 	rules->vr_muzzle = (rules->flags & DELTA_WIRE_HOST_VR_POSE) &&
 		read_u32(payload + 4) == 0x314D5256u; /* VRM1 */
+	/* VRM1 and the legacy manual/touch flags identify older Forerunner
+	   rules. Upstream uses 0x10/0x20 for aim and Delta-only admission.
+	   VR2 packs the VR nibble and muzzle bit in the reserved word, leaving
+	   upstream flags and the optional boarding trailer in their own slots. */
+	if ((read_u32(payload + 4) & 0x00FFFFFFu) == 0x00325256u && !(payload[7] & 0x0E))
+	{
+		rules->public_flags = payload[1] & DELTA_WIRE_HOST_PUBLIC_MASK;
+		rules->flags = (payload[1] & 0x0F) | (payload[7] & 0xF0);
+		rules->vr_muzzle = (rules->flags & DELTA_WIRE_HOST_VR_POSE) && (payload[7] & 1);
+	}
+	else if (!rules->vr_muzzle && read_u32(payload + 4) != DELTA_VR_TAG && !(payload[1] & 0xC0))
+	{
+		rules->public_flags = payload[1] & DELTA_WIRE_HOST_PUBLIC_MASK;
+		rules->flags &= 0x0F;
+	}
 	if (!host_rules_valid(rules))
 	{
 		clear(rules, (int)sizeof(*rules));
@@ -1724,14 +1749,25 @@ int delta_wire_write_host_rules(unsigned char *data, delta_u32 session, const st
 
 	int length = DELTA_WIRE_HOST_RULES_SIZE;
 
-	if (!host_rules_valid(rules) || (rules->flags & ~DELTA_WIRE_HOST_KNOWN_FLAGS))
+	if (!host_rules_valid(rules) || (rules->public_flags & ~DELTA_WIRE_HOST_PUBLIC_MASK))
 		return 0;
 	clear(payload, DELTA_WIRE_HOST_RULES_SIZE);
 	payload[0] = DELTA_WIRE_HOST_RULES_VERSION;
 	payload[1] = rules->flags;
 	payload[2] = rules->team_change;
 	payload[3] = rules->team_change_margin;
-	if (rules->vr_muzzle && (rules->flags & DELTA_WIRE_HOST_VR_POSE))
+	if (rules->public_flags)
+	{
+		payload[1] = (rules->flags & 0x0F) | rules->public_flags;
+		if (rules->flags & 0xF0)
+		{
+			write_u32(payload + 4, 0x00325256u);
+			payload[7] = (rules->flags & 0xF0) | (rules->vr_muzzle != 0);
+		}
+	}
+	else if ((rules->flags & 0x30) && !rules->vr_muzzle && !(rules->flags & 0xC0))
+		write_u32(payload + 4, DELTA_VR_TAG);
+	else if (rules->vr_muzzle && (rules->flags & DELTA_WIRE_HOST_VR_POSE))
 		write_u32(payload + 4, 0x314D5256u);
 	if (rules->vehicle_hijack)
 	{
@@ -2138,6 +2174,61 @@ int delta_wire_write_voice_config(unsigned char *data, delta_u32 session, const 
 }
 
 /* ---------- object sync */
+
+/* ---------- grenade counts */
+
+int delta_wire_read_grenade_counts(const unsigned char *payload, int size, struct delta_wire_grenade_counts *counts)
+{
+	int index;
+
+	counts->count = 0;
+	if (!payload || size < DELTA_WIRE_GRENADE_COUNTS_SIZE || size > DELTA_WIRE_MAXIMUM_PAYLOAD ||
+		payload[0] > DELTA_WIRE_MAXIMUM_GRENADE_COUNTS ||
+		size < DELTA_WIRE_GRENADE_COUNTS_SIZE + payload[0] * DELTA_WIRE_GRENADE_COUNTS_ENTRY_SIZE)
+	{
+		return 0;
+	}
+	for (index = 0; index < payload[0]; index++)
+	{
+		const unsigned char *entry = payload + DELTA_WIRE_GRENADE_COUNTS_SIZE +
+			index * DELTA_WIRE_GRENADE_COUNTS_ENTRY_SIZE;
+		struct delta_wire_grenade_count *count = &counts->entries[index];
+
+		count->object = read_u32(entry);
+		count->counts[0] = entry[4];
+		count->counts[1] = entry[5];
+		if (count->counts[0] > DELTA_WIRE_MAXIMUM_GRENADE_COUNT || count->counts[1] > DELTA_WIRE_MAXIMUM_GRENADE_COUNT)
+			return 0;
+	}
+	counts->count = payload[0];
+	return 1;
+}
+
+int delta_wire_write_grenade_counts(unsigned char *data, delta_u32 session, const struct delta_wire_grenade_counts *counts)
+{
+	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
+	int length;
+	int index;
+
+	if (counts->count < 0 || counts->count > DELTA_WIRE_MAXIMUM_GRENADE_COUNTS)
+		return 0;
+	length = DELTA_WIRE_GRENADE_COUNTS_SIZE + counts->count * DELTA_WIRE_GRENADE_COUNTS_ENTRY_SIZE;
+	clear(payload, length);
+	payload[0] = (unsigned char)counts->count;
+	for (index = 0; index < counts->count; index++)
+	{
+		unsigned char *entry = payload + DELTA_WIRE_GRENADE_COUNTS_SIZE + index * DELTA_WIRE_GRENADE_COUNTS_ENTRY_SIZE;
+		const struct delta_wire_grenade_count *count = &counts->entries[index];
+
+		if (count->counts[0] > DELTA_WIRE_MAXIMUM_GRENADE_COUNT || count->counts[1] > DELTA_WIRE_MAXIMUM_GRENADE_COUNT)
+			return 0;
+		write_u32(entry, count->object);
+		entry[4] = count->counts[0];
+		entry[5] = count->counts[1];
+	}
+	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_grenade_counts, length, session);
+	return DELTA_WIRE_HEADER_SIZE + length;
+}
 
 int delta_wire_read_unit_vitals(const unsigned char *payload, int size, struct delta_wire_unit_vitals *vitals)
 {

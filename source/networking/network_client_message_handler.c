@@ -249,6 +249,7 @@ static void network_game_client_handle_distributed(
 	if (widened_size)
 		network_distributed_handle_message(NONE, widened, (word)widened_size);
 }
+boolean network_distributed_lobby_message(long machine_index, void const *message, word size, boolean from_stream);
 boolean network_distributed_mcc_share_message(long machine_index, void const *message, word size);
 
 /* ---------- constants */
@@ -791,6 +792,13 @@ boolean network_game_client_handle_message(
 						if (__extension__ ({ boolean h2_emblem_net_lobby_message(long, void const *, long); h2_emblem_net_lobby_message(NONE, message, message_size); })) break; if (__extension__ ({ boolean h2_lobby_info_message(void const *, long); h2_lobby_info_message(message, message_size); })) break;
 					}
 #endif
+					/* port: OpenCE's lobby kinds (108 to 112), between rounds:
+					its lobby chat and lobby status (network_distributed.h) */
+					if (network_distributed_lobby_message(NONE, message, message_size,
+						!network_connection_last_read_was_unreliable()))
+					{
+						break;
+					}
 #ifdef HALO_GAME_BROWSER
 					/* port: map sharing's (83 to 86), to a map fetch alone
 					(port/linux/game/map_share_client.c); anything else's
