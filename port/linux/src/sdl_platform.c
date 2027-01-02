@@ -481,35 +481,49 @@ game.pack_menus for it: --mode, else HALO_PACK_MENUS, else launcher.mode
 game.pack_menus */
 static int halo2_mode_is_id(const char *id)
 {
-	/* (a pick by its set, halo2_xbox ..., or the bare id: halo2_files.h;
-	and ODST's, which Halo 3 mode plays) */
-	if (!id)
-		return 0;
-	if (!SDL_strcasecmp(id, HALO3ODST_FILES_MODE_ID))
+	if (id && (!SDL_strcasecmp(id, HALO3ODST_FILES_MODE_ID) || !SDL_strcasecmp(id, HALO3ODST_FILES_FOLDER)))
 		return 3;
 	return halo2_files_pick(id, NULL);
 }
 
-/* 2 for Halo 2 mode, 3 for Halo 3 mode, 0 for another */
+/* Before mode_apply, game.pack_menus can still name the previous game.
+Use the requested game's own set for the early no-ui.map check. */
+static int title_files_present(const char *id)
+{
+	const char *set = NULL;
+	int game = halo2_files_pick(id, &set);
+
+	if (!game)
+		return halo2_mode_is_id(id) == 3 && halo3odst_files_folder(NULL, 1024) ? 3 : 0;
+	if (!set)
+		set = halo2_files_row_set(game);
+	return set && halo2_files_set_folder(game, set, NULL, 1024) ? game : 0;
+}
+
 static int halo2_mode_wanted(void)
 {
 #ifdef HALO_LAUNCHER
-	char argument[512];
+	char argument[512], mode[64] = "";
 	int index;
 	const char *named;
 
 	for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
 	{
 		if (!strncmp(argument, "--mode=", 7))
-			return halo2_mode_is_id(argument + 7);
-		if (!strcmp(argument, "--mode"))
-			return posix_command_line_argument(index + 1, argument, sizeof(argument)) ? halo2_mode_is_id(argument) : 0;
+			snprintf(mode, sizeof(mode), "%s", argument + 7);
+		else if (!strcmp(argument, "--mode") && posix_command_line_argument(index + 1, argument, sizeof(argument)))
+		{
+			snprintf(mode, sizeof(mode), "%s", argument);
+			index++;
+		}
 	}
+	if (*mode)
+		return title_files_present(mode);
 	named = config_launcher_mode_named();
 	if (!getenv("HALO_PACK_MENUS") && named && named[0])
-		return halo2_mode_is_id(named);
+		return title_files_present(named);
 #endif
-	return halo2_mode_is_id(config_string("game.pack_menus"));
+	return title_files_present(config_string("game.pack_menus"));
 }
 
 /* the maps folder (d:\maps) a Halo 2 or Halo 3 pick plays with, made empty
@@ -642,7 +656,7 @@ static void data_check_maps(void)
 		const char *needed = title == 3 ? HALO3_FILES_HALO_NEEDED("maps") :
 			HALO2_FILES_KIT_NEEDED("maps");
 
-		if (title && (title == 3 ? halo3_files_folder(NULL, 1024) : halo2_files_folder(NULL, 1024)))
+		if (title)
 		{
 			/* (no maps folder at all - a data root with only Halo 2's or Halo 3's files -: an empty one made.
 			One that can't be made is said once the pick is final: title_maps_folder_ready) */

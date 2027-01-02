@@ -1861,7 +1861,9 @@ the other set's files starts so, launcher_switch_title): its game's row
 plays that set, when its files are here; 0 when they aren't */
 static int title_row_pick(const char *id)
 {
-	const struct launcher_title *title = launcher_title_find(id);
+	const char *set = NULL;
+	int game = halo2_files_pick(id, &set);
+	const struct launcher_title *title = game && set ? launcher_title_find(halo2_files_pick_id(game, set)) : NULL;
 	int index = title ? mode_find(id) : -1;
 
 	if (index < 0 || !halo2_files_set_folder(title->delta_title, title->set, NULL, 1024))
@@ -5484,6 +5486,9 @@ static void import_finished(int succeeded, const char *error)
 		launcher.import_kind == PLATFORM_IMPORT_HALO3_DISC))
 	{
 		halo2_files_forget();
+#ifdef HALO_HALO2
+		settings_title_files_changed();
+#endif
 	}
 	scan();
 	if (!succeeded)
@@ -7564,6 +7569,22 @@ static void mode_for_unwatched_run(void)
 	set_root(platform_data_root());
 	modes_find();
 	index = mode_find(mode);
+#ifdef HALO_HALO2
+	/* Direct Play must use the same explicit map set as an interactive
+	pick, even when the saved menu preference names a different set. */
+	{
+		const char *set = NULL;
+		int game = halo2_files_pick(mode, &set);
+		int odst = !SDL_strcasecmp(mode, HALO3ODST_FILES_MODE_ID) || !SDL_strcasecmp(mode, HALO3ODST_FILES_FOLDER);
+
+		if ((game || odst) && (index < 0 || (set && !title_row_pick(mode)) || !launcher.modes[index].installed))
+		{
+			platform_log("launcher: --mode %s: requested game files unavailable, stopping before play", mode);
+			platform_release_window();
+			exit(EXIT_FAILURE);
+		}
+	}
+#endif
 	if (index < 0 || !launcher.modes[index].installed)
 	{
 		platform_log("launcher: --mode %s: no such mode here; playing the default (an unwatched run)", mode);
@@ -7618,6 +7639,9 @@ void launcher_at_start(void)
 		/* (a pick by its set: its game's row plays that set this run, or,
 		with its files not here, the setup screen says so; never the other
 		set's in its place) */
+		if (named && (!SDL_strcasecmp(named, HALO3ODST_FILES_MODE_ID) ||
+			!SDL_strcasecmp(named, HALO3ODST_FILES_FOLDER)) && mode_find(named) < 0)
+			snprintf(picked_why, sizeof(picked_why), "Halo 3: ODST needs its own maps. %s", halo3odst_files_missing());
 		if (game && set && index >= 0 && !title_row_pick(named))
 			index = -1;
 		if (game && (index < 0 || !launcher.modes[index].installed))

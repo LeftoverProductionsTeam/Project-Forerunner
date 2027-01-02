@@ -21,6 +21,7 @@ Default puts them back.
 #include "workshop_decisions.h"
 #include "port_config.h"
 #ifdef HALO_HALO2
+#include "halo2_files.h"
 #include "../game/halo2/h2_stencil_shadows.h"
 #endif
 #ifdef HALO_CAPTURE
@@ -76,6 +77,21 @@ enum
 	_in_updates = 1 << SETTINGS_GROUP_UPDATES,
 	_in_guide = 1 << SETTINGS_GROUP_GUIDE,
 };
+
+enum
+{
+	/* (a row's restart: 1 everywhere, or this) */
+	_restart_in_game = 2,
+};
+
+#ifdef HALO_HALO2
+/* (each game's one row on PLAY: the set of its files it plays, offered
+only with both here, row_shown) */
+static const char *const halo2_menus_choices[] = { "xbox", "mcc", NULL };
+static const char *const halo2_menus_names[] = { "XBOX", "MCC", NULL };
+static const char *const halo3_menus_choices[] = { "xbox360", "mcc", NULL };
+static const char *const halo3_menus_names[] = { "XBOX 360", "MCC", NULL };
+#endif
 
 struct settings_row
 {
@@ -179,6 +195,12 @@ static const struct settings_row settings_rows[] =
 #endif
 	{ _in_display, "ANTI-ALIASING", "display.anti_aliasing", _kind_words, NULL, NULL, 0, 0 },
 	{ _in_display, "MENU STYLE", "display.menus", _kind_choices, menus_choices, NULL, 0, 0 },
+#ifdef HALO_HALO2
+	{ _in_display | _in_guide, "HALO 2 MENUS", "halo2.menus", _kind_choices, halo2_menus_choices, halo2_menus_names,
+	  _restart_in_game, 0 },
+	{ _in_display | _in_guide, "HALO 3 MENUS", "halo3.menus", _kind_choices, halo3_menus_choices, halo3_menus_names,
+	  _restart_in_game, 0 },
+#endif
 #ifdef HALO_TITLE_CHOICE
 	{ _in_display, "TITLE FONT", "display.title_font", _kind_choices, title_font_choices, NULL, 0, 0 },
 #endif
@@ -487,6 +509,29 @@ static struct
 	short indices[NUMBER_OF_SETTINGS_GROUPS][NUMBER_OF_SETTINGS_ROWS];
 } shown_rows;
 
+#ifdef HALO_HALO2
+void settings_title_files_changed(void)
+{
+	shown_rows.ready = 0;
+}
+#endif
+
+static int row_shown(int row)
+{
+	if (config_setting_kind(settings_rows[row].key) < 0)
+		return 0;
+#ifdef HALO_HALO2
+	/* (HALO 2 MENUS, HALO 3 MENUS: only with both of the game's sets of
+	files here; with one, that one plays and there is nothing to pick) */
+	if ((!strcmp(settings_rows[row].key, "halo2.menus") && halo2_files_row_choices(2) < 2) ||
+		(!strcmp(settings_rows[row].key, "halo3.menus") && halo2_files_row_choices(3) < 2))
+	{
+		return 0;
+	}
+#endif
+	return 1;
+}
+
 static void shown_rows_check(void)
 {
 	int steam = steam_link_action && steam_link_available();
@@ -499,7 +544,7 @@ static void shown_rows_check(void)
 	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
 	{
 		const struct settings_row *item = &settings_rows[row];
-		if (config_setting_kind(item->key) < 0)
+		if (!row_shown(row))
 			continue;
 		if (!steam && (item->kind == _kind_steam_link || item->kind == _kind_folder))
 			continue;
@@ -557,7 +602,7 @@ const char *settings_row_key(const struct settings_row *row)
 
 int settings_row_restart(const struct settings_row *row)
 {
-	return row->restart;
+	return row->restart == 1;
 }
 
 void settings_row_value(const struct settings_row *row, char *text, int size)

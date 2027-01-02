@@ -132,6 +132,16 @@ def test_a_pick_named_for_a_run_plays_its_own_set():
 	assert "if (game && set && index >= 0 && !title_row_pick(named))\n\t\t\tindex = -1;" in start
 
 
+def test_direct_play_and_preflight_use_the_requested_files():
+	direct = function(LAUNCHER, "static void mode_for_unwatched_run(void)")
+	assert direct.index("!title_row_pick(mode)") < direct.index("exit(EXIT_FAILURE)") < direct.index("mode_apply(index, 1)")
+	assert "halo2_files_pick_id(game, set)" in function(LAUNCHER, "static int title_row_pick(const char *id)")
+	early = function((SRC / "sdl_platform.c").read_text(encoding="utf-8"), "static int title_files_present(const char *id)")
+	assert "halo3odst_files_folder(NULL, 1024)" in early
+	assert "halo2_files_set_folder(game, set, NULL, 1024)" in early
+	assert "settings_title_files_changed();" in LAUNCHER
+
+
 def test_an_older_launcher_mode_moves_into_the_games_setting():
 	move = function(LAUNCHER, "static void title_rows_move_default(void)")
 	assert "int game = halo2_files_pick(named, &set);" in move

@@ -49,6 +49,10 @@ const char *settings_row_key(const struct settings_row *row);
 /* whether a change takes a restart to show (the setup screen's NEEDS A
 RESTART) */
 int settings_row_restart(const struct settings_row *row);
+#ifdef HALO_HALO2
+/* Refresh the available menu sets after importing title files. */
+void settings_title_files_changed(void);
+#endif
 /* whether a change takes a restart to show once the game is running (the
 Guide's NEEDS A RESTART): settings_row_restart's, and the settings the
 game reads as it starts (clips), which the setup screen sets in time */
