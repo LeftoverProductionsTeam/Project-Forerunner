@@ -3721,6 +3721,10 @@ static void update_presence(void)
 	response[0] = 0;
 	if (social_presence_fields(fields, sizeof(fields), invite) < 0)
 		fields[0] = 0;
+#ifdef HALO_HALO2
+	else if (delta_title_append_field(fields, sizeof(fields), title_current()) < 0)
+		fields[0] = 0;
+#endif
 	status = game_request("/v1/presence", fields, response, sizeof(response), error, sizeof(error), &no_key);
 	pthread_mutex_lock(&browser_lock);
 	answer = social_presence_answer(&browser.presence, no_key ? 0 : status, response, p2p_now());
@@ -3845,6 +3849,11 @@ static void social_action(int action, const char *handle, char *response, struct
 			invite[0] = 0;
 		ok = social_invite_fields(fields, sizeof(fields), handle,
 			social_presence_invite_valid(invite) ? invite : "") >= 0;
+#ifdef HALO_HALO2
+		/* (an invite to another title's game names it) */
+		if (ok && invite[0] && social_presence_invite_valid(invite))
+			ok = delta_title_append_field(fields, sizeof(fields), title_current()) >= 0;
+#endif
 	}
 	if (!ok)
 	{
@@ -4087,7 +4096,11 @@ static void update_party(void)
 		return;
 	if (polling)
 		action[0] = value[0] = 0;
-	if (social_party_fields(fields, sizeof(fields), action, value, name, local_platform_name()) < 0)
+	if (social_party_fields(fields, sizeof(fields), action, value, name, local_platform_name()) < 0
+#ifdef HALO_HALO2
+		|| delta_title_append_field(fields, sizeof(fields), title_current()) < 0
+#endif
+	)
 	{
 		/* (nothing sent: said, so a refusal like this is never silent) */
 		platform_log("DELTA: party %s not sent: the game can't send that", wanted ? action : "read");
@@ -5507,6 +5520,14 @@ static int text_compare_no_case(const char *a, const char *b)
 invite's last 32 hexadecimal digits), or, for a host that lists a game once
 for each network version (p2p_listing_older_copy), the same name, map,
 game type and players */
+/* a listing's players, its bots among them: a host of ours, or OpenCE's of
+version 46, lists people and bots apart (p2p_listing's bot_count), which the
+lists count together */
+static int listing_players(const struct p2p_listing *listing)
+{
+	return listing->player_count + (listing->bot_count > 0 ? listing->bot_count : 0);
+}
+
 static int listing_on_list(const struct p2p_listing *listing, const char *code, const struct browser_game *games,
 	int count)
 {
@@ -5518,7 +5539,7 @@ static int listing_on_list(const struct p2p_listing *listing, const char *code, 
 
 		if (!text_compare_no_case(code + BROWSER_INVITE_LENGTH - 32, game->invite + BROWSER_INVITE_LENGTH - 32))
 			return 1;
-		if (game->engine != listing->engine_type || game->players != listing->player_count ||
+		if (game->engine != listing->engine_type || game->players != listing_players(listing) ||
 			game->maximum_players != listing->maximum_player_count || text_compare_no_case(game->map, listing->map))
 		{
 			continue;
@@ -5578,6 +5599,9 @@ static int add_direct(struct browser_game *games, int count, int maximum_count, 
 			code = sealed;
 		}
 		if (strlen(code) != BROWSER_INVITE_LENGTH ||
+#ifdef HALO_HALO2
+			!browser_version_shown((int)listing->version) ||
+#endif
 			!SDL_strncasecmp(code, own, 2 * P2P_KEY_HASH_SIZE) || listing_on_list(listing, code, games, listed))
 		{
 			continue;
@@ -5589,7 +5613,8 @@ static int add_direct(struct browser_game *games, int count, int maximum_count, 
 			game->name[character] = (unsigned char)listing->name[character];
 		snprintf(game->map, sizeof(game->map), "%s", listing->map);
 		game->engine = listing->engine_type;
-		game->players = listing->player_count;
+		game->players = (short)listing_players(listing);
+		game->bots = listing->bot_count > 0 ? listing->bot_count : 0;
 		game->maximum_players = listing->maximum_player_count;
 		game->open = listing->open;
 		game->teams = listing->has_teams;
@@ -5766,6 +5791,12 @@ int browser_game_host_cheats(const struct browser_game *game)
 int browser_show_all_games(void)
 {
 	return config_boolean("debug.show_all_games");
+}
+
+int browser_version_shown(int version)
+{
+	return browser_show_all_games() ||
+		game_list_joinable((unsigned int)version, 0, delta_legacy_minimum(), delta_legacy_maximum());
 }
 
 int browser_game_shown(const struct browser_game *game)

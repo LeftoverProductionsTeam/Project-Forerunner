@@ -256,6 +256,12 @@ static struct
 	char gametype[P2P_LISTING_GAMETYPE_SIZE + 1];
 	int engine_type;
 	int kind;
+	/* the hosted game's bots among its players (said: population_said,
+	else not known) and its map's format (P2P_MAP_*), the stamp's
+	(p2p_set_game_population) */
+	int population_said;
+	int bot_count;
+	int map_format;
 	int flags;
 	/* a dedicated server hosts (p2p_set_hosting_dedicated) */
 	int dedicated;
@@ -426,7 +432,25 @@ static int listing_make_token(unsigned char *bytes, int flags, const unsigned ch
 	size += put_text(bytes + size, lobby.map, P2P_LISTING_MAP_SIZE);
 	size += put_text(bytes + size, lobby.gametype, P2P_LISTING_GAMETYPE_SIZE);
 	memset(bytes + size, 0, STAMP_SIZE);
-	bytes[size] = (unsigned char)lobby.kind;
+	if (version >= HALO_PORT_ADVERTISED_KIND_VERSION && !(flags & _listing_closed))
+		bytes[size + STAMP_KIND] = (unsigned char)lobby.kind;
+	if (!(flags & _listing_closed))
+	{
+		int players = lobby.player_count > 255 ? 255 : lobby.player_count;
+
+		/* (people and bots apart, when the bots are said and fit: the
+		players byte is then the people's) */
+		if (lobby.population_said && p2p_listing_population_fits(players - lobby.bot_count, lobby.bot_count, lobby.maximum_player_count))
+		{
+			bytes[size + STAMP_POPULATION] = STAMP_POPULATION_SEPARATE_BOTS;
+			bytes[size + STAMP_BOTS] = (unsigned char)lobby.bot_count;
+			bytes[players_at] = (unsigned char)(players - lobby.bot_count);
+		}
+		bytes[size + STAMP_MAP_FORMAT] = (unsigned char)(lobby.map_format >= P2P_MAP_UNKNOWN &&
+			lobby.map_format <= P2P_MAP_MCC ? lobby.map_format : P2P_MAP_UNKNOWN);
+		/* (a Halo 2 or Halo 3 host says its title; Halo 1's 0, as ever) */
+		bytes[size + STAMP_TITLE] = (unsigned char)titles_said_number(title_current());
+	}
 	size += STAMP_SIZE;
 	memcpy(data, signature_label, sizeof(signature_label) - 1);
 	memcpy(data + sizeof(signature_label) - 1, signed_part, (size_t)size);
@@ -518,11 +542,20 @@ static int listing_read(const unsigned char *bytes, int size, struct listing *li
 	}
 	if (offset + STAMP_SIZE > size)
 		return 0;
-	/* ChupathingyCE #4108. Only Ark 2 and 3 identify themselves
-	in the final signed stamp byte. Leave unassigned values alone. */
-	if (bytes[offset + 7] == 2 || bytes[offset + 7] == 3)
-		return 0;
-	listing->kind = bytes[offset];
+	listing->kind = bytes[offset + STAMP_KIND];
+	/* (OpenCE's 46: the bots apart, taken only when they fit; the map's
+	format, an unknown one none) */
+	listing->bot_count = bytes[offset + STAMP_POPULATION] == STAMP_POPULATION_SEPARATE_BOTS &&
+		p2p_listing_population_fits(listing->player_count, bytes[offset + STAMP_BOTS], listing->maximum_player_count) ?
+		bytes[offset + STAMP_BOTS] : -1;
+	listing->map_format = bytes[offset + STAMP_MAP_FORMAT] <= P2P_MAP_MCC ? bytes[offset + STAMP_MAP_FORMAT] :
+		P2P_MAP_UNKNOWN;
+	/* (the title its host says, else none; another title's game is closed
+	to this copy, and its own title's open, by that, else by the engine it
+	says, never by its map: titles.h) */
+	listing->title = titles_said_title(bytes[offset + STAMP_TITLE]);
+	listing->version = (int)titles_version_for((unsigned int)listing->version,
+		titles_of_listing(listing->title, listing->engine_type, 0), title_current());
 	offset += STAMP_SIZE;
 	if (offset + P2P_SIGNATURE_SIZE != size)
 		return 0;
@@ -994,7 +1027,7 @@ static int listing_wanted(const unsigned char *payload, int size, int retained, 
 
 	if (!listing_read(payload, size, &listing))
 		return 0;
-	if (listing.version > HALO_PORT_NETWORK_VERSION && listing.version > delta_legacy_maximum() &&
+	if (!(listing.version & TITLES_CLOSED_VERSION) && listing.version > HALO_PORT_NETWORK_VERSION && listing.version > delta_legacy_maximum() &&
 		!(listing.flags & _listing_closed))
 	{
 		newer_heard(key_hash);
@@ -1288,6 +1321,32 @@ void p2p_set_hosting_password(const char *password)
 	pthread_mutex_unlock(&p2p_lock);
 	memset(key, 0, sizeof(key));
 	memset(join_key, 0, sizeof(join_key));
+}
+
+int p2p_listing_population_fits(int people, int bots, int maximum)
+{
+	return bots >= 0 && people >= 0 && maximum > 0 && maximum <= P2P_LISTING_MAXIMUM_PLAYERS &&
+		people + bots <= maximum;
+}
+
+void p2p_set_game_population(int bot_count, int map_format)
+{
+	int said = bot_count >= 0;
+
+	bot_count = !said ? 0 : bot_count > 255 ? 255 : bot_count;
+	if (map_format < P2P_MAP_UNKNOWN || map_format > P2P_MAP_MCC)
+		map_format = P2P_MAP_UNKNOWN;
+	/* (only the game's server writes these: unchanged, it need not wait
+	for the lock) */
+	if (said == lobby.population_said && bot_count == lobby.bot_count && map_format == lobby.map_format)
+		return;
+	pthread_mutex_lock(&p2p_lock);
+	lobby.population_said = said;
+	lobby.bot_count = bot_count;
+	lobby.map_format = map_format;
+	if (lobby.listed)
+		republish_soon(0);
+	pthread_mutex_unlock(&p2p_lock);
 }
 
 void p2p_set_game_listing(const char *name, const char *map, const char *gametype, int engine_type, int kind,

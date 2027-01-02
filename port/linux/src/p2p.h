@@ -260,11 +260,27 @@ void p2p_set_game_listing(const char *name, const char *map, const char *gametyp
 /* the server browser: while on, the public games are gathered (asked for
 when turned on, and by p2p_lobby_refresh) */
 void p2p_lobby_browse(int on);
+/* the map's format in a listing (OpenCE's network version 46: its stamp's
+fourth byte), by its family: not said, an Xbox map, a Custom Edition map,
+an MCC map */
+enum
+{
+	P2P_MAP_UNKNOWN = 0,
+	P2P_MAP_XBOX = 1,
+	P2P_MAP_CE = 2,
+	P2P_MAP_MCC = 3
+};
+/* the hosted game's bots among the players p2p_set_game_player_counts says
+(-1: not known) and its map's format (P2P_MAP_*): its listing then counts
+people and bots apart, as OpenCE's browsers of 46 show them, when they fit
+(p2p_listing_population_fits). The game's server calls it as they change */
+void p2p_set_game_population(int bot_count, int map_format);
 void p2p_lobby_refresh(void);
 
 enum
 {
 	P2P_LISTING_NAME_SIZE = 32,
+	P2P_LISTING_MAXIMUM_PLAYERS = 128,
 	P2P_LISTING_MAP_SIZE = 32,
 	P2P_LISTING_GAMETYPE_SIZE = 24,
 	/* an invite link's text (P2P_LINK_SIZE) */
@@ -305,6 +321,16 @@ struct p2p_listing
 	port/linux/game/game_modes.h's game_modes_kind makes it; 0 for a stock
 	game or an older host); only a name for the list */
 	unsigned char kind;
+	/* the stamp's bots (OpenCE's version 46): player_count is then the
+	people alone; -1 when the listing does not say (player_count is
+	everyone) */
+	short bot_count;
+	/* the map's format (P2P_MAP_*), from the same stamp */
+	unsigned char map_format;
+	/* the title its host says in the same stamp (titles.h: 2 or 3), 0 when
+	it says none (a Halo 1 game, or the Shadowrun prototype's by its
+	engine) */
+	unsigned char title;
 	/* port (this fork): listed_dedicated, the listing's own dedicated flag
 	(ChupathingyCE's 128 or OpenCE's 32, which any host may set: the
 	ChupathingyCE menus' "(DEDICATED)"; OpenCE's DEDICATED goes by

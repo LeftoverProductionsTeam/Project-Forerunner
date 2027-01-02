@@ -68,8 +68,6 @@ struct browser_roster_player
 struct browser_game
 {
 #ifdef HALO_HALO2
-	short bots;
-	char gametype[16];
 	char files[8];
 #endif
 	char invite[BROWSER_INVITE_LENGTH + 1];

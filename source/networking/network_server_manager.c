@@ -517,6 +517,7 @@ void map_torrents_playing(const char *level_name, unsigned long version, int hos
 /* port: internet play's Discord presence (port/linux/src/p2p.c), and the
 server browser's listing of a public game (p2p_lobby.c) */
 void p2p_set_game_player_counts(int count, int maximum);
+void p2p_set_game_population(int bot_count, int map_format);
 void p2p_set_game_listing(const char *name, const char *map, const char *gametype, int engine_type, int kind,
 	int open, int in_progress, int has_teams);
 #ifdef HALO_GAME_BROWSER
@@ -2111,6 +2112,9 @@ newer one the legacy table proves is taken: port/linux/src/delta.c) */
 
 	p2p_set_game_player_counts(0, 0);
 #ifdef HALO_GAME_BROWSER
+	p2p_set_game_population(-1, 0);
+#endif
+#ifdef HALO_GAME_BROWSER
 	delta_peer_game_stop(TRUE);
 #endif
 	network_event("network server disposed");
@@ -2192,6 +2196,43 @@ static void listing_gametype(struct network_game const *game, char *gametype, in
 	}
 }
 
+#ifdef HALO_GAME_BROWSER
+/* Report bots from the same machine roster used by Forerunner. */
+static int network_game_server_listing_bots(
+	struct network_game_server *server)
+{
+	int bots = 0;
+	long index;
+
+	for (index = 0; index < MAXIMUM_NETWORK_PLAYER_COUNT; index++)
+	{
+		struct network_player const *player = &server->game.players[index];
+
+		if (!network_player_is_valid(player) || !VALID_INDEX(player->machine_index, MAXIMUM_NETWORK_MACHINE_COUNT))
+			continue;
+		if (bots_machine_is_bot(player->machine_index))
+			bots++;
+	}
+	return bots;
+}
+
+/* port: the listing's map format (p2p.h's P2P_MAP_*): an MCC map's 3, a
+Custom Edition map's 2, an Xbox map's 1; 0, not said, for HaloMD's, Halo
+PC's and a pack's, which OpenCE's browsers have no format for */
+static int network_game_server_listing_map_format(
+	char const *map_name)
+{
+	short family;
+
+	if (!map_name || !*map_name)
+		return 0;
+	if (mcc_level_name(map_name))
+		return 3;
+	family = map_family_parse(map_name, NULL, 0);
+	return family == _map_family_custom_edition ? 2 : family == _map_family_xbox ? 1 : 0;
+}
+#endif
+
 /* port: the server browser's listing of the game (shown only if hosted
 for the internet and public: p2p_lobby.c), as its advertisement has it
 (network_server_message_handler.c) */
@@ -2213,6 +2254,12 @@ static void network_game_server_list(
 	p2p_set_game_listing(name, tag_name_strip_path(game->map.name), gametype, game->variant.game_engine_index,
 		game_modes_kind(&game->variant, &game->variant_options), open, in_progress,
 		game->variant.universal_variant.teams);
+#ifdef HALO_GAME_BROWSER
+	/* (and its bots and map's format, OpenCE's version 46: their browsers
+	show people and bots apart, so a game with bots lists them as bots) */
+	p2p_set_game_population(network_game_server_listing_bots(server),
+		network_game_server_listing_map_format(game->map.name));
+#endif
 	/* port: the map seeded for those joining (costs little when unchanged) */
 	map_torrents_playing(game->map.name, (unsigned long)game->map.version, 1);
 }
