@@ -49,31 +49,7 @@ first): it stays MCC's own. What this file writes is the mixer's format,
 content_xbox_adpcm_encode's. */
 static int mcc_ima_advance(struct mcc_ima *state, unsigned code)
 {
-    int quantizer=mcc_ima_steps[state->step];
-    int delta=quantizer/8;
-    if (code&1) delta+=quantizer/4;
-    if (code&2) delta+=quantizer/2;
-    if (code&4) delta+=quantizer;
-    state->value+=(code&8) ? -delta : delta;
-    state->value=PIN(state->value,-32768,32767);
-    state->step=PIN(state->step+mcc_ima_changes[code&7],0,88);
-    return state->value;
-}
-
-static unsigned mcc_ima_quantize(struct mcc_ima *state, int sample)
-{
-    int error=sample-state->value, divisor=mcc_ima_steps[state->step];
-    unsigned code=error<0 ? 8 : 0, bit;
-    if (error<0) error=-error;
-    for (bit=4; bit; bit>>=1,divisor>>=1) {
-        if (error>=divisor) {code|=bit; error-=divisor;}
-    }
-    /* The loop has already subtracted every selected step from error.
-     * The only remaining predictor term is the IMA eighth-step bias. */
-    int predicted=sample+((code&8) ? error-divisor : divisor-error);
-    state->value=PIN(predicted,-32768,32767);
-    state->step=PIN(state->step+mcc_ima_changes[code&7],0,88);
-    return code;
+    return content_ima_expand((int)(code&15),&state->value,&state->step);
 }
 
 static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compression,
@@ -177,6 +153,35 @@ static int mcc_audio_reserve(struct mcc_audio_storage *storage,uint32_t size)
     return 1;
 }
 
+/* (the kernels a sound's rate conversion may take: 48 kHz to 22,050 Hz takes
+5,880 floats) */
+#define MCC_AUDIO_KERNEL_FLOATS 0x10000u
+
+/* Output frames first.. of the permutation at `rate` with `channels`, into
+ * frames (64 at most, interleaved): the windowed-sinc converter shared with
+ * Halo 2 mode's sounds (content_audio.c), or, for a ratio it can't take,
+ * linear interpolation as before. Frames past the end repeat the last. */
+static void mcc_audio_frames(struct mcc_pcm const *pcm, struct content_resample const *resample,
+    float const *kernels, int channels, uint32_t rate, uint32_t frames, uint32_t first, short *out)
+{
+    short converted[CONTENT_XBOX_ADPCM_BLOCK_SAMPLES*2];
+    uint32_t count=frames-first<CONTENT_XBOX_ADPCM_BLOCK_SAMPLES ? frames-first : CONTENT_XBOX_ADPCM_BLOCK_SAMPLES;
+    uint32_t f;
+    int channel;
+    if (resample) content_resample_frames(resample,kernels,pcm->samples,pcm->frames,pcm->channels,first,count,converted);
+    for (f=0;f<CONTENT_XBOX_ADPCM_BLOCK_SAMPLES;f++) {
+        for (channel=0;channel<channels;channel++) {
+            int value;
+            if (f>=count) value=out[(f-1)*channels+channel];
+            else if (!resample) value=mcc_resampled(pcm,first+f,channel,channels,rate);
+            else if (pcm->channels==1) value=converted[f];
+            else if (channels==1) value=((int)converted[f*2]+converted[f*2+1])/2;
+            else value=converted[f*2+channel];
+            out[f*channels+channel]=(short)value;
+        }
+    }
+}
+
 /* Byte-weighted loading adapted from chestahh, OpenCE d16b99f1c7. */
 /* references can share payloads, so the work across all tags can
 exceed a 32-bit file size even before conversion */
@@ -208,23 +213,10 @@ static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm con
     sinc=(!kernel_floats || kernels) &&
         content_resample_begin(&resample,(long)pcm->rate,(long)rate,kernels,kernels ? kernel_floats : 0);
     for (block=0;block<blocks;block++) {
-        unsigned char *out=storage->bytes+storage->used+block*36*channels;
-        int channel;
         if (!(block & 255u))
             mcc_audio_progress(done+(uint64_t)permutation->samples.size*block/blocks,total);
-        for (channel=0;channel<channels;channel++) {
-            uint32_t pair;
-            out[channel*4]=(unsigned char)states[channel].value;
-            out[channel*4+1]=(unsigned char)(states[channel].value>>8);
-            out[channel*4+2]=(unsigned char)states[channel].step;
-            out[channel*4+3]=0;
-            for (pair=0;pair<32;pair++) {
-                uint32_t f=block*64+pair*2;
-                unsigned lo=mcc_ima_quantize(&states[channel],mcc_resampled(pcm,MIN(f,frames-1),channel,channels,rate));
-                unsigned hi=mcc_ima_quantize(&states[channel],mcc_resampled(pcm,MIN(f+1,frames-1),channel,channels,rate));
-                out[channels*4+(pair/4*channels+channel)*4+pair%4]=(unsigned char)(lo|(hi<<4));
-            }
-        }
+        mcc_audio_frames(pcm,sinc ? &resample : NULL,kernels,channels,rate,frames,block*64,block_frames);
+        content_xbox_adpcm_encode(block_frames,channels,channels,steps,storage->bytes+storage->used+block*36*channels);
     }
     if (kernels) free(kernels);
     permutation->samples.file_offset=MCC_AUDIO_BASE+storage->used;

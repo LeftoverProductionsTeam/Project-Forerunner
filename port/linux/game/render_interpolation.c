@@ -50,6 +50,9 @@ frame a tick) nothing is behind.
 */
 
 #include "cseries.h"
+#include "lua_scripting.h"
+#include "objects/object_definitions.h"
+#include "models/model_definitions.h"
 #include "math/real_math.h"
 #include "objects/objects.h"
 #include "camera/camera_scripting.h"

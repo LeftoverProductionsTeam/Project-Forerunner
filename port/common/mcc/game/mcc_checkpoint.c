@@ -23,6 +23,8 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "objects/objects.h"
 #include "mcc_cache.h"
 #include "mcc_checkpoint.h"
+#include "ai/ai_scenario_definitions.h"
+#include "ai/encounters.h"
 #include "mcc_grenades.h"
 #include "mcc_campaign.h"
 #include "mcc_object_names.h"

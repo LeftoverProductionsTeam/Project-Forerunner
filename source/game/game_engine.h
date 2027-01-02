@@ -902,6 +902,18 @@ boolean game_engine_player_has_stealth_weapon(
 void game_engine_weapon_fired(
 	long player_index);
 
+/* port: the longest name game_engine_player_shown_name gives, with its
+terminator */
+#define GAME_ENGINE_SHOWN_NAME_LENGTH 22
+
+/* port: a player's name as the scoreboard shows it: a verified player's
+Delta name, an impersonation masked, else the game name (in buffer, or the
+player's own) */
+wchar_t const *game_engine_player_shown_name(
+	long player_index,
+	wchar_t *buffer,
+	long size);
+
 short game_engine_player_get_custom_motion_sensor_positions(
 	long player_index,
 	union real_point2d *positions,

@@ -2043,6 +2043,16 @@ static wchar_t const *scoreboard_player_name(
 	return player->name;
 }
 
+/* port: a player's name as the scoreboard shows it (scoreboard_player_name),
+for the HUD's nameplates and the game types' lines (game_engine.h) */
+wchar_t const *game_engine_player_shown_name(
+	long player_index,
+	wchar_t *buffer,
+	long size)
+{
+	return scoreboard_player_name(player_index, player_get(player_index), buffer, size);
+}
+
 /* As on the scoreboard, resolve the player's visible identity before
 decoding. An enemy's label uses the plain name but keeps the hostile ink. */
 static short player_name_tints(
