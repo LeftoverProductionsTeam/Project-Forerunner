@@ -1,3 +1,10 @@
+/* SPDX-FileCopyrightText: OpenH1 contributors
+ * SPDX-FileCopyrightText: chestahh (GulchCE)
+ * SPDX-FileCopyrightText: 2026 The Chupathingy contributors
+ * SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * The Xbox models: docs/reading/xbox_audio.md. */
+
 /* Adapted from OpenH1/OpenH1, revision 6750db5a6c9716857bd1e63d9ec188a20c49f1d3.
  * Copyright OpenH1 contributors; AGPL-3.0-or-later.
  * Provenance and hardware measurements: docs/reading/xbox_audio.md. */
@@ -538,6 +545,14 @@ static void hrtf_run_held(const float *direct, float *output, unsigned long firs
 				output[frame * 6 + ear] += heard * now->pair[0];
 				output[frame * 6 + 4 + ear] += heard * now->pair[1];
 			}
+			else if (output_channels == 8)
+			{
+				/* (port: on 7.1 the back pair's share from the side and back
+				pairs alike, voice_surround_gains) */
+				output[frame * 8 + ear] += heard * now->pair[0];
+				output[frame * 8 + 4 + ear] += heard * now->pair[1] * 0.70710678f;
+				output[frame * 8 + 6 + ear] += heard * now->pair[1] * 0.70710678f;
+			}
 			else
 				output[frame * 2 + ear] += heard;
 		}
@@ -621,19 +636,17 @@ static void hrtf_process(struct sdl_stream *stream, const float *direct, float *
 					output[frame * 6 + ear] += heard * now.pair[0];
 					output[frame * 6 + 4 + ear] += heard * now.pair[1];
 				}
+				else if (output_channels == 8)
+				{
+					/* (port: on 7.1 the back pair's share from the side and back
+					pairs alike, voice_surround_gains) */
+					output[frame * 8 + ear] += heard * now.pair[0];
+					output[frame * 8 + 4 + ear] += heard * now.pair[1] * 0.70710678f;
+					output[frame * 8 + 6 + ear] += heard * now.pair[1] * 0.70710678f;
+				}
 				else
 					output[frame * 2 + ear] += heard;
 			}
-			else if (output_channels == 8)
-			{
-				/* (port: on 7.1 the back pair's share from the side and back
-				pairs alike, voice_surround_gains) */
-				output[frame * 8 + ear] += heard * now.pair[0];
-				output[frame * 8 + 4 + ear] += heard * now.pair[1] * 0.70710678f;
-				output[frame * 8 + 6 + ear] += heard * now.pair[1] * 0.70710678f;
-			}
-			else
-				output[frame * 2 + ear] += heard;
 		}
 		/* (at the ramp's end, exactly the new ones, held) */
 		if (frame + 1 == ramp_frames)
@@ -658,4 +671,26 @@ static void hrtf_process(struct sdl_stream *stream, const float *direct, float *
 		stream->hrtf_bands[band][0] = s0[band];
 		stream->hrtf_bands[band][1] = s1[band];
 	}
+}
+
+/* Forerunner surround panning uses the earlier DirectSound angle approximation. */
+static void hrtf_angles(float right, float up, float ahead, float *azimuth, float *elevation)
+{
+	float horizontal = sqrtf(right * right + ahead * ahead), height = fabsf(up);
+	float front = fabsf(ahead), side = fabsf(right);
+
+	if (height < horizontal)
+		*elevation = height / horizontal * 45.0f;
+	else
+		*elevation = height > 0.0f ? 90.0f - horizontal / height * 45.0f : 0.0f;
+	if (up < 0.0f)
+		*elevation = -*elevation;
+	if (front > side)
+		*azimuth = side / front * 45.0f;
+	else
+		*azimuth = side > 0.0f ? 90.0f - front / side * 45.0f : 0.0f;
+	if (ahead < 0.0f)
+		*azimuth = 180.0f - *azimuth;
+	if (right < 0.0f)
+		*azimuth = -*azimuth;
 }

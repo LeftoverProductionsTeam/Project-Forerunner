@@ -184,6 +184,7 @@ struct sdl_stream
 
 	/* 3D */
 	BOOL has_3d;
+	float doppler_factor;
 	DWORD mode;
 	float position[3];
 	float minimum_distance, maximum_distance;
@@ -349,6 +350,7 @@ headphones on stereo (binaural, hrtf_update), and how far the mixer has
 faded to it (0 to 1) */
 static volatile BOOL hrtf_wanted = FALSE;
 static float hrtf_level = 0.0f;
+static unsigned long mix_voices_now, mix_hrtf_voices_now;
 /* port (ChupathingyCE's): audio.doppler */
 static BOOL doppler_enabled = TRUE;
 
@@ -751,6 +753,20 @@ Recorded on an Xbox, a source passing at 40 units a second, its position set
 every 34 ms, stepped its pitch at each set; a glide over 80 ms (as the mixer
 had) was 166 cents off it, and 37 cents at 20 units a second. */
 
+#ifdef HALO_HALO2
+/* (port, Halo 2 mode: set while a Halo 2 level's sounds are loaded
+(h2_sound.c). The Xbox's Halo 2 leaves DirectSound's Doppler out and bends
+a moving sound's pitch itself: by (c + vl) / (c - vs), the speed of sound
+111.548553 of the game's units a second, the shift held between three
+octaves down and two up) */
+int dsound_sdl_doppler_halo2;
+#define DOPPLER_HALO2_SPEED_OF_SOUND 111.548553f
+#define DOPPLER_HALO2_MINIMUM 0.125f
+#define DOPPLER_HALO2_MAXIMUM 4.0f
+#endif
+
+static float clamp_real(float value, float minimum, float maximum);
+
 static float doppler_ratio(const struct sdl_stream *stream)
 {
 	float offset[3], distance, source_speed, listener_speed = 0.0f, ratio, limit = DOPPLER_SPEED_OF_SOUND;
@@ -775,6 +791,24 @@ static float doppler_ratio(const struct sdl_stream *stream)
 	distance = sqrtf(dot3(offset, offset));
 	if (distance < 1.0e-4f)
 		return 1.0f;
+#ifdef HALO_HALO2
+	if (dsound_sdl_doppler_halo2)
+	{
+		/* offset points from the listener to the source. Halo 2 uses
+		   game units directly, independent of the CE listener scale. */
+		float away = DOPPLER_HALO2_SPEED_OF_SOUND + dot3(stream->velocity, offset) / distance;
+		if (stream->mode != DS3DMODE_HEADRELATIVE)
+			listener_speed = dot3(listener.velocity, offset) / distance;
+
+		ratio = (DOPPLER_HALO2_SPEED_OF_SOUND + listener_speed) / (away > 0.001f ? away : 0.001f);
+		ratio = clamp_real(ratio, DOPPLER_HALO2_MINIMUM, DOPPLER_HALO2_MAXIMUM);
+		/* (the shift, in cents, times the sound class's Doppler factor: none
+		for a class of 0, Halo 2's dialog) */
+		if (stream->doppler_factor <= 0.0f)
+			return 1.0f;
+		return stream->doppler_factor == 1.0f ? ratio : powf(ratio, stream->doppler_factor);
+	}
+#endif
 	source_speed = listener.doppler_factor * listener.distance_factor * dot3(stream->velocity, offset) / distance;
 	/* (head-relative: the voice's velocity is the listener's already) */
 	if (stream->mode != DS3DMODE_HEADRELATIVE)
@@ -893,7 +927,7 @@ static void spatialize(const struct sdl_stream *stream, float *left, float *righ
 	if (*hrtf_on)
 	{
 		/* (on surround a sound behind as the direction mirrored ahead) */
-		hrtf_place(side, up, output_channels == 8 ? fabsf(ahead) : output_channels == 6 ? fabsf(ahead) : ahead, distance,
+		hrtf_place(side, up, output_channels >= 6 ? fabsf(ahead) : ahead, distance, stream->minimum_distance,
 			output_channels >= 6 && ahead < 0.0f, hrtf_out);
 		hrtf_out->gain = 0.70710678f * attenuation * gain_from_millibels(stream->direct) * voice_cone_gain(stream);
 		hrtf_out->pair[0] = pair[0];
@@ -1984,7 +2018,7 @@ static BOOL voice_has_frames(struct sdl_stream *stream)
 
 /* mixes one voice into output (frames of output_channels floats), and into
 the reverb's send (frames of mono) */
-static void mix_voice(struct sdl_stream *stream, float *output, float *send, unsigned long frames)
+static void mix_voice(struct sdl_stream *stream, float *output, float *send, unsigned long frames, BOOL count_voice)
 {
 	double step, target_step, ramp_step;
 	float target_left, target_right, target_room, left, right, room, ramp_left, ramp_right, ramp_room, scale;
@@ -2020,9 +2054,9 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 	/* (at most MIX_CHUNK_FRAMES at a time: the HRTF's direct path) */
 	if (frames > MIX_CHUNK_FRAMES)
 	{
-		mix_voice(stream, output, send, MIX_CHUNK_FRAMES);
+		mix_voice(stream, output, send, MIX_CHUNK_FRAMES, count_voice);
 		mix_voice(stream, output + MIX_CHUNK_FRAMES * output_channels, send + MIX_CHUNK_FRAMES,
-			frames - MIX_CHUNK_FRAMES);
+			frames - MIX_CHUNK_FRAMES, FALSE);
 		return;
 	}
 	target_step = (double)(stream->frequency ? stream->frequency : stream->sample_rate) / OUTPUT_RATE *
@@ -2372,6 +2406,14 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 	stream->direct_lowpass[1] = direct_state[1];
 	stream->room_lowpass = room_state;
 	/* (the frames mixed: all of them, or those before the voice ran dry) */
+	/* The callback owns the counters. Flush also calls mix_voice, into
+	   its own fade buffer on the game thread. */
+	if (count_voice && frame && stream->has_3d)
+	{
+		mix_voices_now++;
+		if (hrtf_running || binaural_on)
+			mix_hrtf_voices_now++;
+	}
 	if (hrtf_running)
 	{
 		hrtf_process(stream, hrtf_direct, output, frame, ramp_frames, &target_hrtf, hrtf_mix_start, ramp_hrtf_mix,
@@ -2417,7 +2459,7 @@ static void voice_cut(struct sdl_stream *stream)
 		return;
 	memset(output, 0, sizeof(output));
 	memset(send, 0, sizeof(send));
-	mix_voice(stream, output, send, CUT_FADE_FRAMES);
+	mix_voice(stream, output, send, CUT_FADE_FRAMES, FALSE);
 	for (frame = 0; frame < CUT_FADE_FRAMES; frame++)
 	{
 		float fade = 0.5f + 0.5f * (float)cos(3.14159265358979 * (double)(frame + 1) / CUT_FADE_FRAMES);
@@ -2517,7 +2559,7 @@ static void limit(float *output, unsigned long frames)
 			limiter.delay[position][channel] = sample[channel];
 		}
 		limiter.limiting -= limiter.needed[position] < 1.0f;
-		limiter.needed[position] = peak > limiter_ceiling ? limiter_ceiling / peak : 1.0f;
+		limiter.needed[position] = peak > LIMITER_CEILING ? LIMITER_CEILING / peak : 1.0f;
 		limiter.limiting += limiter.needed[position] < 1.0f;
 		lowest = 1.0f;
 		if (limiter.limiting)
@@ -2957,6 +2999,83 @@ static void hrtf_fade(unsigned long frames)
 }
 
 /* a mix of at most MIX_PASS_FRAMES (mix) */
+/* ---------- what the mixer costs: its time against the time it mixed, and
+its 3D voices, those through the HRTF, told in debug.txt once a minute by
+the game's thread (mix_cost_say), so that a report from a slow phone or
+console says whether the sound is what holds it up. Written by the mixer's
+thread alone, read and emptied by the game's */
+static struct
+{
+	/* (microseconds and frames: a minute's fits a 32-bit word, which the
+	32-bit consoles' atomics take) */
+	unsigned long microseconds, frames;
+	/* the slowest mix's time over its own frames' (per mille), and the most
+	voices and HRTF voices in one */
+	unsigned long peak, voices, hrtf_voices;
+} mix_cost;
+
+static unsigned long mix_clock(void)
+{
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (unsigned long)now.tv_sec * 1000000ul + (unsigned long)(now.tv_nsec / 1000);
+}
+
+/* a mix's cost added to the minute's */
+static void mix_cost_add(unsigned long started, unsigned long frames)
+{
+	unsigned long took = mix_clock() - started;
+	/* (per mille of the mix's own time) */
+	unsigned long share = frames ? (unsigned long)((double)took * OUTPUT_RATE / 1000.0 / frames) : 0;
+
+	__atomic_fetch_add(&mix_cost.microseconds, took, __ATOMIC_RELAXED);
+	__atomic_fetch_add(&mix_cost.frames, frames, __ATOMIC_RELAXED);
+	if (share > __atomic_load_n(&mix_cost.peak, __ATOMIC_RELAXED))
+		__atomic_store_n(&mix_cost.peak, share, __ATOMIC_RELAXED);
+	if (mix_voices_now > __atomic_load_n(&mix_cost.voices, __ATOMIC_RELAXED))
+		__atomic_store_n(&mix_cost.voices, mix_voices_now, __ATOMIC_RELAXED);
+	if (mix_hrtf_voices_now > __atomic_load_n(&mix_cost.hrtf_voices, __ATOMIC_RELAXED))
+		__atomic_store_n(&mix_cost.hrtf_voices, mix_hrtf_voices_now, __ATOMIC_RELAXED);
+}
+
+/* the last minute's cost in debug.txt, if anything was mixed (the game's
+thread) */
+static void mix_cost_say(void)
+{
+	static unsigned long said_at;
+	unsigned long now = (unsigned long)SDL_GetTicks();
+	unsigned long microseconds, frames, peak, voices, hrtf_voices;
+
+	if (!said_at)
+		said_at = now;
+	if (now - said_at < 60000)
+		return;
+	said_at = now;
+	microseconds = __atomic_exchange_n(&mix_cost.microseconds, 0, __ATOMIC_RELAXED);
+	frames = __atomic_exchange_n(&mix_cost.frames, 0, __ATOMIC_RELAXED);
+	peak = __atomic_exchange_n(&mix_cost.peak, 0, __ATOMIC_RELAXED);
+	voices = __atomic_exchange_n(&mix_cost.voices, 0, __ATOMIC_RELAXED);
+	hrtf_voices = __atomic_exchange_n(&mix_cost.hrtf_voices, 0, __ATOMIC_RELAXED);
+	if (!frames)
+		return;
+#ifdef HALO_GAME_BROWSER
+	/* (not on a dedicated server or the probe, where nobody hears it: its
+	log had this line every minute) */
+	{
+		int browser_headless(void);
+
+		if (browser_headless())
+			return;
+	}
+#endif
+	platform_log("audio: the mixer took %.1f%% of a core over the last minute (its slowest mix %.1f%% of the "
+		"time it played), up to %lu 3D voices at once, %lu of them through the HRTF",
+		(double)microseconds * OUTPUT_RATE / 1.0e4 / (double)frames, (double)peak / 10.0, voices, hrtf_voices);
+}
+
+static pthread_mutex_t mix_running = PTHREAD_MUTEX_INITIALIZER;
+
 static void mix_chunk(float *output, unsigned long frames)
 {
 	unsigned long started;
@@ -2978,7 +3097,7 @@ static void mix_chunk(float *output, unsigned long frames)
 	them, mixer_lock_wanted; and each one's cut fade, mix_cut) */
 	for (stream = streams; stream; stream = mix_cursor)
 	{
-		mix_voice(stream, output, reverb.send, frames);
+		mix_voice(stream, output, reverb.send, frames, TRUE);
 		mix_cut(stream, output, reverb.send, frames);
 		mix_cursor = stream->next;
 		if (mix_cursor && __atomic_load_n(&mixer_lock_wanted, __ATOMIC_RELAXED))
@@ -3000,7 +3119,6 @@ static void mix_chunk(float *output, unsigned long frames)
 	pthread_mutex_unlock(&mixer_lock);
 	if (changed)
 		reverb_update(&properties, serial);
-	output_scale(output, reverb.send, frames, level);
 	if (capturing)
 		memcpy(capture.dry, output, frames * capture.channels * sizeof(float));
 	/* the reverb runs while something reverberates, and stops once it is
@@ -3080,7 +3198,9 @@ static void mix(float *output, unsigned long frames)
 
 /* ---------- output */
 
-static SDL_AudioStream *audio_stream;
+static _Atomic(SDL_AudioStream *) audio_stream;
+static SDL_AudioSpec audio_spec;
+static SDL_AudioDeviceID audio_device = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
 static BOOL audio_started = FALSE;
 static BOOL audio_silent_clock = FALSE;
 /* the playback devices' names (for Audio Setup's Output Device: the
@@ -3117,7 +3237,8 @@ int platform_audio_device_names(char const **names, int maximum)
 
 /* the device it plays on (audio.output_device), and when it was looked at */
 static char audio_device_name[PLATFORM_AUDIO_DEVICE_NAME_SIZE];
-static unsigned long audio_device_read_at = (unsigned long)-1;
+static _Atomic unsigned long audio_device_read_at = (unsigned long)-1;
+static _Atomic int audio_device_change_pending;
 
 /* audio.output_device ("default": the system's; none on Android). port (this
 fork): OpenCE's setting, kept over ChupathingyCE's audio.device, which chose
@@ -3215,9 +3336,14 @@ static void *silent_clock_thread(void *parameter)
 	thread_stop.h) */
 	while (!thread_stop_requested())
 	{
-		/* (10 ms, in chunks of MIX_CHUNK_FRAMES at most) */
-		mix(buffer, 240);
-		mix(buffer, 240);
+		/* (stopped while a stream opened later, on another audio.device,
+		plays) */
+		if (!audio_stream)
+		{
+			/* (10 ms, in chunks of MIX_CHUNK_FRAMES at most) */
+			mix(buffer, 240);
+			mix(buffer, 240);
+		}
 		next.tv_nsec += 10000000L;
 		if (next.tv_nsec >= 1000000000L)
 		{
@@ -3229,12 +3355,136 @@ static void *silent_clock_thread(void *parameter)
 	return NULL;
 }
 
+static SDL_AudioDeviceID audio_device_listed(char const *name);
+
+static SDL_AudioDeviceID audio_device_named(char const *name)
+{
+	SDL_AudioDeviceID found = audio_device_listed(name);
+
+	if (found == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK && name && name[0] && strcmp(name, "default"))
+		platform_log("audio: there is no output named \"%s\"; the system's default plays", name);
+	return found;
+}
+
+/* audio_device_named's lookup, saying nothing: the output of that name
+plugged in now, else the system's default */
+static SDL_AudioDeviceID audio_device_listed(char const *name)
+{
+	SDL_AudioDeviceID found = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+	SDL_AudioDeviceID *devices;
+	int count = 0, index;
+
+	if (!name || !name[0] || !strcmp(name, "default"))
+		return found;
+	devices = SDL_GetAudioPlaybackDevices(&count);
+	for (index = 0; devices && index < count; index++)
+	{
+		char const *device_name = SDL_GetAudioDeviceName(devices[index]);
+
+		if (device_name && !strcmp(device_name, name))
+		{
+			found = devices[index];
+			break;
+		}
+	}
+	SDL_free(devices);
+	return found;
+}
+
 static void audio_silent_clock_start(void)
 {
 	if (audio_silent_clock)
 		return;
 	audio_silent_clock = TRUE;
 	thread_stop_create("silent audio clock", silent_clock_thread, NULL);
+}
+
+static BOOL audio_stream_open(void)
+{
+	char const *name = audio_device_setting();
+
+	snprintf(audio_device_name, sizeof(audio_device_name), "%s", name);
+	audio_device = audio_device_named(name);
+	audio_stream = SDL_OpenAudioDeviceStream(audio_device, &audio_spec, audio_callback, NULL);
+	if (!audio_stream && audio_device != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK)
+	{
+		platform_log("audio: cannot open \"%s\" (%s); the system's default plays", name, SDL_GetError());
+		audio_device = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+		audio_stream = SDL_OpenAudioDeviceStream(audio_device, &audio_spec, audio_callback, NULL);
+	}
+	if (!audio_stream)
+		return FALSE;
+	SDL_ResumeAudioStreamDevice(audio_stream);
+	return TRUE;
+}
+
+/* audio.output_device changed (Audio Setup's OK): the stream closed (which waits
+out the mixer's callback) and opened on the new one, on the game's thread */
+static void audio_device_update(void)
+{
+	char const *name = audio_device_setting();
+
+	if (!audio_stream || !strcmp(name, audio_device_name))
+		return;
+	if (audio_device_named(name) == audio_device)
+	{
+		/* the same output (an unknown name plays on the default) */
+		snprintf(audio_device_name, sizeof(audio_device_name), "%s", name);
+		return;
+	}
+	SDL_DestroyAudioStream(audio_stream);
+	audio_stream = NULL;
+	if (!audio_stream_open())
+	{
+		platform_log("cannot open an audio device (%s); sound is silent", SDL_GetError());
+		audio_silent_clock_start();
+	}
+}
+
+/* (the game's thread, every frame) the output looked at again every
+AUDIO_DEVICE_WATCH_MILLISECONDS: with none open (none at the start, or
+none would open on a change), one opened when one can be; on audio.output_device's
+output, a new stream on the system's default once it is unplugged, and
+back on it once it is plugged in again (the system's default SDL moves by
+itself) */
+enum { AUDIO_DEVICE_WATCH_MILLISECONDS = 2000 };
+
+static BOOL audio_sdl_output;
+static SDL_AudioDeviceID audio_device_refused;
+
+static void audio_device_watch(void)
+{
+	static Uint64 checked_at;
+	Uint64 now = SDL_GetTicks();
+	SDL_AudioDeviceID wanted;
+
+	if (!audio_sdl_output || now - checked_at < AUDIO_DEVICE_WATCH_MILLISECONDS)
+		return;
+	checked_at = now;
+	if (!audio_stream)
+	{
+		if (audio_stream_open())
+			platform_log("audio: an output opened; sound plays again");
+		return;
+	}
+	if (!audio_device_name[0] || !strcmp(audio_device_name, "default"))
+		return;
+	wanted = audio_device_listed(audio_device_name);
+	/* (an output that refused to open, audio_stream_open, isn't tried
+	again until it is plugged in again) */
+	if (wanted == audio_device || wanted == audio_device_refused)
+		return;
+	platform_log(wanted == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK ?
+		"audio: \"%s\" was unplugged; the system's default plays" :
+		"audio: \"%s\" is back; it plays again", audio_device_name);
+	SDL_DestroyAudioStream(audio_stream);
+	audio_stream = NULL;
+	if (!audio_stream_open())
+	{
+		platform_log("cannot open an audio device (%s); sound is silent until one opens", SDL_GetError());
+		audio_silent_clock_start();
+	}
+	audio_device_refused = audio_stream && audio_device != wanted ? wanted : 0;
 }
 
 /* whether the output's name says it is headphones (a headset, earbuds),
@@ -3278,7 +3528,7 @@ static BOOL hrtf_automatic = FALSE;
 static void hrtf_update(void)
 {
 	static int logged = -1;
-	const char *setting = config_audio_hrtf();
+	const char *setting = config_string("audio.hrtf");
 	char name[256] = "";
 	BOOL wanted, xbox;
 
@@ -3398,13 +3648,10 @@ static void audio_start(void)
 		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, frames);
 #endif
 		audio_device_read_at = config_changes();
-		audio_stream = SDL_OpenAudioDeviceStream(platform_audio_device(FALSE, audio_device_name), &spec,
-			audio_callback, NULL);
-		if (!audio_stream && strcmp(audio_device_name, "default"))
-			audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, NULL);
-		if (audio_stream)
+		audio_spec = spec;
+		if (audio_stream_open())
 		{
-			SDL_ResumeAudioStreamDevice(audio_stream);
+			audio_sdl_output = TRUE;
 			return;
 		}
 #ifdef HALO_CONSOLE_AUDIO_OUTPUT
@@ -3433,36 +3680,9 @@ system's default. audio.hrtf = "auto" sees the new output within a second
 (DirectSoundDoWork's hrtf_update, on the game's thread) */
 void dsound_sdl_output_device_check(void)
 {
-	SDL_AudioSpec spec;
-	SDL_AudioStream *stream;
-
-	if (!audio_stream || audio_device_read_at == config_changes())
-		return;
-	audio_device_read_at = config_changes();
-	if (!strcmp(audio_device_name, audio_device_setting()))
-		return;
-	snprintf(audio_device_name, sizeof(audio_device_name), "%s", audio_device_setting());
-	spec.format = SDL_AUDIO_F32;
-	/* (the game's mix bins are set for the channels the sound started with;
-	SDL turns them into the new device's) */
-	spec.channels = (int)output_channels;
-	spec.freq = OUTPUT_RATE;
-	SDL_DestroyAudioStream(audio_stream);
-	stream = SDL_OpenAudioDeviceStream(platform_audio_device(FALSE, audio_device_name), &spec, audio_callback, NULL);
-	if (!stream)
-		stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, NULL);
-	audio_stream = stream;
-	if (audio_stream)
-	{
-		SDL_ResumeAudioStreamDevice(audio_stream);
-		platform_log("audio: playing on %s", audio_device_name);
-	}
-	else
-	{
-		/* (none at all: the voices drained in real time, as at the start) */
-		platform_log("audio: cannot open an audio device (%s); sound is silent", SDL_GetError());
-		audio_silent_clock_start();
-	}
+	/* Defer stream replacement to the same thread that handles hotplug. */
+	if (audio_device_read_at != config_changes())
+		audio_device_change_pending = TRUE;
 }
 
 /* ---------- completion */
@@ -3576,7 +3796,6 @@ static ULONG STDMETHODCALLTYPE stream_release(IDirectSoundStream *object)
 		}
 	}
 	pthread_mutex_unlock(&mixer_lock);
-	free(stream->cut_tail);
 	free(stream);
 	return 0;
 }
@@ -3669,16 +3888,17 @@ static HRESULT STDMETHODCALLTYPE stream_discontinuity(IDirectSoundStream *object
 }
 
 /* the stream's packets given back to the game, flushed; faded out over
-its fade's frames first (voice_cut_tail) when fade is set */
+its fade's frames first (voice_cut) when fade is set */
 static void stream_cut(struct sdl_stream *stream, BOOL fade)
 {
 	mixer_lock_take();
 	if (stream->flushing)
 	{
 		pthread_mutex_unlock(&mixer_lock);
-		return S_OK;
+		return;
 	}
-	voice_cut(stream);
+	if (fade)
+		voice_cut(stream);
 	/* Completion callbacks release the lock. Only the captured fade may
 	play then, not the packets still awaiting cancellation. */
 	stream->flushing = TRUE;
@@ -3807,6 +4027,13 @@ VOID WINAPI DirectSoundDoWork(void)
 			checked_at = now;
 			hrtf_update();
 		}
+	}
+	if (audio_sdl_output && audio_device_change_pending)
+	{
+		audio_device_change_pending = FALSE;
+		audio_device_read_at = config_changes();
+		audio_device_refused = 0;
+		audio_device_update();
 	}
 	audio_device_watch();
 	streams_complete_finished();

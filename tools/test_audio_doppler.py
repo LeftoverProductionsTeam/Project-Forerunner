@@ -155,12 +155,44 @@ static double resampled(double tone, double frequency)
     return tone_level(output + OUTPUT / 4, OUTPUT / 2, frequency, OUTPUT);
 }
 
+static int title_doppler(void)
+{
+    struct sdl_stream voice = {0};
+    voice.has_3d = TRUE;
+    voice.position[0] = 10.f;
+    voice.velocity[0] = -20.f;
+    voice.doppler_factor = 1.f;
+    listener.distance_factor = 3.f;
+    listener.doppler_factor = 1.f;
+    const float ce = doppler_ratio(&voice);
+    CHECK(fabsf(ce - (1.f + 60.f / 343.f)) < 0.0001f);
+    dsound_sdl_doppler_halo2 = TRUE;
+    listener.velocity[0] = 5.f;
+    const float h2 = (111.548553f + 5.f) / (111.548553f - 20.f);
+    CHECK(fabsf(doppler_ratio(&voice) - h2) < 0.0001f);
+    voice.doppler_factor = 0.5f;
+    CHECK(fabsf(doppler_ratio(&voice) - sqrtf(h2)) < 0.0001f);
+    voice.doppler_factor = 0.f;
+    CHECK(doppler_ratio(&voice) == 1.f);
+    voice.doppler_factor = 1.f;
+    voice.velocity[0] = -120.f;
+    CHECK(doppler_ratio(&voice) == 4.f);
+    voice.velocity[0] = 1000.f;
+    CHECK(doppler_ratio(&voice) == 0.125f);
+    dsound_sdl_doppler_halo2 = FALSE;
+    listener.velocity[0] = 0.f;
+    voice.velocity[0] = -20.f;
+    CHECK(doppler_ratio(&voice) == ce);
+    return 0;
+}
+
 int main(void)
 {
     static const int rates[] = { 20, 30, 50, 60, 144, 165, 240 };
     real speed = 7.f, lowest, highest;
     unsigned int index;
 
+    CHECK(title_doppler() == 0);
     /* the listener's velocity: steady at every frame rate */
     for (index = 0; index < sizeof(rates) / sizeof(rates[0]); index++)
     {
@@ -223,6 +255,21 @@ def main():
         + structure(observer, "observer_tick_velocity")
         + function(observer, "observer_tick_velocity_add")
         + mixer[start:end]
+        + """
+#define HALO_HALO2 1
+#define DS3DMODE_DISABLE 2
+#define DS3DMODE_HEADRELATIVE 1
+static int doppler_enabled = 1, stereo_doppler_enabled, dsound_sdl_doppler_halo2;
+struct sdl_stream {
+    int has_3d, stereo_positioned, mode;
+    float stereo_approach, position[3], velocity[3], doppler_factor;
+};
+static struct { float distance_factor, doppler_factor, position[3], velocity[3]; } listener;
+"""
+        + defines(mixer, "DOPPLER_HALO2_")
+        + function(mixer, "dot3")
+        + function((ROOT / "port/linux/src/dsound_xbox_reverb.inl").read_text(), "clamp_real")
+        + function(mixer, "doppler_ratio")
         + TESTS
     )
     compiler = [args.cc, "-std=gnu11", "-O2"]

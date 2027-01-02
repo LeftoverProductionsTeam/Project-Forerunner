@@ -20,14 +20,20 @@ def body(start):
 
 
 def test_one_mixer_at_a_time():
-    mix = body("static void mix(float *output, unsigned long frames)\n{")
+    # Forerunner splits a callback into bounded passes. Every pass must
+    # acquire the same lock, including the final short pass.
+    dispatch = body("static void mix(float *output, unsigned long frames)\n{")
+    assert "mix_chunk(output, MIX_PASS_FRAMES);" in dispatch
+    assert "mix_chunk(output, frames);" in dispatch
+    mix = body("static void mix_chunk(float *output, unsigned long frames)\n{")
     assert mix.index("pthread_mutex_lock(&mix_running);") < mix.index("pthread_mutex_lock(&mixer_lock);")
     assert mix.rindex("mix_cost_add(started, frames);") < mix.rindex("pthread_mutex_unlock(&mix_running);")
     # (no way out of it that keeps the lock)
     assert "return" not in mix
     # (both mixers go through it)
     assert "mix(buffer, frames);" in body("static void SDLCALL audio_callback(")
-    assert "mix(buffer, 240);" in body("static void *silent_clock_thread(")
+    silent = body("static void *silent_clock_thread(")
+    assert silent.index("if (!audio_stream)") < silent.index("mix(buffer, 240);")
 
 
 def test_the_watch_opens_a_missing_stream_and_follows_the_named_output():
