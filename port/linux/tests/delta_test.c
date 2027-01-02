@@ -3040,6 +3040,15 @@ static void test_local_feature_namespace(void)
 	size = delta_wire_write_hello(data, 99, &hello);
 	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
 	CHECK(!decoded.script_rcon && decoded.capabilities == local);
+	hello.shadowrun = 1;
+	size = delta_wire_write_hello(data, 99, &hello);
+	CHECK(delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(!decoded.shadowrun && decoded.capabilities == local);
+	hello.capabilities = 0;
+	size = delta_wire_write_hello(data, 99, &hello);
+	CHECK(payload[3] == 0xc0 && delta_wire_read_hello(payload, size - DELTA_WIRE_HEADER_SIZE, &decoded));
+	CHECK(decoded.shadowrun && decoded.script_rcon && !(decoded.capabilities & DELTA_FORERUNNER_FEATURES));
+	hello.shadowrun = 0;
 	hello.capabilities = 0;
 	hello.script_rcon = 0;
 	memset(&welcome, 0, sizeof(welcome));
@@ -3050,6 +3059,14 @@ static void test_local_feature_namespace(void)
 	payload[7] &= ~0x40;
 	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &response));
 	CHECK(response.match_ticket && !response.script_rcon);
+	welcome.shadowrun = 1;
+	size = delta_wire_write_welcome(data, 99, &welcome);
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &response));
+	CHECK(response.shadowrun && response.script_rcon && response.match_ticket);
+	payload[7] &= ~0x80;
+	CHECK(delta_wire_read_welcome(payload, size - DELTA_WIRE_HEADER_SIZE, &response));
+	CHECK(!response.shadowrun && response.script_rcon && response.match_ticket);
+	welcome.shadowrun = 0;
 
 	for (i = 0; i <= 4; i++)
 	{

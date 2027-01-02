@@ -297,6 +297,7 @@ int delta_wire_write_match_ticket(unsigned char *data, delta_u32 session, const 
  * live only in marked key flags. Never send both encodings together. */
 #define BIPED_SEATS_BIT ((delta_u32)1 << 28)
 #define GRENADE_COUNTS_BIT ((delta_u32)1 << 27)
+#define SHADOWRUN_BIT ((delta_u32)1 << 31)
 #define SCRIPT_RCON_BIT ((delta_u32)1 << 30)
 #define MATCH_TICKET_BIT ((delta_u32)1 << 29)
 int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_wire_hello *hello)
@@ -315,6 +316,7 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 		!(payload[19] == FR_KEY_REVISION && (payload[14] & FR_KEY_PRESENT));
 	hello->biped_seats = (hello->capabilities & BIPED_SEATS_BIT) != 0 &&
 		!(payload[19] == FR_KEY_REVISION && (payload[14] & FR_KEY_PRESENT));
+	hello->shadowrun = (hello->capabilities & SHADOWRUN_BIT) != 0;
 	hello->script_rcon = (hello->capabilities & SCRIPT_RCON_BIT) != 0;
 	hello->legacy_version = read_u16(payload + 4);
 	hello->machine_index = payload[6];
@@ -375,6 +377,8 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 		capabilities |= GRENADE_COUNTS_BIT;
 	if (hello->biped_seats && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
 		capabilities |= BIPED_SEATS_BIT;
+	if (hello->shadowrun && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
+		capabilities |= SHADOWRUN_BIT;
 	if (hello->script_rcon && (hello->match_ticket || !(hello->capabilities & DELTA_FORERUNNER_FEATURES)))
 		capabilities |= SCRIPT_RCON_BIT;
 	if (hello->vehicle_hijack)
@@ -452,6 +456,7 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 		!(payload[23] == FR_KEY_REVISION && (payload[18] & FR_KEY_PRESENT));
 	welcome->biped_seats = (welcome->capabilities & welcome->agreed & BIPED_SEATS_BIT) != 0 &&
 		!(payload[23] == FR_KEY_REVISION && (payload[18] & FR_KEY_PRESENT));
+	welcome->shadowrun = (welcome->capabilities & welcome->agreed & SHADOWRUN_BIT) != 0;
 	welcome->script_rcon = (welcome->capabilities & welcome->agreed & SCRIPT_RCON_BIT) != 0;
 	welcome->legacy_version = read_u16(payload + 8);
 	welcome->host_machine_index = payload[10];
@@ -489,6 +494,9 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 	if (welcome->biped_seats && (welcome->match_ticket ||
 		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
 		public_flags |= BIPED_SEATS_BIT;
+	if (welcome->shadowrun && (welcome->match_ticket ||
+		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
+		public_flags |= SHADOWRUN_BIT;
 	if (welcome->script_rcon && (welcome->match_ticket ||
 		!(welcome->agreed & welcome->capabilities & DELTA_FORERUNNER_FEATURES)))
 		public_flags |= SCRIPT_RCON_BIT;
@@ -1810,6 +1818,18 @@ static int script_text_valid(const unsigned char *text, int length, int spaces)
 			return 0;
 	}
 	return 1;
+}
+
+/* ---------- the Shadowrun game type's */
+
+int delta_wire_write_shadowrun(unsigned char *data, int type, delta_u32 session, const unsigned char *bytes, int size)
+{
+	if (!data || !bytes || size < 1 || size > DELTA_WIRE_MAXIMUM_PAYLOAD ||
+		(type != _delta_message_shadowrun_state && type != _delta_message_shadowrun_request))
+		return 0;
+	copy(data + DELTA_WIRE_HEADER_SIZE, bytes, size);
+	delta_wire_write_header(data, DELTA_MAJOR, type, size, session);
+	return DELTA_WIRE_HEADER_SIZE + size;
 }
 
 int delta_wire_read_script_line(const unsigned char *payload, int size, struct delta_wire_script_line *line)

@@ -2849,6 +2849,40 @@ int delta_peer_game_server_badge(struct server_badge *badge)
 
 /* ---------- the scripts' rcon (port/linux/game/script_rcon.c) */
 
+/* ---------- the Shadowrun game type's (port/linux/game/shadowrun_network.c) */
+
+void delta_peer_game_set_shadowrun(const struct delta_peer_shadowrun *shadowrun)
+{
+	delta_peer_protocol();
+	delta_peer_set_shadowrun(&delta_game.peer, shadowrun);
+}
+
+int delta_peer_game_shadowrun_clients(void)
+{
+	if (!delta_game.ready || delta_game.role != _role_host)
+		return 0;
+	return delta_peer_shadowrun_clients(&delta_game.peer);
+}
+
+int delta_peer_game_send_shadowrun_state(int machine_index, const unsigned char *bytes, int size)
+{
+	if (!delta_game.ready || delta_game.role != _role_host)
+		return 0;
+	return delta_peer_send_shadowrun_state(&delta_game.peer, machine_index, bytes, size);
+}
+
+int delta_peer_game_shadowrun_ready(void)
+{
+	return delta_game.ready && delta_game.role == _role_client && delta_peer_client_shadowrun_ready(&delta_game.peer);
+}
+
+int delta_peer_game_send_shadowrun_request(const unsigned char *bytes, int size)
+{
+	if (!delta_game.ready || delta_game.role != _role_client)
+		return 0;
+	return delta_peer_client_send_shadowrun_request(&delta_game.peer, bytes, size);
+}
+
 void delta_peer_game_set_script_host(const struct delta_peer_script_host *host)
 {
 	delta_peer_protocol();

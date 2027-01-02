@@ -95,6 +95,10 @@ void platform_log(char const *format, ...);
 enum
 {
 	MACHINES = DELTA_PEER_MAXIMUM_MACHINES,
+	/* a party member heard over the party's path is a speaker past the
+	game's machines */
+	PARTY_SPEAKERS = 1000,
+	PARTY_MEMBERS = 16,
 	/* a speaker's place kept this long after their last frame (ms) */
 	PLACE_TIME = 2000,
 	/* (Halo 2's) a player still heard by the living this long after they
@@ -113,7 +117,8 @@ static struct
 	/* the dedicated server's rules (else config.toml's) */
 	boolean host_set;
 	struct voice_host_rules host;
-	/* the party's tag (none: all 0) */
+	/* the party's tag (none: all 0), and its own path (none: NULL) */
+	struct voice_party_path const *party_path;
 	boolean has_party;
 	unsigned char party[DELTA_WIRE_VOICE_PARTY_TAG_SIZE];
 	/* this copy's: the channel, the controls, and who was heard */
@@ -420,6 +425,26 @@ void voice_game_set_party(unsigned char const *tag)
 	}
 }
 
+void voice_game_set_party_path(struct voice_party_path const *path)
+{
+	voice_game.party_path = path;
+}
+
+void voice_game_party_heard(int member, wchar_t const *name, unsigned short sequence, unsigned char const *packet,
+	int length)
+{
+	/* (a member this copy muted is never played: no name, no way to tell,
+	so nothing played either) */
+	if (member < 0 || member >= PARTY_MEMBERS || !name || !name[0] || chat_local_muted(NONE, name) || !packet ||
+		length <= 0 || length > VOICE_PACKET_SIZE ||
+		voice_game_channel_state(_delta_voice_channel_party) == _voice_channel_voice_off)
+	{
+		return;
+	}
+	voice_heard(system_milliseconds(), PARTY_SPEAKERS + member, -1, _delta_voice_route_global,
+		_delta_voice_channel_party, sequence, packet, length);
+}
+
 int voice_game_channel_state(int channel)
 {
 	struct delta_wire_voice_config config;
@@ -428,6 +453,9 @@ int voice_game_channel_state(int channel)
 
 	if (voice_mode() == _voice_mode_off)
 		return _voice_channel_voice_off;
+	/* (the party's own path needs no host) */
+	if (channel == _delta_voice_channel_party && voice_game.has_party && voice_game.party_path)
+		return _voice_channel_open;
 	if (!delta_peer_game_voice_config(&config))
 		return _voice_channel_no_host;
 	if (config.flags & DELTA_VOICE_CONFIG_MUTED)
@@ -626,7 +654,6 @@ static void controls(boolean *push, boolean *next)
 	}
 }
 
-
 /* each frame: talking, hearing, and where the voices heard are */
 static void local_update(int role)
 {
@@ -637,8 +664,8 @@ static void local_update(int role)
 	struct voice_frame frame;
 	short machine;
 
-	/* (out of a game, no voice) */
-	if (!role)
+	/* (out of a game, only the party's own path has voice) */
+	if (!role && !(voice_game.party_path && voice_game.has_party))
 	{
 		if (voice_game.role)
 			voice_reset();
@@ -646,6 +673,8 @@ static void local_update(int role)
 		voice_update(now, FALSE, FALSE, 24);
 		return;
 	}
+	if (!role && voice_game.role)
+		voice_reset();
 	voice_game.role = role;
 	delta_peer_game_set_voice_client(&voice_client);
 	controls(&push, &next);
@@ -719,6 +748,16 @@ int voice_game_channel_state(int channel) { (void)channel; return _voice_channel
 char const *voice_game_channel_reason(int state) { (void)state; return ""; }
 char const *voice_game_channel_name(int channel) { (void)channel; return ""; }
 void voice_game_set_party(unsigned char const *tag) { (void)tag; }
+void voice_game_set_party_path(struct voice_party_path const *path) { (void)path; }
+void voice_game_party_heard(int member, wchar_t const *name, unsigned short sequence, unsigned char const *packet,
+	int length)
+{
+	(void)member;
+	(void)name;
+	(void)sequence;
+	(void)packet;
+	(void)length;
+}
 boolean voice_game_talking(void) { return FALSE; }
 
 #endif

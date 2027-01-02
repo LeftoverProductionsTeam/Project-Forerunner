@@ -256,6 +256,7 @@ static void forget_all(struct delta_peer *peer)
 	memset(&peer->client_voice_config, 0, sizeof(peer->client_voice_config));
 	peer->client_voice_said = 0;
 	peer->grenades_offered = 0;
+	peer->shadowrun_offered = 0;
 	peer->script_offered = 0;
 	memset(peer->script_rates, 0, sizeof(peer->script_rates));
 	memset(&peer->client_script_line_rate, 0, sizeof(peer->client_script_line_rate));
@@ -642,6 +643,7 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 	welcome.match_ticket = peer->match_host && client->hello.match_ticket;
 	welcome.grenade_counts = peer->local.grenade_counts && client->hello.grenade_counts;
 	welcome.biped_seats = peer->local.biped_seats && client->hello.biped_seats;
+	welcome.shadowrun = peer->shadowrun && client->hello.shadowrun;
 	welcome.script_rcon = peer->script_host && client->hello.script_rcon;
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
@@ -2115,6 +2117,74 @@ delta_u32 delta_peer_client_lobby_state(const struct delta_peer *peer, struct de
 	return peer->host_lobby_state.generation;
 }
 
+/* ---------- the Shadowrun game type's */
+
+void delta_peer_set_shadowrun(struct delta_peer *peer, const struct delta_peer_shadowrun *shadowrun)
+{
+	peer->shadowrun = shadowrun;
+}
+
+/* (whether a client's session takes the Shadowrun game type's state) */
+static int host_shadowrun_client(const struct delta_peer *peer, const struct delta_peer_host_peer *client)
+{
+	return peer->mode == _mode_host && client->used &&
+		peer->shadowrun && client->hello.shadowrun;
+}
+
+int delta_peer_shadowrun_clients(const struct delta_peer *peer)
+{
+	int count = 0;
+	int index;
+
+	for (index = 0; index < DELTA_PEER_MAXIMUM_MACHINES; index++)
+	{
+		if (host_shadowrun_client(peer, &peer->peers[index]))
+			count++;
+	}
+	return count;
+}
+
+int delta_peer_send_shadowrun_state(struct delta_peer *peer, int machine_index, const unsigned char *bytes, int size)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	int sent = 0;
+	int index;
+
+	for (index = 0; index < DELTA_PEER_MAXIMUM_MACHINES; index++)
+	{
+		struct delta_peer_host_peer *client = &peer->peers[index];
+		int written;
+
+		if ((machine_index >= 0 && index != machine_index) || !host_shadowrun_client(peer, client))
+			continue;
+		written = delta_wire_write_shadowrun(data, _delta_message_shadowrun_state, client->session, bytes, size);
+		if (!written)
+			return sent;
+		peer_send(peer, client->ipv4, client->port, data, written);
+		sent++;
+	}
+	return sent;
+}
+
+int delta_peer_client_shadowrun_ready(const struct delta_peer *peer)
+{
+	return peer->mode == _mode_client && peer->client_state == _delta_peer_client_delta && peer->shadowrun && peer->welcome.shadowrun;
+}
+
+int delta_peer_client_send_shadowrun_request(struct delta_peer *peer, const unsigned char *bytes, int size)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	int written;
+
+	if (!delta_peer_client_shadowrun_ready(peer))
+		return 0;
+	written = delta_wire_write_shadowrun(data, _delta_message_shadowrun_request, peer->session, bytes, size);
+	if (!written)
+		return 0;
+	peer_send(peer, peer->host_ipv4, peer->host_port, data, written);
+	return 1;
+}
+
 /* ---------- the scripts' rcon */
 
 void delta_peer_set_script_host(struct delta_peer *peer, const struct delta_peer_script_host *host)
@@ -2553,6 +2623,7 @@ static void host_hello(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4, u
 	client->session_time = now;
 	client->hello = hello;
 	client->hello.match_ticket = peer->match_host && hello.match_ticket;
+	client->hello.shadowrun = peer->shadowrun && hello.shadowrun;
 	client->hello.script_rcon = peer->script_host && hello.script_rcon;
 	client->agreed = hello.capabilities & offered(peer);
 	client->title_features_agreed = hello.title_features & peer->local.title_features;
@@ -2780,6 +2851,20 @@ static void host_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4,
 		host_report(peer, now, machine_index, &header, payload);
 		break;
 	}
+	case _delta_message_shadowrun_request:
+	{
+		int machine_index = host_find_session(peer, ipv4, header.session);
+
+		if (machine_index < 0 || !peer->shadowrun || !peer->shadowrun->request ||
+			!host_shadowrun_client(peer, &peer->peers[machine_index]) || header.length < 1)
+		{
+			peer->dropped++;
+			break;
+		}
+		peer->shadowrun->request(peer->shadowrun->context, machine_index, payload, header.length);
+		break;
+	}
+
 	case _delta_message_script_command:
 	{
 		int machine_index = host_find_session(peer, ipv4, header.session);
@@ -3672,12 +3757,15 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 	memset(&hello, 0, sizeof(hello));
 	hello.match_ticket = peer->has_match_ticket;
 	hello.capabilities = offered(peer);
+	peer->shadowrun_offered = peer->shadowrun &&
+		(hello.match_ticket || !(hello.capabilities & DELTA_FORERUNNER_FEATURES));
 	peer->script_offered = peer->script_client &&
 		(hello.match_ticket || !(hello.capabilities & DELTA_FORERUNNER_FEATURES));
 	hello.grenade_counts = peer->local.grenade_counts && (hello.match_ticket ||
 		!(hello.capabilities & DELTA_FORERUNNER_FEATURES));
 	hello.biped_seats = peer->local.biped_seats && (hello.match_ticket ||
 		!(hello.capabilities & DELTA_FORERUNNER_FEATURES));
+	hello.shadowrun = peer->shadowrun_offered;
 	hello.script_rcon = peer->script_offered;
 	hello.title_features = peer->local.title_features;
 	peer->grenades_offered = hello.grenade_counts;
@@ -4168,6 +4256,7 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		peer->welcome = welcome;
 		peer->welcome.grenade_counts = peer->grenades_offered && welcome.grenade_counts;
 		peer->welcome.biped_seats = peer->seats_offered && welcome.biped_seats;
+		peer->welcome.shadowrun = peer->shadowrun_offered && peer->shadowrun && welcome.shadowrun;
 		peer->welcome.script_rcon = peer->script_offered && peer->script_client && welcome.script_rcon;
 		/* (never more than this machine offered, whatever the host says) */
 		peer->agreed = welcome.agreed & welcome.capabilities & offered(peer);
@@ -4320,6 +4409,18 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 	case _delta_message_mod_bind:
 		client_moderation_receive(peer, now, &header, payload);
 		break;
+	case _delta_message_shadowrun_state:
+	{
+		if (peer->client_state != _delta_peer_client_delta || !peer->shadowrun || !peer->shadowrun->state ||
+			!peer->welcome.shadowrun || header.length < 1)
+		{
+			peer->dropped++;
+			break;
+		}
+		peer->shadowrun->state(peer->shadowrun->context, payload, header.length);
+		break;
+	}
+
 	case _delta_message_script_line:
 	{
 		static struct delta_wire_script_line line;

@@ -394,6 +394,17 @@ struct delta_peer_chat_host
 	int (*say)(void *context, int machine_index, int scope, const char *text, int length);
 };
 
+/* the Shadowrun game type's (port/linux/game/shadowrun_network.c): a
+client's state from its host, a host's request from a machine (its bytes,
+as they come: the game type checks them). Set only in Shadowrun mode; a
+machine without it does not offer shadowrun */
+struct delta_peer_shadowrun
+{
+	void *context;
+	void (*state)(void *context, const unsigned char *bytes, int size);
+	void (*request)(void *context, int machine_index, const unsigned char *bytes, int size);
+};
+
 /* the scripts' rcon (server/docs/lua.md, Scripts' rcon): the host's server
 scripts get a machine's command (its session agreed to script_rcon; read and
 checked for its shape, not what it says) */
@@ -894,6 +905,10 @@ struct delta_peer
 	const struct delta_peer_grenades_client *grenades_client;
 	int seats_offered;
 	int grenades_offered; /* public HELLO bit, separate from private title agreement */
+	/* the Shadowrun game type's (NULL: none, not offered) */
+	const struct delta_peer_shadowrun *shadowrun;
+
+	int shadowrun_offered;
 	int script_offered; /* actual HELLO for this session */
 	delta_u32 match_ticket_host;
 	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
@@ -1242,6 +1257,22 @@ delta_u32 delta_peer_client_chat_say(struct delta_peer *peer, int scope, const c
 number index of them: 1 if it is still kept */
 delta_u32 delta_peer_client_chat_received(const struct delta_peer *peer);
 int delta_peer_client_chat_get(const struct delta_peer *peer, delta_u32 index, struct delta_wire_chat_line *line);
+
+/* ---------- the Shadowrun game type's (port/linux/game/shadowrun_network.c)
+
+Its host's state to every client that agreed to shadowrun, and a client's
+requests to its host. */
+
+/* where they go (NULL: nowhere, and shadowrun not offered) */
+void delta_peer_set_shadowrun(struct delta_peer *peer, const struct delta_peer_shadowrun *shadowrun);
+/* (host) the clients that agreed to it now */
+int delta_peer_shadowrun_clients(const struct delta_peer *peer);
+/* (host) its state to each of them (machine_index -1), or to one: how many
+it went to */
+int delta_peer_send_shadowrun_state(struct delta_peer *peer, int machine_index, const unsigned char *bytes, int size);
+/* (client) whether its host agreed to it; a request to it (1 sent) */
+int delta_peer_client_shadowrun_ready(const struct delta_peer *peer);
+int delta_peer_client_send_shadowrun_request(struct delta_peer *peer, const unsigned char *bytes, int size);
 
 /* ---------- the scripts' rcon (server/docs/lua.md, Scripts' rcon)
 
@@ -1682,6 +1713,15 @@ int delta_peer_game_accepts_vehicle_hijack(int machine);
 int delta_peer_game_room_limit(int limit);
 /* the client's handshake (enum delta_peer_client_state) */
 int delta_peer_game_client_state(void);
+
+/* the Shadowrun game type's (port/linux/game/shadowrun_network.c): where its
+messages go, the host's clients that agreed to it and its state to them,
+the client's word that its host did and its requests */
+void delta_peer_game_set_shadowrun(const struct delta_peer_shadowrun *shadowrun);
+int delta_peer_game_shadowrun_clients(void);
+int delta_peer_game_send_shadowrun_state(int machine_index, const unsigned char *bytes, int size);
+int delta_peer_game_shadowrun_ready(void);
+int delta_peer_game_send_shadowrun_request(const unsigned char *bytes, int size);
 
 /* the scripts' rcon (port/linux/game/script_rcon.c): the host's scripts
 (NULL: none), the machines that agreed to it and a line to one; the

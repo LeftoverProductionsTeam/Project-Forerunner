@@ -73,6 +73,7 @@ void voice_place(int speaker_machine, const float *position, float range);
    Zero releases the effect; radio routes always ignore it. */
 void voice_environment(int speaker_machine, int obstruction, int occlusion);
 /* everything heard forgotten (the game left) */
+int voice_speaker_channel(int speaker_machine);
 void voice_reset(void);
 
 /* audio.voice_chat as it is now (enum voice_mode) */

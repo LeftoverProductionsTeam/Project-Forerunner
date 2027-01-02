@@ -581,6 +581,13 @@ enum delta_message_type
 	/* client to host: its scripts' (or its player's) rcon command, for the
 	host's scripts' EVENT_COMMAND */
 	_delta_message_script_command = 45,
+	/* host to client, if both agreed to shadowrun: its game type's state
+	(port/linux/game/shadowrun_network.c lays it out), ten times a second */
+	_delta_message_shadowrun_state = 46,
+	/* client to host, if both agreed to shadowrun: its players' purchases
+	and magic selections, sent again until the host's state says it has
+	them */
+	_delta_message_shadowrun_request = 47,
 };
 
 /* voice's channels: who a player talks to (VOICE_UP, VOICE_DOWN); a number
@@ -758,6 +765,7 @@ struct delta_wire_hello
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
 	int biped_seats; /* public bit 28, separate from private Forge edits */
 	int grenade_counts; /* public bit 27, never the private Forge flag */
+	int shadowrun; /* public bit 31, separate from private flags */
 	int script_rcon; /* public bit 30, distinct from private guest physics */
 	/* capability bits (1 << _delta_capability_...) */
 	delta_u32 capabilities;
@@ -785,6 +793,7 @@ struct delta_wire_welcome
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
 	int biped_seats; /* public bit 28, separate from private Forge edits */
 	int grenade_counts; /* public bit 27, never the private Forge flag */
+	int shadowrun; /* public bit 31, separate from private flags */
 	int script_rcon; /* public bit 30, distinct from private guest physics */
 	delta_u32 capabilities;
 	/* the bits both have: what this client and the host use */
@@ -1402,6 +1411,12 @@ int delta_wire_write_chat_refused(unsigned char *data, delta_u32 session,
 DELTA_WIRE_SCRIPT_TEXT_SIZE, a password past DELTA_WIRE_SCRIPT_PASSWORD_SIZE
 or with a space, or a byte that is not printable ASCII, is refused; the
 reserved bytes are ignored */
+/* SHADOWRUN_STATE and SHADOWRUN_REQUEST: the Shadowrun game type's own
+bytes (port/linux/game/shadowrun_network.c checks them), 1 to
+DELTA_WIRE_MAXIMUM_PAYLOAD of them. The written size, 0 when they do not
+fit */
+int delta_wire_write_shadowrun(unsigned char *data, int type, delta_u32 session, const unsigned char *bytes, int size);
+
 int delta_wire_read_script_line(const unsigned char *payload, int size, struct delta_wire_script_line *line);
 int delta_wire_read_script_command(const unsigned char *payload, int size, struct delta_wire_script_command *command);
 /* (0 for what the reader would refuse) */
