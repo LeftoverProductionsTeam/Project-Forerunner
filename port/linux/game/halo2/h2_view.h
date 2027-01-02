@@ -33,16 +33,26 @@ struct h2_view_material
 	float base_scale[2], detail_scale[2], secondary_scale[2];
 	int blended;
 };
+struct h2_view_skin
+{
+	const unsigned char *map;
+	unsigned size;
+};
+struct h2_view_rig;
 struct h2_view_sink
 {
-	int (*target)(const struct h2_target *target);
+	int (*target)(const struct h2_target *target, struct h2_view_rig *rig);
 	int (*weapons)(const struct h2_weapon_spawn *items, unsigned count, const char *name);
 	int (*placements)(const struct h2_placement *items, unsigned count);
 	int (*texture)(long bitmap, unsigned width, unsigned height, const unsigned char *bgra);
 	int (*triangles)(long bitmap, unsigned count, const unsigned char *indices,
-		const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride, const struct h2_view_material *material);
+		const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride, const struct h2_view_material *material, const struct h2_view_skin *skin);
 };
 struct h2_cache;
+struct h2_view_rig *h2_view_rig_make(struct h2_cache *cache, unsigned long model, long graph);
+void h2_view_rig_free(struct h2_view_rig *rig);
+int h2_view_rig_sample(struct h2_view_rig *rig, int lateral, int tick);
+void h2_view_rig_transform(struct h2_view_rig *rig, const float *point, const unsigned char *weights, float *out);
 int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float eye_yaw[4]);
 int h2_view_collision(struct h2_cache *cache, unsigned long collision, const struct h2_placement *items, unsigned count);
 int h2_view_strafe(struct h2_target *target, float step);

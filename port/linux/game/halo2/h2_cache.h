@@ -408,6 +408,8 @@ void h2_cache_io_read_noted(
 struct h2_world_part
 {
 	unsigned xyz_stride;
+	unsigned char const *node_map;
+	unsigned long node_map_size;
 	long cluster;
 	unsigned material, type, flags;
 	unsigned long vertices, triangles;

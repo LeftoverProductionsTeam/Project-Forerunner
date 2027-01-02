@@ -14,6 +14,10 @@ static struct
 	float camera[4], pitch;
 	int lights[4097], pages;
 	struct h2_target opponent;
+	struct h2_view_rig *rig;
+	int lateral, pose_start, posed_tick;
+	unsigned posed;
+	struct { unsigned char *bind; bgfx_dynamic_vertex_buffer_handle_t buffer; } skin[2048];
 	struct h2_duel duel;
 	float hurt;
 	int defeated, round_start, round_end, match;
@@ -61,7 +65,7 @@ static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 	return 1;
 }
 
-static int bg_h2_target(const struct h2_target *target)
+static int bg_h2_target(const struct h2_target *target, struct h2_view_rig *rig)
 {
 	struct h2_placement item={0};
 	item.axis[0][0]=item.axis[1][1]=cosf(target->yaw);
@@ -73,6 +77,7 @@ static int bg_h2_target(const struct h2_target *target)
 	if (!bg_h2_placements(&item,1)) return 0;
 	h2v.duel.player=h2v.opponent=*target;
 	h2v.opponent_row=h2v.first;
+	h2v.rig=rig;
 	return 1;
 }
 
@@ -112,7 +117,7 @@ static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *p
 }
 
 static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *indices,
-	const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride, const struct h2_view_material *material)
+	const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride, const struct h2_view_material *material, const struct h2_view_skin *skin)
 {
 	int slot;
 	for (slot=0; slot<h2v.textures && h2v.texture[slot].id!=id; slot++) {}
@@ -123,8 +128,16 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	}
 	unsigned count = triangles*3, bytes = count*32;
 	if (h2v.copies>2048-h2v.draws || slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
+	int skinned=h2v.rig && h2v.opponent_row && stride>=16;
+	unsigned char *bind=NULL;
+	if (skinned)
+	{
+		if (count>(128*1024*1024-h2v.bytes-bytes)/40) return 0;
+		bind=SDL_malloc(count*40);
+		if (!bind) return 0;
+	}
 	const bgfx_memory_t *mem = bgfx_alloc(bytes);
-	if (!mem) return 0;
+	if (!mem) { SDL_free(bind); return 0; }
 	memset(mem->data,0,bytes);
 	for (unsigned i=0; i<count; i++)
 	{
@@ -141,9 +154,33 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 			}
 		}
 		if (light_uv) memcpy(mem->data+32*i+24,light_uv+v*8,8);
+		if (bind)
+		{
+			/* h2_biped.c section node remap. Retain all four PC weights. */
+			unsigned char *dst=bind+40*i;
+			const unsigned char *src=xyz+v*stride+12;
+			memcpy(dst,mem->data+32*i,32);
+			for (int k=0;k<4;k++)
+			{
+				dst[32+k]=skin->map && src[k]<skin->size ? skin->map[src[k]] : src[k];
+				dst[36+k]=stride==16 ? (k==0 ? 255 : 0) : src[4+k];
+			}
+		}
 	}
-	bgfx_vertex_buffer_handle_t buffer = bgfx_create_vertex_buffer(mem,&h2v.layout,0);
-	if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
+	bgfx_vertex_buffer_handle_t buffer=BGFX_INVALID_HANDLE;
+	if (bind)
+	{
+		bgfx_dynamic_vertex_buffer_handle_t dynamic=bgfx_create_dynamic_vertex_buffer_mem(mem,&h2v.layout,BGFX_BUFFER_NONE);
+		if (!BGFX_HANDLE_IS_VALID(dynamic)) { SDL_free(bind); return 0; }
+		h2v.skin[h2v.parts].bind=bind;
+		h2v.skin[h2v.parts].buffer=dynamic;
+		h2v.bytes+=count*40;
+	}
+	else
+	{
+		buffer=bgfx_create_vertex_buffer(mem,&h2v.layout,0);
+		if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
+	}
 	h2v.part[h2v.parts].dome = bounds!=NULL && !h2v.weapon_count && !h2v.opponent_row;
 	h2v.part[h2v.parts].first = h2v.first;
 	h2v.part[h2v.parts].copies = h2v.copies;
@@ -200,7 +237,7 @@ static void bg_h2_next_round(void)
 			h2v.rows[h2v.weapon_first+i][k][3]=h2v.weapons[i].position[k];
 	}
 	h2v.pitch=h2v.hurt=h2v.kick=h2v.impact[3]=0;
-	h2v.round_start=h2v.ticks;
+	h2v.pose_start=h2v.round_start=h2v.ticks;
 	h2v.round_end=0;
 }
 
@@ -209,7 +246,18 @@ static void bg_h2_finish(void)
 	platform_h2_look(0,NULL,NULL);
 	h2_view_leave();
 	for (int i=0; i<3; i++) if (BGFX_HANDLE_IS_VALID(h2v.row[i])) bgfx_destroy_uniform(h2v.row[i]);
-	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
+	h2_view_rig_free(h2v.rig);
+	h2v.rig=NULL;
+	while (h2v.parts)
+	{
+		int p=--h2v.parts;
+		if (h2v.skin[p].bind)
+		{
+			bgfx_destroy_dynamic_vertex_buffer(h2v.skin[p].buffer);
+			SDL_free(h2v.skin[p].bind);
+		}
+		else bgfx_destroy_vertex_buffer(h2v.part[p].buffer);
+	}
 	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
 	if (BGFX_HANDLE_IS_VALID(h2v.scale)) bgfx_destroy_uniform(h2v.scale);
 	if (BGFX_HANDLE_IS_VALID(h2v.blend)) bgfx_destroy_uniform(h2v.blend);
@@ -476,6 +524,12 @@ static void bg_h2_view(void)
 				bg_h2_finish();
 				return;
 			}
+			int lateral=step ? h2v.opponent.direction : 0;
+			if (h2v.lateral!=lateral)
+			{
+				h2v.lateral=lateral;
+				h2v.pose_start=h2v.ticks;
+			}
 			float (*rows)[4]=h2v.rows[h2v.opponent_row];
 			rows[0][0]=rows[1][1]=cosf(h2v.opponent.yaw);
 			rows[1][0]=sinf(h2v.opponent.yaw);
@@ -553,6 +607,9 @@ static void bg_h2_view(void)
 	float facing[4] = {cosf(yaw),sinf(yaw),(float)rect[2]/rect[3],0};
 	bg_view_set(framebuffer,rect,TRUE);
 	bgfx_set_view_clear(bg.view,BGFX_CLEAR_DEPTH|BGFX_CLEAR_COLOR,0x000000ff,1.f,0);
+	int update_pose=h2v.rig && h2v.opponent_active && h2v.opponent.body>0 && !h2v.round_end &&
+		h2v.posed_tick!=h2v.ticks && h2_view_rig_sample(h2v.rig,h2v.lateral,h2v.ticks-h2v.pose_start);
+	if (update_pose) h2v.posed_tick=h2v.ticks;
 	float held[3][4];
 	if (h2v.equipped) bg_h2_held_rows(held);
 	float rifle[3][4];
@@ -579,7 +636,28 @@ static void bg_h2_view(void)
 		if (h2v.opponent_row && index==h2v.opponent_row && (!h2v.opponent_active || h2v.opponent.body<=0)) continue;
 		float (*pose)[4]=extra ? rifle : h2v.equipped && index==h2v.weapon_first+h2v.equipped-1 ? held : h2v.rows[index];
 		for (int k=0; k<3; k++) bgfx_set_uniform(h2v.row[k],pose[k],1);
-		bgfx_set_vertex_buffer(0,h2v.part[p].buffer,0,h2v.part[p].count);
+		if (h2v.skin[p].bind)
+		{
+			if (update_pose)
+			{
+				const bgfx_memory_t *mem=bgfx_alloc(h2v.part[p].count*32);
+				if (!mem) continue;
+				for (unsigned i=0;i<h2v.part[p].count;i++)
+				{
+					unsigned char *src=h2v.skin[p].bind+i*40;
+					unsigned char *dst=mem->data+i*32;
+					memcpy(dst+12,src+12,20);
+					h2_view_rig_transform(h2v.rig,(const float *)src,src+32,(float *)dst);
+				}
+				bgfx_update_dynamic_vertex_buffer(h2v.skin[p].buffer,0,mem);
+				unsigned bit=1u<<(h2v.lateral+1);
+				if (h2v.scripted && !(h2v.posed&bit))
+					platform_log("H2 posed: direction %d tick %d vertices %u",h2v.lateral,h2v.ticks,h2v.part[p].count);
+				h2v.posed|=bit;
+			}
+			bgfx_set_dynamic_vertex_buffer(0,h2v.skin[p].buffer,0,h2v.part[p].count);
+		}
+		else bgfx_set_vertex_buffer(0,h2v.part[p].buffer,0,h2v.part[p].count);
 		bgfx_set_texture(0,bg.samplers[0],h2v.texture[h2v.part[p].slot].handle,UINT32_MAX);
 		int light = h2v.part[p].light;
 		if (light==-2) light = h2v.lights[index];

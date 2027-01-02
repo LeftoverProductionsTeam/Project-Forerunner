@@ -1,3 +1,6 @@
+#ifdef _WIN64
+#include "h2_map_source.h"
+#endif
 /* GPL-3.0-or-later. MCC section_read_made and geometry_add_whole adapted
  * from BirchWoodGod, https://github.com/ChupathingyCE/chupathingyce
  * f8265a563fad02f6bc78d92fd7433265883630d0 (#3017),
@@ -45,6 +48,13 @@ static boolean h2_section_parts(struct h2_cache *cache, unsigned long resources,
 		if (!r[0] && primary == 0) parts = span;
 		else if (!r[0] && primary == 0x20) indices = span;
 		else if (!r[0] && primary == 0x38) descriptors = span;
+#ifdef _WIN64
+		else if (cluster==-2 && !r[0] && primary==h2_map_source_layout(cache)->section_node_map)
+		{
+			part.node_map=span.p;
+			part.node_map_size=span.bytes;
+		}
+#endif
 		else if (r[0] == 2 && slot < 8) buffers[slot] = span;
 	}
 	if (!parts.p || !indices.p || !descriptors.p || parts.bytes%0x48 || indices.bytes%2 ||
@@ -378,9 +388,10 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 		h2_view_detail(source,decoded.detail_tag);
 		if (decoded.blended) h2_view_detail(source,decoded.secondary_tag);
 	}
+	struct h2_view_skin skin={part->node_map,part->node_map_size};
 	return source->sink->triangles(index,part->triangles,part->indices,part->xyz,part->uv,
 		part->light_uv,part->light_uv ? h2_view_page(source,part->cluster,FALSE) : NONE,
-		part->cluster==-2 ? source->bounds : NULL,part->cluster==-2 ? part->xyz_stride : 12,known ? &view : NULL);
+		part->cluster==-2 ? source->bounds : NULL,part->cluster==-2 ? part->xyz_stride : 12,known ? &view : NULL,&skin);
 }
 
 /* BirchWoodGod, ChupathingyCE #3017, h2_level.c instance placements.
@@ -719,7 +730,9 @@ static void h2_view_target(struct h2_view_source *source, const float start[4])
 		target.delay>=0 && target.delay<=600 && target.recharge>=0 && target.recharge<=600)) return;
 	memcpy(target.position,start,12);
 	target.yaw=start[3];
-	if (source->sink->target(&target)) h2_view_model(source,model,FALSE);
+	struct h2_view_rig *rig=h2_view_rig_make(cache,model.address,h2_cache_reference(cache,object.address+0x10));
+	if (source->sink->target(&target,rig)) h2_view_model(source,model,FALSE);
+	else h2_view_rig_free(rig);
 }
 
 /* The alternate check walks from an authored player start to the first

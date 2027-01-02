@@ -321,6 +321,9 @@ def _native_lockout_route(tmp_path, route):
             assert "launcher: native Lockout practice selected" in output,[line for line in output.splitlines() if "launcher:" in line][-10:]
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output,[line for line in output.splitlines() if "H2 view:" in line][-5:]
         if route == "match":
+            animation=[line for line in output.splitlines() if "H2 graph:" in line or "H2 posed:" in line]
+            print(animation)
+            assert set(re.findall(r"H2 posed: direction (-?[01]) ",output))=={"-1","0","1"},animation
             materials=re.search(r"H2 materials: (\d+) decoded (\d+) detailed (\d+) blended",output)
             assert materials and int(materials[1])>=int(materials[2])>0, materials
             print(materials[0])
