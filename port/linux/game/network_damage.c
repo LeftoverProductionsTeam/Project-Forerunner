@@ -4026,6 +4026,10 @@ static void distributed_process_reports(
 
 	/* (network.hit_line_of_sight, off if it misfires) */
 	damage_line_of_sight = config_boolean("network.hit_line_of_sight") != 0;
+#ifdef HALO_HALO2
+	if (!damage_line_of_sight && HALO2_MODE() && !halo3_mode_active())
+		damage_line_of_sight = config_boolean("network.hit_line_of_sight_halo2") != 0;
+#endif
 	/* (no tables, which hosting allocates: none of the reports can be
 	checked, so none is dealt) */
 	if (!damage_host)

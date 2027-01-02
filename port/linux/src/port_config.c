@@ -2285,6 +2285,15 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"In games you host, refuse a player's hits through walls: the shot (or\n"
 		"the explosion) needs a clear line to its target. Turn it off if good\n"
 		"hits are refused." },
+#ifdef HALO_HALO2
+	/* (Halo 2 mode, network_damage.c, #4042) */
+	{ "network.hit_line_of_sight_halo2", _config_boolean, "true", "HALO_NET_HIT_LINE_OF_SIGHT_HALO2",
+		_environment_value, _platform_all | _platform_server,
+		"In Halo 2 games you host, refuse hits through walls, as\n"
+		"network.hit_line_of_sight does, whatever it says (on by default).\n"
+		"Off: Halo 2 games follow network.hit_line_of_sight. Halo 1 and\n"
+		"Halo 3 games follow network.hit_line_of_sight alone." },
+#endif
 	{ "network.max_machines_per_address", _config_integer, "0", "HALO_NET_MAX_MACHINES_PER_ADDRESS",
 		_environment_value, _platform_all,
 		"In games you host, the most machines that may join from one internet\n"
