@@ -532,3 +532,11 @@ join loadouts (ced6d60bd47c89a11346f39273ffc13947a130cd) and Classic isolation f
 Script dependencies include BirchWoodGod's machine flags (33b0abb6ec316c10a27ab23b45fef0a96583fd86),
 Milenko's executing expression lookup (04a1dc2f72735b33255c1764574c6f6a67f0bfbf) and Workshop cache query
 (70c1588e2a9be9ba3e8750dd332d6ed44e90168c), adapted to Forerunner's existing Workshop path detection.
+
+The native Halo 3 front end uses the [ChupathingyCE overlay](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/linux/src), GPL-3.0-or-later.
+BirchWoodGod supplied the Online menu faces and presentation (82b9ce929b9d8ea989c1e511568bae663253628e).
+Milenko supplied the picture atlas (111f9dad009e46ddd1492ae3990330c0490da914), partial artwork (b74f46865354c56c5dffde821a7e2df06697c3b5),
+scaled glyphs and texture overrides (6e6701dc3ae200d7d582fd35cddec75981690f5c), plus prompt rendering
+(a9aea7615d6b04506a5575abcd7dc5c01990413c, dd1b9ce6c550338447fab9910b5cde2ba25cce3f).
+Forerunner adapts atlas coordinates for cropped weapon artwork, local medal overrides and MCC texture tokens.
+Saira Semi Condensed by The Saira Project Authors is included unmodified under the [SIL Open Font License 1.1](port/assets/fonts/SairaSemiCondensed-OFL.txt).

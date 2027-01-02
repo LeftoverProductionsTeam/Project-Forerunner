@@ -141,14 +141,18 @@ def test_a_build_embeds_only_its_prompt_fonts(tmp_path):
     everything = sizes()
     steam_controller = sizes("--prompt-fonts", "steam_controller")
     none = sizes("--prompt-fonts", "none")
-    count = len(embed_assets.UI_FONT_FILES)
-    deck, controller, wiiu = count - 3, count - 2, count - 1
+    deck, controller, wiiu = (embed_assets.UI_FONT_FILES.index(embed_assets.PROMPT_FONTS[name])
+                              for name in ("steam_deck", "steam_controller", "wiiu"))
     assert all(everything[index] > 1 for index in (deck, controller, wiiu))
     assert steam_controller[controller] == everything[controller]
     assert steam_controller[deck] == 1 and steam_controller[wiiu] == 1
     assert all(none[index] == 1 for index in (deck, controller, wiiu))
     # (the other fonts are always whole)
     assert none[:deck] == everything[:deck]
+    assert none[wiiu + 1:] == everything[wiiu + 1:]
+    assert [path.name for path in embed_assets.UI_FONT_FILES[-2:]] == [
+        "SairaSemiCondensed-Medium.ttf", "SairaSemiCondensed-Regular.ttf"]
+    assert all(size > 1 for size in none[-2:])
 
 
 def test_unknown_prompt_font_is_refused(tmp_path):

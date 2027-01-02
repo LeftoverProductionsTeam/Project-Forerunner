@@ -92,6 +92,7 @@ ui_overlay.c */
 int hud_hires_title_font_cyborg(void);
 /* its GL texture (decoded and uploaded, mipmapped, on first use; 0 if it
 could not be), and the number of its mip levels */
+unsigned char *hud_hires_override_pixels(long asset, unsigned long *width, unsigned long *height);
 unsigned int hud_hires_override_texture(long asset, unsigned long *levels);
 /* a GL texture drawn from an 8-bit RGBA PNG (as the tools write them), with
 all its mip levels, and their number; 0 if it could not be */
@@ -119,11 +120,9 @@ long hud_hires_upscale_at(unsigned long address, long width, long height);
 unsigned int hud_hires_upscale_texture(const unsigned char *bgra, unsigned long width,
 	unsigned long height, long kind, unsigned long *levels);
 
-#ifdef HALO_CONSOLE_HOST_ART
-/* for a console's own renderer (the Switch's deko3d renderer): an 8-bit
-RGBA PNG's pixels (malloc'd, red first, rows top down) and size; NULL if it
-could not be decoded */
+/* Owned RGBA pixels for the overlay, released by the caller. */
 unsigned char *hud_hires_png_pixels(const void *png, unsigned long size, unsigned long *width, unsigned long *height);
+#ifdef HALO_CONSOLE_HOST_ART
 /* the console's renderer's (the Switch's:
 port/switch/guest/xbox_textures_dk.c): a map's sheets, for the host to
 decode now; and those decoded and not drawn let go */

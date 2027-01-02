@@ -614,6 +614,20 @@
       ]
     },
     {
+      "name": "Saira Semi Condensed",
+      "use": "Halo 3 Online menu titles and rows, Medium and Regular.",
+      "source": "port/assets/fonts",
+      "copyright": ["Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with reserved font name \"Saira\"."],
+      "license": "SIL Open Font License 1.1",
+      "files": ["port/assets/fonts/SairaSemiCondensed-OFL.txt"],
+      "packages": ["game", "server"],
+      "covers": [
+        "port/assets/fonts/SairaSemiCondensed-OFL.txt",
+        "port/assets/fonts/SairaSemiCondensed-Medium.ttf",
+        "port/assets/fonts/SairaSemiCondensed-Regular.ttf"
+      ]
+    },
+    {
       "name": "Noto Sans",
       "use": "The letters Cyborg Interface Gothic lacks (other scripts in players' names).",
       "source": "https://github.com/notofonts/latin-greek-cyrillic",

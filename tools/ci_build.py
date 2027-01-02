@@ -359,6 +359,7 @@ def game_dist(args, outputs, apk_names, dist=None, *, with_symbols=True):
     # (Chupathingy Titles, the classic titles' face, which the overlay's
     # screens draw their titles in, and Newtown's public-domain statement)
     shutil.copy2(ROOT / "port/assets/fonts/ChupathingyTitles-OFL.txt", dist / "ChupathingyTitles-OFL.txt")
+    shutil.copy2(ROOT / "port/assets/fonts/SairaSemiCondensed-OFL.txt", dist / "SairaSemiCondensed-OFL.txt")
     # the overlay's fonts (port/linux/ui/fonts), in every build: Noto Sans's
     # license asks the same; Kenney's Input Prompts are CC0, credited all
     # the same
@@ -575,6 +576,7 @@ def server_dist(platform: str, config: str, outputs: list) -> int:
                          ("port/assets/fonts/Overpass-OFL.txt", "Overpass-OFL.txt"),
                          ("port/assets/fonts/CyborgInterfaceGothic-OFL.txt", "CyborgInterfaceGothic-OFL.txt"),
                          ("port/assets/fonts/ChupathingyTitles-OFL.txt", "ChupathingyTitles-OFL.txt"),
+                         ("port/assets/fonts/SairaSemiCondensed-OFL.txt", "SairaSemiCondensed-OFL.txt"),
                          ("port/linux/ui/fonts/OFL.txt", "NotoSans-OFL.txt"),
                          ("port/linux/ui/fonts/KENNEY-CC0.txt", "Kenney-Input-Prompts-CC0.txt")):
         shutil.copy2(ROOT / source, dist / name)

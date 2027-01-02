@@ -406,7 +406,7 @@ def test_new_executable_started(keys, builds, server, tmp_path):
 
 
 OLD_LICENSE_FILES = ("SDL3-LICENSE.txt", "mbedtls-LICENSE.txt", "miniupnpc-LICENSE.txt", "Overpass-OFL.txt",
-                     "CyborgInterfaceGothic-OFL.txt", "ChupathingyTitles-OFL.txt", "NotoSans-OFL.txt",
+                     "CyborgInterfaceGothic-OFL.txt", "ChupathingyTitles-OFL.txt", "SairaSemiCondensed-OFL.txt", "NotoSans-OFL.txt",
                      "Kenney-Input-Prompts-CC0.txt", "expat-COPYING.txt", "lzma-sdk-LICENSE.txt",
                      "zstd-LICENSE.txt", "qrcodegen-LICENSE.txt", "steam-link-MIT.txt", "bcdec-LICENSE.txt",
                      "bgfx-LICENSE.txt", "bx-LICENSE.txt", "bimg-LICENSE.txt", "glslang-LICENSE.txt",

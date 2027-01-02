@@ -313,6 +313,7 @@ level, read for the port's own drawing (the Guide's plasma: ui_overlay.h),
 as RGBA bytes with rows from the top; NULL for one it does not read (a cube,
 a volume, a palette's, larger than 1024 square) or without memory. The
 caller frees it */
+unsigned char *xgpu_texture_override_rgba(const DWORD *resource, unsigned long *width, unsigned long *height);
 unsigned char *xgpu_texture_rgba(const DWORD *resource, unsigned long *width, unsigned long *height);
 
 /* MCC-owned immutable resources never enter the guest physical texture cache. */
