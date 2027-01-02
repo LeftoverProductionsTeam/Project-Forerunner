@@ -476,6 +476,9 @@ void game_tick(
 	}
 #endif
 	profile_scope(game_tick_objects_section, objects_update();)
+#ifdef HALO_HALO2
+	{ void units_boarding_update(void); void h2_spec_play_tick_end(void); if (h2_boarding_rules()) units_boarding_update(); h2_spec_play_tick_end(); }
+#endif
 	cheats_forge_update();
 	HALO_PERF_END(_halo_perf_tick_objects);
 	HALO_PERF_BEGIN(_halo_perf_tick_units);
@@ -796,6 +799,9 @@ void game_initialize_for_new_map(
 	the host's indices, not its own objects' of the last game's */
 	network_distributed_new_game();
 	render_interpolation_reset();
+#ifdef HALO_HALO2
+	extern void ragdolls_props_reset(void); /* port: the last map's physics props let go (ragdolls_props.c) */ ragdolls_props_reset();
+#endif
 #ifdef HALO_PORT_RAGDOLLS
 	ragdolls_new_map();
 #elif defined(HALO_PRESENTATION_RAGDOLLS)

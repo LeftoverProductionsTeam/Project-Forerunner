@@ -585,3 +585,9 @@ Ark campaign loop, checkpoint and film scheduling, ODST survival death handling,
 and native campaign command playback adapted from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7)
 (source/main/main.c and source/game/game_time.c). Credit to Milenko, BirchWoodGod
 and punpckhdq, including PRs #3254 and #3104. GPL-3.0-or-later.
+
+Ark vehicle boarding, seat selection, ejection and rider simulation from
+[ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/units)
+by BirchWoodGod and Milenko (791e8bd3c93f, fd9af32ec1b4, 68406a05bdcc,
+e87dcb91d109 PR #3441). Physics prop teardown from Milenko, 9ef1cbd835d2
+PR #3104. GPL-3.0-or-later.
