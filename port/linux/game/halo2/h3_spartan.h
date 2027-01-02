@@ -137,7 +137,7 @@ struct h3_spartan_material
 	(Halo 2's _h2_specular_type_*), its strength 0..1 */
 	unsigned long specular_color, specular_glancing_color;
 	unsigned char specular_type;
-	float specular_strength;
+	float specular_strength, normal_power;
 	/* the reflection: its strength and colour facing and glancing */
 	float reflection, reflection_glancing;
 	float reflection_tint[3];

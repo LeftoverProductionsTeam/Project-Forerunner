@@ -2286,6 +2286,7 @@ H3_ALIGN static short material_for(struct h3_cache *cache, struct h3_spartan *sp
 		if (method_argument(cache, method, "specular_tint", value))
 			memcpy(tint, value, sizeof(tint));
 		m->specular_color = colour_packed(tint, 1.0f);
+		m->normal_power=method_argument(cache,method,"normal_specular_power",value) && value[0]>=1 && value[0]<=1024 ? value[0] : 10;
 		m->specular_glancing_color = method_argument(cache, method, "fresnel_color", value) ? colour_packed(value, 1.0f) : m->specular_color;
 		if (method_argument(cache, method, "roughness", value))
 			roughness = value[0];
@@ -4869,14 +4870,16 @@ int h3_spartan_submit(struct h3_spartan *model, const struct h2_view_sink *sink)
 				loaded[detail]=1;
 			}
 		}
-		if (m->change_colour && m->multipurpose_bitmap>=0 && m->multipurpose_bitmap<model->bitmap_count)
+		material.bump_tag=NONE;
+		for (int layer=0;layer<2;layer++)
 		{
-			short mp=m->multipurpose_bitmap;
+			short mp=layer ? m->bump_bitmap : m->multipurpose_bitmap;
+			if (mp<0 || mp>=model->bitmap_count) continue;
 			const struct h3_spartan_bitmap *mask=&model->bitmaps[mp];
 			unsigned side=mask->width;
 			if (!mask->pixels || mask->format!=H3_SPARTAN_FORMAT_A8R8G8B8 || side!=mask->height ||
 				side<4 || side>4096 || (side&(side-1)) || mask->size<side*side*4) return 0;
-			material.secondary_tag=0x10000L+mp;
+			long image_id=0x10000L+mp;
 			if (!loaded[mp])
 			{
 				/* Invert argb_bitmap_make's swizzle. The original reader has
@@ -4886,14 +4889,26 @@ int h3_spartan_submit(struct h3_spartan *model, const struct h2_view_sink *sink)
 				for (unsigned y=0;y<side;y++)
 					for (unsigned x=0;x<side;x++)
 						memcpy(linear+4*(y*side+x),mask->pixels+4*morton(x,y),4);
-				int uploaded=sink->texture(material.secondary_tag,side,side,linear);
+				int uploaded=sink->texture(image_id,side,side,linear);
 				free(linear);
 				if (!uploaded) return 0;
 				loaded[mp]=1;
 			}
-			material.masked=1;
-			memcpy(material.primary,model->team_primary,sizeof(material.primary));
-			masked+=part->triangle_count;
+			if (layer)
+			{
+				material.bump_tag=image_id;
+				memcpy(material.bump_scale,m->bump_scale,sizeof(material.bump_scale));
+			}
+			else
+			{
+				material.secondary_tag=image_id;
+				material.masked=m->change_colour ? 1 : 2;
+				memcpy(material.primary,model->team_primary,sizeof(material.primary));
+				for (int c=0;c<3;c++)
+					material.specular[c]=((m->specular_color>>(16-c*8))&255)*m->specular_strength/255.f;
+				material.specular[3]=m->normal_power;
+				if (m->change_colour) masked+=part->triangle_count;
+			}
 		}
 		for (long j=0;j<3*part->triangle_count;j++)
 			if (part->triangles[j]>=part->vertex_count) return 0;

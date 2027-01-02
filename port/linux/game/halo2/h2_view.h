@@ -21,6 +21,7 @@ struct h2_weapon_spawn
 };
 struct h2_target
 {
+	float prt[16];
 	float position[3], yaw;
 	float body, shield, maximum, recharge, delay;
 	unsigned stunned;
@@ -34,6 +35,8 @@ struct h2_view_material
 	int blended;
 	float primary[3];
 	int masked;
+	long bump_tag;
+	float bump_scale[2], specular[4];
 };
 struct h2_view_skin
 {

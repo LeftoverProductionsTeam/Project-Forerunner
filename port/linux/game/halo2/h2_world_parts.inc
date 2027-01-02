@@ -180,6 +180,7 @@ static boolean h2_count_world_part(void *context, struct h2_world_part const *pa
 
 struct h2_view_source
 {
+	unsigned long light_group;
 	struct h2_cache *cache;
 	const struct h2_view_sink *sink;
 	unsigned long materials;
@@ -259,6 +260,107 @@ static void page_unused_texels_fill(unsigned char *bgra, long w, long h)
 	free(next);
 }
 
+/* BirchWoodGod, ChupathingyCE h2_lighting.c at 245c9bff3c.
+ * Decode the active BSP's authored spherical harmonics for model shading. */
+static int h2_prt_old_signs(void)
+{
+	static int old = -1;
+
+	if (old < 0)
+		old = getenv("HALO_H2_PRT_SH_SIGNS_OLD") != NULL;
+	return old;
+}
+
+static void h2_lighting_sh_to_lighting(float const l[3][4], float lighting[16])
+{
+	float direction[3], length, luma_dc, luma_dir[3];
+	int c, k;
+
+	/* (irradiance: E0 = 0.886 L00 everywhere, and the first band's
+	1.023 |L1| along its direction (x L11, y L1-1, z L10); this engine's
+	ambient E0 less half of it, its light 0 the first band's along it) */
+	luma_dc = 0.0f;
+	for (k = 0; k < 3; k++)
+		luma_dir[k] = 0.0f;
+	for (c = 0; c < 3; c++)
+	{
+		float w = c == 0 ? 0.299f : c == 1 ? 0.587f : 0.114f;
+
+		luma_dc += w * l[c][0];
+		/* (D3DX's signs, as the PRT transfers': L1-1 = -y,
+		L10 = z, L11 = -x - the light was turned half round about z;
+		HALO_H2_PRT_SH_SIGNS_OLD: as before) */
+		luma_dir[0] += w * (h2_prt_old_signs() ? l[c][3] : -l[c][3]);
+		luma_dir[1] += w * (h2_prt_old_signs() ? l[c][1] : -l[c][1]);
+		luma_dir[2] += w * l[c][2];
+	}
+	length = (float)sqrt(luma_dir[0] * luma_dir[0] + luma_dir[1] * luma_dir[1] + luma_dir[2] * luma_dir[2]);
+	for (k = 0; k < 3; k++)
+		direction[k] = length > 1e-4f ? luma_dir[k] / length : (k == 2 ? 1.0f : 0.0f);
+	for (c = 0; c < 3; c++)
+	{
+		float dir = 1.023f * (float)sqrt(l[c][1] * l[c][1] + l[c][2] * l[c][2] + l[c][3] * l[c][3]);
+		float e0 = 0.886f * l[c][0] - 0.5f * dir;
+
+		lighting[c] = e0 > 0.0f ? e0 : 0.0f;
+		lighting[4 + c] = dir;
+		lighting[10 + c] = 0.0f;
+	}
+	/* (the light's travel: away from its direction) */
+	for (k = 0; k < 3; k++)
+	{
+		lighting[7 + k] = -direction[k];
+		lighting[13 + k] = direction[k];
+	}
+}
+
+static void h2_lighting_sh_default(float l[3][4])
+{
+	int c;
+
+	memset(l, 0, 3 * 4 * sizeof(float));
+	for (c = 0; c < 3; c++)
+	{
+		l[c][0] = 0.886f;
+		l[c][2] = 1.023f;
+	}
+}
+
+static void h2_lighting_prt_environment(struct h2_cache *cache, unsigned long lightmap_group, float lighting[16])
+{
+	long count = 0, i;
+	unsigned long samples = 0;
+	float l[3][4] = { { 0 } };   /* (each colour's first four coefficients: L00, L1-1 (y), L10 (z), L11 (x)) */
+	int c, k;
+
+	if (getenv("HALO_H2_NO_PRT_LIGHT"))
+		return;
+	if (h2_cache_block(cache, lightmap_group + 0x38, 0xDC, &count, &samples) && count > 0)
+	{
+		for (i = 0; i < count; i++)
+		{
+			unsigned char const *e = h2_cache_at(cache, samples + 0xDC * (unsigned long)i, 0xDC);
+
+			for (c = 0; c < 3 && e; c++)
+			{
+				for (k = 0; k < 4; k++)
+				{
+					float v;
+
+					memcpy(&v, e + 12 + 36 * c + 4 * k, 4);
+					l[c][k] += v / (float)count;
+				}
+			}
+		}
+	}
+	else
+		h2_lighting_sh_default(l);
+	h2_lighting_sh_to_lighting(l, lighting);
+	if (getenv("HALO_H2_DEBUG"))
+		fprintf(stderr, "h2 lighting: PRT environment from %ld samples: ambient %.2f %.2f %.2f, light %.2f %.2f %.2f towards %.2f %.2f %.2f\n",
+			count, lighting[0], lighting[1], lighting[2], lighting[4], lighting[5], lighting[6], lighting[7], lighting[8], lighting[9]);
+}
+
 static void h2_view_lighting(struct h2_view_source *source, unsigned long lighting)
 {
 	unsigned long group;
@@ -269,6 +371,7 @@ static void h2_view_lighting(struct h2_view_source *source, unsigned long lighti
 		!h2_cache_block(cache,lighting+0x80,0x68,&count,&group) || !count ||
 		!h2_cache_tag_get(cache,h2_cache_reference(cache,group+0x18),&bitmap) ||
 		bitmap.group_tag!='bitm' || bitmap.size<0x4c) return;
+	source->light_group=group;
 	source->pages = bitmap.address;
 	h2_cache_block(cache,group+0x28,4,&source->cluster_count,&source->clusters);
 	h2_cache_block(cache,group+0x48,4,&source->instance_count,&source->instances);
@@ -722,6 +825,16 @@ static void h2_view_target(struct h2_view_source *source, const float start[4])
 	struct h2_cache *cache=source->cache;
 	struct h2_cache_tag object,model;
 	struct h2_target target={0};
+	if (source->light_group && getenv("HALO_H3_MODELS") && atoi(getenv("HALO_H3_MODELS"))>0)
+	{
+		h2_lighting_prt_environment(cache,source->light_group,target.prt);
+		for (int channel=0;channel<16;channel++)
+			if (!(target.prt[channel]>=-65504 && target.prt[channel]<=65504))
+			{
+				memset(target.prt,0,sizeof(target.prt));
+				break;
+			}
+	}
 	unsigned long info=h2_spartan_info(cache,&object);
 	if (!info || !h2_cache_tag_get(cache,h2_cache_reference(cache,object.address),&model)) return;
 	target.body=h2_weapon_float(cache,info+0x28);
