@@ -174,6 +174,9 @@ static const struct settings_row settings_rows[] =
 #endif
 	{ _in_display, "V-SYNC", "display.vsync", _kind_toggle, NULL, NULL, 0, 1 },
 	{ _in_display, "VARIABLE REFRESH", "display.vrr", _kind_words, NULL, NULL, 0, 1 },
+#if (!defined(__APPLE__) || defined(HALO_IOS)) && !defined(HALO_BROWSER)
+	{ _in_display, "V-SYNC MODE", "tuning.present_mode", _kind_words, NULL, NULL, 0, 1 },
+#endif
 	{ _in_display, "ANTI-ALIASING", "display.anti_aliasing", _kind_words, NULL, NULL, 0, 0 },
 	{ _in_display, "MENU STYLE", "display.menus", _kind_choices, menus_choices, NULL, 0, 0 },
 #ifdef HALO_TITLE_CHOICE
@@ -852,7 +855,7 @@ rates of its refresh slider, the battery's, the OLED Deck's HDR. FRAME
 RATE is here instead of DISPLAY's #VIEW: a setting has one home) */
 static const char *const steam_deck_lines[] =
 {
-	"#FRAME RATE", "display.max_fps", "display.vsync", "tuning.menu_fps", "tuning.frame_wait",
+	"#FRAME RATE", "display.max_fps", "display.vsync", "tuning.present_mode", "tuning.menu_fps", "tuning.frame_wait",
 	"#PICTURE", "display.preset", "display.hdr",
 	NULL
 };
@@ -1087,14 +1090,8 @@ static const struct
 	  "The size of the window." },
 	{ "display.resolution_limit",
 	  "Higher is sharper, but uses more battery." },
-	/* (ADAPTIVE where the build has tuning.present_mode: not the Mac's) */
-#if defined(__APPLE__) && !defined(HALO_IOS)
-	{ "display.vsync",
-	  "Sync frames to the display." },
-#else
-	{ "display.vsync",
-	  "Sync frames to the display. Adaptive shows a late frame at once." },
-#endif
+	{ "display.vsync", "Sync frames to the display." },
+	{ "tuning.present_mode", "Adaptive allows tearing on late frames in OpenGL and Vulkan. No effect with VRR or Direct3D." },
 	{ "display.vrr",
 	  "For G-SYNC or FreeSync displays. Auto follows the system." },
 	{ "display.max_fps",
@@ -1870,7 +1867,6 @@ static const struct
 	settings a row of two sets) */
 	{ "launcher.mode", "home: PLAY's START WITH" },
 	{ "paths.data", "home: PATHS' GAME DATA" },
-	{ "tuning.present_mode", "home: V-SYNC's ADAPTIVE" },
 	{ "display.hdr_output", "home: HDR's HDR DISPLAY" },
 	/* (display.lighting's settings: no rows of their own) */
 	{ "display.light_effects", "LIGHTING sets it" },

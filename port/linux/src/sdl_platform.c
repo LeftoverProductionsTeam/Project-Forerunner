@@ -2593,6 +2593,19 @@ static int platform_resolution_add(long *widths, long *heights, int count, int m
 	return count;
 }
 
+int platform_display_native_size(long *width, long *height)
+{
+	SDL_DisplayID display;
+
+	*width = *height = 0;
+	if (!platform_sdl_initialize())
+		return 0;
+	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
+	if (!display)
+		display = SDL_GetPrimaryDisplay();
+	return platform_display_size(display, width, height) ? 1 : 0;
+}
+
 int platform_display_resolutions(long *widths, long *heights, int maximum)
 {
 	SDL_DisplayID display;
@@ -2653,36 +2666,61 @@ static const short platform_window_sizes_offered[][2] =
 	{ 2560, 1080 }, { 3440, 1440 }, { 3840, 1600 }, { 5120, 2160 },
 };
 
-int platform_window_sizes(long *widths, long *heights, int maximum)
+/* the window sizes offered on a display of display_width by display_height
+(its whole size, not the part a taskbar or dock leaves: that cut 2560x1440
+and 3440x1440 from a 1440p display's, whose largest 16:9 was then 1920x1080,
+#1871), then the display's own size where the table has not got it, then
+set_width by set_height, the one set; the count */
+static int platform_window_sizes_fitting(long display_width, long display_height, long set_width, long set_height,
+	long *widths, long *heights, int maximum)
 {
-	SDL_DisplayID display;
-	SDL_Rect usable;
 	long width, height;
 	int count = 0, index;
 
-	if (maximum < 1 || !platform_sdl_initialize())
-		return 0;
-	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
-	if (!display)
-		display = SDL_GetPrimaryDisplay();
-	if (!display || !SDL_GetDisplayUsableBounds(display, &usable))
-		usable.w = usable.h = 0;
 	for (index = 0; index < (int)(sizeof(platform_window_sizes_offered) / sizeof(*platform_window_sizes_offered));
 		index++)
 	{
 		width = platform_window_sizes_offered[index][0];
 		height = platform_window_sizes_offered[index][1];
 		/* (the Xbox's own whatever the desktop's size) */
-		if (!index || (width <= usable.w && height <= usable.h))
+		if (!index || (width <= display_width && height <= display_height))
 			count = platform_resolution_add(widths, heights, count, maximum, width, height);
 	}
+	if (display_width >= 640 && display_height >= 480)
+		count = platform_resolution_add(widths, heights, count, maximum, display_width, display_height);
 	/* (the one set, though it is none of them or too big for this desktop,
 	so that Video Setup shows it) */
+	if (set_width >= 640 && set_height >= 480)
+		count = platform_resolution_add(widths, heights, count, maximum, set_width, set_height);
+	return count;
+}
+
+int platform_window_sizes(long *widths, long *heights, int maximum)
+{
+	SDL_DisplayID display;
+	SDL_Rect bounds;
+	long width, height;
+
+	if (maximum < 1 || !platform_sdl_initialize())
+		return 0;
+	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
+	if (!display)
+		display = SDL_GetPrimaryDisplay();
+	/* (in the window's units, as display.window_size is: points where the
+	display is scaled) */
+	if (!display || !SDL_GetDisplayBounds(display, &bounds))
+		bounds.w = bounds.h = 0;
 	platform_window_size_setting(&width, &height);
-	return platform_resolution_add(widths, heights, count, maximum, width, height);
+	return platform_window_sizes_fitting(bounds.w, bounds.h, width, height, widths, heights, maximum);
 }
 
 #else
+int platform_display_native_size(long *width, long *height)
+{
+	*width = *height = 0;
+	return 0;
+}
+
 int platform_display_resolutions(long *widths, long *heights, int maximum)
 {
 	(void)widths;
@@ -3090,23 +3128,31 @@ the page presenting as each main-loop callback returns */
 /* port/macos/src/macos_video.c */
 void macos_set_swap_interval(int interval);
 #endif
+#if defined(__APPLE__) && !defined(HALO_IOS)
 static int platform_swap_interval_applied = -1;
+#elif !defined(HALO_BROWSER)
+static void platform_swap_interval_apply(BOOL force, int vsync, long maximum);
+#endif
 
 static void platform_swap_interval(int interval)
 {
-	if (platform_swap_interval_applied == interval)
-		return;
 #ifdef HALO_BGFX
-	/* (none of OpenGL's with bgfx, whose device presents: d3d8_bgfx.inl) */
 	if (xgpu_bgfx)
 		return;
 #endif
 #if defined(__APPLE__) && !defined(HALO_IOS)
-	macos_set_swap_interval(interval);
-#elif !defined(HALO_BROWSER)
-	SDL_GL_SetSwapInterval(interval);
-#endif
+	if (platform_swap_interval_applied != interval)
+		macos_set_swap_interval(interval);
 	platform_swap_interval_applied = interval;
+#elif !defined(HALO_BROWSER)
+#ifdef SWAP_INTERVAL_IN_STEP
+	platform_swap_interval_apply(FALSE, interval, interval ? 0 : config_integer("display.max_fps"));
+#else
+	platform_swap_interval_apply(FALSE, interval, 0);
+#endif
+#else
+	(void)interval;
+#endif
 }
 
 #ifdef HALO_BGFX
@@ -3218,13 +3264,13 @@ FreeBSD builds; it does nothing unless gamescope runs the game. */
 #endif
 
 #if !defined(__APPLE__) || defined(HALO_IOS)
-/* the swap interval the OpenGL window was given (-1: none yet); above 0
+/* the swap interval the OpenGL window was given (-2: none yet); above 0
 with vsync off, display.max_fps in step with the display, and the clock
 paces nothing (frame_interval_ns). platform_interval_wanted is the last
 one asked for, given or refused, so that a refused one is asked for again
 only when what is wanted changes. */
-static int platform_interval = -1;
-static int platform_interval_wanted = -1;
+static int platform_interval = -2;
+static int platform_interval_wanted = -2;
 #endif
 
 /* the display's refresh rate, 0 where it is not known; read again after a
@@ -3319,6 +3365,27 @@ int platform_vsync_on(void)
 	return config_boolean("display.vsync") || platform_vrr();
 }
 
+/* (sdl_platform.h) */
+int platform_present_mode(void)
+{
+	if (!platform_vsync_on())
+		return PLATFORM_PRESENT_IMMEDIATE;
+	/* (not with VRR, which shows each frame as it is ready anyway) */
+#if defined(HALO_BROWSER) || (defined(__APPLE__) && !defined(HALO_IOS))
+	return PLATFORM_PRESENT_VBLANK;
+#else
+	if (strcmp(config_string("tuning.present_mode"), "adaptive") || platform_vrr())
+		return PLATFORM_PRESENT_VBLANK;
+	return PLATFORM_PRESENT_ADAPTIVE;
+#endif
+}
+
+/* (sdl_platform.h) */
+float platform_display_refresh_rate(void)
+{
+	return platform_refresh_rate();
+}
+
 #if !defined(__APPLE__) || defined(HALO_IOS)
 #ifdef SWAP_INTERVAL_IN_STEP
 /* whether gamescope runs the game: GAMESCOPE_WAYLAND_DISPLAY, which it sets
@@ -3359,7 +3426,7 @@ static int platform_swap_interval_wanted(int vsync, long maximum)
 #endif
 
 	if (vsync)
-		return 1;
+		return platform_present_mode() == PLATFORM_PRESENT_ADAPTIVE ? -1 : 1;
 #ifdef SWAP_INTERVAL_IN_STEP
 #ifdef HALO_BGFX
 	if (xgpu_bgfx)
@@ -3402,6 +3469,18 @@ static void platform_swap_interval_apply(BOOL force, int vsync, long maximum)
 	if (!platform_gl_context || (!force && wanted == platform_interval_wanted))
 		return;
 	platform_interval_wanted = wanted;
+	if (interval < 0)
+	{
+		if (SDL_GL_SetSwapInterval(interval))
+		{
+			platform_log("tuning: present=adaptive, a late frame shown at once");
+			platform_interval = interval;
+			return;
+		}
+		platform_log("tuning: present=adaptive refused by the driver (%s): each frame waits for the display",
+			SDL_GetError());
+		interval = 1;
+	}
 	if (!SDL_GL_SetSwapInterval(interval))
 	{
 		platform_log("frame rate: a swap interval of %d refused (%s): the clock paces the frames", interval,
@@ -3734,6 +3813,11 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 #else
 	version = 0;
 #endif
+#if !defined(__APPLE__) || defined(HALO_IOS)
+	platform_interval_wanted = -2; /* a new context has no cached interval */
+#else
+	platform_swap_interval_applied = -1;
+#endif
 	platform_swap_interval(platform_vsync_on() ? 1 : 0);
 #endif
 	(void)version;
@@ -3940,7 +4024,7 @@ static Uint64 frame_interval_ns(void)
 		void macos_set_swap_interval(int interval);
 
 		if (platform_gl_context)
-			macos_set_swap_interval(vsync || vrr ? 1 : 0);
+			platform_swap_interval(vsync || vrr ? 1 : 0);
 #else
 		platform_swap_interval_apply(TRUE, vsync || vrr, maximum);
 #endif
@@ -4249,7 +4333,7 @@ void platform_video_swap(void)
 	window_flags = platform_window ? SDL_GetWindowFlags(platform_window) : 0;
 	focused = platform_window && (window_flags & SDL_WINDOW_INPUT_FOCUS) != 0 &&
 		(window_flags & SDL_WINDOW_MINIMIZED) == 0;
-	vsync = config_boolean("display.vsync");
+	vsync = platform_vsync_on();
 	platform_swap_interval((vsync && focused) ? 1 : 0);
 	swap_sound_begin();
 	swap_start = SDL_GetTicks();

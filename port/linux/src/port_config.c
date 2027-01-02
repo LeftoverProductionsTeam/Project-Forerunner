@@ -386,6 +386,13 @@ static const struct config_setting config_settings[] =
 #endif
 	{ "display.vsync", _config_boolean, "true", "HALO_NO_VSYNC", _environment_set_is_false, _platform_all,
 		"Wait for the display between frames (V-Sync)." },
+#if (!defined(__APPLE__) || defined(HALO_IOS)) && !defined(HALO_BROWSER)
+	{ "tuning.present_mode", _config_string, "\"vblank\"", "HALO_PRESENT_MODE", _environment_value,
+		_platform_all,
+		"With V-Sync on: \"vblank\" waits for the display before every frame.\n"
+		"\"adaptive\" presents late frames immediately where supported by OpenGL or Vulkan.\n"
+		"May tear. VRR and Direct3D retain normal V-Sync." },
+#endif
 	{ "display.max_fps", _config_integer, "0", "HALO_MAX_FPS", _environment_value, _platform_all,
 		"The frame rate limit when V-Sync is off. 0 is twice the display's\n"
 		"refresh rate. -1 is no limit. No limit can hang some Intel graphics,\n"
@@ -4336,6 +4343,7 @@ static const struct
 	{ "display", 0,
 		"The picture and what shows on screen. Video Setup in the menus\n"
 		"changes many of these. The first few are the ones most people change." },
+	{ "tuning", 1, "Frame presentation on supported renderers." },
 	{ "audio", 0,
 		"Volumes, the sound output, surround and Headphone 3D. Audio Setup in\n"
 		"the menus changes most of these." },
@@ -6856,6 +6864,7 @@ static const struct
 	{ "display.mode", { "", "fullscreen", "borderless", "windowed", NULL }, "display.fullscreen's" },
 	{ "delta.confirm_button", { "bottom", "right", NULL }, "\"bottom\"" },
 	{ "display.resolution_scaling", { "native", "75%", "50%", "25%", "original", NULL }, RESOLUTION_SCALING },
+	{ "tuning.present_mode", { "vblank", "adaptive", NULL }, NULL },
 	{ "display.vrr", { "off", "on", "auto", NULL }, "\"off\"" },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
 	{ "display.menus", { "xbox", "gearbox", "pc", "chupathingy", NULL }, NULL },

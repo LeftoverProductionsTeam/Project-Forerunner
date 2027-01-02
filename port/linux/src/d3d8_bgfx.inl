@@ -6896,18 +6896,20 @@ static const char bg_crt_fragment_source[] =
 /* bgfx's reset flags: vertical sync, and the most anisotropy (16x) when
 display.anisotropic_filtering forces it (bg_sampler_flags; bgfx's samplers
 have either that or none) */
-/* (sdl_platform.c's: display.vsync, or display.vrr on) */
-int platform_vsync_on(void);
+/* tools/bgfx-patches/0007-vulkan-present-modes-chosen.patch */
+extern int bgfx_vsync_relaxed;
 
 static unsigned long bg_reset_flags(void)
 {
-	unsigned long flags = platform_vsync_on() ? BGFX_RESET_VSYNC : BGFX_RESET_NONE;
+	int present = platform_present_mode();
+	unsigned long flags = present != PLATFORM_PRESENT_IMMEDIATE ? BGFX_RESET_VSYNC : BGFX_RESET_NONE;
 
 #ifdef HALO_OPENXR
 	/* xrWaitFrame owns pacing while the headset session is running. */
 	if (vr_openxr_running())
 		flags &= ~BGFX_RESET_VSYNC;
 #endif
+	bgfx_vsync_relaxed = bg_vulkan && (flags & BGFX_RESET_VSYNC) && present == PLATFORM_PRESENT_ADAPTIVE;
 	if (renderer_anisotropy_request() >= 2)
 		flags |= BGFX_RESET_MAXANISOTROPY;
 	return flags;
@@ -6916,10 +6918,12 @@ static unsigned long bg_reset_flags(void)
 static void bg_window_update(void)
 {
 	int width = 0, height = 0;
+	int previous_relaxed = bgfx_vsync_relaxed;
 	unsigned long flags = bg_reset_flags();
 
 	SDL_GetWindowSizeInPixels(bg.window, &width, &height);
-	if (width == bg.window_width && height == bg.window_height && flags == bg.reset_flags)
+	if (width == bg.window_width && height == bg.window_height && flags == bg.reset_flags &&
+		previous_relaxed == bgfx_vsync_relaxed)
 		return;
 	bg.window_width = width;
 	bg.window_height = height;
