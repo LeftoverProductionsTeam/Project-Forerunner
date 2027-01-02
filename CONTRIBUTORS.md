@@ -604,3 +604,12 @@ dual-wield actions adapted from [ChupathingyCE](https://github.com/ChupathingyCE
 by BirchWoodGod (ff8e17a93a61, b3b05b0d069a, c4951826c0ac, 20ba3439ba10
 PR #3169, dd8e467c79ec PR #3529) and Milenko (4a6072d061d8, a44843be41fc,
 23bd91880c3a, 7f7f3fc19aa0). GPL-3.0-or-later.
+
+Ark weapon, projectile and dropped-item integration from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/items)
+(GPL-3.0-or-later). Milenko contributed barrel timing, ammunition, recoil and
+projectile rules (3529ecfeb25c, eae2b4ce8b9d #3150, d61b9cf3a3ab #3180,
+d7887b41c9dc #3215, 416a926a5040 #3353, 3ef640cf80db #3476,
+c9b8ef14ef7c #3478, 72c3591c8882 #3513). BirchWoodGod contributed weapon
+timing, impact effects and collision behavior (0e710b41e75f, 5576a6c2ef3c
+#3552, 0ec4f39fa693 #3558, dbecd6e28559). Original item and projectile
+recovery by Jonas Volman (0f4f9c347b99, 7b6bbfbb7a18).

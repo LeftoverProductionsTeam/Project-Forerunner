@@ -103,6 +103,22 @@ enum
 
 /* ---------- prototypes */
 
+#ifdef HALO_HALO2
+/* port: the marker an item rests on. A Halo 3 weapon lies on its side where its model's marker would stand it up
+(h3_objphys.c): Halo 3 rests a weapon by its physics model, and many of its models keep an upright marker or none.
+A build without the modes calls the original's lookup itself, so its code stays as it was */
+#ifdef HALO_HALO2
+static short item_ground_point(
+	long item_index,
+	struct object_marker *marker)
+{
+	short count = object_get_marker_by_name(item_index, "ground point", marker, 1);
+
+	HALO2({ short h3_objphys_item_ground_point(long, struct object_marker *, short); count = h3_objphys_item_ground_point(item_index, marker, count); })
+	return count;
+}
+#endif
+#endif
 /* port: the surface an item rests on, kept in a short of the datum: a
 collision surface past 32767 (a large map's) is read back unsigned, NONE
 stays NONE, and a surface of 65535 or more (NONE's bits) is not kept */
@@ -402,7 +418,11 @@ void item_accelerate(
 		{
 			struct object_marker marker;
 
+#ifdef HALO_HALO2
+			if (item_ground_point(item_index, &marker))
+#else
 			if (object_get_marker_by_name(item_index, "ground point", &marker, 1))
+#endif
 			{
 				struct collision_bsp const *collision_bsp;
 				struct collision_surface const *surface;
@@ -441,6 +461,9 @@ void item_accelerate(
 	{
 		item->object.flags &= ~FLAG(_object_at_rest_bit);
 	}
+#ifdef HALO_HALO2
+	HALO2(h2_object_sleep_wake(item_index);)
+#endif
 
 	add_vectors3d(
 		&item->object.translational_velocity,
@@ -456,7 +479,11 @@ void item_accelerate(
 		real_vector3d scaled_rotation_axis;
 		real rotation_magnitude;
 
+#ifdef HALO_HALO2
+		if (item_ground_point(item_index, &marker))
+#else
 		if (object_get_marker_by_name(item_index, "ground point", &marker, 1))
+#endif
 		{
 			rotation_axis = marker.matrix.up;
 		}
@@ -466,6 +493,9 @@ void item_accelerate(
 		}
 
 		rotation_magnitude = real_random_range(-1.5707964f, 1.5707964f);
+#ifdef HALO_HALO2
+		HALO2(if (h2_item_physics_level()) rotation_magnitude = h2_item_spin_per_tick(rotation_magnitude);)
+#endif
 		scale_vector3d(
 			&rotation_axis,
 			rotation_magnitude,
@@ -484,6 +514,9 @@ void item_accelerate(
 		{
 			acceleration_magnitude =
 				real_seed_random(get_global_random_seed_address());
+#ifdef HALO_HALO2
+				HALO2(if (h2_item_physics_level()) acceleration_magnitude = h2_item_spin_per_tick(acceleration_magnitude);)
+#endif
 		}
 
 		cross_product3d(global_up3d, acceleration, &rotation_axis);
@@ -530,7 +563,11 @@ static void item_align_to_normal_and_point(
 	real scale;
 
 	match_assert("c:\\halo\\SOURCE\\items\\items.c", 713, normal);
+#ifdef HALO_HALO2
+	if (!item_ground_point(item_index, &marker))
+#else
 	if (!object_get_marker_by_name(item_index, "ground point", &marker, 1))
+#endif
 	{
 		return;
 	}
@@ -695,6 +732,9 @@ boolean item_update(
 	item = item_get(item_index);
 	definition = item_definition_get(item->definition_index);
 	profile_enter(item_update_section);
+#ifdef HALO_HALO2
+	HALO2(h2_item_physics_trace_fast(item_index);)
+#endif
 
 	match_assert(
 		"c:\\halo\\SOURCE\\items\\items.c",
@@ -759,6 +799,9 @@ boolean item_update(
 					impact_scale = 1.f;
 				}
 
+#ifdef HALO_HALO2
+				HALO2({ boolean h3_level_direct_loaded(void); void h3_sound1_item_landed(long, struct collision_result const *, real); /* port: a Halo 3 weapon landing plays its own material effect sounds for the surface (h3_sound1.c) */ if (foreground && h3_level_direct_loaded()) h3_sound1_item_landed(item_index, &collision, impact_scale); })
+#endif
 				if (foreground && definition->item.material_effects.index != NONE &&
 					material_effect_visible(&collision.point))
 				{
@@ -787,6 +830,9 @@ boolean item_update(
 						impact_scale);
 				}
 
+#ifdef HALO_HALO2
+				HALO2(if (__extension__ ({ boolean h3_objphys_item_slide(long, struct collision_result const *, real_vector3d *, real_point3d *); /* port: a Halo 3 item lands dead and slides to a stop (h3_objphys.c) */ h3_objphys_item_slide(item_index, &collision, &new_velocity, &new_position); })) { } else)
+#endif
 				if ((collision.type == _collision_result_structure ||
 					(collision.type == _collision_result_object &&
 						TEST_FLAG(
@@ -894,11 +940,15 @@ boolean item_update(
 		{
 			struct object_marker marker;
 
+#ifdef HALO_HALO2
+			item_ground_point(item_index, &marker);
+#else
 			object_get_marker_by_name(
 				item_index,
 				"ground point",
 				&marker,
 				1);
+#endif
 
 			if (TEST_FLAG(item->item.flags, _item_on_structure_bit) &&
 				item_rested_surface_index(item) != NONE &&
@@ -979,11 +1029,15 @@ boolean item_update(
 			real_vector3d left;
 
 			if (!TEST_FLAG(item->object.flags, _object_at_rest_bit) ||
+#ifdef HALO_HALO2
+				!item_ground_point(item_index, &marker))
+#else
 				!object_get_marker_by_name(
 					item_index,
 					"ground point",
 					&marker,
 					1))
+#endif
 			{
 				rotate_vector_about_axis(
 					&item->object.forward,
