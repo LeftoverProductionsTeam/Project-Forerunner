@@ -20,6 +20,7 @@ BSP's blocks the layouts checked against the owner's 01a_tutorial.map
 #define __H2_CACHE_H
 
 #include "cseries.h"
+#include <stdio.h>
 
 /* ---------- constants */
 
@@ -111,6 +112,25 @@ char const *h2_cache_name(
 	struct h2_cache const *cache);
 char const *h2_cache_scenario_path(
 	struct h2_cache const *cache);
+
+boolean h2_cache_textures_in_map(
+	char const *path);
+/* (port) the map at path, an MCC map stored in chunks, opened as its
+image: a handle the texture readers read through h2_cache_image_read,
+let go by h2_cache_textures_close; NULL when it is not such a map */
+FILE *h2_cache_image_open(
+	char const *path);
+/* TRUE when file is such an image, with *read whether size bytes at
+offset of it were read into out; FALSE for any other file */
+boolean h2_cache_image_read(
+	FILE *file,
+	unsigned long offset,
+	void *out,
+	unsigned long size,
+	boolean *read);
+/* a file of texture entries (textures.dat, a map, an image) closed */
+void h2_cache_textures_close(
+	FILE *file);
 
 long h2_cache_tag_count(
 	struct h2_cache const *cache);

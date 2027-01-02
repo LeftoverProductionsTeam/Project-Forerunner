@@ -321,6 +321,9 @@ def _native_lockout_route(tmp_path, route):
             assert "launcher: native Lockout practice selected" in output,[line for line in output.splitlines() if "launcher:" in line][-10:]
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output,[line for line in output.splitlines() if "H2 view:" in line][-5:]
         if route == "match":
+            materials=re.search(r"H2 materials: (\d+) decoded (\d+) detailed (\d+) blended",output)
+            assert materials and int(materials[1])>=int(materials[2])>0, materials
+            print(materials[0])
             results=re.findall(r"H2 round: (\d-\d) tick (\d+)",output)
             assert results==[("1-0","392"),("1-1","413"),("2-1","392")],(results,[line for line in output.splitlines() if "H2 " in line][-10:])
             assert "H2 match complete: 2-1" in output

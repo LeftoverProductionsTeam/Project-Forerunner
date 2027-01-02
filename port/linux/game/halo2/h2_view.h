@@ -27,6 +27,12 @@ struct h2_target
 	float home[3], across[2], velocity;
 	int direction;
 };
+struct h2_view_material
+{
+	long detail_tag, secondary_tag;
+	float base_scale[2], detail_scale[2], secondary_scale[2];
+	int blended;
+};
 struct h2_view_sink
 {
 	int (*target)(const struct h2_target *target);
@@ -34,7 +40,7 @@ struct h2_view_sink
 	int (*placements)(const struct h2_placement *items, unsigned count);
 	int (*texture)(long bitmap, unsigned width, unsigned height, const unsigned char *bgra);
 	int (*triangles)(long bitmap, unsigned count, const unsigned char *indices,
-		const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride);
+		const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light, const float *bounds, unsigned stride, const struct h2_view_material *material);
 };
 struct h2_cache;
 int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float eye_yaw[4]);

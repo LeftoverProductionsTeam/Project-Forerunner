@@ -164,6 +164,7 @@ static boolean h2_count_world_part(void *context, struct h2_world_part const *pa
 
 #ifdef _WIN64
 #include "h2_view.h"
+#include "h2_materials.h"
 #include "h2_map_source.h"
 #include "../../src/steam_workshop.h"
 
@@ -174,6 +175,7 @@ struct h2_view_source
 	unsigned long materials;
 	long count;
 	long seen[256], used;
+	long details[256], detail_count;
 	unsigned long pages, clusters, instances;
 	long cluster_count, instance_count;
 	unsigned short loaded[1024];
@@ -294,14 +296,41 @@ static long h2_view_page(struct h2_view_source *source, long index, boolean plac
 	return id;
 }
 
-/* BirchWoodGod, h2_level.c shader_for, #3017 (source above).
- * shad runtime properties name the diffuse texture. Never guess from
- * filenames or bind a normal map in place of a missing diffuse. */
+/* Base and lightmap resources have priority over detail maps. */
+static int h2_view_bitmap(struct h2_view_source *source, long index)
+{
+	struct h2_cache_tag bitmap;
+	struct h2_map_bitmap_image image;
+	if (index==NONE ||
+		!h2_cache_tag_get(source->cache,index,&bitmap) || bitmap.group_tag!='bitm' || bitmap.size<0x4c)
+		return 0;
+	for (long i=0;i<source->used;i++) if (source->seen[i]==index) return 1;
+	if (source->used>=256 || !h2_map_source_bitmap_image(source->cache,bitmap.address,0,&image) ||
+		image.type!=0 || !image.width || !image.height || image.width>4096 || image.height>4096)
+		return 0;
+	unsigned char *pixels=h2_map_source_bitmap_bgra(source->cache,&image);
+	if (!pixels) return 0;
+	int ok=source->sink->texture(index,image.width,image.height,pixels);
+	free(pixels);
+	if (!ok) return -1;
+	source->seen[source->used++]=index;
+	return 1;
+}
+
+static void h2_view_detail(struct h2_view_source *source, long tag)
+{
+	if (tag==NONE || source->detail_count>=256) return;
+	for (long i=0;i<source->detail_count;i++) if (source->details[i]==tag) return;
+	source->details[source->detail_count++]=tag;
+}
+
+/* ChupathingyCE h2_level.c shader_for, BirchWoodGod #3017.
+ * Keep the runtime diffuse fallback for unrecognized templates. */
 static boolean h2_view_part(void *context, const struct h2_world_part *part)
 {
 	struct h2_view_source *source = context;
 	struct h2_cache *cache = source->cache;
-	struct h2_cache_tag shader, bitmap;
+	struct h2_cache_tag shader;
 	unsigned long properties, material;
 	long index, count;
 	if (part->material >= source->count) return FALSE;
@@ -311,10 +340,15 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 	if (index == NONE) index = h2_cache_reference(cache, material);
 	if (index == NONE || !h2_cache_tag_get(cache,index,&shader) || shader.group_tag != 'shad' ||
 		shader.size < 0x14) return TRUE;
-	index = NONE;
-	if (h2_cache_block(cache,shader.address+12,80,&count,&properties) && count)
+	struct h2_material decoded;
+	long template_tag=h2_cache_reference(cache,shader.address);
+	const char *name=template_tag==NONE ? NULL : h2_cache_tag_name(cache,template_tag);
+	int known=shader.size>=0x28 && name && h2_material_read(cache,shader.address,name,&decoded) &&
+		decoded.known && decoded.base_tag!=NONE;
+	index=known ? decoded.base_tag : NONE;
+	if (!known && h2_cache_block(cache,shader.address+12,80,&count,&properties) && count)
 		index = h2_cache_reference(cache,properties);
-	if (part->cluster==-2 && shader.size>=0x28 &&
+	if (!known && part->cluster==-2 && shader.size>=0x28 &&
 		h2_cache_block(cache,shader.address+0x20,0x7c,&count,&properties) && count &&
 		h2_cache_block(cache,properties+4,12,&count,&properties))
 	{
@@ -330,26 +364,23 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 			break;
 		}
 	}
-	if (index == NONE || !h2_cache_tag_get(cache,index,&bitmap) || bitmap.group_tag != 'bitm' || bitmap.size < 0x4c)
-		return TRUE;
-	long i;
-	for (i=0; i<source->used && source->seen[i]!=index; i++) {}
-	if (i == source->used)
+	int loaded=h2_view_bitmap(source,index);
+	if (loaded<=0) return loaded==0;
+	struct h2_view_material view;
+	if (known)
 	{
-		struct h2_map_bitmap_image image;
-		if (i >= 256 || !h2_map_source_bitmap_image(cache,bitmap.address,0,&image) ||
-			image.type != 0 || !image.width || !image.height || image.width>4096 || image.height>4096)
-			return TRUE;
-		unsigned char *pixels = h2_map_source_bitmap_bgra(cache,&image);
-		if (!pixels) return TRUE;
-		int ok = source->sink->texture(index,image.width,image.height,pixels);
-		free(pixels);
-		if (!ok) return FALSE;
-		source->seen[source->used++] = index;
+		view.detail_tag=decoded.detail_tag;
+		view.secondary_tag=decoded.secondary_tag;
+		view.blended=decoded.blended;
+		memcpy(view.base_scale,decoded.base_scale,sizeof(view.base_scale));
+		memcpy(view.detail_scale,decoded.detail_scale,sizeof(view.detail_scale));
+		memcpy(view.secondary_scale,decoded.secondary_scale,sizeof(view.secondary_scale));
+		h2_view_detail(source,decoded.detail_tag);
+		if (decoded.blended) h2_view_detail(source,decoded.secondary_tag);
 	}
 	return source->sink->triangles(index,part->triangles,part->indices,part->xyz,part->uv,
 		part->light_uv,part->light_uv ? h2_view_page(source,part->cluster,FALSE) : NONE,
-		part->cluster==-2 ? source->bounds : NULL,part->cluster==-2 ? part->xyz_stride : 12);
+		part->cluster==-2 ? source->bounds : NULL,part->cluster==-2 ? part->xyz_stride : 12,known ? &view : NULL);
 }
 
 /* BirchWoodGod, ChupathingyCE #3017, h2_level.c instance placements.
@@ -756,6 +787,8 @@ int h2_view_load(const char *name, int practice_requested, float eye_yaw[4], con
 					h2_view_dome(&source,scenario.address);
 					h2_view_weapons(&source,scenario);
 					if (training) h2_view_target(&source,spawn);
+					for (long i=0;i<source.detail_count;i++)
+						if (h2_view_bitmap(&source,source.details[i])<0) break;
 				}
 			}
 		}
