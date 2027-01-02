@@ -731,6 +731,7 @@ void xgpu_shader_key_writer_close(struct xgpu_shader_key_writer *writer)
 	free(writer);
 }
 
+#ifndef XGPU_SHADER_KEYS_TEST
 /* ---------- the stock maps' list */
 
 #include "zlib_prefixed.h"
@@ -769,5 +770,7 @@ const char *xgpu_shader_keys_stock(unsigned long *size)
 	*size = text_size;
 	return text;
 }
+
+#endif /* !XGPU_SHADER_KEYS_TEST */
 
 #endif

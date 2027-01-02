@@ -214,13 +214,13 @@ static enum mcc_cache_status mcc_check_assets(void *data, struct mcc_cache_repor
                     if (content_u32le(p+0x40)) {
                         r->external_sound_count++;
                         ref.sound=tag;ref.range=pr;ref.permutation=p;
-                        ref.type=2;ref.first=i;ref.second=j;ref.offset=mcc_u32(p+0x48);ref.bytes=mcc_u32(p+0x40);
+                        ref.type=2;ref.first=i;ref.second=j;ref.offset=content_u32le(p+0x48);ref.bytes=content_u32le(p+0x40);
                         if (visit && !visit(context,&ref)) return MCC_CACHE_BAD_SOUND;
                     }
                 }
                 else if (!mcc_range(content_u32le(p+0x48),content_u32le(p+0x40),r->identity.file_length))
                     return MCC_CACHE_BAD_SOUND;
-                r->sound_bytes+=mcc_u32(p+0x40);
+                r->sound_bytes+=content_u32le(p+0x40);
                 r->sound_permutation_count++;
             }
         }

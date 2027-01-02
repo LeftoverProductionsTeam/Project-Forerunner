@@ -386,6 +386,14 @@ int posix_set_read_only(const char *path, int read_only)
 	return SetFileAttributesA(path, attributes) ? 0 : fail();
 }
 
+int posix_remove_link(const char *path)
+{
+	/* (a directory link is taken away as a folder is, leaving its target) */
+	if (RemoveDirectoryA(path) || DeleteFileA(path))
+		return 0;
+	return fail();
+}
+
 int posix_is_link(const char *path)
 {
 	DWORD attributes = GetFileAttributesA(path);

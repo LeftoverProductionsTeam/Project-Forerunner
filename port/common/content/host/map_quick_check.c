@@ -91,27 +91,27 @@ static int protected_scenario(const unsigned char *tags, unsigned int size, unsi
 	const unsigned char *table, unsigned int count, const unsigned char *instance)
 {
 	enum { SCENARIO_BSPS = 0x5a4, REFERENCE_SIZE = 0x20, MAX_BSPS = 16 };
-	long data = tag_offset(read_32(instance + INSTANCE_DATA), SCENARIO_BSPS + 12, size);
+	long data = tag_offset(content_u32le(instance + INSTANCE_DATA), SCENARIO_BSPS + 12, size);
 	long refs;
 	unsigned int number, i;
 
-	if (read_32(instance + INSTANCE_GROUP) != 0x70726f74 /* 'prot' */ ||
+	if (content_u32le(instance + INSTANCE_GROUP) != 0x70726f74 /* 'prot' */ ||
 		data < 0 || data % 4 || tags + data < table + count * INSTANCE_SIZE)
 		return 0;
-	number = read_32(tags + data + SCENARIO_BSPS);
+	number = content_u32le(tags + data + SCENARIO_BSPS);
 	if (!number || number > MAX_BSPS)
 		return 0;
-	refs = tag_offset(read_32(tags + data + SCENARIO_BSPS + 4), number * REFERENCE_SIZE, size);
+	refs = tag_offset(content_u32le(tags + data + SCENARIO_BSPS + 4), number * REFERENCE_SIZE, size);
 	if (refs < 0 || refs % 4 || tags + refs < table + count * INSTANCE_SIZE)
 		return 0;
 	for (i = 0; i < number; i++)
 	{
 		const unsigned char *ref = tags + refs + i * REFERENCE_SIZE;
-		unsigned int length = read_32(ref + 4), address = read_32(ref + 8);
-		unsigned int handle = read_32(ref + 0x1c), slot = handle & 0xffff;
-		if (slot >= count || read_32(table + slot * INSTANCE_SIZE + INSTANCE_HANDLE) != handle ||
-			read_32(table + slot * INSTANCE_SIZE + INSTANCE_GROUP) != GROUP_BSP ||
-			length < 0x18 || !within(read_32(ref), length, file_size) ||
+		unsigned int length = content_u32le(ref + 4), address = content_u32le(ref + 8);
+		unsigned int handle = content_u32le(ref + 0x1c), slot = handle & 0xffff;
+		if (slot >= count || content_u32le(table + slot * INSTANCE_SIZE + INSTANCE_HANDLE) != handle ||
+			content_u32le(table + slot * INSTANCE_SIZE + INSTANCE_GROUP) != GROUP_BSP ||
+			length < 0x18 || !within(content_u32le(ref), length, file_size) ||
 			address < MAP_QUICK_CHECK_TAG_CACHE_BASE + size || address % 4 ||
 			!within(address - MAP_QUICK_CHECK_TAG_CACHE_BASE, length, MAP_QUICK_CHECK_TAG_CACHE_SIZE))
 			return 0;
@@ -165,15 +165,15 @@ static int check_tags(const unsigned char *tags, unsigned int size, unsigned int
 		else if (tag_offset(content_u32le(instance + INSTANCE_DATA), 4, size) < 0)
 			return refuse(error, error_size, "tag %u's data is not in its tag data", index);
 	}
-	scenario = read_32(tags + TAG_HEADER_SCENARIO);
+	scenario = content_u32le(tags + TAG_HEADER_SCENARIO);
 	index = scenario & 0xffff;
-	if (index >= count || read_32(tags + instances + index * INSTANCE_SIZE + INSTANCE_HANDLE) != scenario)
+	if (index >= count || content_u32le(tags + instances + index * INSTANCE_SIZE + INSTANCE_HANDLE) != scenario)
 		return refuse(error, error_size, "its scenario is not one of its tags");
-	if (read_32(tags + instances + index * INSTANCE_SIZE + INSTANCE_GROUP) != GROUP_SCENARIO &&
+	if (content_u32le(tags + instances + index * INSTANCE_SIZE + INSTANCE_GROUP) != GROUP_SCENARIO &&
 		!protected_scenario(tags, size, file_size, tags + instances, count, tags + instances + index * INSTANCE_SIZE))
 		return refuse(error, error_size, "its scenario tag is invalid");
-	if (read_32(tags + TAG_HEADER_VERTEX_DATA_SIZE) > read_32(tags + TAG_HEADER_MODEL_DATA_SIZE) ||
-		!within(read_32(tags + TAG_HEADER_MODEL_DATA_OFFSET), read_32(tags + TAG_HEADER_MODEL_DATA_SIZE), file_size))
+	if (content_u32le(tags + TAG_HEADER_VERTEX_DATA_SIZE) > content_u32le(tags + TAG_HEADER_MODEL_DATA_SIZE) ||
+		!within(content_u32le(tags + TAG_HEADER_MODEL_DATA_OFFSET), content_u32le(tags + TAG_HEADER_MODEL_DATA_SIZE), file_size))
 	{
 		return refuse(error, error_size, "its model data is not in the file");
 	}

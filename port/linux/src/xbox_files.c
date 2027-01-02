@@ -36,7 +36,11 @@ game's log, d:\debug.txt (and debug.old.txt), is in logs/.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef HALO_WINDOW_REBASE
+#include "../game/game_assets.h"
+#ifdef _WIN32
+#define strncasecmp _strnicmp
+#define strcasecmp _stricmp
+#else
 #include <strings.h>
 #endif
 #include <unistd.h>
@@ -53,13 +57,26 @@ static BOOL directory_exists(const char *path)
 	return posix_stat(path, &information) == 0;
 }
 
-/* whether directory has a maps folder, in any case */
+/* whether directory has a maps folder, in any case: assets_halo/maps, or
+maps itself as before 0.9.3 (game_assets.h) */
 static BOOL has_maps(const char *directory)
 {
 	char on_disk[256];
 
-	return directory_exists(directory) &&
-		posix_find_entry_case_insensitive(directory, "maps", on_disk, sizeof(on_disk));
+	if (!directory_exists(directory))
+		return FALSE;
+	if (posix_find_entry_case_insensitive(directory, "maps", on_disk, sizeof(on_disk)))
+		return TRUE;
+#ifndef HALO_CONSOLE_MAP_FOLDERS
+	if (posix_find_entry_case_insensitive(directory, GAME_ASSETS_HALO, on_disk, sizeof(on_disk)))
+	{
+		char game[1100];
+
+		snprintf(game, sizeof(game), "%s/%s", directory, on_disk);
+		return posix_find_entry_case_insensitive(game, "maps", on_disk, sizeof(on_disk)) != 0;
+	}
+#endif
+	return FALSE;
 }
 
 #ifdef HALO_64BIT
@@ -592,6 +609,12 @@ static int translate_workshop(const char *cursor, char *resolved, unsigned long 
 		if (posix_find_entry_case_insensitive(data_folder, id, local_name, sizeof(local_name)))
 			return 0;
 	}
+	/* (in maps_mcc's new place too: assets_halo/mcc, game_assets.h) */
+	if (platform_assets_folder(platform_data_root(), folder, data_folder, sizeof(data_folder)) &&
+		posix_find_entry_case_insensitive(data_folder, id, local_name, sizeof(local_name)))
+	{
+		return 0;
+	}
 	if (!steam_workshop_package_folder(id, package, sizeof(package)) ||
 		strlen(package) >= size)
 		return 0;
@@ -770,71 +793,11 @@ void platform_save_drive_folder(const char *folder)
 	snprintf(save_drive_folder, sizeof(save_drive_folder), "%s", folder ? folder : "");
 }
 
-void platform_translate_path(const char *xbox_path, char *host_path, unsigned long host_path_size)
+/* each part of an Xbox path after a folder (resolved, size bytes) added to
+it, in the case each part has on disk */
+static void append_components(char *resolved, unsigned long size, const char *cursor)
 {
-	char resolved[1024];
-#ifdef HALO_WINDOW_REBASE
-	char renamed[1024];
-	const char *cursor = window_save_path(xbox_path, renamed, sizeof(renamed));
-#else
-	const char *cursor = xbox_path;
-#endif
-	const char *log_name = log_file_name(xbox_path);
-	const char *save_name = save_root_file_name(xbox_path);
 	unsigned long length;
-
-	if (log_name)
-	{
-		snprintf(host_path, host_path_size, "%s/%s", platform_folder(_port_folder_logs), log_name);
-		return;
-	}
-	if (save_name)
-	{
-		snprintf(host_path, host_path_size, "%s/%s", platform_save_root(), save_name);
-		return;
-	}
-	snprintf(resolved, sizeof(resolved), "%s", platform_data_root());
-	if (((cursor[0] >= 'a' && cursor[0] <= 'z') || (cursor[0] >= 'A' && cursor[0] <= 'Z')) && cursor[1] == ':')
-	{
-		char drive = (char)(cursor[0] | 0x20);
-
-		/* h:\ is the folder of Custom Edition maps paths.custom_edition
-		names, when it names one (else a save root drive, as any other) */
-		if (drive == 'h' && platform_custom_edition_root()[0])
-		{
-			snprintf(resolved, sizeof(resolved), "%s", platform_custom_edition_root());
-		}
-		else if (drive == 'd' && translate_elsewhere(cursor + 2, resolved, sizeof(resolved), &cursor))
-		{
-			cursor -= 2;
-		}
-		else if (drive != 'd')
-		{
-			struct posix_file_information information;
-
-			if (save_drive_folder[0])
-			{
-				/* (a mode's own folder: platform_save_drive_folder) */
-				snprintf(resolved, sizeof(resolved), "%s/%s", platform_save_root(), save_drive_folder);
-				if (posix_stat(resolved, &information) != 0)
-					posix_make_directory(resolved);
-				snprintf(resolved, sizeof(resolved), "%s/%s/%c", platform_save_root(), save_drive_folder, drive);
-			}
-			else
-				snprintf(resolved, sizeof(resolved), "%s/%c", platform_save_root(), drive);
-			/* every Xbox drive always exists; create its directory on first use */
-			if (posix_stat(resolved, &information) != 0)
-				posix_make_directory(resolved);
-		}
-		/* (a d:\ path's MCC Workshop item, in place: translate_elsewhere's
-		translate_workshop, steam_workshop.c) */
-		cursor += 2;
-	}
-	else
-	{
-		/* (a path without a drive, as the package resources are named) */
-		translate_workshop(cursor, resolved, sizeof(resolved), &cursor);
-	}
 
 	while (*cursor)
 	{
@@ -868,8 +831,198 @@ void platform_translate_path(const char *xbox_path, char *host_path, unsigned lo
 			snprintf(on_disk, sizeof(on_disk), "%s", component);
 		}
 		length = strlen(resolved);
-		snprintf(resolved + length, sizeof(resolved) - length, "/%s", on_disk);
+		snprintf(resolved + length, size - length, "/%s", on_disk);
 	}
+}
+
+/* ---------- each game's folder (game_assets.h) */
+
+#ifndef HALO_CONSOLE_MAP_FOLDERS
+/* an entry of directory by its name, in the case it has on disk (or as
+named, when there is none), into path; whether it is there */
+static BOOL child_path(const char *directory, const char *name, char *path, unsigned long size)
+{
+	char on_disk[256];
+	BOOL found = posix_find_entry_case_insensitive(directory, name, on_disk, sizeof(on_disk)) != 0;
+
+	snprintf(path, size, "%s/%s", directory, found ? on_disk : name);
+	return found;
+}
+
+/* the two places of the root's folder of an old name (length characters of
+name: maps_ce): its new one (root/assets_halo/ce) into new_path, its old
+one (root/maps_ce) into old_path, each in the case it has on disk. FALSE for
+a name that is no one's */
+static BOOL assets_places(const char *root, const char *name, size_t length, char *new_path, char *old_path,
+	unsigned long size)
+{
+	char game[GAME_ASSETS_NAME_LENGTH + 1], folder[GAME_ASSETS_NAME_LENGTH + 1], old[GAME_ASSETS_NAME_LENGTH + 1];
+	char game_path[1024];
+
+	if (length > GAME_ASSETS_NAME_LENGTH || !game_assets_place(name, length, game, folder))
+		return FALSE;
+	memcpy(old, name, length);
+	old[length] = '\0';
+	child_path(root, game, game_path, sizeof(game_path));
+	child_path(game_path, folder, new_path, size);
+	child_path(root, old, old_path, size);
+	return TRUE;
+}
+
+/* an Xbox path under the data root (root, cursor just after d:) whose first
+part is a folder's old name: its host path, in the folder's new place when
+the file is there or the old place doesn't have it, else in the old place
+(a copy by hand, a move that was left: still read). FALSE for any other
+path */
+static BOOL assets_translate(const char *root, const char *cursor, char *host_path, unsigned long host_path_size)
+{
+	char new_path[1024], old_path[1024];
+	size_t length;
+	BOOL new_there, old_there;
+	struct posix_file_information information;
+
+	while (*cursor == '\\' || *cursor == '/')
+		cursor++;
+	length = strcspn(cursor, "\\/");
+	if (!length || !assets_places(root, cursor, length, new_path, old_path, sizeof(new_path)))
+		return FALSE;
+	/* (the folder's own: the new place unless only the old one is there) */
+	new_there = posix_stat(new_path, &information) == 0;
+	old_there = !new_there && posix_stat(old_path, &information) == 0;
+	append_components(new_path, sizeof(new_path), cursor + length);
+	append_components(old_path, sizeof(old_path), cursor + length);
+	if (posix_stat(new_path, &information) == 0)
+		old_there = FALSE;
+	else if (posix_stat(old_path, &information) == 0)
+		old_there = TRUE;
+	if (old_there)
+	{
+		snprintf(host_path, host_path_size, "%s", old_path);
+		return TRUE;
+	}
+	/* (where neither place is: the new one, but nothing made for it. A
+	lookup never makes a folder; CreateDirectoryA makes the game's folder
+	when it is asked for a folder in it) */
+	snprintf(host_path, host_path_size, "%s", new_path);
+	return TRUE;
+}
+
+#endif
+
+int platform_assets_folder(const char *root, const char *name, char *path, unsigned long size)
+{
+	struct posix_file_information information;
+#ifndef HALO_CONSOLE_MAP_FOLDERS
+	char old_path[1024];
+
+	if (assets_places(root, name, strlen(name), path, old_path, size))
+	{
+		if (posix_stat(path, &information) == 0)
+			return 1;
+		if (posix_stat(old_path, &information) == 0)
+		{
+			snprintf(path, size, "%s", old_path);
+			return 1;
+		}
+		return 0;
+	}
+#endif
+	{
+		char on_disk[256];
+
+		if (!posix_find_entry_case_insensitive(root, name, on_disk, sizeof(on_disk)))
+			snprintf(on_disk, sizeof(on_disk), "%s", name);
+		snprintf(path, size, "%s/%s", root, on_disk);
+	}
+	return posix_stat(path, &information) == 0;
+}
+
+int platform_assets_folder_make(const char *root, const char *name, char *path, unsigned long size)
+{
+	if (platform_assets_folder(root, name, path, size))
+		return 1;
+#ifndef HALO_CONSOLE_MAP_FOLDERS
+	{
+		char game[GAME_ASSETS_NAME_LENGTH + 1], folder[GAME_ASSETS_NAME_LENGTH + 1], game_path[1024];
+
+		if (game_assets_place(name, strlen(name), game, folder) && !child_path(root, game, game_path, sizeof(game_path)))
+			posix_make_directory(game_path);
+	}
+#endif
+	posix_make_directory(path);
+	return directory_exists(path);
+}
+
+void platform_translate_path(const char *xbox_path, char *host_path, unsigned long host_path_size)
+{
+	char resolved[1024];
+#ifdef HALO_WINDOW_REBASE
+	char renamed[1024];
+	const char *cursor = window_save_path(xbox_path, renamed, sizeof(renamed));
+#else
+	const char *cursor = xbox_path;
+#endif
+	const char *log_name = log_file_name(xbox_path);
+	const char *save_name = save_root_file_name(xbox_path);
+
+	if (log_name)
+	{
+		snprintf(host_path, host_path_size, "%s/%s", platform_folder(_port_folder_logs), log_name);
+		return;
+	}
+	if (save_name)
+	{
+		snprintf(host_path, host_path_size, "%s/%s", platform_save_root(), save_name);
+		return;
+	}
+	snprintf(resolved, sizeof(resolved), "%s", platform_data_root());
+	if (((cursor[0] >= 'a' && cursor[0] <= 'z') || (cursor[0] >= 'A' && cursor[0] <= 'Z')) && cursor[1] == ':')
+	{
+		char drive = (char)(cursor[0] | 0x20);
+
+		/* h:\ is the folder of Custom Edition maps paths.custom_edition
+		names, when it names one (else a save root drive, as any other) */
+		if (drive == 'h' && platform_custom_edition_root()[0])
+		{
+			snprintf(resolved, sizeof(resolved), "%s", platform_custom_edition_root());
+		}
+		else if (drive == 'd' && translate_elsewhere(cursor + 2, resolved, sizeof(resolved), &cursor))
+		{
+			cursor -= 2;
+		}
+#ifndef HALO_CONSOLE_MAP_FOLDERS
+		else if (drive == 'd' && assets_translate(resolved, cursor + 2, host_path, host_path_size))
+			return;
+#endif
+		else if (drive != 'd')
+		{
+			struct posix_file_information information;
+
+			if (save_drive_folder[0])
+			{
+				/* (a mode's own folder: platform_save_drive_folder) */
+				snprintf(resolved, sizeof(resolved), "%s/%s", platform_save_root(), save_drive_folder);
+				if (posix_stat(resolved, &information) != 0)
+					posix_make_directory(resolved);
+				snprintf(resolved, sizeof(resolved), "%s/%s/%c", platform_save_root(), save_drive_folder, drive);
+			}
+			else
+				snprintf(resolved, sizeof(resolved), "%s/%c", platform_save_root(), drive);
+			/* every Xbox drive always exists; create its directory on first use */
+			if (posix_stat(resolved, &information) != 0)
+				posix_make_directory(resolved);
+		}
+		/* (a d:\ path's MCC Workshop item, in place: translate_elsewhere's
+		translate_workshop, steam_workshop.c) */
+		cursor += 2;
+	}
+	else
+	{
+		/* (a path without a drive, as the package resources are named) */
+		translate_workshop(cursor, resolved, sizeof(resolved), &cursor);
+	}
+
+	append_components(resolved, sizeof(resolved), cursor);
 	snprintf(host_path, host_path_size, "%s", resolved);
 }
 

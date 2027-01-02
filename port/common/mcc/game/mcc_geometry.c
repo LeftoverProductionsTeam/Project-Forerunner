@@ -624,7 +624,7 @@ int mcc_geometry_bsp_load(struct mcc_runtime *r,uint32_t handle,uint32_t offset,
             return mg_error("BSP overlaps a resident region");
     }
     if (!mcc_runtime_read(r,offset,size,address)) return mg_error("BSP could not be read");
-    if (mg_u32(address)!=b->structure_address) return mg_error("BSP root changed after preflight");
+    if (content_u32le(address)!=b->structure_address) return mg_error("BSP root changed after preflight");
     structure=mg_bsp_pointer(b,address,b->structure_address,sizeof(*structure));
     if (!structure || structure->lightmaps.count<0 || (uint32_t)structure->lightmaps.count>size/0x20)
         return mg_error("invalid BSP lightmaps");

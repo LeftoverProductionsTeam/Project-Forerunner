@@ -125,6 +125,9 @@ long platform_run_apcs(void);
 /* Translate an Xbox path (d:\maps\a10.map, t:\..., u:\..., z:\...) into a
 host path below the data root. Components are matched case-insensitively
 against what exists on disk, as the Xbox file system is case-insensitive. */
+int platform_assets_folder(const char *root, const char *name, char *path, unsigned long size);
+/* ... made, with its game's folder, when it isn't there: 1 if it is now */
+int platform_assets_folder_make(const char *root, const char *name, char *path, unsigned long size);
 void platform_translate_path(const char *xbox_path, char *host_path, unsigned long host_path_size);
 const char *platform_data_root(void);
 /* the platform layer's files by Xbox path, for the port's own code (the

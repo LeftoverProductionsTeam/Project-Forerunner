@@ -22,6 +22,8 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "interface/unit_hud_interface_definition.h"
 #include "rasterizer/rasterizer_swizzle.h"
 #include "../../../linux/game/mcc_runtime.h"
+#include "../../../linux/game/content_bitmap_format.h"
+#include "../../third_party/zlib/zlib_prefixed.h"
 #include "../../../linux/game/mcc_loading.h"
 #include "../../../linux/game/mcc_resources.h"
 #include "../../../linux/game/mcc_texture_cache.h"
@@ -332,6 +334,42 @@ static uint32_t mcc_channels(uint32_t color,unsigned usage)
 }
 
 /* Decode one slice to BGRA. Compressed blocks remain 4x4 even for tiny mips. */
+/* A meter reads its fill order (blue) where its shape (alpha) is. Outside
+ * the shapes MCC's sheets have a fill order of 0, which a meter draws as
+ * always full: filtered at a shape's edge, those texels lit thin lines of
+ * the empty segments. Give each uncovered texel near a shape that shape's
+ * fill order, as the Xbox maps' high-res meters have (tools/hud_assets.py,
+ * bleed). Alpha, and a clone's coverage in green, stay as they are. */
+#define MCC_METER_BLEED_PASSES 2
+static void mcc_meter_bleed(uint32_t *texels,unsigned width,unsigned height,unsigned usage,unsigned char *state)
+{
+    static int const dx[4]={-1,1,0,0},dy[4]={0,0,-1,1};
+    uint32_t keep=usage==4 ? 0xFF00FF00u : 0xFF000000u;
+    unsigned x,y,pass,n;
+    if (!state) return;
+    for (y=0;y<height;y++) for (x=0;x<width;x++) state[y*width+x]=(texels[y*width+x]>>24)!=0;
+    for (pass=1;pass<=MCC_METER_BLEED_PASSES;pass++) {
+        for (y=0;y<height;y++) for (x=0;x<width;x++) {
+            uint32_t at=y*width+x,from=0;
+            unsigned best=0;
+            if (state[at]) continue;
+            for (n=0;n<4;n++) {
+                long nx=(long)x+dx[n],ny=(long)y+dy[n];
+                uint32_t other;
+                if (nx<0 || ny<0 || nx>=(long)width || ny>=(long)height) continue;
+                other=(uint32_t)ny*width+(uint32_t)nx;
+                /* (only texels covered before this pass: one texel a pass) */
+                if (!state[other] || state[other]>pass) continue;
+                if (!best || (texels[other]>>24)>(texels[from]>>24)) {from=other;best=1;}
+            }
+            if (best) {
+                texels[at]=(texels[at]&keep)|(texels[from]&~keep);
+                state[at]=(unsigned char)(pass+1);
+            }
+        }
+    }
+}
+
 static void mcc_bitmap_decode(unsigned char const *input,uint32_t *output,
     unsigned width,unsigned height,short format,unsigned usage)
 {

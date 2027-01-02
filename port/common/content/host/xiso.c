@@ -548,7 +548,7 @@ static void write_loading_picture(struct xiso_image *image, const struct xiso_en
 		goto done;
 	for (at = 0; at + 8 <= xbe->size && pixel != PIXELS; at++)
 	{
-		if (read_u32(data + at) != WIDTH || read_u32(data + at + 4) != HEIGHT)
+		if (content_u32le(data + at) != WIDTH || content_u32le(data + at + 4) != HEIGHT)
 			continue;
 		for (pixel = 0, next = at + 8; next < xbe->size && pixel < PIXELS; next++)
 		{
@@ -694,6 +694,69 @@ done:
 	return result;
 }
 
+/* removes path, and for a folder everything in it: a link (or on Windows a
+junction) is taken away, never followed, so what it reaches is left as it
+is. Folders deeper than a disc's are left, and their folder's rmdir fails */
+static void remove_tree(const char *path, int depth)
+{
+	struct posix_file_information information;
+	char name[256];
+	char child[MAXIMUM_PATH * 2];
+	void *folder;
+
+	if (posix_is_link(path))
+	{
+		posix_remove_link(path);
+		return;
+	}
+	if (posix_stat(path, &information) != 0)
+		return;
+	if (!(information.flags & _posix_file_is_directory))
+	{
+		unlink(path);
+		return;
+	}
+	if (depth <= MAXIMUM_FOLDER_DEPTH && (folder = posix_directory_open(path)) != NULL)
+	{
+		while (posix_directory_next(folder, name, sizeof(name)))
+		{
+			if (snprintf(child, sizeof(child), "%s/%s", path, name) < (int)sizeof(child))
+				remove_tree(child, depth + 1);
+		}
+		posix_directory_close(folder);
+	}
+	rmdir(path);
+}
+
+/* makes the copy's <folder>.partial new and empty. One left by an earlier
+copy that stopped is removed first, so its files never end up in the
+folder; one that is a link is taken away, not followed. 0, with the
+player's reason, if it cannot be made */
+static int partial_begin(struct xiso_image *image, const char *partial)
+{
+	struct posix_file_information information;
+
+	if (posix_is_link(partial) || posix_stat(partial, &information) == 0)
+	{
+		platform_log("the disc image: removing %s, left by an earlier copy", partial);
+		remove_tree(partial, 0);
+	}
+	if (posix_make_directory(partial) != 0)
+	{
+		platform_log("the disc image: could not make %s", partial);
+		return fail(image, "Could not make %s. Move it aside, then try again.", partial);
+	}
+	return 1;
+}
+
+/* a copy that failed after partial_begin: its files taken away, so they
+neither fill the disk nor count against the next try's free space */
+static void partial_abandon(const char *partial)
+{
+	platform_log("the disc image: the copy stopped; removing %s", partial);
+	remove_tree(partial, 0);
+}
+
 int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
 	char *error, int error_size)
 {
@@ -710,6 +773,7 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	unsigned long long total = 0, done = 0;
 	char partial[MAXIMUM_PATH], final[MAXIMUM_PATH], path[MAXIMUM_PATH * 2];
 	int has_ui = 0, has_loading = 0;
+	int made_partial = 0;
 	int result = 0;
 	int index;
 
