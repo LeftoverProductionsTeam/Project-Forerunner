@@ -69,6 +69,7 @@ middle would - the host's breaks, a client's is refused.
 #include "physics/collision_models.h"
 #include "physics/collisions.h"
 #include "scenario/scenario.h"
+#include "../network_coop.h"
 #include "structures/structure_bsp_definitions.h"
 #include "tag_files/tag_groups.h"
 
@@ -87,7 +88,6 @@ boolean tag_index_is_group(long tag_index, long group_tag);
 
 void platform_log(char const *format, ...);
 boolean h2_damage_rules(void);
-void network_coop_note_surface_broken(short breakable_surface_index, real_point3d const *epicenter);
 extern unsigned long halo_map_generation;
 
 enum
@@ -609,7 +609,7 @@ static void glass_break(short index, real_point3d const *hit, real_vector3d cons
 		platform_log("h2 glass: tick %ld pane %d broken (%s) at %.2f %.2f %.2f", (long)game_time_get(), (int)index, why,
 			hit->x, hit->y, hit->z);
 	glass_break_effects(index, hit, direction);
-	network_coop_note_surface_broken(index, hit);
+	network_coop_note_surface_broken(global_structure_bsp_index_get(), index, hit);
 	glass_log_state();
 }
 
