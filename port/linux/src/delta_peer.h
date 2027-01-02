@@ -139,6 +139,12 @@ enum
 	DELTA_PEER_TEAM_RATE = 1,
 	DELTA_PEER_TEAM_BURST = 3,
 
+	/* the lobby's READY: LOBBY_READY a host takes from one machine, and
+	how often the state goes to each client unchanged */
+	DELTA_PEER_LOBBY_RATE = 2,
+	DELTA_PEER_LOBBY_BURST = 8,
+	DELTA_PEER_LOBBY_STATE_INTERVAL = 3000,
+
 	/* server badges (docs/server-badges.md): the client asks its host this
 	often, at most this many times a session; the host answers one machine
 	at most this often (and at once) */
@@ -371,6 +377,16 @@ struct delta_peer_chat_host
 	relayed (the host sends it on with delta_peer_chat_line), else why not
 	(enum delta_chat_refusal) */
 	int (*say)(void *context, int machine_index, int scope, const char *text, int length);
+};
+
+/* a host's lobby (the game's: port/common/ui/game/lobby_screen.c); a host with
+none (a dedicated server, the Xbox menus) does not offer lobby_ready */
+struct delta_peer_lobby_host
+{
+	void *context;
+	/* a machine says one of its players (the game's player list index) is
+	ready, or not any more: 1 taken, 0 not (no such player of the machine) */
+	int (*ready)(void *context, int machine_index, int player, int ready);
 };
 
 /* a host's team changes (the game's: port/linux/game/team_change.c); a
@@ -705,6 +721,12 @@ struct delta_peer_host_peer
 	/* team changes: the last TEAM_REQUEST's sequence, and their rate */
 	delta_u32 team_sequence;
 	struct delta_rate team_rate;
+	/* the lobby's READY: the last LOBBY_READY's sequence and their rate,
+	and the lobby's state as last sent to it (lobby_generation), and when */
+	delta_u32 lobby_sequence;
+	struct delta_rate lobby_rate;
+	delta_u32 lobby_sent_generation;
+	delta_u32 lobby_time;
 	/* reports: the last REPORT's sequence, and their rate */
 	delta_u32 report_sequence;
 	struct delta_rate report_rate;
@@ -798,6 +820,12 @@ struct delta_peer
 	datagram would leave a client on the number before */
 	delta_u32 number_burst_generation;
 	delta_u32 number_burst_time;
+	/* the lobby's state (delta_peer_set_lobby_state): its generation is
+	the state's own (0: none set) */
+	struct delta_wire_lobby_state lobby_state;
+	/* whether it is sent (the lobby up): off between lobbies, its generation
+	kept, so that the next lobby's state is newer than any a client holds */
+	int lobby_state_active;
 	/* each game machine's address and when the host first saw it in the
 	game with it (0 address: not in the game): its handshake's window starts
 	there (delta_peer_machine_lacks) */
@@ -834,6 +862,10 @@ struct delta_peer
 	change (0: none heard) */
 	struct delta_wire_host_rules host_rules;
 	delta_u32 host_rules_generation;
+	/* the lobby's state (LOBBY_STATE) as last heard (its generation 0:
+	none heard), and the client's last LOBBY_READY's sequence */
+	struct delta_wire_lobby_state host_lobby_state;
+	delta_u32 lobby_sequence;
 	/* the host's number (HOST_NUMBER), and a number raised each time it
 	changes (0: none heard) */
 	unsigned host_number;
@@ -881,6 +913,8 @@ struct delta_peer
 	/* team changes: the host's (NULL: none, not offered); the client's last
 	TEAM_REQUEST's sequence, and the results heard (how many, the last) */
 	const struct delta_peer_team_host *team_host;
+	/* the lobby's READY: the host's (NULL: none, not offered) */
+	const struct delta_peer_lobby_host *lobby_host;
 	delta_u32 team_sequence;
 	delta_u32 team_results;
 	struct delta_wire_team_result team_result;
@@ -1140,6 +1174,30 @@ delta_u32 delta_peer_client_chat_say(struct delta_peer *peer, int scope, const c
 number index of them: 1 if it is still kept */
 delta_u32 delta_peer_client_chat_received(const struct delta_peer *peer);
 int delta_peer_client_chat_get(const struct delta_peer *peer, delta_u32 index, struct delta_wire_chat_line *line);
+
+/* ---------- the lobby's READY (docs/delta/peer.md, Lobby ready)
+
+A client says one of its players is ready, or not any more (LOBBY_READY,
+both agreed to lobby_ready); the host keeps who is ready and tells every
+client that agreed (LOBBY_STATE) at once when it changes and every few
+seconds. A machine without lobby_ready counts as ready: the host decides
+that, not the wire. */
+
+/* (host) its lobby (NULL: none; lobby_ready is then not offered to clients
+that say HELLO from now) */
+void delta_peer_set_lobby_host(struct delta_peer *peer, const struct delta_peer_lobby_host *host);
+/* (host) the lobby's state, sent to each client that agreed to lobby_ready
+(NULL: none, nothing sent). Called each frame; the state's generation is
+raised here each time it differs from the last */
+void delta_peer_set_lobby_state(struct delta_peer *peer, const struct delta_wire_lobby_state *state);
+/* (client) whether the host agreed to lobby_ready */
+int delta_peer_client_lobby_ready(const struct delta_peer *peer);
+/* (client) its player (the game's player list index) is ready, or not any
+more: the message's sequence, 0 if not sent */
+delta_u32 delta_peer_client_lobby_say(struct delta_peer *peer, int player, int ready);
+/* (client) the lobby's state as last heard, in state, and its generation
+(0: none heard) */
+delta_u32 delta_peer_client_lobby_state(const struct delta_peer *peer, struct delta_wire_lobby_state *state);
 
 /* ---------- team changes (docs/delta.md, Team changes)
 
@@ -1453,6 +1511,15 @@ int delta_peer_game_room_limit(int limit);
 /* the client's handshake (enum delta_peer_client_state) */
 int delta_peer_game_client_state(void);
 
+/* the lobby's READY (port/common/ui/game/lobby_screen.c): the host's lobby
+(NULL: none, lobby_ready not offered) and its state for the clients; the
+client's word for its player, and the host's state as last heard (its
+generation, 0 for none) */
+void delta_peer_game_set_lobby_host(const struct delta_peer_lobby_host *host);
+void delta_peer_game_set_lobby_state(const struct delta_wire_lobby_state *state);
+int delta_peer_game_lobby_ready(void);
+unsigned int delta_peer_game_lobby_say(int player, int ready);
+unsigned int delta_peer_game_lobby_state(struct delta_wire_lobby_state *state);
 /* team changes (port/linux/game/team_change.c): the host's team host (NULL:
 none); the client's request for its player (the game's player list index)
 and the results heard (a count that grows, and the last) */

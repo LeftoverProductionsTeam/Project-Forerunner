@@ -700,6 +700,9 @@ int delta_peer_protocol(void)
 		/* (changing teams during a game: a host offers it once its team
 		host is set, team_change.c) */
 		local.capabilities |= (delta_u32)1 << _delta_capability_team_change;
+		/* (the lobby's READY: a player host offers it while its lobby is up
+		(lobby_screen.c sets its lobby host); a client says it) */
+		local.capabilities |= (delta_u32)1 << _delta_capability_lobby_ready;
 #if defined(HALO_MCC) && HALO_MCC
 		/* (MCC maps and their messages: mcc_network_messages.h; a build
 		without MCC maps, as a Windows app package's, says it has none) */
@@ -2190,6 +2193,38 @@ int delta_peer_game_server_badge(struct server_badge *badge)
 	if (badge)
 		*badge = delta_game.client_badge;
 	return 1;
+}
+
+void delta_peer_game_set_lobby_host(const struct delta_peer_lobby_host *host)
+{
+	delta_peer_protocol();
+	delta_peer_set_lobby_host(&delta_game.peer, host);
+}
+
+void delta_peer_game_set_lobby_state(const struct delta_wire_lobby_state *state)
+{
+	if (!delta_game.ready || delta_game.role != _role_host)
+		return;
+	delta_peer_set_lobby_state(&delta_game.peer, state);
+}
+
+int delta_peer_game_lobby_ready(void)
+{
+	return delta_game.ready && delta_game.role == _role_client && delta_peer_client_lobby_ready(&delta_game.peer);
+}
+
+unsigned int delta_peer_game_lobby_say(int player, int ready)
+{
+	if (!delta_game.ready || delta_game.role != _role_client)
+		return 0;
+	return delta_peer_client_lobby_say(&delta_game.peer, player, ready);
+}
+
+unsigned int delta_peer_game_lobby_state(struct delta_wire_lobby_state *state)
+{
+	if (!delta_game.ready || delta_game.role != _role_client)
+		return 0;
+	return delta_peer_client_lobby_state(&delta_game.peer, state);
 }
 
 /* ---------- reports (port/linux/game/report_player.c, server/src/server_reports.c) */

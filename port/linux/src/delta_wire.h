@@ -153,6 +153,21 @@ enum
 	/* REPORT_RESULT's flags: send the clip (the host is linked to the site) */
 	DELTA_WIRE_REPORT_SEND_CLIP = 0x01,
 
+	/* the lobby's READY (docs/delta/peer.md, Lobby ready): LOBBY_READY is a
+	sequence, the player (the game's player list index), ready (0 or 1),
+	reserved; LOBBY_STATE is a version, flags, reserved, the host's
+	generation, then a bit for each of the game's players, in player list
+	order (128: the native builds' sessions), set while ready */
+	DELTA_WIRE_LOBBY_READY_SIZE = 8,
+	DELTA_WIRE_LOBBY_STATE_SIZE = 24,
+	DELTA_WIRE_LOBBY_STATE_VERSION = 1,
+	DELTA_WIRE_LOBBY_PLAYERS = 128,
+	DELTA_WIRE_LOBBY_READY_BYTES = DELTA_WIRE_LOBBY_PLAYERS / 8,
+	/* LOBBY_STATE's flags: the host started the countdown (START GAME), and
+	the host waits for READY (its START GAME says who isn't) */
+	DELTA_WIRE_LOBBY_STARTED = 0x01,
+	DELTA_WIRE_LOBBY_WAITS = 0x02,
+	DELTA_WIRE_LOBBY_KNOWN_FLAGS = 0x03,
 	/* team changes (docs/delta.md, Team changes) */
 	DELTA_WIRE_TEAM_REQUEST_SIZE = 8,
 	DELTA_WIRE_TEAM_RESULT_SIZE = 8,
@@ -529,6 +544,12 @@ enum delta_message_type
 	game at 43, another's at the usual number) and every few seconds; the
 	client plays the host's next record and messages at it, without leaving */
 	_delta_message_host_number = 39,
+	/* the lobby's READY (both agreed to lobby_ready): client to host, one
+	of its players is ready, or not any more */
+	_delta_message_lobby_ready = 40,
+	/* host to client: who is ready, and whether the host started the
+	countdown, whenever it changes and every few seconds */
+	_delta_message_lobby_state = 41,
 	_delta_message_match_ticket = 43
 };
 
@@ -997,6 +1018,25 @@ struct delta_wire_chat_refused
 	unsigned short paused_seconds;
 };
 
+/* the lobby's READY (LOBBY_READY, LOBBY_STATE) */
+struct delta_wire_lobby_ready
+{
+	delta_u32 sequence;
+	/* the game's player list index */
+	unsigned char player;
+	unsigned char ready;
+};
+
+struct delta_wire_lobby_state
+{
+	/* DELTA_WIRE_LOBBY_* flags (those this build knows) */
+	unsigned char flags;
+	/* the host's count, raised each time the state changes (never 0) */
+	delta_u32 generation;
+	/* bit n: the player at player list index n is ready */
+	unsigned char ready[DELTA_WIRE_LOBBY_READY_BYTES];
+};
+
 struct delta_wire_team_request
 {
 	/* strictly more than the session's last */
@@ -1280,6 +1320,16 @@ int delta_wire_write_chat_say(unsigned char *data, delta_u32 session, const stru
 int delta_wire_write_chat_line(unsigned char *data, delta_u32 session, const struct delta_wire_chat_line *line);
 int delta_wire_write_chat_refused(unsigned char *data, delta_u32 session,
 	const struct delta_wire_chat_refused *refused);
+/* the lobby's READY: a ready other than 0 or 1 is refused; a state of a
+later version is read as far as this build knows, unknown flags ignored,
+version 0 or generation 0 refused */
+int delta_wire_read_lobby_ready(const unsigned char *payload, int size, struct delta_wire_lobby_ready *ready);
+int delta_wire_write_lobby_ready(unsigned char *data, delta_u32 session, const struct delta_wire_lobby_ready *ready);
+int delta_wire_read_lobby_state(const unsigned char *payload, int size, struct delta_wire_lobby_state *state);
+int delta_wire_write_lobby_state(unsigned char *data, delta_u32 session, const struct delta_wire_lobby_state *state);
+/* a player's bit of a LOBBY_STATE (0 past its players) */
+int delta_wire_lobby_state_ready(const struct delta_wire_lobby_state *state, int player);
+void delta_wire_lobby_state_set(struct delta_wire_lobby_state *state, int player, int ready);
 /* team changes' messages. A team other than 0, 1 and DELTA_WIRE_TEAM_OTHER,
 or a result this build does not know, is refused */
 int delta_wire_read_team_request(const unsigned char *payload, int size, struct delta_wire_team_request *request);
