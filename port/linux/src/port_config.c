@@ -632,6 +632,36 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.high_res_text", _config_boolean, "true", "HALO_HIGH_RES_TEXT", _environment_value, _platform_all,
 		"Draw the text and titles of the menus and the HUD with sharp,\n"
 		"high-res fonts." },
+#ifdef HALO_GUIDE
+#define DEFAULT_MENUS_ENGINE "\"overlay\""
+#else
+#define DEFAULT_MENUS_ENGINE "\"widgets\""
+#endif
+	{ "display.menus_engine", _config_string, DEFAULT_MENUS_ENGINE, "HALO_MENUS_ENGINE", _environment_value, _platform_all,
+		"What draws the Chupathingy menus' Video, Audio and Network Setup and\n"
+		"Delta Privacy: \"overlay\" (the Delta Guide's, drawn at the window's\n"
+		"resolution) or \"widgets\" (Halo's menu engine, the older pages). A\n"
+		"change shows the next time one of them opens." },
+	{ "display.lobby", _config_boolean, "true", "HALO_LOBBY", _environment_value, _platform_all,
+		"The game lobby of the Chupathingy menus: the players with their\n"
+		"teams and READY, the map and the host's menu, for a game you host\n"
+		"or joined, for dedicated servers and for split screen. false: the\n"
+		"Xbox's System Link and split screen screens, as the Xbox menus have\n"
+		"them." },
+	{ "display.console_style", _config_string, "\"dropdown\"", "HALO_CONSOLE_STYLE", _environment_value, _platform_all,
+		"How the console (the ~ key) looks: \"dropdown\", a panel that slides\n"
+		"down from the top with its scrollback (PgUp, PgDn, the wheel), or\n"
+		"\"classic\", the Xbox's lines at the bottom of the screen." },
+	{ "display.console_height", _config_real, "0.45", "HALO_CONSOLE_HEIGHT", _environment_value, _platform_all,
+		"How much of the screen the drop-down console covers, 0.2 to 0.9." },
+	{ "display.developer_flames", _config_boolean, "true", "HALO_DEVELOPER_FLAMES", _environment_value, _platform_all,
+		"In Delta games, a flame on the helmets of verified Chupathingy testers\n"
+		"(blue), developers (red) and the project lead (white). Looks only." },
+	{ "display.camo_weapon_fix", _config_boolean, "false", "HALO_CAMO_WEAPON_FIX", _environment_value,
+		_platform_all,
+		"true: your camouflaged first-person weapon is drawn in front of walls.\n"
+		"false (the default): walls close by cut it away, as on the Xbox.\n"
+		"Drawing only. Based on work by goatbutt and the OpenH1 team." },
 	{ "display.title_font", _config_string, "\"classic\"", "HALO_TITLE_FONT", _environment_value, _platform_all,
 		"The font of the menus' titles. \"classic\" looks like Halo's own titles.\n"
 		"\"cyborg\" uses the same font as the menu text. \"halo\" draws the\n"
@@ -2208,6 +2238,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "game.console_log", _config_string, "\"none\"", "HALO_CONSOLE_LOG", _environment_value, _platform_all | _platform_xbox,
 		"What the console shows on screen: \"important\", \"all\" or \"none\".\n"
 		"debug.txt always has every line." },
+	{ "game.mods", _config_boolean, "true", "HALO_MODS", _environment_value, _platform_all,
+		"Play the mods in the mods folder beside maps: Halo Editing Kit tag files\n"
+		"(sounds for now) over a map's own, as a resource pack. Nothing happens\n"
+		"while the folder is empty. Local games only: a network game plays the\n"
+		"map's own tags. See docs/mods.md." },
 	{ "game.pack_menus", _config_string, "\"\"", "HALO_PACK_MENUS", _environment_value, _platform_all | _platform_xbox,
 		"Play with a map pack's own menus, named by the pack's folder. \"cex\"\n"
 		"uses maps_cex/ui.map, the menus of Halo CE+. Leave it empty for the\n"
@@ -3115,6 +3150,23 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Delta Stats: a folder to keep a copy of each batch sent. Leave it\n"
 		"empty for none." },
 #endif
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+	{ "films.record", _config_boolean, "false", "HALO_FILMS_RECORD", _environment_value, _platform_all,
+		"Record films of your last games in the films folder, beside your\n"
+		"saves: split screen and games with bots for now. false records\n"
+		"nothing. Read when Chupathingy starts." },
+	{ "films.keep", _config_integer, "25", "HALO_FILMS_KEEP", _environment_value, _platform_all,
+		"How many recorded films are kept. The oldest go first." },
+#endif
+	{ "network.opence_welcome", _config_boolean, "false", "HALO_NET_OPENCE_WELCOME", _environment_value,
+		_platform_all,
+		"In games you host, tell each OpenCE player once, in their chat, that\n"
+		"this is a Chupathingy game. Chupathingy players never see it." },
+	{ "network.service", _config_string, "\"delta\"", "HALO_NET_SERVICE", _environment_value, _platform_all,
+		"Where the online services come from: sign-in, friends, the game list,\n"
+		"matchmaking, stats and game files. \"delta\" is ours. \"ogh_live\" is\n"
+		"OGH.Live, for the games it covers (Halo 2 and later); it isn't\n"
+		"available yet. Halo always uses Delta." },
 	{ "network.protocol", _config_string, "\"auto\"", "HALO_NET_PROTOCOL", _environment_value,
 		_platform_all | _platform_server,
 		"How to talk to other Chupathingy machines. \"auto\" uses Delta where it\n"
@@ -3748,6 +3800,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		_environment_value, _platform_desktop | _platform_server,
 		"Test independent MegaWorld regions. Enable on each peer in a private lobby.\n"
 		"Regional matches started with this option close to mid-match joins." },
+	{ "debug.lobby_preview", _config_string, "\"\"", "HALO_LOBBY_PREVIEW", _environment_value, _platform_desktop,
+		"The game lobby over the main menu once, with sample players, for\n"
+		"tests and screenshots: \"hosted\", \"joined\", \"server\",\n"
+		"\"preview\" or \"local\" (split screen), then \":<players>\" (8), and\n"
+		"\"long\" for long names,\n"
+		"\"ffa\" for no teams, \"countdown\" for the countdown. Leave it\n"
+		"empty for none." },
 	{ "debug.network_test", _config_string, "\"\"", "HALO_NETWORK_TEST", _environment_value, _platform_all,
 		"Automated system link tests: \"host:<map>\", \"local:<map>\" (split\n"
 		"screen), \"join\", \"direct:127.x.x.x:port\" (PC loopback only),\n"
@@ -4554,6 +4613,10 @@ static const struct
 	{ "mpbots", 0,
 		"Computer players (bots) in split screen games and the system link\n"
 		"games you host. Off by default." },
+#endif
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+	{ "films", 0,
+		"Films of your last games, beside your saves." },
 #endif
 	{ "network", 0,
 #ifdef HALO_SERVER
@@ -7039,6 +7102,8 @@ static const struct
 	{ "display.vrr", { "off", "on", "auto", NULL }, "\"off\"" },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
 	{ "display.menus", { "xbox", "gearbox", "pc", "chupathingy", NULL }, NULL },
+	{ "display.menus_engine", { "widgets", "overlay", NULL }, DEFAULT_MENUS_ENGINE },
+	{ "display.console_style", { "dropdown", "classic", NULL }, "\"dropdown\"" },
 	{ "display.title_font", { "classic", "cyborg", "halo", NULL }, "\"classic\"" },
 	{ "display.player_names", { "all", "allies", "allys", "enemies", "none", NULL }, "\"none\"" },
 	{ "display.death_camera", { "xbox", "body", "coop_eyes", NULL }, "\"xbox\"" },
@@ -7058,6 +7123,7 @@ static const struct
 	{ "input.touch_controls", { "on", "auto", "off", NULL }, "\"on\"" },
 	{ "game.console_log", { "important", "all", "none", NULL }, "\"important\"" },
 	{ "game.move_old_map_folders", { "ask", "yes", "no", NULL }, "\"ask\"" },
+	{ "network.service", { "delta", "ogh_live", NULL }, "\"delta\"" },
 	{ "network.protocol", { "auto", "opence", "delta", NULL }, NULL },
 	{ "network.map_downloads", { "ask", "always", "never", NULL }, "\"ask\"" },
 	{ "network.fair_play", { "refuse", "log", "off", NULL }, "\"refuse\"" },

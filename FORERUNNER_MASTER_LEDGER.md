@@ -6736,3 +6736,5 @@ checkpoint restoration and installed acceptance remain separate.
 - Unified private Win64 d99a3c42, D3D11 960x540 loopback Slayer. Restored upstream host and peer setup for menus without CE pregame widgets. Lockout previously exited 2 before lobby creation. Lockout and Guardian host and guest now show movement through tick 270 and exit 0 at 300. No public join, combat, prolonged sync or installed acceptance inferred. Guardian rejected Elite zbump format 0x16.
 
 - Private Win64 0338dcdcf2 Guardian local Slayer D3D11 requested 1920x1080, 300 ticks, exit 0. Tex4 decoded previously refused signed V8U8 Elite 1024, techsuit 2048 and golf divot 128 normal maps. All channel byte values and truncated input checked. Visual comparison with MCC pending.
+
+- Private unified Win64 2c37046998: native setup Play on Lockout then a second invocation on Blood Gulch with the same generated profile. Both moved through tick 150, exited 0 at 180 without missing-setting diagnostics. Explicit widgets, mods off and Delta values survived. Sparse hand-written profile timed out before setup on first candidate. No CE film observed in scripted test. In-session switching remains open.
