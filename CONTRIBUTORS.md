@@ -638,3 +638,11 @@ by BirchWoodGod (f66586ce95eb, 27ff27810f3d, 637138ac0304 PR #3542,
 ade8721423e9) and Milenko (43d77c2e0bb2, c63494b9e400, faf3d6ccba15).
 Halo 2 spectator fall behavior draws on Kirk's camera research as credited
 in dead_camera.c. GPL-3.0-or-later.
+
+Ark first-person weapons and Theater views adapted from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/blob/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/interface/first_person_weapons.c)
+under GPL-3.0-or-later. BirchWoodGod contributed Theater poses, dual rendering,
+Elite graphs and shield lighting (0c057038bfd3, 324fe4882359, 913d329d2465
+PR #3256, 901798671f0a PR #3497). Milenko contributed weapon animation sets,
+sounds and sway (d6ffe546c7e5, 3f7493ea3680, 9653efa9ec1f PR #3568).
+Jonas Volman reconstructed first-person weapons (6d351b357823, 6ddd4c8a9863).
+Forerunner retains its own tracked-hand, inspection and spectator adapters.
