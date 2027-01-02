@@ -107,6 +107,7 @@ the right button is B.
 #include "../src/social.h"
 #endif
 #include "../src/browser.h"
+#include "loading_screen.h"
 #include "delta.h"
 #include "halo_port_limits.h"
 #include "halo_join_reasons.h"
@@ -339,6 +340,13 @@ static struct
 #endif
 	char connecting_invite[BROWSER_INVITE_LENGTH + 1];
 	char connecting_name[64];
+	/* the join screen (display.join_screen: draw_join_screen): up last
+frame (a new one starts its loop from black), and debug.join_screen's
+preview (_join_screen_connecting or _join_screen_downloading, its start) */
+	boolean join_screen_up;
+	short join_preview;
+	unsigned long join_preview_time;
+
 	unsigned long connecting_time;
 	/* when the screen opened (the menu's A that opened it picks nothing) */
 	unsigned long opened_time;
@@ -2901,13 +2909,6 @@ static void link_profile_button(
 
 /* ---------- public code */
 
-#ifdef HALO_HALO2
-boolean browser_screen_join_screen_shown(void)
-{
-	return browser_screen.active && (browser_screen.connecting || browser_screen.connect_open ||
-		browser_screen.offer != _offer_none);
-}
-#endif
 
 boolean browser_screen_active(
 	void)
@@ -3409,6 +3410,13 @@ static void press(
 {
 	if (system_milliseconds() - browser_screen.connect_changed_time < CONNECT_SETTLE)
 		return;
+	/* (debug.join_screen's preview: B closes it, back to the list) */
+	if (browser_screen.join_preview)
+	{
+		if (button == _gamepad_analog_button_b)
+			browser_screen.join_preview = 0;
+		return;
+	}
 	/* (Link Profile's panel takes the buttons while it is up, and the map
 offer's while it is) */
 	if (browser_screen.connect_open)
@@ -5787,6 +5795,198 @@ static void draw_bar_prompts(
 		PROMPT_BUTTON, PROMPT_TEXT, BAR_Y, 480);
 }
 
+static void download_words(
+	char *title,
+	size_t title_size,
+	char *detail,
+	size_t detail_size,
+	float *done)
+{
+	struct map_download_progress const *progress = &browser_screen.offer_progress;
+	char text[192];
+
+	*done = 0.0f;
+	if (browser_screen.offer_workshop)
+		snprintf(text, sizeof(text), "Getting %s", browser_screen.offer_display);
+	else if (progress->source == MAP_DOWNLOAD_SOURCE_CHUPATHINGY)
+		snprintf(text, sizeof(text), "Downloading %s.map from " MAP_REPO_TITLE, browser_screen.offer_display);
+	else if (progress->source == MAP_DOWNLOAD_SOURCE_HOST)
+		snprintf(text, sizeof(text), "Downloading %s.map from the host", browser_screen.offer_display);
+	else
+		snprintf(text, sizeof(text), "Downloading %s.map", browser_screen.offer_display);
+	snprintf(title, title_size, "%s", text);
+	switch (progress->phase)
+	{
+	case MAP_DOWNLOAD_RECEIVING:
+		if (progress->total)
+		{
+			snprintf(text, sizeof(text), "%.1f of %.1f MB", progress->received / 1048576.0,
+				progress->total / 1048576.0);
+			*done = (float)progress->received / (float)progress->total;
+		}
+		else
+			snprintf(text, sizeof(text), "%.1f MB", progress->received / 1048576.0);
+		break;
+	case MAP_DOWNLOAD_UNPACKING:
+		snprintf(text, sizeof(text), "Unpacking\xE2\x80\xA6 %.1f MB", progress->received / 1048576.0);
+		*done = 1.0f;
+		break;
+	case MAP_DOWNLOAD_CHECKING:
+		snprintf(text, sizeof(text), "Checking\xE2\x80\xA6");
+		*done = 1.0f;
+		break;
+	default:
+		if (browser_screen.offer_workshop)
+		{
+			snprintf(text, sizeof(text), "Asking Steam\xE2\x80\xA6");
+			break;
+		}
+		snprintf(text, sizeof(text), progress->source == MAP_DOWNLOAD_SOURCE_CHUPATHINGY ?
+			"Connecting to " MAP_REPO_TITLE "\xE2\x80\xA6" : progress->source == MAP_DOWNLOAD_SOURCE_HOST ?
+			"Joining the host's game\xE2\x80\xA6" : "Connecting to the map repository\xE2\x80\xA6");
+		break;
+	}
+	snprintf(detail, detail_size, "%s", text);
+}
+
+
+/* ---------- the join screen: the Xbox's loading screen while a game is
+joined or its map downloads (display.join_screen), with what is going on
+and B to cancel, in place of the list (OpenRift's idea, #992) */
+
+enum
+{
+	_join_screen_none,
+	_join_screen_connecting,
+	_join_screen_downloading,
+};
+
+/* debug.join_screen "connecting" or "downloading" (":<name>" the game's):
+the join screen over the main menu once, with nothing joined, for tests and
+screenshots; B closes it */
+void browser_screen_debug_join_screen(
+	void)
+{
+	static boolean debug_join_done;
+	char const *preview = config_string("debug.join_screen");
+	boolean main_menu_is_active(void);
+	char const *colon;
+
+	if (debug_join_done || !preview || !preview[0] || !main_menu_is_active() || browser_screen.active)
+		return;
+	debug_join_done = TRUE;
+#if defined(HALO_CONSOLE_NO_LOADING_PICTURE)
+	if (strncmp(preview, "password", 8))
+		return;
+#else
+	if (!config_boolean("display.join_screen") && strncmp(preview, "password", 8))
+		return;
+#endif
+	browser_screen_open();
+	colon = strchr(preview, ':');
+	/* ("password": the password's panel for a game that is not listed) */
+	if (!strncmp(preview, "password", 8))
+	{
+		struct browser_game game;
+
+		csmemset(&game, 0, sizeof(game));
+		password_open(&game);
+		snprintf(browser_screen.password_name, sizeof(browser_screen.password_name), "%s",
+			colon ? colon + 1 : "Blood Gulch Bash");
+		return;
+	}
+	browser_screen.join_preview = !strncmp(preview, "downloading", 11) ? _join_screen_downloading :
+		_join_screen_connecting;
+	browser_screen.join_preview_time = system_milliseconds();
+	snprintf(browser_screen.connecting_name, sizeof(browser_screen.connecting_name), "%s",
+		colon ? colon + 1 : "Blood Gulch Bash");
+	snprintf(browser_screen.offer_display, sizeof(browser_screen.offer_display), "%s", "bloodgorge3");
+}
+
+/* what the join screen shows now, or _join_screen_none for the screen as
+it was (the setting off, a question asked, nothing joined) */
+static short join_screen_mode(
+	void)
+{
+#if defined(HALO_CONSOLE_NO_LOADING_PICTURE)
+	return _join_screen_none;
+#else
+	if (!config_boolean("display.join_screen"))
+		return _join_screen_none;
+	if (browser_screen.join_preview)
+		return browser_screen.join_preview;
+	if (browser_screen.offer == _offer_downloading)
+		return _join_screen_downloading;
+	if (browser_screen.connecting && browser_screen.offer == _offer_none && !browser_screen.connect_open &&
+		browser_screen.playlist_offer == _playlist_none && !browser_screen.password_open)
+	{
+		return _join_screen_connecting;
+	}
+	return _join_screen_none;
+#endif
+}
+
+/* whether the join screen covers the menus now (guide.c holds its toasts
+until it closes, so a hint never sits on its prompts) */
+boolean browser_screen_join_screen_shown(
+	void)
+{
+	return browser_screen.active && join_screen_mode() != _join_screen_none;
+}
+
+#if !defined(HALO_CONSOLE_NO_LOADING_PICTURE)
+static void draw_join_screen(
+	short mode,
+	float margin)
+{
+	static int serial;
+	unsigned char const *picture = loading_screen_join_frame(!browser_screen.join_screen_up);
+	char title[192];
+	char detail[192];
+	float done = 0.0f;
+	float width;
+
+	browser_screen.join_screen_up = TRUE;
+	ui_overlay_layer(0);
+	/* the loading screen, 4:3 in the middle and black beside it, as the
+	game's own is drawn */
+	ui_overlay_rect(-margin, 0, 640 + 2 * margin, 480, 0, 0x000000FF);
+	serial = serial == 0x7FFFFFFF ? 2 : serial + 1;
+	ui_overlay_picture(serial, picture, 640, 480, 0, 0, 640, 480, 0xFFFFFFFF);
+
+	/* what is going on, low on it, and B to cancel under that */
+	if (mode == _join_screen_downloading && browser_screen.join_preview)
+	{
+		/* (debug.join_screen's: a download of 29 MB that loops) */
+		done = (float)((system_milliseconds() - browser_screen.join_preview_time) % 12000) / 12000.0f;
+		snprintf(title, sizeof(title), "Downloading %s.map", browser_screen.offer_display);
+		snprintf(detail, sizeof(detail), "%.1f of %.1f MB", done * 29.0f, 29.0f);
+	}
+	else if (mode == _join_screen_downloading)
+		download_words(title, sizeof(title), detail, sizeof(detail), &done);
+	else
+	{
+		snprintf(title, sizeof(title), "Connecting to %s", browser_screen.connecting_name);
+		detail[0] = 0;
+	}
+	ui_overlay_text_glow(UI_FONT_MENU, 15.0f, 320, 384, UI_ALIGN_CENTER, 0xFFFFFFFF, 0x3D8BFF90, title);
+	if (mode == _join_screen_downloading)
+	{
+		float bar_x = 190, bar_width = 260;
+		char percent[16];
+
+		ui_overlay_rect(bar_x, 408, bar_width, 6, 3, 0x0A1E44C0);
+		if (done > 0.0f)
+			ui_overlay_gradient(bar_x, 408, bar_width * (done < 1.0f ? done : 1.0f), 6, 3, 0x8FC4FFFF, 0x2A62C8FF);
+		ui_overlay_outline(bar_x, 408, bar_width, 6, 3, 1.0f, 0x4F9DFFC0);
+		snprintf(percent, sizeof(percent), "%d%%", (int)(done * 100.0f + 0.5f));
+		ui_overlay_text(UI_FONT_MENU, 10.0f, bar_x - 8, 405, UI_ALIGN_RIGHT, COLOR_TEXT, percent);
+		ui_overlay_text(UI_FONT_MENU, 10.0f, 320, 420, UI_ALIGN_CENTER, COLOR_TEXT, detail);
+	}
+	width = prompt_width_sized(UI_BUTTON_B, "=CANCEL", PROMPT_BUTTON, PROMPT_TEXT);
+	prompt_sized(UI_BUTTON_B, "=CANCEL", 320 - width / 2, 442, PROMPT_BUTTON, PROMPT_TEXT, TRUE, 436, 470);
+}
+#endif
 void browser_screen_render(
 	void)
 {
@@ -5808,6 +6008,19 @@ void browser_screen_render(
 
 	/* the title and the band, over the menus' own background, its
 	widescreen margins too */
+#if !defined(HALO_CONSOLE_NO_LOADING_PICTURE)
+	/* (joining, or the map downloading: the join screen in the list's place) */
+	{
+		short join_mode = join_screen_mode();
+
+		if (join_mode != _join_screen_none)
+		{
+			draw_join_screen(join_mode, margin);
+			return;
+		}
+		browser_screen.join_screen_up = FALSE;
+	}
+#endif
 	draw_header(-margin, 640 + margin);
 	ui_overlay_prompt_bar(-margin, 640 + margin, BAR_Y, BAR_BOTTOM);
 

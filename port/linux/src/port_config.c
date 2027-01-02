@@ -765,6 +765,15 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.show_quit_players", _config_boolean, "true", "HALO_SHOW_QUIT_PLAYERS", _environment_value,
 		_platform_all | _platform_xbox,
 		"Keep players who quit on the multiplayer scoreboard." },
+	{ "display.join_screen", _config_boolean, "true", "HALO_JOIN_SCREEN", _environment_value, _platform_all,
+		"Show the loading screen while a game is joined or its map downloads,\n"
+		"with what is going on and B to cancel. false: a small panel over the\n"
+		"game list." },
+	{ "debug.join_screen", _config_string, "\"\"", "HALO_JOIN_SCREEN_PREVIEW", _environment_value, _platform_desktop,
+		"The join screen (display.join_screen) over the main menu once, with\n"
+		"nothing joined, for tests and screenshots: \"connecting\",\n"
+		"\"downloading\" or \"password\" (a locked game's password box), then\n"
+		"\":<game name>\" if you like. Leave it empty for none." },
 	{ "display.loading_screen", _config_boolean, "true", "HALO_LOADING_SCREEN", _environment_value,
 		_platform_all,
 		"Hold the loading screen up for a while when a level loads, the way\n"
