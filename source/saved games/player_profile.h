@@ -119,6 +119,10 @@ real_rgb_color player_profile_get_rgb_color(
 void player_profile_save_level_completed(
 	short local_player_index);
 /* port: network co-op supplies its mission, not the solo menu's last map. */
+void player_profile_save_level_completed_at(
+	short local_player_index,
+	short level,
+	short difficulty);
 void player_profile_save_campaign_level_completed(
 	short local_player_index,
 	short level);

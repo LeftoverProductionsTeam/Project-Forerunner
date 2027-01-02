@@ -453,6 +453,13 @@ static boolean game_state_capture_nav_points(
 }
 #endif
 
+static unsigned long game_state_checkpoints_saved;
+
+unsigned long game_state_port_checkpoints_saved(void)
+{
+	return game_state_checkpoints_saved;
+}
+
 void game_state_save(
 	void)
 {
@@ -478,6 +485,18 @@ void game_state_save(
 	{
 #ifdef HALO_HALO2
 		HALO2({ void h2_vehicle_physics_game_state_saved(void); /* port: the vehicle force model's state kept with the checkpoint (h2_vehicle_physics.c) */ h2_vehicle_physics_game_state_saved(); })
+#endif
+		game_state_checkpoints_saved++;
+#ifdef HALO_HALO2
+		HALO2(if (halo2_checkpoint_to_profile(TRUE))
+		{
+			boolean written = game_state_write_to_persistent_storage(
+				game_state_globals.base_address, &game_state_globals.header->checksum,
+				sizeof(*game_state_globals.header), GAME_STATE_SIZE);
+			halo2_checkpoint_to_profile(FALSE);
+			if (!written)
+				error(_error_silent, "Campaign checkpoint could not be saved to the profile.");
+		})
 #endif
 		network_coop_checkpoint_saved();
 		cinematic_port_checkpoint();

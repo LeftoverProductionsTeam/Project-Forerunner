@@ -7767,10 +7767,10 @@ static void mission_won_update(void)
 	engine's co-op round won does - a level change here alone would leave the joiners on the old one) */
 	if (network_coop_active() && game_connection() == _game_connection_network_server)
 	{
-		void network_game_server_port_cooperative_won(char const *next_map);
+		void network_game_server_port_cooperative_won(char const *next_map, long campaign_completion);
 
 		platform_log("h3 campaign: network co-op: %s won: the lobby with %s next", h3s.map, level);
-		network_game_server_port_cooperative_won(level);
+		network_game_server_port_cooperative_won(level, 0);
 		return;
 	}
 	main_set_map_name(level);

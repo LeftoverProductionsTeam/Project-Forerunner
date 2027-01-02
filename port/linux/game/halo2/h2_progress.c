@@ -245,7 +245,7 @@ lobby on it); FALSE: not a Halo 2 campaign level */
 boolean h2_progress_coop_won(
 	char const *map_name)
 {
-	void network_game_server_port_cooperative_won(char const *next_map);
+	void network_game_server_port_cooperative_won(char const *next_map, long campaign_completion);
 	char const *next;
 
 	if (!halo2_mode_active() || h2_campaign_level_index(map_name) == NONE)
@@ -253,7 +253,7 @@ boolean h2_progress_coop_won(
 	h2_progress_level_won(map_name);
 	next = h2_campaign_next_level(map_name);
 	platform_log("h2 campaign: network co-op: %s won: %s", map_name, next ? next : "the campaign's end, the lobby on it");
-	network_game_server_port_cooperative_won(next);
+	network_game_server_port_cooperative_won(next, 0);
 	h2_progress_coop_next = next != NULL;
 	return TRUE;
 }

@@ -629,13 +629,18 @@ void player_profile_save_campaign_level_completed(
 	short local_player_index,
 	short level)
 {
+	player_profile_save_level_completed_at(local_player_index, level, game_difficulty_level_get());
+}
+
+void player_profile_save_level_completed_at(
+	short local_player_index,
+	short level,
+	short difficulty)
+{
 	struct player_profile profile;
-	short difficulty;
 	long player_profile_index;
 
 	match_assert("c:\\halo\\SOURCE\\saved games\\player_profile.c", 0x197, (local_player_index>=0) && (local_player_index<MAXIMUM_NUMBER_OF_LOCAL_PLAYERS));
-
-	difficulty = game_difficulty_level_get();
 
 	/* port: a level not in the campaign (a Halo PC map's, whose scripts may
 	end it with game_won, or Stubbs's eleventh and twelfth, past Halo's ten)
