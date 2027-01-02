@@ -8,6 +8,7 @@ Game type files as the game's gametypes, and back (server_gametype_variant.h).
 
 #include "cseries.h"
 #include "game/game_engine.h"
+#include "game/game_modes.h"
 #include "../../port/linux/game/game_modes.h"
 #include "server_config.h"
 #include "server_gametype_variant.h"
@@ -128,6 +129,8 @@ void server_gametype_variant_apply(
 		case SERVER_GAMETYPE_CTF_FLAG_MUST_RESET: engine->ctf.flag_must_reset = value ? TRUE : FALSE; break;
 		case SERVER_GAMETYPE_CTF_FLAG_AT_HOME_TO_SCORE: engine->ctf.flag_at_home_to_score = value ? TRUE : FALSE; break;
 		case SERVER_GAMETYPE_CTF_RESET_ON_CAPTURE: engine->ctf.reset_on_capture = value ? TRUE : FALSE; break;
+		case SERVER_GAMETYPE_MODE: options->mode = (byte)value; break;
+		case SERVER_GAMETYPE_HARDCORE: options->hardcore = value != 0; break;
 		case SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES: options->infection_initial_zombies = (byte)value; break;
 		case SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED: options->infection_zombie_speed = (byte)value; break;
 		case SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE: options->infection_skull_damage = (byte)value; break;
@@ -238,6 +241,8 @@ long server_gametype_variant_value(
 	case SERVER_GAMETYPE_CTF_FLAG_MUST_RESET: return engine->ctf.flag_must_reset != 0;
 	case SERVER_GAMETYPE_CTF_FLAG_AT_HOME_TO_SCORE: return engine->ctf.flag_at_home_to_score != 0;
 	case SERVER_GAMETYPE_CTF_RESET_ON_CAPTURE: return engine->ctf.reset_on_capture != 0;
+	case SERVER_GAMETYPE_MODE: return options->mode;
+	case SERVER_GAMETYPE_HARDCORE: return options->hardcore;
 	case SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES: return options->infection_initial_zombies;
 	case SERVER_GAMETYPE_INFECTION_ZOMBIE_SPEED: return options->infection_zombie_speed;
 	case SERVER_GAMETYPE_INFECTION_SKULL_DAMAGE: return options->infection_skull_damage;
@@ -306,6 +311,8 @@ long server_gametype_rule_default(int base, short field)
 {
 	struct game_variant variant;
 	struct game_variant_options options;
+	if (field >= SERVER_GAMETYPE_MODE && field < SERVER_GAMETYPE_FIELDS)
+		return server_gametype_base_mode_value(base, field);
 	server_gametype_defaults(base, &variant, &options);
 	return server_gametype_variant_value(field, &variant, &options);
 }
@@ -319,6 +326,199 @@ void server_gametype_variant_build(
 	server_gametype_variant_apply(gametype, variant, options);
 }
 
+/* Keep the established OpenCE file names for the three team variants. */
+static void server_builtin_modes(int base, unsigned char *modes)
+{
+	char const *name = server_builtins[base].name;
+	if (!strcmp(name, "hardcore_ctf")) name = "hc_ctf";
+	else if (!strcmp(name, "hardcore_oddball")) name = "hc_oddball";
+	else if (!strcmp(name, "hardcore_king")) name = "hc_king";
+	game_mode_options_of_builtin(name, modes);
+}
+
+/* (the mode byte and the hardcore byte of the further options:
+network_rules.h's NETWORK_RULES_OPTION_MODE and _HARDCORE) */
+enum
+{
+	MODE_OPTION_MODE = 0,
+	MODE_OPTION_HARDCORE = 1,
+	/* (Headhunter's mode byte, King's) */
+	MODE_HEADHUNTER = 4,
+	/* (and the starting grenades': NETWORK_RULES_OPTION_FRAG_GRENADES and
+	_PLASMA_GRENADES, the count plus one, 0 the game's own) */
+	MODE_OPTION_FRAG_GRENADES = 11,
+	MODE_OPTION_PLASMA_GRENADES = 12,
+	/* (Gun Game's: its mode byte, and NETWORK_RULES_OPTION_WEAPON_ORDER
+	and _MELEE_DEMOTES) */
+	MODE_GUN_GAME = 3,
+	MODE_OPTION_WEAPON_ORDER = 8,
+	MODE_OPTION_MELEE_DEMOTES = 9,
+	/* (Infection's: NETWORK_RULES_OPTION_FIRST_ZOMBIES to _ZOMBIE_SHIELDS,
+	the fields SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES on, in their order) */
+	MODE_OPTION_FIRST_ZOMBIES = 2,
+	MODE_INFECTION_OPTIONS = 6,
+	/* (SERVER_ENGINE_BOMB plays no mode and no Hardcore) */
+	MODE_ENGINE_BOMB = 6
+};
+
+boolean server_gametype_field_is_mode_option(
+	short field)
+{
+	return field == SERVER_GAMETYPE_MODE || field == SERVER_GAMETYPE_HARDCORE || field == SERVER_GAMETYPE_HEADHUNTER ||
+		field == SERVER_GAMETYPE_FRAG_GRENADES || field == SERVER_GAMETYPE_PLASMA_GRENADES ||
+		field == SERVER_GAMETYPE_GUN_GAME_ORDER || field == SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES ||
+		(field >= SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES && field <= SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS);
+}
+
+long server_gametype_base_mode_value(
+	int base,
+	short field)
+{
+	unsigned char modes[16];
+
+	if (base < 0 || base >= server_builtin_count)
+		base = 0;
+	server_builtin_modes(base, modes);
+	if (field == SERVER_GAMETYPE_MODE)
+		return modes[MODE_OPTION_MODE];
+	if (field == SERVER_GAMETYPE_HARDCORE)
+		return modes[MODE_OPTION_HARDCORE];
+	if (field == SERVER_GAMETYPE_HEADHUNTER)
+		return server_builtins[base].engine == SERVER_ENGINE_KING && modes[MODE_OPTION_MODE] == MODE_HEADHUNTER;
+	if (field == SERVER_GAMETYPE_FRAG_GRENADES)
+		return modes[MODE_OPTION_FRAG_GRENADES];
+	if (field == SERVER_GAMETYPE_PLASMA_GRENADES)
+		return modes[MODE_OPTION_PLASMA_GRENADES];
+	if (field == SERVER_GAMETYPE_GUN_GAME_ORDER)
+		return modes[MODE_OPTION_WEAPON_ORDER];
+	if (field == SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES)
+		return modes[MODE_OPTION_MELEE_DEMOTES];
+	if (field >= SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES && field <= SERVER_GAMETYPE_INFECTION_ZOMBIE_SHIELDS)
+		return modes[MODE_OPTION_FIRST_ZOMBIES + field - SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES];
+	return 0;
+}
+
+void server_gametype_mode_options(
+	struct server_gametype const *gametype,
+	unsigned char *modes)
+{
+	int base = gametype->values[SERVER_GAMETYPE_BASE];
+
+	if (base < 0 || base >= server_builtin_count)
+		base = 0;
+	server_builtin_modes(base, modes);
+	if (gametype->set[SERVER_GAMETYPE_MODE])
+		modes[MODE_OPTION_MODE] = (unsigned char)gametype->values[SERVER_GAMETYPE_MODE];
+	if (gametype->set[SERVER_GAMETYPE_HARDCORE])
+		modes[MODE_OPTION_HARDCORE] = gametype->values[SERVER_GAMETYPE_HARDCORE] ? 1 : 0;
+	/* (King's Headhunter, its mode byte) */
+	if (gametype->set[SERVER_GAMETYPE_HEADHUNTER] && server_builtins[base].engine == SERVER_ENGINE_KING)
+		modes[MODE_OPTION_MODE] = gametype->values[SERVER_GAMETYPE_HEADHUNTER] ? MODE_HEADHUNTER : 0;
+	if (gametype->set[SERVER_GAMETYPE_FRAG_GRENADES])
+		modes[MODE_OPTION_FRAG_GRENADES] = (unsigned char)gametype->values[SERVER_GAMETYPE_FRAG_GRENADES];
+	if (gametype->set[SERVER_GAMETYPE_PLASMA_GRENADES])
+		modes[MODE_OPTION_PLASMA_GRENADES] = (unsigned char)gametype->values[SERVER_GAMETYPE_PLASMA_GRENADES];
+	/* (Gun Game's own, a Slayer game's) */
+	if (server_builtins[base].engine == SERVER_ENGINE_SLAYER)
+	{
+		if (gametype->set[SERVER_GAMETYPE_GUN_GAME_ORDER])
+			modes[MODE_OPTION_WEAPON_ORDER] = (unsigned char)gametype->values[SERVER_GAMETYPE_GUN_GAME_ORDER];
+		if (gametype->set[SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES])
+			modes[MODE_OPTION_MELEE_DEMOTES] = gametype->values[SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES] ? 1 : 0;
+		/* (and Infection's) */
+		{
+			int option;
+
+			for (option = 0; option < MODE_INFECTION_OPTIONS; option++)
+			{
+				if (gametype->set[SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES + option])
+					modes[MODE_OPTION_FIRST_ZOMBIES + option] =
+						(unsigned char)gametype->values[SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES + option];
+			}
+		}
+	}
+	/* (a Bomb game type plays neither) */
+	if (server_builtins[base].engine == MODE_ENGINE_BOMB)
+		modes[MODE_OPTION_MODE] = modes[MODE_OPTION_HARDCORE] = 0;
+}
+
+void server_gametype_variant_capture_modes(
+	struct server_gametype *gametype,
+	unsigned char const *modes)
+{
+	int base = gametype->values[SERVER_GAMETYPE_BASE];
+	short const grenade_fields[] = { SERVER_GAMETYPE_FRAG_GRENADES, SERVER_GAMETYPE_PLASMA_GRENADES };
+	int index;
+	long value;
+
+	if (!modes || base < 0 || base >= server_builtin_count)
+		return;
+	/* (the starting grenades, on any engine) */
+	for (index = 0; index < (int)NUMBEROF(grenade_fields); index++)
+	{
+		value = modes[grenade_fields[index] == SERVER_GAMETYPE_FRAG_GRENADES ? MODE_OPTION_FRAG_GRENADES :
+			MODE_OPTION_PLASMA_GRENADES];
+		if (value != server_gametype_base_mode_value(base, grenade_fields[index]) &&
+			field_holds(grenade_fields[index], &value))
+		{
+			gametype->values[grenade_fields[index]] = (int)value;
+			gametype->set[grenade_fields[index]] = TRUE;
+		}
+	}
+	if (server_builtins[base].engine == MODE_ENGINE_BOMB)
+		return;
+	if (server_builtins[base].engine == SERVER_ENGINE_SLAYER)
+	{
+		value = modes[MODE_OPTION_MODE];
+		if (value != server_gametype_base_mode_value(base, SERVER_GAMETYPE_MODE) &&
+			field_holds(SERVER_GAMETYPE_MODE, &value))
+		{
+			gametype->values[SERVER_GAMETYPE_MODE] = (int)value;
+			gametype->set[SERVER_GAMETYPE_MODE] = TRUE;
+		}
+		/* (Gun Game's own) */
+		value = modes[MODE_OPTION_WEAPON_ORDER];
+		if (value != server_gametype_base_mode_value(base, SERVER_GAMETYPE_GUN_GAME_ORDER) &&
+			field_holds(SERVER_GAMETYPE_GUN_GAME_ORDER, &value))
+		{
+			gametype->values[SERVER_GAMETYPE_GUN_GAME_ORDER] = (int)value;
+			gametype->set[SERVER_GAMETYPE_GUN_GAME_ORDER] = TRUE;
+		}
+		value = modes[MODE_OPTION_MELEE_DEMOTES] != 0;
+		if (value != server_gametype_base_mode_value(base, SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES))
+		{
+			gametype->values[SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES] = (int)value;
+			gametype->set[SERVER_GAMETYPE_GUN_GAME_MELEE_DEMOTES] = TRUE;
+		}
+		/* (Infection's own) */
+		for (index = 0; index < MODE_INFECTION_OPTIONS; index++)
+		{
+			short field = (short)(SERVER_GAMETYPE_INFECTION_INITIAL_ZOMBIES + index);
+
+			value = modes[MODE_OPTION_FIRST_ZOMBIES + index];
+			if (value != server_gametype_base_mode_value(base, field) && field_holds(field, &value))
+			{
+				gametype->values[field] = (int)value;
+				gametype->set[field] = TRUE;
+			}
+		}
+	}
+	if (server_builtins[base].engine == SERVER_ENGINE_KING)
+	{
+		value = modes[MODE_OPTION_MODE] == MODE_HEADHUNTER;
+		if (value != server_gametype_base_mode_value(base, SERVER_GAMETYPE_HEADHUNTER))
+		{
+			gametype->values[SERVER_GAMETYPE_HEADHUNTER] = (int)value;
+			gametype->set[SERVER_GAMETYPE_HEADHUNTER] = TRUE;
+		}
+	}
+	value = modes[MODE_OPTION_HARDCORE] != 0;
+	if (value != server_gametype_base_mode_value(base, SERVER_GAMETYPE_HARDCORE))
+	{
+		gametype->values[SERVER_GAMETYPE_HARDCORE] = (int)value;
+		gametype->set[SERVER_GAMETYPE_HARDCORE] = TRUE;
+	}
+}
 int server_gametype_variant_base(
 	struct game_variant const *variant)
 {

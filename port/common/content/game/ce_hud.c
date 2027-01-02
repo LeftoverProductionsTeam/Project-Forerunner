@@ -1393,99 +1393,6 @@ static void ce_hud_button_icons(
 	ce_write_long(hud + HUD_GLOBALS_BUTTON_ICONS_OFFSET + TAG_BLOCK_ADDRESS_OFFSET, new_icons);
 }
 
-/* a map on Chimera's list whose bitmaps' HUD scale flags were set by
-mistake (ce_gearbox_maps.c): cleared on its own bitmaps (not those of the
-resource maps), as Chimera clears them (fix/jason_jones_hacks.cpp,
-SnowyMouse; GPL-3.0), before the placements below are scaled by them */
-static void ce_hud_bitmap_scale_flags_clear(
-	void *tag_instances,
-	long tag_count)
-{
-	long index, cleared = 0;
-
-	for (index = 0; index < tag_count; index++)
-	{
-		struct ce_tag_instance const *instance = (struct ce_tag_instance const *)((byte const *)tag_instances +
-			index * CE_TAG_INSTANCE_SIZE);
-		byte *group;
-		unsigned short *flags;
-
-		if (instance->group_tag != 'bitm' || instance->indexed || !instance->base_address)
-			continue;
-		group = ce_loaded_pointer(instance->base_address, BITMAP_GROUP_SIZE);
-		if (!group || !ce_tags_writable(group + BITMAP_GROUP_FLAGS_OFFSET, sizeof(*flags)))
-			continue;
-		flags = (unsigned short *)(group + BITMAP_GROUP_FLAGS_OFFSET);
-		if (*flags & (BITMAP_GROUP_HALF_HUD_SCALE_FLAG | BITMAP_GROUP_FORCE_HIGH_RESOLUTION_SCALE_FLAG))
-		{
-			*flags &= (unsigned short)~(BITMAP_GROUP_HALF_HUD_SCALE_FLAG | BITMAP_GROUP_FORCE_HIGH_RESOLUTION_SCALE_FLAG);
-			cleared++;
-		}
-	}
-	error(_error_silent, "Custom Edition maps: HUD scale flags cleared on %ld bitmaps, as Chimera does for this map",
-		cleared);
-}
-
-/* a map on Chimera's list whose HUD numbers were made for an older scale
-(ce_gearbox_maps.c, hud_number_scale): its digits' bitmap is twice the
-size, so that bitmap is given the 0.5 HUD scale, and the HUD number's
-widths and offsets are halved (rounded up), as Chimera does for it
-(fix/jason_jones_hacks.cpp, SnowyMouse; GPL-3.0). A number's own high
-resolution flag then no longer halves it (hud_draw_numbers). The HUD
-number is the one the globals' interface bitmaps name */
-static void ce_hud_number_scale(
-	void *tag_instances,
-	long tag_count)
-{
-	long index;
-
-	for (index = 0; index < tag_count; index++)
-	{
-		struct ce_tag_instance const *instance = (struct ce_tag_instance const *)((byte const *)tag_instances +
-			index * CE_TAG_INSTANCE_SIZE);
-		struct ce_tag_instance const *number_instance;
-		byte *globals, *references, *number, *group;
-		long count, number_index, field;
-		unsigned short flags;
-
-		if (instance->group_tag != 'matg' || !instance->base_address)
-			continue;
-		globals = ce_loaded_pointer(instance->base_address, GLOBALS_INTERFACE_BITMAPS_OFFSET + TAG_BLOCK_SIZE);
-		references = globals ? ce_hud_block_elements(globals + GLOBALS_INTERFACE_BITMAPS_OFFSET,
-			GLOBALS_INTERFACE_BITMAPS_SIZE, &count) : NULL;
-		if (!references)
-			return;
-		number_index = (long)content_u32(references + GLOBALS_INTERFACE_HUD_DIGITS_OFFSET + TAG_REFERENCE_INDEX_OFFSET);
-		if (number_index == -1 || (number_index & 0xffff) >= tag_count)
-			return;
-		number_instance = (struct ce_tag_instance const *)((byte const *)tag_instances +
-			(number_index & 0xffff) * CE_TAG_INSTANCE_SIZE);
-		if (number_instance->group_tag != 'hud#' || number_instance->tag_index != (unsigned long)number_index ||
-			!number_instance->base_address)
-		{
-			return;
-		}
-		number = ce_loaded_pointer(number_instance->base_address, HUD_NUMBER_SIZE);
-		group = number ? ce_hud_bitmap_group(number + HUD_NUMBER_BITMAP_OFFSET) : NULL;
-		if (!group || !ce_tags_writable(group + BITMAP_GROUP_FLAGS_OFFSET, sizeof(flags)) ||
-			!ce_tags_writable(number + HUD_NUMBER_WIDTHS_OFFSET, HUD_NUMBER_WIDTHS_COUNT))
-		{
-			return;
-		}
-		flags = (unsigned short)ce_read_short(group + BITMAP_GROUP_FLAGS_OFFSET);
-		ce_write_short(group + BITMAP_GROUP_FLAGS_OFFSET, (short)(flags | BITMAP_GROUP_HALF_HUD_SCALE_FLAG));
-		for (field = 0; field < HUD_NUMBER_WIDTHS_COUNT; field++)
-		{
-			signed char *value = (signed char *)(number + HUD_NUMBER_WIDTHS_OFFSET + field);
-
-			/* (half, rounded up) */
-			*value = (signed char)(*value > 0 ? (*value + 1) / 2 : *value / 2);
-		}
-		error(_error_silent, "Custom Edition maps: HUD numbers at half their scale, as Chimera draws them for this map");
-		return;
-	}
-}
-
 /* ---------- public code */
 
 /* a Custom Edition map's HUD interfaces made the Xbox's (cache_files.c),
@@ -1503,10 +1410,6 @@ void ce_hud_tags_loaded(
 	ce_hud_tag_count = tag_count;
 	ce_hud_placements_halved = 0;
 	ce_tags_guard_begin_loaded(tag_instances, tag_count);
-	if (ce_gearbox_map_relies_on(_ce_look_disable_bitmap_hud_scale_flags))
-		ce_hud_bitmap_scale_flags_clear(tag_instances, tag_count);
-	if (ce_gearbox_map_relies_on(_ce_look_hud_number_scale))
-		ce_hud_number_scale(tag_instances, tag_count);
 	ce_hud_meter_bitmap_count = 0;
 	ce_hud_mixed_meter_bitmap_count = 0;
 	ce_hud_static_group_count = 0;
@@ -1533,12 +1436,15 @@ void ce_hud_tags_loaded(
 		else
 			ce_contained("HUD globals %08lx are outside its tag cache", instance->base_address);
 	}
-	/* (what the map relies on first: the bitmaps' flags halve the
+	/* Chimera HUD scaling by SnowyMouse (fix/jason_jones_hacks.cpp, GPL-3.0).
+	(what the map relies on first: the bitmaps' flags halve the
 	placements below) */
-	if (ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_disable_bitmap_hud_scale_flags))
+	if (ce_gearbox_map_relies_on(_ce_look_disable_bitmap_hud_scale_flags) ||
+		(ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_disable_bitmap_hud_scale_flags)))
 		ce_hud_bitmap_scale_flags_clear();
 	byte *digits = ce_hud_digits_get();
-	if (ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_hud_number_scale))
+	if (ce_gearbox_map_relies_on(_ce_look_hud_number_scale) ||
+		(ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_hud_number_scale)))
 		ce_hud_digits_halve(digits);
 	ce_hud_image = &image;
 	for (index = 0; index < tag_count; index++)

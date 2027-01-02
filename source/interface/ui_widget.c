@@ -13713,24 +13713,6 @@ boolean ui_widget_port_error_due(
 	return FALSE;
 }
 
-boolean ui_widget_port_screen_press(
-	short button)
-{
-	struct widget_instance *widget = widget_globals.active_widgets[0];
-	struct event_record event;
-	boolean deleted = FALSE;
-
-	if (!widget)
-		return FALSE;
-	csmemset(&event, 0, sizeof(event));
-	event.type = _event_type_button;
-	event.controller_index = widget->local_player_index >= 0 ? widget->local_player_index : 0;
-	event.data.button.index = (byte)button;
-	event.data.button.value = 1;
-	widget_instance_process_one_event_recursive(widget, ui_widget_definition_get(widget->definition_tag_index),
-		&event, &deleted);
-	return TRUE;
-}
 #endif
 
 #ifdef HALO_HALO2

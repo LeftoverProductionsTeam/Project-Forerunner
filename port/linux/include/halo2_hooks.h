@@ -270,7 +270,7 @@ materials of h3_level.c's _h2_material_glow_added_bit) */
 	{ extern boolean rasterizer_environment_glow_begin(void); extern void rasterizer_environment_glow_end(void); \
 	extern void rasterizer_environment_glow_lightmap_begin(struct bitmap_data const *); \
 	extern void rasterizer_environment_glow_draw(struct shader const *, short, long, long, long, struct vertex_buffer const *); \
-	if (rasterizer_environment_glow_begin()) { structure_render_pass(render.environment_surface_indices, \
+	if (rasterizer_environment_glow_begin()) { structure_render_pass(render_structure_bsp(), render_structure_bsp_index(), render.environment_surface_indices, \
 	render.environment_surface_count, structure_render_globals.environment_triangles_index, \
 	rasterizer_environment_glow_lightmap_begin, rasterizer_environment_glow_draw, NULL, NULL); \
 	rasterizer_environment_glow_end(); } }

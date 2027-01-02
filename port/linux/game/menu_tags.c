@@ -182,17 +182,6 @@ enum
 
 /* ---------- structures */
 
-struct cache_file_tag_instance
-{
-	long group_tag;
-	long parent_group_tags[2];
-	long tag_index;
-	/* Xbox addresses (as in cache_files.c) */
-	XPTR(char) name;
-	XPTR(void) base_address;
-	unsigned long unused[2];
-};
-
 typedef char verify_cache_file_tag_instance_size[
 	sizeof(struct cache_file_tag_instance) == 0x20 ? 1 : -1];
 
@@ -3135,7 +3124,7 @@ void menu_tags_loaded(
 	Do not patch embedded MCC campaign widgets. */
 	if (mcc_cache_tags_loaded())
 	{
-		if (mcc_ui_settings_needed(map_name))
+		if (map_name && mcc_level_name(map_name))
 			goto mcc_settings;
 		return;
 	}
@@ -3181,7 +3170,7 @@ mcc_settings:
 		game_connection() == _game_connection_local && !network_game_is_active();
 	/* MCC owns this decision; only its local campaign Settings pause time. */
 	if (mcc_cache_tags_loaded())
-		build.campaign_map = mcc_ui_settings_pause_game();
+		build.campaign_map = mcc_cache_scenario_type() == 0 && game_connection() == _game_connection_local;
 	build.coop = coop;
 	widget_count = menus->widget_count;
 	build.widget_tags = malloc((widget_count + 1) * sizeof(long));
@@ -3323,7 +3312,7 @@ mcc_settings:
 	}
 	else
 	{
-		platform_log("menus: there is no widget named %s, the main menu", menus->root);
+		platform_log("menus: there is no widget named %s, the main menu", "forerunner/main");
 	}
 	menu_tags.loaded = TRUE;
 	menu_tags.chupathingy = menus_chosen() == _menus_chupathingy;

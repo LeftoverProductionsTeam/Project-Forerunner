@@ -47,7 +47,7 @@ long gametype_files_profile_find(char const *title);
 match), and one about to be deleted (its file deleted) */
 boolean gametype_files_profile_writable(long profile_index);
 boolean gametype_files_profile_saved(long profile_index, wchar_t const *previous, struct game_variant const *variant,
-	struct game_variant_options const *options);
+	struct game_variant_options const *options, unsigned char const *modes);
 boolean gametype_files_profile_delete(long profile_index);
 
 /* the folder's files that no saved gametype has, or that were changed by
@@ -59,7 +59,7 @@ void gametype_files_import(void);
 game it makes: its variant, PC options and further options (16 bytes), as
 hosting it does. FALSE (why logged) for a file that is not there or does
 not read */
-boolean gametype_files_read_game(char const *name, struct game_variant *variant, struct game_variant_options *options,
+boolean gametype_files_read_game_with_modes(char const *name, struct game_variant *variant, struct game_variant_options *options,
 	unsigned char *modes);
 
 #endif

@@ -312,6 +312,16 @@ const struct server_gametype_field server_gametype_fields[SERVER_GAMETYPE_FIELDS
 	{ "slayer.gun_game_order", CHOICE(gun_order_choices), SERVER_ENGINE_SLAYER, "Weapon order", NULL },
 	{ "slayer.gun_game_melee_demotes", BOOLEAN, SERVER_ENGINE_SLAYER, "Melee demotion", NULL },
 	{ "options.force_team_spawns", BOOLEAN, 0, "Use team starts", "use CTF starts when both teams have one" },
+	{ "mode", CHOICE(mode_choices), SERVER_ENGINE_SLAYER, "Mode",
+		"swat: no shields, a headshot kills; infection (teams): the zombies' kills turn the humans; "
+		"gun_game (free for all): a kill gives the next weapon" },
+	{ "hardcore", BOOLEAN, 0, "Hardcore", "no motion tracker, no aim assist, a kill restores the killer" },
+	{ "king.headhunter", BOOLEAN, SERVER_ENGINE_KING, "Headhunter",
+		"the dead drop skulls; bring them to the hill to score" },
+	{ "items.frag_grenades", CHOICE(starting_grenades_choices), 0, "Frag grenades",
+		"each player spawns with; default: the game's own count" },
+	{ "items.plasma_grenades", CHOICE(starting_grenades_choices), 0, "Plasma grenades",
+		"each player spawns with; default: the game's own count" },
 };
 
 /* ---------- the settings file's */

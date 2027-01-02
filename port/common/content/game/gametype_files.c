@@ -380,10 +380,11 @@ static long profile_write(
 	long profile_index = gametype_files_profile_find(title);
 
 	gametype_build(gametype, title, &variant, &options);
+	server_gametype_mode_options(gametype, modes);
 	gametype_files_importing = TRUE;
 	if (profile_index == NONE)
-		profile_index = playlist_profile_create_with_options(&variant, &options);
-	else if (!playlist_profile_save_with_options(profile_index, &variant, &options))
+		profile_index = playlist_profile_create_with_modes(&variant, &options, modes);
+	else if (!playlist_profile_save_with_modes(profile_index, &variant, &options, modes))
 		profile_index = NONE;
 	gametype_files_importing = FALSE;
 	if (profile_index == NONE)
@@ -483,12 +484,11 @@ boolean gametype_files_profile_writable(long profile_index)
 boolean gametype_files_profile_saved(
 	long profile_index, wchar_t const *previous,
 	struct game_variant const *variant,
-	struct game_variant_options const *options)
+	struct game_variant_options const *options, byte const *modes)
 {
 	struct server_gametype gametype;
 	char title[SERVER_GAMETYPE_TITLE_SIZE];
 	char name[GAMETYPE_FOLDER_NAME_SIZE];
-	byte modes[16];
 
 	char original[SERVER_GAMETYPE_TITLE_SIZE];
 	if (gametype_files_importing || ((unsigned long)profile_index & READ_ONLY_BIT))
@@ -498,6 +498,7 @@ boolean gametype_files_profile_saved(
 	if (!profile_title(profile_index, title))
 		return !tracked;
 	server_gametype_variant_capture(variant, options, title, &gametype);
+	server_gametype_variant_capture_modes(&gametype, modes);
 	int slot = source_slot(title);
 	boolean bound = slot != NONE && gametype_sources[slot].stem[0];
 	if (bound && slot != prior)
@@ -700,134 +701,6 @@ static void blam_import(
 	}
 }
 
-/* the saved gametypes of the player's that have no file (made before the
-files were, or with the Xbox's own editor in a build before this one): a
-file written for each, so that the game type editor's every list and a
-dedicated server have them. names: the folder's files, count of them */
-static void profiles_without_files(
-	char const names[][GAMETYPE_FOLDER_NAME_SIZE],
-	int count)
-{
-	long indices[MAXIMUM_GAMETYPES];
-	word profile_count = MAXIMUM_GAMETYPES;
-	word profile;
-
-	playlist_profiles_enumerate_available_to_local_player_index(0, &profile_count, indices);
-	for (profile = 0; profile < profile_count; profile++)
-	{
-		struct game_variant variant;
-		struct game_variant_options options;
-		char title[SERVER_GAMETYPE_TITLE_SIZE];
-		char name[GAMETYPE_FOLDER_NAME_SIZE];
-		int index;
-
-		if (((unsigned long)indices[profile] & READ_ONLY_BIT) || !profile_title(indices[profile], title))
-			continue;
-		gametype_files_name(title, name, sizeof(name));
-		for (index = 0; index < count && strcmp(names[index], name); index++)
-			;
-		if (index < count || !playlist_profile_get(indices[profile], &variant))
-			continue;
-		playlist_profile_get_options(indices[profile], &options);
-		gametype_files_profile_saved(indices[profile], &variant, &options);
-	}
-}
-
-/* (server_gametype_from_blam's note of a name cut short) */
-#define BLAM_NAME_CUT "the name cut to 11 characters"
-
-/* a title for a game type from a blam.lst no other game type has (not a
-file's, not a saved gametype's): its own, else with " 2" to " 9" in its last
-characters. TRUE, with its file's name */
-static boolean blam_title(
-	char *title,
-	char *name,
-	long name_size)
-{
-	static char text[GAMETYPE_FOLDER_TEXT_SIZE];
-	char base[SERVER_GAMETYPE_TITLE_SIZE];
-	int number;
-
-	snprintf(base, sizeof(base), "%s", title);
-	for (number = 1; number <= 9; number++)
-	{
-		if (number > 1)
-			snprintf(title, SERVER_GAMETYPE_TITLE_SIZE, "%.*s %d", SERVER_GAMETYPE_TITLE_SIZE - 3, base, number);
-		gametype_files_name(title, name, name_size);
-		if (gametype_folder_read(folder(), name, text, sizeof(text)) < 0 && gametype_files_profile_find(title) == NONE)
-			return TRUE;
-	}
-	return FALSE;
-}
-
-/* Halo PC's, Custom Edition's and the Mac's game types put in the folder
-(each a folder that holds a blam.lst, as those games keep them): a game
-type file made from each one that was not made one before, with what did
-not carry over logged. The blam.lst is only read */
-static void blam_import(
-	void)
-{
-	static char names[MAXIMUM_GAMETYPES][GAMETYPE_FOLDER_BLAM_NAME_SIZE];
-	static unsigned char bytes[GAMETYPE_FOLDER_BLAM_SIZE];
-	int count = gametype_folder_list_blam(folder(), names, MAXIMUM_GAMETYPES);
-	int index;
-
-	for (index = 0; index < count; index++)
-	{
-		struct server_gametype gametype;
-		char notes[SERVER_CONFIG_ERROR_SIZE * 2];
-		char error[SERVER_CONFIG_ERROR_SIZE];
-		char line[GAMETYPE_FOLDER_BLAM_NAME_SIZE + 16];
-		char name[GAMETYPE_FOLDER_NAME_SIZE];
-		unsigned long hash = 2166136261ul;
-		int length = gametype_folder_read_blam(folder(), names[index], bytes, sizeof(bytes));
-		int byte_index;
-		boolean cut;
-
-		if (length < 0)
-		{
-			platform_log("game types: %s/blam.lst is not read: larger than a game type's", names[index]);
-			continue;
-		}
-		for (byte_index = 0; byte_index < length; byte_index++)
-			hash = ((hash ^ bytes[byte_index]) * 16777619ul) & 0xFFFFFFFFul;
-		snprintf(line, sizeof(line), "%s|%08lx", names[index], hash);
-		if (gametype_folder_blam_done(folder(), line))
-			continue;
-		if (!server_gametype_from_blam(bytes, (size_t)length, &gametype, notes, sizeof(notes), error, sizeof(error)))
-		{
-			platform_log("game types: %s/blam.lst is not read: %s", names[index], error);
-			continue;
-		}
-		/* (no name, or one too long to keep whole: its folder's, if it fits,
-		and the reading's note of the cut, its first, gone) */
-		cut = !strncmp(notes, BLAM_NAME_CUT, strlen(BLAM_NAME_CUT));
-		if (!gametype.set[SERVER_GAMETYPE_NAME] || (cut && strlen(names[index]) < sizeof(gametype.title)))
-		{
-			snprintf(gametype.title, sizeof(gametype.title), "%s", names[index]);
-			gametype.set[SERVER_GAMETYPE_NAME] = 1;
-			if (cut)
-			{
-				char const *rest = notes + strlen(BLAM_NAME_CUT);
-
-				if (!strncmp(rest, "; ", 2))
-					rest += 2;
-				memmove(notes, rest, strlen(rest) + 1);
-			}
-		}
-		if (!blam_title(gametype.title, name, sizeof(name)))
-		{
-			platform_log("game types: %s/blam.lst is not read: nine game types have its name", names[index]);
-			continue;
-		}
-		if (!file_write(&gametype, name))
-			continue;
-		gametype_folder_blam_mark(folder(), line);
-		platform_log("game types: %s/blam.lst is %s.toml (%s)%s%s", names[index], name, gametype.title,
-			notes[0] ? ": " : "", notes);
-	}
-}
-
 void gametype_files_import(
 	void)
 {
@@ -912,7 +785,10 @@ void gametype_files_import(
 			if (!playlist_profile_get_with_options(profile_index, &variant, &options))
 				continue;
 			server_gametype_variant_capture(&variant, &options, title, &saved);
+			playlist_profile_get_mode_options(profile_index, modes);
+			server_gametype_variant_capture_modes(&saved, modes);
 			gametype_build(&candidates[index], title, &variant, &options);
+			server_gametype_mode_options(&candidates[index], modes);
 			server_gametype_variant_capture(&variant, &options, title, &filed);
 			server_gametype_variant_capture_modes(&filed, modes);
 			if (gametypes_same(&saved, &filed))
@@ -954,10 +830,16 @@ boolean gametype_files_opence_preview(long index, struct game_variant *variant, 
 
 /* Milenko, ChupathingyCE 965a7792c4b0655b46e7e77a25ec538fb4efbf31.
  * Only the canonical stem or the authored title identifies the variant. */
-boolean gametype_files_read_game(
+boolean gametype_files_read_game(char const *name, struct game_variant *variant, struct game_variant_options *options)
+{
+	return gametype_files_read_game_with_modes(name, variant, options, NULL);
+}
+
+boolean gametype_files_read_game_with_modes(
 	char const *name,
 	struct game_variant *variant,
-	struct game_variant_options *options)
+	struct game_variant_options *options,
+	unsigned char *modes)
 {
 	static char text[GAMETYPE_FOLDER_TEXT_SIZE];
 	struct server_gametype gametype;
@@ -985,6 +867,11 @@ boolean gametype_files_read_game(
 			return FALSE;
 		}
 		gametype_title(variant, title);
+		if (modes)
+		{
+			server_gametype_variant_capture(variant, options, title, &gametype);
+			server_gametype_mode_options(&gametype, modes);
+		}
 #else
 		platform_log("game types: %s.toml is not read: %s", canonical, error);
 		return FALSE;
@@ -994,32 +881,10 @@ boolean gametype_files_read_game(
 	{
 		file_title(&gametype, canonical, title);
 		gametype_build(&gametype, title, variant, options);
+		if (modes) server_gametype_mode_options(&gametype, modes);
 	}
 	platform_log("game types: loaded %s.toml as %s (engine %d, score %d)", canonical, title,
 		(int)variant->game_engine_index, (int)variant->universal_variant.score_to_win);
-	return TRUE;
-}
-
-boolean gametype_files_read_game(
-	char const *name,
-	struct game_variant *variant,
-	struct game_variant_options *options,
-	unsigned char *modes)
-{
-	static char text[GAMETYPE_FOLDER_TEXT_SIZE];
-	struct server_gametype gametype;
-	char error[SERVER_CONFIG_ERROR_SIZE];
-	char title[SERVER_GAMETYPE_TITLE_SIZE];
-	int length = gametype_folder_read(folder(), name, text, sizeof(text));
-
-	if (length < 0 || !server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
-	{
-		platform_log("game types: %s.toml is not read: %s", name, length < 0 ? "not there, or too large" : error);
-		return FALSE;
-	}
-	file_title(&gametype, name, title);
-	gametype_build(&gametype, title, variant, options);
-	server_gametype_mode_options(&gametype, modes);
 	return TRUE;
 }
 

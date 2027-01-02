@@ -51,7 +51,9 @@ s <vertex code> <flags> <packed mask> <pixel key number> <state> <stencil> <targ
   point thresholds, 121 the Light effects, 122 a CE meter's channels, 123 the
   source blend factor and 124 an MCC lightmap pass's bump attenuation (this
   fork's, OpenCE's). 125 selects traced armor wear. 126 selects the desktop
-  OpenGL additive z-sprite optimization. A new field takes the next number, and a number is never
+  OpenGL additive z-sprite optimization. 127 stores HDR and Halo 3 draw tags,
+  128 selects distance-field text, and 129 and 130 select OpenSauce model
+  and directional lightmap features. A new field takes the next number, and a number is never
   used again, so an older list still reads: a slot a build doesn't know is
   skipped, and a field a list doesn't give is 0.
 - `map` starts one map's keys, by its file's name. A map's own list has no

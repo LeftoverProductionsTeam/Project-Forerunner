@@ -45,7 +45,7 @@ def code_hash(words):
 def lines_of(keys):
     """the C test's lines for keys (shader_keys.read_keys' sets), in any order."""
     return sorted(f"{vertex:016x} {flags:x} {packed:x}" + "".join(f" {slot}:{value:x}" for slot, value in pixel
-                                                                  if slot < 57 or 100 <= slot <= 126)
+                                                                  if slot < 57 or 100 <= slot <= 130)
                   for vertex, flags, packed, pixel in (key for key in keys if len(key) == 4))
 
 
@@ -102,7 +102,7 @@ def test_reader_and_writer(tmp_path, machine):
         ark = build(tmp_path, "ark", [*command, "-DHALO_HALO2"])
         layers = tmp_path / "layers.keys"
         layers.write_text("chupathingy shader keys 1\n" + "".join(
-            f"p 0 126:1 127:{tag:x}\nk 6822c58b59dab8f8 0 e 0\n" for tag in (4, 5, 6)))
+            f"p 0 126:1 127:{tag:x} 128:1 129:3 130:11\nk 6822c58b59dab8f8 0 e 0\n" for tag in (4, 5, 6)))
         actual = run(ark, runner, layers, "-", tmp_path / "layers-out.keys")
         assert sorted(actual) == lines_of(shader_keys.read_keys(layers.read_text())[None])
     got = run(binary, runner, sample, "-", tmp_path / "own-out.keys")
@@ -202,7 +202,7 @@ def test_slots_match_the_game():
     # effects, 122 to 124, traced armor at 125, GL additive particles at 126)
     assert "_slot_texture_modes = 100," in source and \
         "_slot_ce_meter_channels,\n\t_slot_source_blend,\n\t_slot_mcc_bump_attenuation,\n" \
-        "\t_slot_armor_wear,\n\t_slot_additive_zsprite,\n\t_slot_last = _slot_additive_zsprite" in source
+        "\t_slot_armor_wear,\n\t_slot_additive_zsprite,\n\t_slot_hdr,\n\t_slot_text_fields,\n\t_slot_opensauce_model,\n\t_slot_opensauce_lightmap,\n\t_slot_last = _slot_opensauce_lightmap" in source
     readme = (ROOT / "port" / "assets" / "shaders" / "README.md").read_text()
     assert "125 selects traced armor wear" in readme
     assert "126 selects the desktop OpenGL additive z-sprite" in readme.replace("\n  ", " ")

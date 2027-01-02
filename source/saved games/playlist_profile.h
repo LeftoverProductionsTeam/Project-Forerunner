@@ -50,6 +50,9 @@ boolean playlist_profile_get_options(
 long playlist_profile_create_with_options(
 	struct game_variant *variant,
 	struct game_variant_options const *options);
+long playlist_profile_create_with_modes(
+	struct game_variant *variant,
+	struct game_variant_options const *options, byte const *modes);
 boolean playlist_profile_save_with_options(
 	long playlist_profile_index,
 	struct game_variant *variant,

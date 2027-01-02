@@ -206,6 +206,7 @@ def test_playlist_rename_rollback(tmp_path):
 #define game_state_get_persistent_storage_filename() "unused"
 struct enumerated_saved_game_file { int type,read_only; char path[260]; wchar_t display_name[128]; };
 static struct enumerated_saved_game_file entry={1,0,"blam.lst",L"Original"};
+static unsigned char playlist_profile_write_modes[16];
 static int refuse_index,refuse_export,exports,playlist_profile_write_options;
 static int get_nth_entry_in_mapfile(int a,int b,struct enumerated_saved_game_file *out){*out=entry;return 1;}
 static int set_nth_entry_in_mapfile(int a,int b,struct enumerated_saved_game_file *in){
@@ -222,7 +223,8 @@ static int XCreateSaveGame(const char *root,const wchar_t *name,int mode,int fla
 struct variant {wchar_t human_readable_game_description[32];};
 struct playlist_profile_write_request {long playlist_profile_index;struct variant variant;};
 static int playlist_profile_get_display_name(long i,wchar_t *out){wcscpy(out,entry.display_name);return 1;}
-static int gametype_files_profile_saved(long i,const wchar_t *previous,struct variant *v,int *opts){
+static int gametype_files_profile_saved(long i,const wchar_t *previous,struct variant *v,int *opts,const unsigned char *modes){
+    assert(modes==playlist_profile_write_modes);
     assert(!wcscmp(previous,L"Original"));
     assert(!wcscmp(entry.display_name,v->human_readable_game_description));exports++;return !refuse_export;
 }
@@ -302,6 +304,8 @@ static const wchar_t *current;
 static int deleted;
 static boolean delete_enumerated_saved_game_file(long i){assert(i==0);deleted++;return TRUE;}
 static boolean playlist_profile_get_display_name(long i,wchar_t *title){wcscpy(title,current);return TRUE;}
+typedef unsigned char byte;
+#define server_gametype_variant_capture_modes(g,m) ((void)(m))
 static void server_gametype_variant_capture(const struct game_variant *variant,
     const struct game_variant_options *options,const char *title,struct server_gametype *game){
     char text[256],error[256];
@@ -391,19 +395,19 @@ int main(int argc,char **argv){
     reload("Private 50",60);
     current=L"Private 60";
     source_remember("Private 60","reserved",source,strlen(source));
-    assert(!gametype_files_profile_saved(0,L"Private 50",&mode,NULL));
+    assert(!gametype_files_profile_saved(0,L"Private 50",&mode,NULL,NULL));
     reload("Private 50",60);
-    assert(gametype_files_profile_saved(0,L"Private 50",&mode,NULL));
+    assert(gametype_files_profile_saved(0,L"Private 50",&mode,NULL,NULL));
     assert(!gametype_sources[source_slot("Private 50")].stem[0]);
     current=L"Revised";mode.score=70;
-    assert(gametype_files_profile_saved(0,L"Private 60",&mode,NULL));
+    assert(gametype_files_profile_saved(0,L"Private 60",&mode,NULL,NULL));
     reload("Revised",70);
     assert(gametype_folder_write(".","custom_slot",source));
     current=L"Conflict";
-    assert(!gametype_files_profile_saved(0,L"Revised",&mode,NULL));
+    assert(!gametype_files_profile_saved(0,L"Revised",&mode,NULL,NULL));
     reload("Private 50",50);
     current=L"Revised";
-    assert(gametype_files_profile_saved(0,L"Private 50",&mode,NULL));
+    assert(gametype_files_profile_saved(0,L"Private 50",&mode,NULL,NULL));
     return 0;
 }
 '''

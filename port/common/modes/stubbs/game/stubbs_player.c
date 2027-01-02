@@ -30,7 +30,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #include "tag_files/tag_groups.h"
 #include "units/unit_definitions.h"
 #include "units/units.h"
-#include "content_bytes.h"
+#include "units/vehicles.h"
+#include "units/vehicle_definitions.h"
+#include "../../../../linux/game/content_bytes.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -768,17 +770,6 @@ void stubbs_player_tags_new_map(
 	/* (the last level's units and their blows are not this one's; the
 	shown attacks start over with the game state:
 	stubbs_player_hud_state_initialize_for_new_map) */
-	stubbs_melee_definition_count = 0;
-	csmemset(stubbs_melee_players, 0, sizeof(stubbs_melee_players));
-}
-
-void stubbs_player_tags_new_map(
-	void)
-{
-	/* (the last level's shown attacks are not this one's: a10 shows the gut
-	grenade only once its tutorial reaches it) */
-	stubbs_hud_special_attacks_shown = 0;
-	/* (nor its units and their blows) */
 	stubbs_melee_definition_count = 0;
 	csmemset(stubbs_melee_players, 0, sizeof(stubbs_melee_players));
 }

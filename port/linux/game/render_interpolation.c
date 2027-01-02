@@ -1580,12 +1580,6 @@ has four). Taken by the local player's camera at its next snapshot. */
 /* a local player's first-person weapon cut to an animation with no blend
 (first_person_weapon_set_state: melee, ready, overheated): the frames of the
 tick it started in draw its pose as it is; another player's isn't touched */
-void render_interpolation_first_person_cut(
-	short local_player_index)
-{
-	if (local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS)
-		first_person_cuts_pending[local_player_index] = TRUE;
-}
 
 void render_interpolation_camera_cut(
 	short local_player_index)

@@ -115,11 +115,11 @@ enum
 forge_files.h FORGE_RECORD_PHYSICS_*) */
 enum
 {
-	_forge_physics_normal = 0,
+	_forge_layout_physics_normal = 0,
 	/* never moves: held where the editor put it */
-	_forge_physics_fixed,
+	_forge_layout_physics_fixed,
 	/* no collision: players, vehicles and objects pass through it */
-	_forge_physics_phased,
+	_forge_layout_physics_phased,
 	NUMBER_OF_FORGE_PHYSICS_MODES
 };
 

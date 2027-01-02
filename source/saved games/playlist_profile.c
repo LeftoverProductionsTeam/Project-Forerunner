@@ -758,8 +758,15 @@ long playlist_profile_create_with_options(
 	struct game_variant *variant,
 	struct game_variant_options const *options)
 {
+	return playlist_profile_create_with_modes(variant, options, NULL);
+}
+
+long playlist_profile_create_with_modes(
+	struct game_variant *variant,
+	struct game_variant_options const *options, byte const *modes)
+{
 	long index = playlist_profile_new(0, variant->human_readable_game_description);
-	if (index != NONE && !playlist_profile_save_with_options(index, variant, options))
+	if (index != NONE && !playlist_profile_save_with_modes(index, variant, options, modes))
 	{
 		/* Only the CREATE_NEW placeholder belongs to this attempt. Do not
 		 * use playlist_profile_delete: the imported TOML belongs to the user. */
@@ -1085,7 +1092,7 @@ static boolean playlist_profile_publish(void *input)
 	if (!name[0] || !playlist_profile_get_display_name(index, previous)) return FALSE;
 	if (ustrcmp(previous, name) && !synchronize_metadata_display_name_with_profile_name(index, name))
 		return FALSE;
-	if (gametype_files_profile_saved(index, previous, &request->variant, &playlist_profile_write_options))
+	if (gametype_files_profile_saved(index, previous, &request->variant, &playlist_profile_write_options, playlist_profile_write_modes))
 		return TRUE;
 	if (ustrcmp(previous, name) && !synchronize_metadata_display_name_with_profile_name(index, previous))
 		error(_error_silent, "failed to restore playlist title after companion rejection");

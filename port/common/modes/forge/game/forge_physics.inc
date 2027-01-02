@@ -42,17 +42,17 @@ static short forge_physics_mode(
 	struct forge_placed const *placed)
 {
 	if (placed->flags & FORGE_RECORD_PHYSICS_PHASED)
-		return _forge_physics_phased;
+		return _forge_layout_physics_phased;
 	if (placed->flags & FORGE_RECORD_PHYSICS_FIXED)
-		return _forge_physics_fixed;
-	return _forge_physics_normal;
+		return _forge_layout_physics_fixed;
+	return _forge_layout_physics_normal;
 }
 
 static unsigned char forge_physics_flags(
 	short mode)
 {
-	return (unsigned char)(mode == _forge_physics_phased ? FORGE_RECORD_PHYSICS_PHASED :
-		mode == _forge_physics_fixed ? FORGE_RECORD_PHYSICS_FIXED : 0);
+	return (unsigned char)(mode == _forge_layout_physics_phased ? FORGE_RECORD_PHYSICS_PHASED :
+		mode == _forge_layout_physics_fixed ? FORGE_RECORD_PHYSICS_FIXED : 0);
 }
 
 /* the object's collision switch as its physics has it: set for a phased
@@ -63,7 +63,7 @@ static void forge_physics_apply(
 	struct forge_placed *placed)
 {
 	struct object_datum *object;
-	boolean phased = forge_physics_mode(placed) == _forge_physics_phased;
+	boolean phased = forge_physics_mode(placed) == _forge_layout_physics_phased;
 
 	if (!forge_object_alive(placed->object_index))
 	{
