@@ -871,7 +871,7 @@ void structure_render_diffuse_texture(
 					neighbor_surface_indices + neighbor->surface_offset, neighbor->surface_count,
 					neighbor->triangles_index, NULL, rasterizer_environment_diffuse_texture_draw, NULL, NULL);
 		}
-		rasterizer_environment_diffuse_textures_end();
+		rasterizer_environment_diffuse_textures_end(); HALO2_HOOK_ENVIRONMENT_GLOW();
 	}
 	profile_exit(render_structure_diffuse_textures_section);
 }
