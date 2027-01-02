@@ -1455,10 +1455,38 @@ unsigned long config_changes(void);
 display.viewmodel_field_of_view are not this fork's settings: OpenCE's
 display.fov and display.viewmodel_fov are (port/linux/game/view_fov.c, the
 view and the first-person weapon's own projection). The first-person
-weapon's projection is left as view_fov.c draws it. */
+weapon retains the title-specific projection correction on Halo 3. */
+#ifdef HALO_HALO2
+#include "units/units.h"
+boolean halo3_mode_active(void);
+float h3_first_person_weapon_scale(short local_player_index);
+static boolean local_player_seated(
+	short local_player_index)
+{
+	long player_index = local_player_get_player_index(local_player_index);
+	struct player_datum *player = player_index != NONE ? player_try_and_get(player_index) : NULL;
+	struct unit_datum *unit = player && player->unit_index != NONE ? unit_try_and_get(player->unit_index) : NULL;
+
+	return unit && unit->object.parent_object_index != NONE && unit->unit.parent_seat_index != NONE;
+}
+
+static boolean title_desktop_view(void)
+{
+#ifdef HALO_OPENXR
+	return !vr_openxr_running();
+#else
+	return TRUE;
+#endif
+}
+#endif
+
 real first_person_weapon_projection_scale(
 	void)
 {
+#ifdef HALO_HALO2
+	if (title_desktop_view() && halo3_mode_active())
+		return h3_first_person_weapon_scale(render.local_player_index);
+#endif
 	return 1.0f;
 }
 
@@ -1548,6 +1576,25 @@ void set_window_camera_values(
 				&window->rasterizer_camera.forward,
 				&window->rasterizer_camera.up);
 		}
+#ifdef HALO_HALO2
+		if (window->local_player_index != NONE && title_desktop_view() && (halo2_mode_active() || halo3_mode_active()))
+		{
+			void h3_first_person_view(short, boolean, float, real *, real_vector3d *, real_vector3d *);
+			void h2_first_person_view(short, boolean, boolean, float, real *, real_vector3d *, real_vector3d *);
+			short local = window->local_player_index;
+			rectangle2d const *v = &window->rasterizer_camera.viewport_bounds;
+			float aspect = v->y1 > v->y0 ? (float)(v->x1 - v->x0) / (float)(v->y1 - v->y0) : 0.0f;
+			boolean first = director_get_perspective(local) == _director_perspective_first_person;
+			boolean on_foot = !local_player_seated(local) && player_control_get_zoom_level(local) == NONE;
+
+			if (halo3_mode_active())
+				h3_first_person_view(local, first && on_foot, aspect, &window->rasterizer_camera.vertical_field_of_view,
+					&window->rasterizer_camera.forward, &window->rasterizer_camera.up);
+			else
+				h2_first_person_view(local, first, on_foot, aspect, &window->rasterizer_camera.vertical_field_of_view,
+					&window->rasterizer_camera.forward, &window->rasterizer_camera.up);
+		}
+#endif
 	}
 	else
 	{
@@ -3865,7 +3912,17 @@ static void main_version_watermark_render(
 	boolean shown;
 
 	if (main_menu_is_active())
+	{
 		shown = system_milliseconds() - main_version_box_shown < 250;
+#ifdef HALO_HALO2
+		extern int halo2_mode_shell_hidden(void);
+		extern int halo2_mode_version_shown(void);
+		if (halo2_mode_shell_hidden())
+			shown = FALSE;
+		if (halo2_mode_version_shown() >= 0)
+			shown = halo2_mode_version_shown() != 0;
+#endif
+	}
 	else
 		shown = config_boolean("display.version_watermark") && !ui_widgets_active();
 #ifdef HALO_GUIDE
@@ -3888,6 +3945,7 @@ static void main_version_watermark_render(
 	bounds.x1 = (short)(bounds.x1 - 8);
 	bounds.y0 = (short)(bounds.y1 - 22);
 	bounds.y1 = (short)(bounds.y1 - 4);
+	HALO2(extern int halo2_mode_version_raised(void); bounds.y0 = (short)(bounds.y0 - halo2_mode_version_raised()); bounds.y1 = (short)(bounds.y1 - halo2_mode_version_raised());)
 	draw_string_set_format(NONE, _text_justification_right, 0);
 	draw_string_set_color(&color);
 	draw_string_set_font(font_tag_index);

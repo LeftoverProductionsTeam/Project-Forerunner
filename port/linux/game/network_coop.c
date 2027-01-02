@@ -3044,7 +3044,10 @@ boolean network_coop_wipe_reverts(
 	if (!coop_host())
 		return FALSE;
 	mode = config_string("network.coop_team_wipe");
-	if (!strcmp(mode, "respawn") || !strcmp(mode, "regroup") || (strcmp(mode, "revert") && network_coop_hosting_public()))
+	/* Ark campaigns default to checkpoint recovery even in a listed lobby.
+	 * Explicit host rules and the checkpoint roster check still apply. */
+	if (!strcmp(mode, "respawn") || !strcmp(mode, "regroup") ||
+		(strcmp(mode, "revert") && network_coop_hosting_public() HALO2(&& !halo2_mode_active() && !halo3_mode_active())))
 		return FALSE;
 	if (!checkpoint_players_match())
 	{

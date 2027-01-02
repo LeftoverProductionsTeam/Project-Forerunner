@@ -1906,6 +1906,7 @@ static void player_spawn_at_location(
 			if (!starting_location && starting_location_index != NONE)
 				starting_location = player_get_starting_location(starting_location_index);
 		}
+		HALO2({ /* port: a Halo 2 campaign's third and fourth co-op players a step behind the first two (h2_rules.c) */ extern boolean h2_rules_spawn_location_spread(long, struct player_starting_location const *, struct player_starting_location *); struct player_starting_location h2_spread; if (h2_rules_spawn_location_spread(player_index, starting_location, &h2_spread)) { spawn_location = h2_spread; starting_location = &spawn_location; } })
 		if (starting_location)
 		{
 			game_globals = scenario_get_game_globals();
@@ -2782,7 +2783,7 @@ static boolean player_teleport_internal(
 					NULL);
 			}
 		}
-	}
+	} HALO2(else if (source_unit_index == NONE && !coop_spawn && position && h2_rules_level()) { biped->object.translational_velocity = *global_zero_vector3d; object_set_position(player->unit_index, position, NULL, NULL); result = TRUE; })
 	else
 	{
 		error(2, "couldn't teleport player into a valid location");
@@ -5564,6 +5565,7 @@ boolean unit_should_autopick_weapon(
 	{
 		result = FALSE;
 	}
+	HALO2({ extern boolean h3_support_weapon_definition(long definition_index); if (h3_support_weapon_definition(weapon->definition_index)) result = FALSE; /* port: a Halo 3 level's support weapon (a turret, the missile pod, the flamethrower; not the game's objectives) is taken with the action button alone, never by walking over it (h3_auto_turret.c) */ })
 
 	return result;
 }
@@ -5833,7 +5835,7 @@ static void player_over_shield_screen_effect(
 				over_shield_screen_flash_green;
 			screen_flash.screen_flash_color.blue =
 				players_static_data.screen_flash_parameters[0].green;
-			player_effect_screen_flash(player_index, &screen_flash, 1.f);
+			HALO2(if (__extension__ ({ extern boolean h3_level_direct_loaded(void); !h3_level_direct_loaded(); })) /* (a Halo 3 powerup tints nothing) */) player_effect_screen_flash(player_index, &screen_flash, 1.f);
 		}
 	}
 
@@ -5870,7 +5872,7 @@ static void player_active_camo_screen_effect(
 				players_static_data.screen_flash_parameters[1].green;
 			screen_flash.screen_flash_color.blue =
 				active_camo_screen_flash_blue;
-			player_effect_screen_flash(player_index, &screen_flash, 1.f);
+			HALO2(if (__extension__ ({ extern boolean h3_level_direct_loaded(void); !h3_level_direct_loaded(); })) /* (a Halo 3 powerup tints nothing) */) player_effect_screen_flash(player_index, &screen_flash, 1.f);
 		}
 	}
 
@@ -5991,7 +5993,7 @@ static void player_set_action_result(
 			&object_get(player->action_object_index)->object.position;
 		new_position = &object_get(object_index)->object.position;
 		set_action = distance3d(unit_position, current_position) >
-			distance3d(unit_position, new_position);
+			distance3d(unit_position, new_position); HALO2(if (action_result == _player_action_result_enter_vehicle || action_result == _player_action_result_evict_from_vehicle) { boolean h3_level_direct_loaded(void); boolean h3_gameplay_seat_vehicle_nearer(long, long, long, boolean *); if (h3_level_direct_loaded()) h3_gameplay_seat_vehicle_nearer(player->unit_index, object_index, player->action_object_index, &set_action); /* (port: on a Halo 3 level, of two vehicles offering a seat the one with the lower aim score wins - h3_gameplay.c) */ })
 	}
 	else if (action_result > player->action_result)
 	{
@@ -6024,6 +6026,7 @@ static void player_examine_nearby_unit(
 	return;
 }
 
+HALO2(boolean h2_spec_flip_level(void); boolean h2_spec_flip_reach(long unit_index, long vehicle_index);) /* port: Halo 2's flip offer (h2_spec_play.c) */
 static void player_examine_nearby_vehicle(
 	long player_index,
 	long vehicle_index)
@@ -6049,13 +6052,13 @@ static void player_examine_nearby_vehicle(
 		{
 			if (!unit_overcharged(player->unit_index))
 			{
-				unit = unit_get(player->unit_index);
-				if (magnitude_squared3d(&unit->object.translational_velocity) < 0.01f)
+				unit = unit_get(player->unit_index); HALO2(if (h2_boarding_rules() && (magnitude_squared3d(&unit->object.translational_velocity) >= 0.01f || magnitude_squared3d(&((struct players_vehicle_datum *)vehicle_get(vehicle_index))->object.angular_velocity) >= 0.01f)) { short h2_seat_index = NONE; if (unit_find_nearby_seat(player->unit_index, vehicle_index, &h2_seat_index) == _unit_nearby_seat_occupied && h2_seat_index != NONE && unit_seat_boarding_target(vehicle_index, h2_seat_index) != NONE) player_set_action_result(player_index, _player_action_result_evict_from_vehicle, vehicle_index, h2_seat_index); })
+				if (magnitude_squared3d(&unit->object.translational_velocity) < 0.01f HALO2(|| __extension__ ({ boolean h3_gameplay_seat_speed_rules(void); /* port: a Halo 3 level holds each seat to its own maximum speed of the player against the vehicle (h3_gameplay.c) */ h3_gameplay_seat_speed_rules(); })))
 				{
 					if (magnitude_squared3d(
 						&((struct players_vehicle_datum *)vehicle_get(
 							vehicle_index))->object.angular_velocity) <
-						0.01f)
+						0.01f HALO2(|| __extension__ ({ boolean h3_gameplay_seat_speed_rules(void); /* port: and does not ask the vehicle's spin (h3_gameplay.c) */ h3_gameplay_seat_speed_rules(); })))
 					{
 						short seat_index;
 
@@ -6105,7 +6108,7 @@ static void player_examine_nearby_vehicle(
 			}
 		}
 		else if (!TEST_FLAG(vehicle->vehicle.flags, _vehicle_upending_bit) &&
-			vehicle->unit.driver_object_index == NONE)
+			HALO2((!h2_spec_flip_level() || h2_spec_flip_reach(player->unit_index, vehicle_index)) && /* port: a Halo 2 level offers the flip within 0.2 wu of touching, still only with no driver (Kirk's player_interaction.cpp player_evaluate_vehicle_interaction @retail 0x151430) */) vehicle->unit.driver_object_index == NONE HALO2(&& __extension__ ({ /* port: a Halo 3 vehicle is righted from the side its underside faces (spec h3/vehicles.md V2-F3) */ boolean h3_spec_vehicle_flip_allowed(long vehicle_index, long unit_index); h3_spec_vehicle_flip_allowed(vehicle_index, player_get(player_index)->unit_index); })))
 		{
 			player_set_action_result(
 				player_index,
@@ -6287,6 +6290,7 @@ static void player_examine_nearby_item(
 		else if (!current_weapon_does_not_count &&
 			unit_approve_weapon_swap(player->unit_index, weapon_item_index))
 		{
+			HALO2({ extern boolean h3_support_weapon_definition(long definition_index); if (h3_support_weapon_definition(weapon->definition_index)) { player_set_action_result(player_index, _player_action_result_add_weapon_to_inventory, weapon_item_index, NONE); return; } /* port: a Halo 3 level's support weapon is taken on top of the two weapons, not swapped for the one in hand (h3_auto_turret.c) */ })
 			current_weapon = weapon_try_and_get(current_weapon_index);
 			if (weapon_count == 1 &&
 				current_weapon &&
@@ -6357,7 +6361,7 @@ static void player_handle_powerup_equipment(
 	player = player_get(player_index);
 	equipment = equipment_get(equipment_index);
 	equipment_definition = equipment_definition_get(equipment->definition_index);
-	duration = (short)(equipment_definition->equipment.powerup_time * 30.f);
+	duration = (short)(equipment_definition->equipment.powerup_time * 30.f); HALO2({ extern short h3_gameplay_powerup_ticks(short, short) __attribute__((weak)); if (h3_gameplay_powerup_ticks) duration = h3_gameplay_powerup_ticks(equipment_definition->equipment.powerup_type, duration); /* port: a Halo 3 level's camouflage lasts Halo 3's time (h3_gameplay.c) */ })
 	if (duration <= 0)
 		return;
 
@@ -6493,7 +6497,8 @@ static void player_examine_nearby_objects(
 					break;
 
 				case _object_type_weapon:
-				case _object_type_equipment:
+				case _object_type_equipment: HALO2({ void h3_gameplay_item_reached(long, long); /* port: a Halo 3 level's loose item stays while a player is at it (h3_gameplay.c) */ h3_gameplay_item_reached(player->unit_index, object_indices[object_number]); })
+					HALO2(if (__extension__ ({ extern boolean h3_gameplay_powerup_reach_rules(long); h3_gameplay_powerup_reach_rules(object_indices[object_number]); })) break; /* port: a Halo 3 level's powerup is taken by Halo 3's own reach, after this loop (h3_gameplay.c) */)
 					player_examine_nearby_item(player_index, object_indices[object_number]);
 					break;
 
@@ -6509,7 +6514,9 @@ static void player_examine_nearby_objects(
 					player_action_target_in_region(player->unit_index, vehicle))
 					player_set_action_result(player_index, _player_action_result_hijack_vehicle, vehicle, seat);
 			}
-			HALO2({ extern long h3_gameplay_powerup_in_reach(long, short); long h3_item; short h3_n = 0; while ((h3_item = h3_gameplay_powerup_in_reach(player->unit_index, h3_n++)) != NONE) player_examine_nearby_item(player_index, h3_item); /* port: a Halo 3 level's powerups in Halo 3's reach of the player (h3_gameplay.c) */ })
+			HALO2({ extern long h3_gameplay_powerup_in_reach(long, short); long h3_item; short h3_n = 0; while ((h3_item = h3_gameplay_powerup_in_reach(player->unit_index, h3_n++)) != NONE) if (player_action_target_in_region(player->unit_index, h3_item)) player_examine_nearby_item(player_index, h3_item); /* port: a Halo 3 level's powerups in Halo 3's reach of the player (h3_gameplay.c) */ })
+			HALO2(if (h2_spec_flip_level()) { long h2_far[16]; short h2_far_count = objects_in_sphere(0, _object_mask_vehicle, &unit->object.location, &unit->object.bounding_sphere_center, unit->object.bounding_sphere_radius + 0.2f, h2_far, NUMBEROF(h2_far)), h2_k, h2_n; real h2_flipping_angle = (_pi * 0.5f) - TAG_BLOCK_GET_ELEMENT(&scenario_get_game_globals()->player_control, 0, struct game_globals_player_control)->minimum_vehicle_flipping_angle; for (h2_k = 0; h2_k < h2_far_count; h2_k++) { for (h2_n = 0; h2_n < object_count && object_indices[h2_n] != h2_far[h2_k]; h2_n++) ; if (h2_n == object_count && player_action_target_in_region(player->unit_index, h2_far[h2_k]) && object_get(h2_far[h2_k])->object.up.k <= (real)cos(h2_flipping_angle)) player_examine_nearby_vehicle(player_index, h2_far[h2_k]); } } /* (port: a Halo 2 level's overturned vehicles up to 0.2 wu past the bounding spheres' touch, for the flip alone) */)
+			HALO2({ extern boolean h3_gameplay_vehicle_reach(void) __attribute__((weak)); if (h3_gameplay_vehicle_reach && h3_gameplay_vehicle_reach()) { long h3_far[16]; short h3_far_count = objects_in_sphere(0, _object_mask_vehicle, &unit->object.location, &unit->object.bounding_sphere_center, unit->object.bounding_sphere_radius + 1.0f, h3_far, NUMBEROF(h3_far)), h3_k, h3_n; for (h3_k = 0; h3_k < h3_far_count; h3_k++) { for (h3_n = 0; h3_n < object_count && object_indices[h3_n] != h3_far[h3_k]; h3_n++) ; if (h3_n == object_count && player_action_target_in_region(player->unit_index, h3_far[h3_k])) player_examine_nearby_vehicle(player_index, h3_far[h3_k]); } } /* (port, Halo 3 mode, vehicles pass 2: a Halo 3 level's vehicles looked at 1 world unit past the bounding spheres' touch - the disc offers a seat within its own entry radius of the entrance, the Banshee's boarding 2.5: here a Banshee's rear boarding entrance lay outside the spheres' touch and no board was offered; unit_find_nearby_seat still holds each seat to its radius) */ })
 		}
 	}
 
@@ -6958,6 +6965,7 @@ void players_update_before_game(
 					weapon_index = unit_inventory_get_weapon(
 						player->unit_index,
 						unit_get(player->unit_index)->unit.current_weapon_index);
+					HALO2({ extern boolean h2_assault_carrier_action(long, long, unsigned long *, real *, short *); /* port: Halo 2's Assault, the bomb carrier's controls as Halo 2's - the weapon swap drops the bomb, the trigger swings it, no grenades - in place of the rule below (h2_assault.c) */ if (h2_assault_carrier_action(player->unit_index, weapon_index, &action->control_flags, &action->primary_trigger, &action->desired_weapon_index)) weapon_index = NONE; })
 					if (weapon_index != NONE && weapon_must_be_readied(weapon_index))
 					{
 						/* port: (an Infection zombie keeps its skull: infection.c) */
@@ -7021,6 +7029,7 @@ void players_update_before_game(
 						"c:\\halo\\SOURCE\\game\\players.c",
 						0x2E5,
 						(NONE == control_data.zoom_level) || ((control_data.zoom_level >= 0)));
+					HALO2({ void h2_spec_player_control(long, long, void *); /* port: a Halo 2 player's control (h2_spec_play.c) */ h2_spec_player_control(iterator.datum_index, player->unit_index, &control_data); })
 					unit_control(player->unit_index, &control_data);
 				}
 				else if (unit->unit.swarm_actor_index == NONE &&
@@ -7408,7 +7417,7 @@ void players_update_after_game(
 			/* port: a co-op client only switches BSP when the host does
 			(network_distributed.c), and the host not again until everyone
 			has the new one */
-			if (!TEST_FLAG(root_object->object.flags, _object_outside_of_map_bit) &&
+			if (!(TEST_FLAG(root_object->object.flags, _object_outside_of_map_bit) HALO2(&& !h2_rules_level())) &&
 				!(network_synchronizes_structure_bsp() && (network_game_distributed_client() ||
 					(!network_regional_independent_bsp_ready() && !players_coop_bsp_switch_ready()))))
 			{
@@ -7459,7 +7468,7 @@ void players_update_after_game(
 
 /* port: a character of a player's name as the host's ban command reads it
 (typed in ASCII): itself in ASCII, a Latin letter with a mark its plain
-letter (an English keyboard has no "é"), else "?" */
+letter (an English keyboard has no "Ã©"), else "?" */
 char player_name_character_ascii(
 	wchar_t character)
 {

@@ -2099,8 +2099,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"New online co-op games start as PUBLIC. false starts them as PRIVATE." },
 	{ "network.coop_team_wipe", _config_string, "\"auto\"", "HALO_NET_COOP_TEAM_WIPE", _environment_value,
 		_platform_all,
-		"When every co-op player dies: \"auto\" reverts the checkpoint in a\n"
-		"PRIVATE game and only respawns in a PUBLIC game; \"revert\" or\n"
+		"On a team wipe, \"auto\" reverts private games and Halo 2, Halo 3\n"
+		"and ODST campaigns. Other public games respawn. \"revert\" or\n"
 		"\"respawn\" overrides that choice. A password does not make a PUBLIC\n"
 		"game private. Reverting requires a saved checkpoint with the current\n"
 		"players and machines; otherwise they respawn without a world reset.\n"
