@@ -285,7 +285,7 @@ def test_native_lockout_view(tmp_path):
         env = test_determinism.copy_environment(str(tmp_path / "view"), maps, test_determinism.loopback_address())
         env.update(FORERUNNER_H2_WALK_CHECK="1", FORERUNNER_H2_VIEW="lockout",
                    SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
-                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="8",
+                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
         with (tmp_path / "view.log").open("wb") as log:
             net_compare.run_owned([os.path.abspath(binary)], cwd=tmp_path / "view/data", env=env,
@@ -296,17 +296,29 @@ def test_native_lockout_view(tmp_path):
             assert f"H2 view: look {tick} pitch {pitch:.4f}" in output, output[-1200:]
         assert re.search(r"H2 item: 7 .*\\needler\\needler ", output)
         pickups = re.findall(r"H2 pickup: tick (\d+) row (\d+) definition (\d+)", output)
-        assert len(pickups) == 2 and pickups == [("164","7",pickups[0][2]),("181","7",pickups[0][2])], pickups
-        assert re.findall(r"H2 drop: tick (\d+) row (\d+)", output) == [("172","7")]
+        assert len(pickups) == 3 and pickups == [(str(t),"7",pickups[0][2]) for t in (164,181,251)], pickups
+        assert re.findall(r"H2 drop: tick (\d+) row (\d+)", output) == [("172","7"),("245","7")]
+        # A 90-round initial total includes the loaded magazine. The held
+        # trigger cannot consume an extra shot while the reload is active.
+        shots = re.findall(r"H2 shot: (\d+) fired (\d+) loaded (\d+) spare (\d+) reload (\d+) "
+                           r"added (\d+) hits (\d+) invalid (\d+) z ([-.\d]+)", output)
+        assert shots and all(row[7]=="0" for row in shots), shots
+        assert [(int(t),int(loaded),int(spare)) for t,fired,loaded,spare,*_ in shots if fired=="1"] == [
+            (188,29,60),(192,28,60),(196,27,60),(200,26,60),(203,25,60),(258,29,55)], shots
+        assert [r[:6] for r in shots if r[4]!="0" or r[5]!="0"] == [
+            ("209","0","25","60","30","0"),("239","0","30","55","0","5")], shots
+        hits = [row for row in shots if row[6]!="0"]
+        assert [int(row[0]) for row in hits] == [192,196,200,204,207,262], hits
+        assert all(row[6]=="1" and abs(float(row[8])+8.370)<.01 for row in hits), hits
         def weapon_pixels(t):
             frame = (tmp_path / f"h2-view-{t}.bmp").read_bytes()
             assert len(frame) == 54 + 960*540*4
             return [frame[i:i+3] for y in range(16,524,4) for x in range(550,940,4)
                     for i in (54+4*(960*y+x),)]
         held = weapon_pixels(168)
-        for t in (160, 176, 185):
+        for t in (160, 176, 185, 224, 267):
             changed = sum(a != b for a,b in zip(held,weapon_pixels(t)))/len(held)
-            assert (changed < .02 if t == 185 else changed > .06), (t,changed)
+            assert (changed < .02 if t in (185,267) else changed > .06), (t,changed)
         # This route reaches the placed pillar after the open-ground walk.
         # A terrain-only collision path can pass all four camera checks.
         wall = re.search(r"H2 view: placed wall tick (\d+) at ([-.\d]+) ([-.\d]+)", output)
@@ -314,6 +326,13 @@ def test_native_lockout_view(tmp_path):
         assert math.dist((float(wall[2]), float(wall[3])), (5.3498, -1.7450)) < .05
         assert "75 placements" in output
         assert "65 lightmap pages, 12829 charted triangles" in output
+        # The impact must be visible at the projected contact, even once
+        # recoil has ended. Compare the same stationary camera after decay.
+        def center(t):
+            frame = (tmp_path / f"h2-view-{t}.bmp").read_bytes()
+            return [sum(frame[i:i+3]) for y in range(258,282) for x in range(468,492)
+                    for i in (54+4*(960*y+x),)]
+        assert sum(a>b+50 for a,b in zip(center(262), center(267))) > 100
         frames = []
         points = []
         for tick, grounded in [(12, 1), (37, 0), (64, 1), (86, 1)]:

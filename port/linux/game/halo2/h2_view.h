@@ -6,8 +6,15 @@ struct h2_placement
 	float axis[3][3], translation[3], scale;
 	long light;
 };
+struct h2_ballistics
+{
+	float initial, final, lower, upper, gravity, range;
+};
 struct h2_weapon_spawn
 {
+	struct h2_ballistics shot;
+	float rate, reload_seconds, cooldown;
+	unsigned capacity, loaded, reserve, cost, reload_ticks;
 	float position[3], rotation[3];
 	long definition, scenario_index;
 };
@@ -25,6 +32,13 @@ int h2_view_collision(struct h2_cache *cache, unsigned long collision, const str
 int h2_view_step(float eye_yaw[4], float forward, float strafe, int jump);
 unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *available, unsigned count,
 	int take, int drop);
+struct h2_fire_events
+{
+	unsigned fired, impacts, reloaded, invalid;
+	float contact[3];
+};
+void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
+	int reload, struct h2_fire_events *events);
 void h2_view_leave(void);
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink);
 #endif

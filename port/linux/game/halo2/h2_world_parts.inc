@@ -470,6 +470,62 @@ static void h2_view_dome(struct h2_view_source *source, unsigned long scenario)
 	h2_view_model(source,model,TRUE);
 }
 
+/* Primary barrel and projectile fields from BirchWoodGod's h2_weapons.c
+ * (ChupathingyCE #3017, f8265a563fad02f6bc78d92fd7433265883630d0).
+ * Only single-projectile magazine weapons can use this firing path. */
+static float h2_weapon_float(struct h2_cache *cache, unsigned long address)
+{
+	unsigned long bits=h2_cache_read32(cache,address);
+	float f;
+	memcpy(&f,&bits,4);
+	return f;
+}
+
+static void h2_weapon_load(struct h2_cache *cache, struct h2_cache_tag weapon, struct h2_weapon_spawn *item)
+{
+	struct h2_cache_tag projectile;
+	unsigned long triggers,barrels,magazines;
+	long count,barrel_count;
+	if (weapon.size<0x2d8 ||
+		!h2_cache_block(cache,weapon.address+0x2d0,0xec,&barrel_count,&barrels) || !barrel_count ||
+		!h2_cache_block(cache,weapon.address+0x2c8,0x40,&count,&triggers) || !count) return;
+	unsigned primary=h2_cache_read32(cache,triggers+8)&65535;
+	if (primary>=barrel_count) return;
+	unsigned long barrel=barrels+primary*0xec;
+	unsigned mag=h2_cache_read32(cache,barrel+0x28)&65535;
+	if (!h2_cache_block(cache,weapon.address+0x2c0,0x5c,&count,&magazines) || mag>=count ||
+		(h2_cache_read32(cache,barrel+0x68)>>16)!=1 ||
+		!h2_cache_tag_get(cache,h2_cache_reference(cache,barrel+0x8c),&projectile) ||
+		projectile.group_tag!='proj' || projectile.size<0x194) return;
+	unsigned long m=magazines+mag*0x5c, a=projectile.address;
+	unsigned capacity=h2_cache_read32(cache,m+8)>>16;
+	unsigned cost=h2_cache_read32(cache,barrel+0x28)>>16;
+	unsigned initial=h2_cache_read32(cache,m+4)>>16;
+	float rate=h2_weapon_float(cache,barrel+4);
+	float reload=h2_weapon_float(cache,m+0x10);
+	struct h2_ballistics shot;
+	shot.initial=h2_weapon_float(cache,a+0x17c);
+	shot.final=h2_weapon_float(cache,a+0x180);
+	shot.lower=h2_weapon_float(cache,a+0x18c);
+	shot.upper=h2_weapon_float(cache,a+0x190);
+	shot.gravity=h2_weapon_float(cache,a+0x164);
+	shot.range=h2_weapon_float(cache,a+0xe0);
+	if (shot.range==0) shot.range=h2_weapon_float(cache,a+0x16c);
+	if (!cost || cost>capacity || capacity>32767 || initial>32767 ||
+		!(rate>0 && rate<=30 && reload>0 && reload<60 &&
+		  shot.initial>0 && shot.initial<=3000 && shot.final>=0 && shot.final<=3000 &&
+		  shot.lower>=0 && shot.lower<=10000 && shot.upper>=0 && shot.upper<=10000 &&
+		  shot.range>0 && shot.range<=10000 && shot.gravity>=0 && shot.gravity<=100)) return;
+	item->shot=shot;
+	/* Match weapon initialization in source/items/weapons.c. */
+	item->capacity=capacity;
+	item->loaded=initial<capacity ? initial : capacity;
+	item->reserve=initial-item->loaded;
+	item->cost=cost;
+	item->rate=rate;
+	item->reload_seconds=reload;
+}
+
 /* MCC netgame equipment from h2_level.c (credits above), with the direct
  * permutation resolution from Forerunner's Ark patch 0065. Never infer a
  * weapon from a collection filename or choose a weighted variant here. */
@@ -494,6 +550,8 @@ static void h2_view_weapons(struct h2_view_source *source, struct h2_cache_tag s
 		if (!h2_cache_tag_get(cache,id,&weapon) || weapon.group_tag!='weap' || weapon.size<0x3c) continue;
 		unsigned char const *pose=h2_cache_at(cache,row+0x40,24);
 		if (!pose || !h2_world_finite(pose,6)) continue;
+		memset(&items[used],0,sizeof(items[used]));
+		h2_weapon_load(cache,weapon,&items[used]);
 		memcpy(items[used].position,pose,12);
 		memcpy(items[used].rotation,pose+12,12);
 		items[used].scenario_index=i;

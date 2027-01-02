@@ -15,6 +15,8 @@ static struct
 	int lights[4097], pages;
 	unsigned lit, weapon_first, weapon_count, equipped;
 	int use_held, drop_held;
+	float impact[4], kick;
+	bgfx_uniform_handle_t contact;
 	unsigned char visible[256];
 	struct h2_weapon_spawn weapons[256];
 	struct { long id; bgfx_texture_handle_t handle; } texture[1280];
@@ -137,11 +139,13 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 static void bg_h2_held_rows(float rows[3][4])
 {
 	float c=cosf(h2v.camera[3]), s=sinf(h2v.camera[3]), cp=cosf(h2v.pitch), sp=sinf(h2v.pitch);
+	const struct h2_weapon_spawn *w=&h2v.weapons[h2v.equipped-1];
+	float dip=w->reload_ticks ? sinf(3.14159265f*w->reload_ticks/ceilf(30.f*w->reload_seconds)) : 0;
 	float basis[3][3]={{c*cp,-s,-c*sp},{s*cp,c,-s*sp},{sp,0,cp}};
 	for (int k=0; k<3; k++)
 	{
 		memcpy(rows[k],basis[k],12);
-		rows[k][3]=h2v.camera[k]+.21f*basis[k][0]-.095f*basis[k][1]-.09f*basis[k][2];
+		rows[k][3]=h2v.camera[k]+(.21f-.018f*h2v.kick)*basis[k][0]-.095f*basis[k][1]-(.09f+.09f*dip)*basis[k][2];
 	}
 }
 
@@ -152,6 +156,7 @@ static void bg_h2_finish(void)
 	for (int i=0; i<3; i++) if (BGFX_HANDLE_IS_VALID(h2v.row[i])) bgfx_destroy_uniform(h2v.row[i]);
 	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
 	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	if (BGFX_HANDLE_IS_VALID(h2v.contact)) bgfx_destroy_uniform(h2v.contact);
 	if (BGFX_HANDLE_IS_VALID(h2v.lighting)) bgfx_destroy_uniform(h2v.lighting);
 	if (BGFX_HANDLE_IS_VALID(h2v.eye)) bgfx_destroy_uniform(h2v.eye);
 	if (BGFX_HANDLE_IS_VALID(h2v.facing)) bgfx_destroy_uniform(h2v.facing);
@@ -165,7 +170,7 @@ static void bg_h2_view(void)
 		"layout(location = 0) in vec4 a_position;\n"
 		"layout(location = 1) in vec4 a_normal;\n"
 		"uniform vec4 h2_x;\nuniform vec4 h2_y;\nuniform vec4 h2_z;\n"
-		"uniform vec4 h2_eye;\nuniform vec4 h2_facing;\nout vec4 xT0;\n"
+		"uniform vec4 h2_eye;\nuniform vec4 h2_facing;\nout vec4 xT0;\nout vec4 xT1;\n"
 		"void main()\n{\n"
 		"vec4 q=vec4(a_position.xyz,1.0);\n"
 		"vec3 p=vec3(dot(h2_x,q),dot(h2_y,q),dot(h2_z,q))-h2_eye.xyz*(1.0-h2_facing.w);\n"
@@ -173,18 +178,19 @@ static void bg_h2_view(void)
 		"float z=forwardZ*cos(h2_eye.w)+p.z*sin(h2_eye.w);\n"
 		"float upZ=p.z*cos(h2_eye.w)-forwardZ*sin(h2_eye.w);\n"
 		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),upZ*h2_facing.z,mix(z-0.02,z*0.999999,h2_facing.w),z);\n"
-		"xT0=a_normal;\n}\n";
+		"xT0=a_normal; xT1=vec4(p+h2_eye.xyz,1.0-h2_facing.w);\n}\n";
 	/* BirchWoodGod, ChupathingyCE/chupathingyce #3017,
 	 * f8265a563fad02f6bc78d92fd7433265883630d0, h2_lighting.c PC H2 tier.
 	 * The full-resolution MCC texel holds half the light. Double the
 	 * product in the material pass, preserving highlights on dark albedo. */
 	static const char fragment[] =
-		"in vec4 xT0;\nuniform sampler2D tex0;\nuniform sampler2D tex1;\n"
+		"in vec4 xT0;\nin vec4 xT1;\nuniform vec4 h2_contact;\nuniform sampler2D tex0;\nuniform sampler2D tex1;\n"
 		"uniform vec4 h2_light;\nlayout(location = 0) out vec4 fragment_color;\n"
 		"void main()\n{\n"
 		"vec3 diffuse=texture(tex0,xT0.xy).rgb;\n"
 		"vec3 light=texture(tex1,xT0.zw).rgb*2.0;\n"
-		"fragment_color=vec4(diffuse*mix(vec3(1.0),light,h2_light.w),1.0);\n}\n";
+		"float flash=h2_contact.w*xT1.w*(1.0-smoothstep(0.0,0.05,distance(xT1.xyz,h2_contact.xyz)));\n"
+		"fragment_color=vec4(diffuse*mix(vec3(1.0),light,h2_light.w)+vec3(flash),1.0);\n}\n";
 	if (h2v.enabled < 0) return;
 	if (!h2v.enabled)
 	{
@@ -197,6 +203,7 @@ static void bg_h2_view(void)
 		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
 		h2v.placed = h2v.copies = 1;
 		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
+		h2v.contact = bgfx_create_uniform("h2_contact",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.lighting = bgfx_create_uniform("h2_light",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.eye = bgfx_create_uniform("h2_eye",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.facing = bgfx_create_uniform("h2_facing",BGFX_UNIFORM_TYPE_VEC4,1);
@@ -204,7 +211,7 @@ static void bg_h2_view(void)
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_POSITION,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_NORMAL,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_end(&h2v.layout);
-		if (!BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
+		if (!BGFX_HANDLE_IS_VALID(h2v.contact) || !BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[0]) || !BGFX_HANDLE_IS_VALID(h2v.row[1]) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
 		{
@@ -232,7 +239,7 @@ static void bg_h2_view(void)
 	if (!h2v.start) h2v.start = SDL_GetTicksNS();
 	Uint64 elapsed = SDL_GetTicksNS()-h2v.start;
 	const bool *keys = SDL_GetKeyboardState(NULL);
-	if (elapsed>(h2v.scripted ? 6800000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
+	if (elapsed>(h2v.scripted ? 9400000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
 	int due = (int)(elapsed*30/1000000000ULL);
 	if (due-h2v.ticks>8) due = h2v.ticks+8;
 	int capture_tick = 0;
@@ -285,8 +292,8 @@ static void bg_h2_view(void)
 		float step = f && r ? .05f/sqrtf(f*f+r*r) : .05f;
 		int state = h2_view_step(h2v.camera,f*step,r*step,jump);
 		if (!state) { platform_log("H2 view: invalid contacts at tick %d",t); bg_h2_finish(); return; }
-		int take=h2v.scripted ? t==12 || t==164 || t==181 : keys[SDL_SCANCODE_E];
-		int drop=h2v.scripted ? t==172 : keys[SDL_SCANCODE_G];
+		int take=h2v.scripted ? t==12 || t==164 || t==181 || t==251 : keys[SDL_SCANCODE_E];
+		int drop=h2v.scripted ? t==172 || t==245 : keys[SDL_SCANCODE_G];
 		unsigned previous=h2v.equipped;
 		h2v.equipped=h2_view_use(h2v.weapons,h2v.visible,h2v.weapon_count,
 			take && !h2v.use_held,drop && !h2v.drop_held);
@@ -305,9 +312,29 @@ static void bg_h2_view(void)
 				platform_log("H2 pickup: tick %d row %ld definition %ld",t,held->scenario_index,held->definition);
 			}
 		}
+		struct h2_fire_events events;
+		int trigger=h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
+			(SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_LMASK)!=0 && SDL_GetKeyboardFocus()!=NULL;
+		int reload=h2v.scripted ? t==209 : keys[SDL_SCANCODE_R];
+		h2v.pitch=fminf(1.55f,fmaxf(-1.55f,h2v.pitch));
+		h2_view_fire(h2v.weapons,h2v.camera[3],h2v.pitch,trigger,reload,&events);
+		h2v.kick=events.fired ? 1.f : fmaxf(0,h2v.kick-.4f);
+		h2v.impact[3]=fmaxf(0,h2v.impact[3]-.25f);
+		if (events.impacts)
+		{
+			memcpy(h2v.impact,events.contact,12);
+			h2v.impact[3]=1;
+		}
+		if (h2v.scripted && h2v.equipped && (events.fired || events.reloaded || events.impacts || events.invalid || t==209))
+		{
+			const struct h2_weapon_spawn *w=&h2v.weapons[h2v.equipped-1];
+			platform_log("H2 shot: %d fired %u loaded %u spare %u reload %u added %u hits %u invalid %u z %.3f speed %.2f",t,
+				events.fired,w->loaded,w->reserve,w->reload_ticks,events.reloaded,events.impacts,events.invalid,events.contact[2],w->shot.initial);
+			if (events.impacts || events.reloaded) capture_tick=t;
+		}
 		h2v.use_held=take;
 		h2v.drop_held=drop;
-		if (h2v.scripted && (t==144 || t==160 || t==168 || t==176 || t==185))
+		if (h2v.scripted && (t==144 || t==160 || t==168 || t==176 || t==185 || t==224 || t==267))
 		{
 			platform_log("H2 inventory: tick %d at %.3f %.3f %.3f held %u",t,h2v.camera[0],h2v.camera[1],h2v.camera[2],h2v.equipped);
 			capture_tick=t;
@@ -343,6 +370,7 @@ static void bg_h2_view(void)
 		float chart[4] = {0,0,0,light>=0 ? 1.f : 0.f};
 		bgfx_set_texture(1,bg.samplers[1],h2v.texture[light>=0 ? light : h2v.part[p].slot].handle,
 			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+		bgfx_set_uniform(h2v.contact,h2v.impact,1);
 		bgfx_set_uniform(h2v.lighting,chart,1);
 		bgfx_set_uniform(h2v.eye,eye,1);
 		facing[3]=h2v.part[p].dome ? 1.f : 0.f;

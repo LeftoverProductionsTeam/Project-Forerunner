@@ -213,6 +213,14 @@ static struct
 	real velocity, height, radius, eye, jump, floor_k;
 	boolean grounded;
 	unsigned equipped;
+	struct h2_flight
+	{
+		struct h2_ballistics shot;
+		real_point3d position;
+		real_vector3d direction;
+		real distance, fall;
+		unsigned life;
+	} flights[32];
 } h2_walk;
 
 void h2_view_leave(void)
@@ -310,6 +318,23 @@ int h2_view_collision(struct h2_cache *cache, unsigned long collision, const str
 	return 1;
 }
 
+static int h2_swept_features(real_point3d position, real extent, real height, real radius,
+	struct collision_feature_list *features)
+{
+	memset(features->count,0,sizeof(features->count));
+	if (!h2_walk.storage || !h2_surface_append(extent,NULL,&h2_walk.surfaces,position,
+		height,radius,features)) return 0;
+	for (struct h2_collision_group *g=h2_walk.groups; g; g=g->next)
+		for (unsigned j=0; j<g->count; j++)
+		{
+			const struct h2_placed_bounds *bounds = &g->copies[j];
+			if (distance3d(&bounds->center,&position) > bounds->radius+height+extent) continue;
+			if (!h2_surface_append(extent,&bounds->transform,&g->data,position,
+				height,radius,features)) return 0;
+		}
+	return 1;
+}
+
 int h2_view_step(float camera[4], float forward, float strafe, int jump)
 {
 	struct collision_feature_list features;
@@ -321,17 +346,7 @@ int h2_view_step(float camera[4], float forward, float strafe, int jump)
 	velocity.j = y*forward-x*strafe;
 	velocity.k = (jump && h2_walk.grounded ? h2_walk.jump : h2_walk.velocity)-h2_motion_gravity();
 	real extent = h2_walk.radius+sqrtf(dot_product3d(&velocity,&velocity))+.001f;
-	memset(features.count,0,sizeof(features.count));
-	if (!h2_walk.storage || !h2_surface_append(extent,NULL,&h2_walk.surfaces,h2_walk.position,
-		h2_walk.height,h2_walk.radius,&features)) return 0;
-	for (struct h2_collision_group *g=h2_walk.groups; g; g=g->next)
-		for (unsigned j=0; j<g->count; j++)
-		{
-			const struct h2_placed_bounds *bounds = &g->copies[j];
-			if (distance3d(&bounds->center,&h2_walk.position) > bounds->radius+h2_walk.height+extent) continue;
-			if (!h2_surface_append(extent,&bounds->transform,&g->data,h2_walk.position,
-				h2_walk.height,h2_walk.radius,&features)) return 0;
-		}
+	if (!h2_swept_features(h2_walk.position,extent,h2_walk.height,h2_walk.radius,&features)) return 0;
 	int hits = collision_move_point(&h2_walk.position,&velocity,&features,&next,&clipped,16,contacts);
 	if (!h2_point_valid(next)) return 0;
 	int placed_wall = 0;
@@ -374,6 +389,7 @@ unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *avail
 	if (!choice && !drop) return h2_walk.equipped;
 	if (h2_walk.equipped)
 	{
+		weapons[h2_walk.equipped-1].reload_ticks=0;
 		float *v=weapons[h2_walk.equipped-1].position;
 		v[0]=h2_walk.position.x;
 		v[1]=h2_walk.position.y;
@@ -381,4 +397,103 @@ unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *avail
 	}
 	h2_walk.equipped=choice;
 	return choice;
+}
+
+/* ChupathingyCE/chupathingyce h2_projectiles.c, Milenko
+ * 84a727dddc93e0c35d19b35061e83e41ff57f16c, GPL-3.0-or-later.
+ * Interpolate by distance along the acceleration interval, then integrate
+ * the average speed over the tick. No target guidance in free flight. */
+static real h2_flight_speed(const struct h2_ballistics *s, real distance)
+{
+	real t=s->upper>s->lower ? (distance-s->lower)/(s->upper-s->lower) : (distance>=s->lower);
+	return (s->initial+(s->final-s->initial)*PIN(t,0.f,1.f))/TICKS_PER_SECOND;
+}
+
+static int h2_flight_tick(struct h2_flight *f, struct h2_fire_events *events)
+{
+	struct collision_feature_list features;
+	struct collision_plane hit;
+	real speed=h2_flight_speed(&f->shot,f->distance);
+	real step=.5f*(speed+h2_flight_speed(&f->shot,f->distance+speed));
+	real_vector3d delta;
+	if (step<=0) return 0;
+	scale_vector3d(&f->direction,step,&delta);
+	f->fall+=f->shot.gravity*h2_motion_gravity();
+	delta.k-=f->fall;
+	real length=sqrtf(dot_product3d(&delta,&delta));
+	if (!(length>0)) return 0;
+	if (length>f->shot.range-f->distance)
+	{
+		scale_vector3d(&delta,(f->shot.range-f->distance)/length,&delta);
+		length=f->shot.range-f->distance;
+	}
+	/* Limit the feature search radius even on high-speed rifle shots. */
+	int pieces=1+(int)(length*2);
+	scale_vector3d(&delta,1.f/pieces,&delta);
+	for (int i=0; i<pieces; i++)
+	{
+		if (!h2_swept_features(f->position,length/pieces+.002f,0,.001f,&features))
+		{
+			events->invalid++;
+			return 0;
+		}
+		if (collision_features_test_vector(&features,&f->position,&delta,&hit))
+		{
+			memcpy(events->contact,&hit.point,12);
+			events->impacts++;
+			return 0;
+		}
+		f->position.x+=delta.i;
+		f->position.y+=delta.j;
+		f->position.z+=delta.k;
+	}
+	f->distance+=length;
+	return f->distance<f->shot.range && --f->life;
+}
+
+void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
+	int reload, struct h2_fire_events *events)
+{
+	memset(events,0,sizeof(*events));
+	struct h2_weapon_spawn *w=h2_walk.equipped ? &weapons[h2_walk.equipped-1] : NULL;
+	if (w && w->capacity)
+	{
+		if (w->cooldown>0) w->cooldown-=1;
+		if (w->reload_ticks)
+		{
+			if (!--w->reload_ticks)
+			{
+				unsigned amount=w->capacity-w->loaded;
+				if (amount>w->reserve) amount=w->reserve;
+				w->reserve-=amount;
+				w->loaded+=amount;
+				events->reloaded=amount;
+			}
+		}
+		else if ((reload || (trigger && w->loaded<w->cost)) && w->reserve && w->loaded<w->capacity)
+			w->reload_ticks=(unsigned)(w->reload_seconds*TICKS_PER_SECOND+.99999f);
+		else if (trigger && w->loaded>=w->cost && w->cooldown<=0)
+		{
+			for (unsigned n=0; n<32; n++)
+			{
+				struct h2_flight *f=&h2_walk.flights[n];
+				if (f->life) continue;
+				f->shot=w->shot;
+				f->position=h2_walk.position;
+				f->position.z+=h2_walk.eye-h2_walk.radius;
+				f->direction.i=cosf(yaw)*cosf(pitch);
+				f->direction.j=sinf(yaw)*cosf(pitch);
+				f->direction.k=sinf(pitch);
+				f->distance=f->fall=0;
+				f->life=30*TICKS_PER_SECOND;
+				w->loaded-=w->cost;
+				w->cooldown+=TICKS_PER_SECOND/w->rate;
+				events->fired=1;
+				break;
+			}
+		}
+	}
+	for (unsigned i=0; i<32; i++)
+		if (h2_walk.flights[i].life && !h2_flight_tick(&h2_walk.flights[i],events))
+			h2_walk.flights[i].life=0;
 }
