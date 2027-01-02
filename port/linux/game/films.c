@@ -30,6 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "film_rules.h"
 #include "game/game.h"
+#include "game/game_engine.h"
 #include "game/game_modes.h"
 #include "game/players.h"
 #include "interface/ui_widget.h"
@@ -371,6 +372,13 @@ void film_record_actions(
 
 	if (film_globals.enabled <= 0 || !film_globals.file || main_menu_is_active())
 		return;
+	/* As in h3_film.c, end at postgame. A host's manual end is not a
+	 * player action, so replay cannot reconstruct the scoreboard ticks. */
+	if (game_engine_postgame_mode() != 0)
+	{
+		film_end(FILM_END_GAME_OVER);
+		return;
+	}
 	/* (another machine joined the game: the film ends where it was a game
 	this machine ran alone) */
 	game = network_game_get_game();

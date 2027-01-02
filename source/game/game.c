@@ -1210,6 +1210,12 @@ void game_dispose_from_old_map(
 	extern void network_recording_solo_end(void);
 	network_recording_solo_end();
 #endif
+	/* port: and its film ends and is kept (port/linux/game/films.c) */
+	{
+		void film_record_game_end(void);
+
+		film_record_game_end();
+	}
 #ifdef HALO_XBOX_CONSOLE
 	/* port: and at its end, with the objects' peaks over it */
 	{
