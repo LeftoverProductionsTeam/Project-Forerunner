@@ -342,6 +342,15 @@ long cluster_get_next_collideable_object_in_bsp(long *reference_index, short bsp
 	return cluster_partition_get_next_datum_in_bsp(&collideable_object_cluster_partition, reference_index, bsp);
 }
 
+#ifdef HALO_PORT_CLUSTER_OBJECT_LISTS
+/* port: (object_bounds_cache.c's lists of a cluster's objects) */
+unsigned long cluster_port_collideable_object_changes(
+	short cluster_index)
+{
+	return cluster_partition_port_cluster_changes(&collideable_object_cluster_partition, cluster_index);
+}
+#endif
+
 short object_get_next_cluster(
 	struct object_cluster_iterator *iterator,
 	long object_index)

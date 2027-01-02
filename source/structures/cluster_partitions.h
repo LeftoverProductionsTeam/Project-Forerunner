@@ -35,6 +35,12 @@ struct cluster_partition
 	of them), for what is kept of them while they don't change
 	(object_lights.c's lights_port_cluster) */
 	unsigned long port_modification_count;
+#ifdef HALO_PORT_CLUSTER_OBJECT_LISTS
+	/* port: the same for each cluster's list of data, by cluster index
+	(object_bounds_cache.c's lists of a cluster's objects). Not in the game
+	state. From GulchCE by chestahh (granted 2026-11-26) */
+	unsigned long *port_cluster_modification_counts;
+#endif
 	/* Default BSP for native object queries and new reverse references.
 	 * Lights and classic worlds keep plain keys. */
 	short port_structure_bsp_index;
@@ -79,6 +85,13 @@ boolean cluster_partition_reconnect_in_bsp(
 	real_point3d const *position,
 	float radius,
 	struct location const *location);
+#ifdef HALO_PORT_CLUSTER_OBJECT_LISTS
+/* port: the changes to the cluster's list of data so far
+(port_cluster_modification_counts); 0 for a cluster index out of range */
+unsigned long cluster_partition_port_cluster_changes(
+	struct cluster_partition const *partition,
+	short cluster_index);
+#endif
 void cluster_partition_reconnect(
 	struct cluster_partition *partition,
 	long datum_index,

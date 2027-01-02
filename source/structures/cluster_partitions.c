@@ -561,6 +561,9 @@ boolean cluster_partition_reconnect_in_bsp(
 		if (structure_bsp_index != NONE)
 			partition->regional_data_peak = MAX(partition->regional_data_peak, partition->data_reference_data->actual_count);
 		partition->port_modification_count++;
+#ifdef HALO_PORT_CLUSTER_OBJECT_LISTS
+		cluster_partition_port_cluster_changed(partition, cluster_index);
+#endif
 		if (partition->port_cluster_data_references)
 		{
 			partition->port_cluster_data_references[DATUM_INDEX_TO_ABSOLUTE_INDEX(cluster_reference_index)] =
@@ -687,7 +690,7 @@ void cluster_partition_disconnect(
 			datum_index,
 			data_reference_index);
 #ifdef HALO_PORT_CLUSTER_OBJECT_LISTS
-		cluster_partition_port_cluster_changed(partition, cluster_index);
+		cluster_partition_port_cluster_changed(partition, cluster_partition_local_cluster(cluster_key));
 #endif
 
 		cluster_reference_index = cluster_reference->next_reference_index;
