@@ -540,7 +540,11 @@ static void bg_h3f_programs_make(void)
 as a level is made): its programs, and a back buffer of half floats */
 static int bg_h3_frame_capable(void)
 {
-	return bg.ready && bg_h3f.programs_made && !bg_h3f.failed && bg.wide_targets && BGFX_HANDLE_IS_VALID(bg.full_quad);
+#ifdef HALO_OPENXR
+	if (bg_openxr.current)
+		return 0;
+#endif
+	return bg.ready && !bg.hdr_failed && bg_h3f.programs_made && !bg_h3f.failed && bg.wide_targets && BGFX_HANDLE_IS_VALID(bg.full_quad);
 }
 
 static void bg_h3f_targets_free(void)
@@ -646,11 +650,10 @@ where the depth buffer's cannot be read */
 static void bg_h3_frame_float(int on)
 {
 	on = on && bg_h3_frame_capable();
-	if (on && !bg_h3_frame_float_on && !bg_vulkan && !bg_d3d11 && !bg_gl && !bg_depth_readable)
-	{
-		bg_depth_readable = TRUE;
-		platform_log("bgfx: the multisampled depth buffer is made readable for the Halo 3 frame pass");
-	}
+	/* Forerunner caches screen targets by guest surface. Retire incompatible
+	   colour attachments only when the requested storage format changes. */
+	if (!hdr.active && (on != 0) != (bg_h3_frame_float_on != 0))
+		bg_hdr_targets_retire();
 	if (!on && bg_h3_frame_float_on)
 	{
 		bg_h3f.measured_valid = bg_h3f.cells_valid = FALSE;
@@ -668,7 +671,7 @@ static struct bg_target *bg_h3f_back_buffer(void)
 	if (!bg.ready || !bg_h3_frame_float_on || !device.render_target || device.render_target->Data != device.back_buffer.Data)
 		return NULL;
 	back_buffer = bg_target_get(&device.back_buffer);
-	if (!back_buffer || !back_buffer->wide || back_buffer->pixel_width < 16 || back_buffer->pixel_height < 16 ||
+	if (!back_buffer || back_buffer->format != BGFX_TEXTURE_FORMAT_RGBA16F || back_buffer->pixel_width < 16 || back_buffer->pixel_height < 16 ||
 		!bg_h3f_ready(back_buffer->pixel_width, back_buffer->pixel_height))
 		return NULL;
 	return back_buffer;
@@ -803,7 +806,7 @@ static void bg_h3_frame_pass(const struct halo_h3_frame_parameters *parameters, 
 	width = back_buffer->pixel_width;
 	height = back_buffer->pixel_height;
 	if (!depth || !depth->depth || depth->pixel_width != width || depth->pixel_height != height ||
-		(depth->samples > 1 && !depth->readable))
+		depth->samples > 1)
 	{
 		bg_log_once("the Halo 3 frame pass cannot read this depth buffer: the frame is not passed");
 		return;

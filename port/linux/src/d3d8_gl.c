@@ -12275,7 +12275,12 @@ static void bloom_pass(float threshold, float brightness)
 	GLuint composite;
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	/* (bgfx's: d3d8_bgfx.inl, the same passes) */
+	if (bg_active())
+	{
+		bg_h2_bloom(threshold, brightness);
+		return;
+	}
 #endif
 	if (!device.gl_ready || !device.render_target || device.render_target->Data != device.back_buffer.Data)
 		return;
@@ -12375,7 +12380,12 @@ static void menu_blur_pass(float passes)
 	float step = 1.0f;
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	/* (bgfx's: d3d8_bgfx.inl, the same passes) */
+	if (bg_active())
+	{
+		bg_h2_menu_blur(passes);
+		return;
+	}
 #endif
 	if (!device.gl_ready || !device.render_target || device.render_target->Data != device.back_buffer.Data)
 		return;
@@ -12551,7 +12561,11 @@ static void h3_frame_effects_mark(void)
 	GLsizei width, height;
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	if (bg_active())
+	{
+		bg_h3_frame_effects_mark();
+		return;
+	}
 #endif
 	h3_frame_state.before_valid = FALSE;
 	if (!device.gl_ready || !h3_frame_state.float_on || !device.render_target || device.render_target->Data != device.back_buffer.Data)
@@ -12635,7 +12649,11 @@ static void h3_frame_float(int on)
 	struct render_target_entry *back_buffer;
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	if (bg_active())
+	{
+		bg_h3_frame_float(on);
+		return;
+	}
 #endif
 	if (!device.gl_ready || (!on && !h3_frame_state.float_on))
 		return;
@@ -13142,7 +13160,11 @@ static void h3_frame_keep(void)
 	GLsizei width, height;
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	if (bg_active())
+	{
+		bg_h3_frame_keep();
+		return;
+	}
 #endif
 	if (!device.gl_ready || !device.render_target || device.render_target->Data != device.back_buffer.Data)
 		return;
@@ -13304,7 +13326,11 @@ static void h3_frame_pass(struct halo_h3_frame_parameters const *parameters, flo
 	int i, read_slot;
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	if (bg_active())
+	{
+		bg_h3_frame_pass(parameters, measured);
+		return;
+	}
 #endif
 	measured[0] = measured[1] = -20.0f;
 	if (!device.gl_ready || !device.render_target || !device.depth_stencil || device.render_target->Data != device.back_buffer.Data)
@@ -13597,7 +13623,7 @@ static int h3_frame_device(void)
 {
 #ifdef HALO_BGFX
 	if (bg_active())
-		return 0;
+		return bg_h3_frame_capable();
 #endif
 	return device.gl_ready != 0;
 }
@@ -13632,7 +13658,11 @@ static void screen_blur_pass(float x0, float y0, float x1, float y1, int passes)
 	GLuint frame, half, blurred[2];
 
 #ifdef HALO_BGFX
-	if (bg_active()) return;
+	if (bg_active())
+	{
+		bg_screen_blur_pass(x0, y0, x1, y1, passes);
+		return;
+	}
 #endif
 	if (!device.gl_ready || !device.render_target || device.render_target->Data != device.back_buffer.Data)
 		return;
