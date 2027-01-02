@@ -43,7 +43,31 @@ BGFX_ARCHIVE_SHA256 = {
     "bgfx": "3f9a3decb507947208fc15138060124744238e4a811402049b84d706a0396924",
 }
 # our changes to bgfx, applied to the fetched sources (tools/bgfx-patches)
-BGFX_PATCHES = sorted(Path("tools/bgfx-patches").glob("*.patch"))
+# ChupathingyCE's other patch series targets a84e4dd. Select only
+# patches for the pinned 4608478 OpenXR and Vulkan renderer.
+BGFX_PATCHES = [Path("tools/bgfx-patches") / name for name in (
+    "4608478-0001-metal-compile-stats.patch",
+    "4608478-0002-gpu-name.patch",
+    "4608478-0003-vulkan-gpu-timer-opt-in.patch",
+    "4608478-0004-vulkan-d24s8-fallback.patch",
+    "4608478-0005-vulkan-attribute-gaps.patch",
+    "4608478-0006-vulkan-present-modes-compatible.patch",
+    "0007-openxr-vulkan-device.patch",
+    "0008-openxr-image-layout.patch",
+    "0009-openxr-frame-submission.patch",
+    "0010-win32-shared-frame-copy.patch",
+    "0011-vulkan-host-timing.patch",
+    "0012-vulkan-queue-host-timing.patch",
+    "0013-vulkan-command-host-timing.patch",
+    "0014-vulkan-submit-host-timing.patch",
+    "0015-vulkan-retirement-host-timing.patch",
+    "0016-vulkan-resource-command-timing.patch",
+    "0017-vulkan-reuse-staging-spill-pages.patch",
+    "0018-vulkan-prefer-cached-transfer-staging.patch",
+    "0019-vulkan-batch-small-texture-memory.patch",
+    "0020-vulkan-use-compatible-texture-page-tails.patch",
+    "0021-vulkan-reclaim-retired-allocations.patch",
+)]
 # its limits for the game: visibility tests (lens flares, The Library's
 # lights). Views are fixed at 4096 in bgfx now, and Metal's uniform space
 # grows as needed.
