@@ -504,13 +504,9 @@ void guide_record_render(float left, float top, float right, float bottom, boole
 	render_local(left, top, width);
 	render_site(left + width + PANE_GAP, top, width);
 	render_medals(left, right, top + PANE_HEIGHT + 4);
-	/* MEDALS ON HUD, as the Guide's settings are drawn */
-	ui_style_row(left, row_y, right - left, ROW_HEIGHT, selected);
-	ui_overlay_text(UI_FONT_MENU, 10.0f, left + 12, row_y + 7, UI_ALIGN_LEFT, COLOR_SETTING, "MEDALS ON HUD");
-	ui_overlay_text(UI_FONT_MENU, 10.0f, value_right, row_y + 7, UI_ALIGN_RIGHT, COLOR_VALUE, "\xE2\x80\xBA");
-	ui_overlay_text(UI_FONT_MENU, 10.0f, value_right - 12, row_y + 7, UI_ALIGN_RIGHT, COLOR_VALUE, value);
-	ui_overlay_text(UI_FONT_MENU, 10.0f, value_right - 18 - ui_overlay_text_width(UI_FONT_MENU, 10.0f, value),
-		row_y + 7, UI_ALIGN_RIGHT, COLOR_VALUE, "\xE2\x80\xB9");
+	/* MEDALS ON HUD, the one thing here A changes: drawn as SETTINGS' rows
+	are; the rest is lines to read */
+	ui_style_setting(left, row_y, right - left, ROW_HEIGHT, 1.0f, "MEDALS ON HUD", NULL, value, selected);
 }
 
 #endif

@@ -962,7 +962,7 @@ static void horde_zombie_move(
 		end.y = point->y;
 		if (structure)
 		{
-			surface_index = structure_surface_index_from_point(structure, FALSE, &known, surface_index, &end);
+			surface_index = structure_surface_index_from_point(structure, global_structure_bsp_index_get(), FALSE, &known, surface_index, &end);
 			destination.x = end.x;
 			destination.y = end.y;
 		}

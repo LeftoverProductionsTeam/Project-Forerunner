@@ -172,11 +172,20 @@ static struct
 	{ "controls.chat_log", "CHAT LOG", 3 },
 	{ "controls.push_to_talk", "PUSH TO TALK", 3 },
 	{ "controls.voice_channel", "VOICE CHANNEL", 3 },
+#ifdef HALO_HALO2
+	/* (Halo 2 and Halo 3 modes' own, their group: [controls_halo2]'s and
+	[controls_halo3]'s alone, shown with the game chosen: controls_shared_set_game) */
+	{ "controls.dual_wield", "DUAL WIELD", 4 },
+	{ "controls.fire_left", "FIRE LEFT WEAPON", 4 },
+	{ "controls.reload_left", "RELOAD LEFT WEAPON", 4 },
+	{ "controls.equipment", "USE EQUIPMENT", 4 },
+#endif
 };
 
 #define KEY_COUNT ((short)NUMBEROF(keys))
 
 static char const *const key_groups[] = { "MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION" };
+#define KEY_GROUP_GAME 4
 
 /* ---------- globals */
 

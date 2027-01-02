@@ -180,6 +180,7 @@ enum
 	_group_movement,
 	_group_weapons,
 	_group_actions,
+	_group_communication,
 	/* (Halo 2's and Halo 3's own actions: with their game chosen only) */
 	_group_game,
 	_group_mouse,
@@ -198,7 +199,7 @@ enum
 };
 
 static char const *const device_names[NUMBER_OF_DEVICES] = { "KEYBOARD/MOUSE", "GAMEPAD" };
-static char const *const group_names[NUMBER_OF_GROUPS] = { "MOVEMENT", "WEAPONS", "ACTIONS", "DUAL WIELD", "MOUSE" };
+static char const *const group_names[NUMBER_OF_GROUPS] = { "MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION", "DUAL WIELD", "MOUSE" };
 
 /* GAME's: Halo, and with the modes in the build Halo 2 and Halo 3 (the
 numbers halo2_mode_game gives) */
