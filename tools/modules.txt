@@ -90,7 +90,7 @@ port/common/content/host/map_quick_check.c                          content     
 port/common/content/host/map_report.c                               content           platform
 port/common/content/host/pc_disc.c                                  content           platform
 port/common/content/host/port_assets.c                              content           platform
-port/common/content/host/port_mods.c                                content           platform
+port/common/content/host/port_mods.c                                content           platform        not-server
 port/common/content/host/xiso.c                                     content           platform
 
 # port/common/input/game

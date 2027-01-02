@@ -191,7 +191,7 @@ def lp64_excluded() -> List[str]:
 
 def lp64_configure_inputs() -> List[Path]:
     """Files whose change must re-run configure.py (with the build's own)."""
-    return [Path(__file__), LINUX_PORT_CONFIG, LINUX_PORT_DIR / "src", LINUX_PORT_DIR / "game"]
+    return [Path(__file__), *module_inputs(), LINUX_PORT_CONFIG, LINUX_PORT_DIR / "src", LINUX_PORT_DIR / "game"]
 
 
 def rewritten_inputs(extra_roots: Sequence[Path] = ()) -> List[Path]:

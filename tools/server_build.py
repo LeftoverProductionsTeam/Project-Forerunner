@@ -67,30 +67,23 @@ SERVER_PLATFORM_SOURCES = [manifest().find("server_platform.c", "server-host"), 
 # status queries and heartbeats (gamespy_listing.c) and Custom Edition's join
 # wire on the same port (ce_transport.c, ce_messages.c)
 SERVER_NATIVE_SOURCES = [manifest().find("sdl_headless.c", "server-host"), manifest().find("backtrace.c", "server-host"),
-                         SERVER_PLATFORM_DIR / "control_protocol.c", SERVER_PLATFORM_DIR / "control_web.c",
-                         SERVER_PLATFORM_DIR / "control_tls.c", SERVER_PLATFORM_DIR / "server_control.c",
-                         SERVER_PLATFORM_DIR / "server_terminal.c",
-                         SERVER_PLATFORM_DIR / "control_roles.c", SERVER_PLATFORM_DIR / "control_accounts.c",
-                         SERVER_PLATFORM_DIR / "server_roles.c", SERVER_PLATFORM_DIR / "control_link_protocol.c",
-                         SERVER_PLATFORM_DIR / "control_link.c", SERVER_PLATFORM_DIR / "server_events.c",
+                         manifest().find("control_protocol.c", "server-platform"), manifest().find("control_web.c", "server-platform"),
+                         manifest().find("control_tls.c", "server-platform"), manifest().find("server_control.c", "server-platform"),
+                         manifest().find("server_terminal.c", "server-platform"),
+                         manifest().find("control_roles.c", "server-platform"), manifest().find("control_accounts.c", "server-platform"),
+                         manifest().find("server_roles.c", "server-platform"), manifest().find("control_link_protocol.c", "server-platform"),
+                         manifest().find("control_link.c", "server-platform"), manifest().find("server_events.c", "server-platform"),
                          manifest().find("gamespy_listing.c", "server-host"), manifest().find("ce_transport.c", "server-host"),
-                         manifest().find("ce_messages.c", "server-host"), SERVER_PLATFORM_DIR / "server_bans.c",
-                         SERVER_PLATFORM_DIR / "report_queue.c"]
+                         manifest().find("ce_messages.c", "server-host"), manifest().find("server_bans.c", "server-platform"), manifest().find("server_ban_file.c", "server-platform"),
+                         manifest().find("delta_only.c", "server-platform"), manifest().find("report_queue.c", "server-platform"), manifest().find("combat_log_file.c", "server-platform"),
+                         manifest().find("server_joins.c", "server-platform")]
 # the Windows server's own (tools/windows_build.py, ninja server-windows64):
 # Ctrl+C, and the Windows service
 SERVER_WINDOWS_SOURCES = [manifest().find("server_windows.c", "server-host")]
 SERVER_WEBUI_DIR = SERVER_DIR / "webui"
 # the window, input and self-updater the server has none of, and the mods
 # (a server plays none: server_platform.c)
-SERVER_EXCLUDED = {
-    "port/linux/src/sdl_platform.c",
-    "port/linux/src/xinput_sdl.c",
-    "port/linux/src/updater.c",
-    "port/linux/src/port_mods.c",
-    "port/linux/src/launcher.c",
-    # (voice: a server relays it, never decoding it, and links no Opus)
-    "port/linux/src/voice.c",
-}
+SERVER_EXCLUDED = {path.as_posix() for path in manifest().tagged("not-server")}
 SERVER_DEFINES = ["-DHALO_SERVER"]
 OUTPUT_NAME = "chupathingyce-server"
 
@@ -211,7 +204,7 @@ def server_configure_inputs() -> List[Path]:
         return [Path(__file__)]
     # Windows, LP64 and ILP32 discover the director units by glob. Refresh
     # cached link inputs when a server source is added or removed.
-    return [Path(__file__), Path("port/common/server/host"), SERVER_PLATFORM_DIR, SERVER_WEBUI_DIR, Path("tools/embed_webui.py"),
+    return [Path(__file__), *module_inputs(), Path("port/common/server/host"), SERVER_PLATFORM_DIR, SERVER_WEBUI_DIR, Path("tools/embed_webui.py"),
             *lp64_configure_inputs(), *hud_configure_inputs()]
 
 

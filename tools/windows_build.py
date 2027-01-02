@@ -826,19 +826,14 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                         raise SystemExit(f"OpenRemix SDK is missing {header}")
                 tracing_menu_flag = "-DHALO_OPENREMIX_SDK"
                 provider_flags += [*bgfx_include_flags(), tracing_menu_flag, f"-I{_quote(sdk_include)}"]
-        for source in manifest().units("port-game"):
+        modules = manifest()
+        for source in modules.units("port-game"):
             if not use_halo2 and source.name == "ragdolls.c":
                 source = game_root / source.name
-            if use_halo2 and source.name == "guide_switch.c":
+            if not use_halo2 and source.name in ("halo2_mode.c", "titles.c"):
                 continue
-            if use_halo2 and source.name == "guide.c":
-                # Ark's Guide owns the title playlist search and ticket handoff.
-                for unit in ("guide.c", "guide_switch.c"):
-                    add_object(Path("port/common/ui/game") / unit, game_unit_flags(source))
-                continue
-            if source.name in ("halo2_mode.c", "titles.c"):
-                if use_halo2:
-                    add_object(source, f"{game_cflags} {ark_includes} -I{posix_include}")
+            if modules.has(source, "pthreads"):
+                add_object(source, f"{game_unit_flags(source)} -I{posix_include}")
                 continue
             if source.name == "pathtrace_provider.c" and provider_flags:
                 add_object(source, f"{game_cflags} {' '.join(provider_flags)}")
@@ -850,16 +845,12 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             else:
                 add_object(source, game_unit_flags(source))
         if target is WINDOWS64:
-            delta = Path(linux_config["platform_sources"]) / "delta_services"
             if use_halo2:
                 wma = Path("port/third_party/ffmpeg-wma")
                 celt = Path("port/third_party/celt")
                 flags = (f"{game_cflags} {ark_includes} -I{posix_include} -DHALO2_UNIT "
                          f"-DHALO_H2_WMA -I{wma} -include {titles / 'h2_port.h'} " + " ".join(ffmpeg_cflags))
-                sources = [src for directory in ark_dirs for src in sorted(directory.glob("*.c"))
-                           if src.name != "fsb_celt.c"]
-                sources.extend(sorted((delta / "adapters").glob("ark_*.c")))
-                for source in sources:
+                for source in modules.units("halo2"):
                     add_object(source, flags, ffmpeg_inputs)
                 add_object(wma / "wma_decoder.c", f"{abi} -std=gnu11 -O2 -w")
                 audio = [celt / row.strip() for row in (celt / "sources.txt").read_text().splitlines() if row.strip()]
@@ -911,11 +902,11 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
         ])
         replaced = set(config.get("replaced_platform_sources", []))
         mbedtls_include = " ".join([f"-I{MBEDTLS_DIR / 'include'}", *WINDOWS_MBEDTLS_DEFINES])
-        if use_halo2:
-            for source in sorted(delta.rglob("*.c")):
-                if not source.name.startswith("ark_"):
+        for source in modules.units("platform"):
+            if "delta_services" in source.parts:
+                if use_halo2:
                     add_object(source, f"{platform_cflags} {ark_includes}")
-        for source in [unit for unit in manifest().units("platform") if unit.parent == linux_platform or "common" in unit.parts]:
+                continue
             if source.name == "halo2_files.c" and not use_halo2:
                 continue
             if source.name in replaced or source.as_posix() in excluded:
