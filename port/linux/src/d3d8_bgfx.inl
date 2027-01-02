@@ -6515,7 +6515,7 @@ static unsigned long bg_reset_flags(void)
 	if (vr_openxr_running())
 		flags &= ~BGFX_RESET_VSYNC;
 #endif
-	if (config_integer("display.anisotropic_filtering") >= 2)
+	if (renderer_anisotropy_request() >= 2)
 		flags |= BGFX_RESET_MAXANISOTROPY;
 	return flags;
 }

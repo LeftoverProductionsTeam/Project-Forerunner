@@ -112,6 +112,9 @@ symbols in this file:
 #include "render/render_sky_lighting.h"
 #endif
 #include "halo_perf_log.h" /* port: console.perf_log */
+#ifdef HALO_HALO2
+#include "halo2_mode.h"
+#endif
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_player.h" /* port: port/linux/game/stubbs_image_effects.c */
 #ifdef HALO_CONSOLE_PERFORMANCE_MODE
@@ -219,6 +222,11 @@ struct render_camera_leaf
 
 static struct render_camera_leaf render_camera_leaves[MAXIMUM_WINDOWS];
 HALO2(boolean h2_loading_active(void); void h2_loading_draw(real progress);)
+#ifdef HALO_HALO2
+void rasterizer_set_frustum_z(real z_near, real z_far);
+boolean h2_loading_pregame_draw(void);
+void h2_menu_model_render(struct render_camera const *camera);
+#endif
 
 static boolean render_invalid_fog_warning_displayed;
 
@@ -431,14 +439,22 @@ void render_frame_pregame(
 
 		render_interface_bounds(&window->rasterizer_camera.viewport_bounds, &bounds);
 		render_interface_begin(TRUE);
-		render_ui_widgets(0, &bounds);
+#ifdef HALO_HALO2
+		/* Avoid reading a scenario while its tags are still being built. */
+		if (!h2_loading_active())
+#endif
+			render_ui_widgets(0, &bounds);
 		render_interface_end(TRUE);
 	}
 	bink_playback_render();
 
 	{
 		real progress;
-		if (game_map_loading_in_progress(&progress))
+		if (
+#ifdef HALO_HALO2
+			!h2_loading_pregame_draw() &&
+#endif
+			game_map_loading_in_progress(&progress))
 		{
 			progress_bar_display(progress);
 		}
@@ -534,7 +550,30 @@ static void render_window(
 	if (!bink_playback_in_progress())
 	{
 		build_sprite_prepare_for_window();
+#ifdef HALO_HALO2
+		{
+			/* port: (Halo 3 mode) its sky drawn with its own near plane (halo3_mode_sky_z_near).
+			rasterizer_set_frustum_z writes a depth of -1..1 between its planes, but depth here is
+			clipped and kept 0..1, as the scene's own projection makes it and the sky's layers read it
+			back (h3_sky_layer.h): passed n f / (2f - n) for a near plane n, it makes exactly the 0..1
+			form with near n and far f. Passed n itself the near plane was 2n, and every sky distance
+			read from depth half its own */
+			real sky_z_near = halo3_mode_sky_z_near();
+
+			if (sky_z_near > 0.0f)
+				rasterizer_set_frustum_z(
+					render.camera.z_far * sky_z_near / (2.0f * render.camera.z_far - sky_z_near),
+					render.camera.z_far);
+			render_sky();
+			if (sky_z_near > 0.0f)
+				rasterizer_set_frustum_z(0.0f, 0.0f);
+			/* port: (Halo 3 mode) the depth its sky wrote cleared: the scene is drawn over it */
+			if (halo3_mode_sky_depth())
+				rasterizer_sky_depth_clear();
+		}
+#else
 		render_sky();
+#endif
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
 #ifdef HALO_OPENXR
 		/* port: OpenH1's weapon-camera hook, adapted in vr_render.c. Only
@@ -1090,6 +1129,9 @@ static void render_player_frame(
 		&rasterizer_frustum,
 		_render_target_primary,
 		has_mirror);
+#ifdef HALO_HALO2
+	h2_menu_model_render(&window->rasterizer_camera);
+#endif
 
 	render_view_bsp = NONE;
 	return;

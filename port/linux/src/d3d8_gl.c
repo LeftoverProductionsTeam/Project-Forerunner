@@ -5607,17 +5607,49 @@ vector normalization cube map of the lightmap pass), where it sharpens
 nothing, and Mesa's llvmpipe drew such lookups black with it (walls seen at
 a slant on the Custom Edition and HaloMD maps, whose normalization cube map
 has mip levels). */
+/* Shared by GL and bgfx. Re-evaluate the title tier when a map changes
+   without requiring a user setting change (ChupathingyCE h3_level.c). */
+static long renderer_anisotropy_request(void)
+{
+	static unsigned long read_at;
+	static long configured;
+	static int initialized, chosen;
+	long value;
+
+	if (!initialized || read_at != config_changes())
+	{
+		configured = config_integer("display.anisotropic_filtering");
+		chosen = config_chosen("display.anisotropic_filtering");
+		read_at = config_changes();
+		initialized = 1;
+	}
+	value = configured;
+#ifdef HALO_HALO2
+	{
+		extern int halo_anisotropy_default;
+		unsigned char halo3_mode_active(void);
+
+		if (!value && !chosen && halo_anisotropy_default && halo3_mode_active())
+			value = halo_anisotropy_default;
+		value = HALO2_ANISOTROPY_FLOOR(value);
+	}
+#else
+	(void)chosen;
+#endif
+	return value;
+}
+
 static long anisotropic_level = -1;
-static unsigned long anisotropic_level_read_at;
+static long anisotropic_request;
 
 static DWORD anisotropic_filtering(void)
 {
-	if (anisotropic_level < 0 || anisotropic_level_read_at != config_changes())
+	long level = renderer_anisotropy_request();
+	if (anisotropic_level < 0 || anisotropic_request != level)
 	{
-		long level = config_integer("display.anisotropic_filtering");
 		GLint maximum = 1;
 
-		anisotropic_level_read_at = config_changes();
+		anisotropic_request = level;
 #ifdef HALO_GLES
 		if (xgpu_capabilities.anisotropy)
 			glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maximum);
