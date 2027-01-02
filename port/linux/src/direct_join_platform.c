@@ -47,6 +47,8 @@ int direct_command_line_address(char *text, int size)
 
 /* ---------- a host name looked up */
 
+/* Milenko, ChupathingyCE direct_join_platform.c at 0b53ca82180a,
+ * GPL-3.0-or-later. Cancel drops stale work without repeating a lookup. */
 static pthread_mutex_t lookup_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct
 {
@@ -72,6 +74,12 @@ static void *lookup_thread(void *context)
 		pthread_mutex_lock(&lookup_lock);
 		snprintf(host, sizeof(host), "%s", lookup.host);
 		generation = lookup.generation;
+		if (!host[0])
+		{
+			lookup.running = 0;
+			pthread_mutex_unlock(&lookup_lock);
+			return NULL;
+		}
 		pthread_mutex_unlock(&lookup_lock);
 		address = posix_resolve_ipv4(host);
 		pthread_mutex_lock(&lookup_lock);
@@ -135,6 +143,7 @@ void direct_lookup_cancel(void)
 	pthread_mutex_lock(&lookup_lock);
 	lookup.generation++;
 	lookup.result = 0;
+	lookup.host[0] = 0;
 	pthread_mutex_unlock(&lookup_lock);
 }
 

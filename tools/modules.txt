@@ -1414,7 +1414,6 @@ port/linux/game/biped_ragdoll.c                                     forerunner  
 port/linux/game/bmp_files.c                                         forerunner        port-game
 port/linux/game/bots.c                                              forerunner        port-game
 port/linux/game/bots_combat.c                                       forerunner        port-game
-port/linux/game/ce_vorbis.c                                         forerunner        port-game
 port/linux/game/controller_glyphs.c                                 forerunner        port-game
 port/linux/game/controller_remap_game.c                             forerunner        port-game
 port/linux/game/coop_pickups.c                                      forerunner        port-game
@@ -1440,7 +1439,6 @@ port/linux/game/mcc_load_network.c                                  forerunner  
 port/linux/game/mcc_load_network_game.c                             forerunner        port-game
 port/linux/game/mcc_menu_text.c                                     forerunner        port-game
 port/linux/game/mcc_server.c                                        forerunner        port-game
-port/linux/game/mcc_sha256.c                                        forerunner        port-game
 port/linux/game/mcc_share.c                                         forerunner        port-game
 port/linux/game/mcc_share_list.c                                    forerunner        port-game
 port/linux/game/mcc_share_menu.c                                    forerunner        port-game
@@ -1448,7 +1446,6 @@ port/linux/game/mcc_share_package.c                                 forerunner  
 port/linux/game/mcc_share_session.c                                 forerunner        port-game
 port/linux/game/mcc_share_stage.c                                   forerunner        port-game
 port/linux/game/mcc_share_storage.c                                 forerunner        port-game
-port/linux/game/mcc_vorbis.c                                        forerunner        port-game
 port/linux/game/menu_button_glyphs.c                                forerunner        port-game
 port/linux/game/mod_bitmaps.c                                       forerunner        port-game
 port/linux/game/mod_models.c                                        forerunner        port-game
