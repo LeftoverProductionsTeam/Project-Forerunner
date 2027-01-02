@@ -254,6 +254,9 @@ static game_state_before_load_proc before_load_procs[] =
 	cluster_partitions_port_forget,
 	/* port: (the objects are put back: object_bounds_cache.c) */
 	object_bounds_cache_invalidate,
+#ifdef HALO_HALO2
+	ragdolls_props_reset,
+#endif
 	/* port: (and the inputs their functions were computed from are not
 	theirs: objects.c's object_function_inputs) */
 	object_function_inputs_forget,
@@ -338,6 +341,10 @@ static void game_state_call_after_load_procs(
 	{
 		(*proc)();
 	}
+#ifdef HALO_HALO2
+	HALO2({ void h3_spec_game_state_loaded(void); /* port: the Halo 3 spec rules' own tables forgotten at a load (h3_spec_rules.c) */ h3_spec_game_state_loaded(); })
+	HALO2({ void h2_vehicle_physics_game_state_loaded(void); /* port: the vehicle force model's state put back with its checkpoint (h2_vehicle_physics.c) */ h2_vehicle_physics_game_state_loaded(); })
+#endif
 
 	return;
 }
@@ -469,6 +476,9 @@ void game_state_save(
 	/* port: never associate new players with an older or failed save. */
 	if (game_state_globals.saved_game_valid)
 	{
+#ifdef HALO_HALO2
+		HALO2({ void h2_vehicle_physics_game_state_saved(void); /* port: the vehicle force model's state kept with the checkpoint (h2_vehicle_physics.c) */ h2_vehicle_physics_game_state_saved(); })
+#endif
 		network_coop_checkpoint_saved();
 		cinematic_port_checkpoint();
 	}
@@ -515,6 +525,12 @@ void game_state_revert(
 		game_state_globals.saved_game_valid = FALSE;
 		main_reset_map();
 	}
+#ifdef HALO_HALO2
+	else
+	{
+		HALO2(if (HALO2_MODE()) { /* port: a Halo 2 level's scripts' state kept outside the game state (its cutscene animations and camera, hidden objects, kill volumes) let go: the objects it names are the checkpoint's now (h2_scripts.c) */ void h2_scripts_game_state_reverted(void); h2_scripts_game_state_reverted(); })
+	}
+#endif
 #ifdef HALO_XBOX_CONSOLE
 	game_state_call_after_load_procs();
 #endif

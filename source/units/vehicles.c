@@ -754,6 +754,9 @@ enum
 	_vehicle_function_unknown448,
 	_vehicle_function_speed_blend,
 	_vehicle_function_boost,
+#ifdef HALO_HALO2
+	HALO2(_vehicle_function_h2_hatch,)
+#endif
 	NUMBER_OF_VEHICLE_FUNCTIONS
 };
 
@@ -927,6 +930,9 @@ void vehicle_export_function_values(
 					result = dot_speed*(1.0f-blend)+forward_value*blend;
 					break;
 				}
+#ifdef HALO_HALO2
+				HALO2(case _vehicle_function_h2_hatch: { extern real h2_vehicle_hatch_value(long vehicle_index); result = h2_vehicle_hatch_value(vehicle_index); break; })
+#endif
 
 				case _vehicle_function_boost:
 					result = magnitude3d(&vehicle->object.translational_velocity)/
@@ -2002,6 +2008,9 @@ static void create_crashing_effects(
 						object_cause_damage(&damage_data, vehicle_index, NONE, NONE, NONE, NULL);
 					}
 
+#ifdef HALO_HALO2
+					HALO2({ boolean h3_level_direct_loaded(void); void h3_sound1_vehicle_crash(long, real_point3d const *, real_vector3d const *, real); /* port: a Halo 3 vehicle's collision plays its own material effect sounds for the surface (h3_sound1.c) */ if (h3_level_direct_loaded()) h3_sound1_vehicle_crash(vehicle_index, &mass_points[mass_point_index].position, &mass_points[mass_point_index].ground_plane.n, speed); })
+#endif
 					if (definition->crash_sound.index!=NONE)
 					{
 						sound_scale = PIN(scale, 0.0f, 1.0f);
@@ -2342,6 +2351,9 @@ static void update_alien_scout_physics(
 	else
 		water_depth = scenario_location_water_depth_in_structure(scenario_structure_bsp_try_and_get(bsp),
 			&vehicle->object.location, &vehicle->object.position);
+#ifdef HALO_HALO2
+	HALO2({ /* port: a Halo 3 hover vehicle keeps its lift over water (without it the Ghost slowed in the river) */ real h3_spec_hover_water_depth(long object_index, real depth); water_depth = h3_spec_hover_water_depth(vehicle_index, water_depth); })
+#endif
 
 	magic_force = *global_zero_vector3d;
 	magic_torque = *global_zero_vector3d;
@@ -2381,9 +2393,15 @@ static void update_alien_scout_physics(
 				maximum_speed *= 0.8f;
 
 			maximum_acceleration = definition->unknown300;
+#ifdef HALO_HALO2
+			HALO2({ extern real h2_vehicle_boost_scale(long vehicle_index); real boost = h2_vehicle_boost_scale(vehicle_index); maximum_speed *= boost; maximum_acceleration *= boost; })
+#endif
 
 			target_velocity.i = maximum_speed*vehicle->unit.throttle.i;
 			target_velocity.j = maximum_speed*vehicle->unit.throttle.j;
+#ifdef HALO_HALO2
+			HALO2({ extern boolean h2_damage_rules(void); if (h2_damage_rules_fast() && definition->unknown330 > 0.0f) { target_velocity.j = vehicle->vehicle.slide; if (fabs(target_velocity.i) < fabs(local_velocity.i) && definition->unknown304 > 0.0f) maximum_acceleration = definition->unknown304*(maximum_acceleration/definition->unknown300); } })
+#endif
 			acceleration.i = target_velocity.i-local_velocity.i;
 			acceleration.j = target_velocity.j-local_velocity.j;
 			acceleration.k = 0.0f;
@@ -2742,6 +2760,9 @@ boolean vehicle_update(
 
 	SET_FLAG(vehicle->vehicle.flags, 2,
 		TEST_FLAG(vehicle->unit.control_flags, _unit_control_crouch_modifier_bit));
+#ifdef HALO_HALO2
+		HALO2({ extern boolean h2_vehicle_boost_capable(long vehicle_index); if (h2_vehicle_boost_capable(vehicle_index)) SET_FLAG(vehicle->vehicle.flags, 2, FALSE); })
+#endif
 
 	SET_FLAG(vehicle->vehicle.flags, 3,
 		TEST_FLAG(vehicle->unit.control_flags, _unit_control_jump_bit) ||
@@ -2763,7 +2784,11 @@ boolean vehicle_update(
 	{
 		if (TEST_FLAG(vehicle->vehicle.flags, 4) &&
 			vehicle->vehicle.upending_type &&
+#ifdef HALO_HALO2
+			vehicle->vehicle.upending_ticks<HALO2_ELSE(__extension__ ({ long h2_spec_flip_ticks(void); /* port: two seconds on a Halo 2 level (h2_spec_play.c) */ h2_spec_flip_ticks(); }), 30) &&
+#else
 			vehicle->vehicle.upending_ticks<30 &&
+#endif
 			vehicle->object.up.k<=0.9f)
 		{
 			real_vector3d torque_axis;
@@ -2803,6 +2828,9 @@ boolean vehicle_update(
 			switch (definition->vehicle_type)
 			{
 			case _vehicle_type_alien_fighter:
+#ifdef HALO_HALO2
+				HALO2(if (!__extension__ ({ boolean h2_spec_flip_level(void); /* port: not held on a Halo 2 level */ h2_spec_flip_level(); })))
+#endif
 				vehicle->object.translational_velocity.k =
 					MIN(-0.01f, vehicle->object.translational_velocity.k);
 				break;
@@ -2898,6 +2926,9 @@ boolean vehicle_update(
 		vehicle_mass_points_fit(vehicle_index, NUMBEROF(mass_points), NUMBEROF(powered_mass_points)))
 	{
 		real_vector3d previous_velocity = vehicle->object.translational_velocity;
+#ifdef HALO_HALO2
+		HALO2(extern boolean h2_vehicle_physics_update(long vehicle_index, real steering_angle, struct mass_point_datum *mass_points); boolean h2_model = h2_vehicle_physics_update(vehicle_index, steering_angle, mass_points); if (h2_model) { if (definition->vehicle_type == _vehicle_type_human_jeep && definition->wheel_circumference > 0.0f) { vehicle->vehicle.wheel = (real)fmod(vehicle->vehicle.wheel + vehicle->vehicle.speed, definition->wheel_circumference); if (vehicle->vehicle.wheel < 0.0f) vehicle->vehicle.wheel += definition->wheel_circumference; } if (definition->vehicle_type == _vehicle_type_alien_scout) create_ghost_effect(vehicle_index); } else)
+#endif
 
 		switch (definition->vehicle_type)
 		{
@@ -2928,6 +2959,10 @@ boolean vehicle_update(
 		if (!update_suspension(vehicle_index))
 			create_crashing_effects(vehicle_index, &previous_velocity, mass_points);
 		compute_airborne_ticks(vehicle_index, mass_points, powered_mass_points);
+#ifdef HALO_HALO2
+		HALO2(if (h2_model) { extern void h2_vehicle_physics_ground_ticks(long vehicle_index); h2_vehicle_physics_ground_ticks(vehicle_index); })
+		HALO2(if (!h2_model) { extern void h3_spec_vehicle_govern(long vehicle_index, boolean grounded); h3_spec_vehicle_govern(vehicle_index, vehicle->vehicle.airborne_ticks == 0); } /* (a Halo 3 vehicle on the stock physics: h3_spec_vehicles.c) */)
+#endif
 
 		if (TEST_FLAG(vehicle->object.flags, _object_at_rest_bit))
 			vehicle->vehicle.stop_time = 15;

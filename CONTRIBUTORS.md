@@ -591,3 +591,10 @@ Ark vehicle boarding, seat selection, ejection and rider simulation from
 by BirchWoodGod and Milenko (791e8bd3c93f, fd9af32ec1b4, 68406a05bdcc,
 e87dcb91d109 PR #3441). Physics prop teardown from Milenko, 9ef1cbd835d2
 PR #3104. GPL-3.0-or-later.
+
+Native vehicle force models, checkpoint state, rider turnover, impact audio and
+effect impulses adapted from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7)
+by BirchWoodGod (958c23faf76a, 94741319d3b4, e803b84a0ff9) and Milenko
+(e8e7efa1cc2f, 1ae5311eeebf, 7f2144ecda91 #3498, 2cb49d1d63fd #3499,
+9ef1cbd835d2 #3104), with original vehicle recovery by Jonas Volman
+(77296510437d). GPL-3.0-or-later.

@@ -1979,6 +1979,9 @@ static void effect_generate_part(
 
 	return;
 }
+#ifdef HALO_HALO2
+HALO2(static void effect_h2_acceleration( struct effect_datum *effect, struct effect_event_definition *event) { extern int h2_effect_acceleration_entry(void const *data, int n, short *location, float *acceleration, float *inner_cone, float *outer_cone, short *h2_event); extern void h2_vehicle_physics_effect_push(long object_index, real_point3d const *point, real_vector3d const *forward, real acceleration, real inner_cone, real outer_cone); short location; float acceleration, inner_cone, outer_cone; short h2_event; int n; /* port: Halo 2 pushes the effect's object at every acceleration, at every place of its location, each update the event is on (effect_apply_accelerations) */ if (effect->object_index == NONE) { return; } for (n = 0; h2_effect_acceleration_entry(event->unused018, n, &location, &acceleration, &inner_cone, &outer_cone, &h2_event); n++) { long location_datum_index; struct effect_location_datum *instance; if (location < 0 || location >= (short)NUMBEROF(effect->location_datum_indices)) continue; location_datum_index = effect->location_datum_indices[location]; while ((instance = effect_location_get_next_instance( effect, &location_datum_index, _effect_camera_mode_third_person_only)) != NULL) { real_point3d point = instance->matrix.position; real_vector3d forward = instance->matrix.forward; if (instance->node_designator != NONE) { real_matrix4x3 *node_matrix = effect_get_node_matrix(effect, instance->node_designator); matrix4x3_transform_point(node_matrix, &instance->matrix.position, &point); matrix4x3_transform_vector(node_matrix, &instance->matrix.forward, &forward); } h2_vehicle_physics_effect_push(effect->object_index, &point, &forward, acceleration, inner_cone, outer_cone); } } })
+#endif
 
 static void effect_generate_parts(struct effect_datum *effect, short bsp,
 	struct structure_bsp const *remote_structure)
@@ -2662,6 +2665,10 @@ static void effect_update(
 
 			if (!remote_structure && !TEST_FLAG(flags, _effect_invisible_bit))
 				effect_generate_particles(effect);
+#ifdef HALO_HALO2
+			if (!remote_structure)
+				HALO2(effect_h2_acceleration(effect, TAG_BLOCK_GET_ELEMENT(&definition->events, effect->event_index, struct effect_event_definition));)
+#endif
 
 			if (!event_completed)
 				continue;

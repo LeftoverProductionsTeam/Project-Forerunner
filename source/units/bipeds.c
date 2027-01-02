@@ -4468,6 +4468,20 @@ static boolean biped_vehicle_should_eject_rider(
 {
 	real ejection_up;
 
+#ifdef HALO_HALO2
+	/* Ark owns the seat timer on converted vehicles. Retain the host's
+	   rollover rule for the stock model and the replicated AI gate above. */
+	{
+		boolean h3_spec_vehicle_ejection_own(long vehicle_index);
+		int h2_vehicle_physics_rider_turnover(long vehicle_index);
+		int turnover;
+		if (!rider_ejection || h3_spec_vehicle_ejection_own(vehicle_index))
+			return FALSE;
+		turnover = h2_vehicle_physics_rider_turnover(vehicle_index);
+		if (turnover >= 0)
+			return turnover > 0;
+	}
+#endif
 	if (!rider_ejection || !TEST_FLAG(vehicle->object.flags, _object_on_ground_bit))
 		return FALSE;
 
