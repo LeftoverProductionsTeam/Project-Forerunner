@@ -28,16 +28,9 @@ unsigned long system_milliseconds(void);
 
 #include "server_link.h"
 #include <stdarg.h>
-#include "../../port/linux/src/delta_peer.h"
+int delta_peer_game_machine_match_ticket(int machine_index, unsigned char *ticket, unsigned int *serial);
+int delta_peer_game_machine_verified_account(int machine_index, unsigned char *account);
 void p2p_new_match_invite(void);
-static int delta_peer_game_machine_verified_account(int machine, unsigned char *account)
-{
-	struct delta_peer_identity identity;
-	if (!delta_peer_game_player_identity(machine, 0, &identity) || !identity.bound)
-		return 0;
-	memcpy(account, identity.account, 16);
-	return 1;
-}
 /* (network_server_manager_internal.h's) */
 word network_game_server_get_state(struct network_game_server *server, short *state_data);
 struct network_game *network_game_server_get_game(struct network_game_server *server);

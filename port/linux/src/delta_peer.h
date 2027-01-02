@@ -257,6 +257,8 @@ struct delta_peer_identity
 	connected to (DELTA_WIRE_IDENTITY_BOUND): only such a player's account
 	is given roles or bans; any other shows a name, and nothing more */
 	int bound;
+	/* Only home roots are accepted here. A foreign proof cannot authorize a ticket. */
+	int other_network;
 };
 
 /* the room's limits (delta_peer_room_limit) */
@@ -1536,6 +1538,11 @@ void delta_peer_game_set_team_host(const struct delta_peer_team_host *host);
 /* Queue for one join, or renew the same grant on its Delta IPv4 host. NULL cancels. */
 int delta_peer_game_set_match_ticket(delta_u32 host_ipv4, const unsigned char *ticket);
 int delta_peer_game_machine_match_ticket(int machine_index, unsigned char *ticket, unsigned int *serial);
+/* (host) the account a machine's first local player is verified as, with a
+proof bound to this host and of this network (DELTA_WIRE_PLAYER_ID_SIZE
+bytes into account): 1, else 0 (none yet, or not such a proof). A
+matchmaking server admits a profile's ticket only from that account */
+int delta_peer_game_machine_verified_account(int machine_index, unsigned char *account);
 
 /* party teams: this machine's party tag, the Guide's (NULL: in no party),
 and, on the host, a machine's (delta_peer_machine_party_tag) */

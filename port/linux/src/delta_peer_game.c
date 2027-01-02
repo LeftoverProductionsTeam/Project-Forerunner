@@ -1539,6 +1539,19 @@ int delta_peer_game_player_identity(int machine_index, int local_player, struct 
 	return delta_peer_identity(&delta_game.peer, machine_index, local_player, identity);
 }
 
+int delta_peer_game_machine_verified_account(int machine_index, unsigned char *account)
+{
+	struct delta_peer_identity identity;
+
+	if (!delta_game.ready || delta_game.role != _role_host ||
+		!delta_peer_game_player_identity(machine_index, 0, &identity) || !identity.bound || identity.other_network)
+	{
+		return 0;
+	}
+	memcpy(account, identity.account, DELTA_WIRE_PLAYER_ID_SIZE);
+	return 1;
+}
+
 /* (the host's bans, network_distributed.c) a machine's accounts and device,
 of its players' bound proofs alone (a proof not bound to this host could be
 another's, relayed: it never bans anyone), as a ban line's fields
