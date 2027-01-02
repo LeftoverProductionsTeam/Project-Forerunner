@@ -988,7 +988,11 @@ struct vertex_shader_object
 #ifdef HALO_BGFX
 	/* as shader[], the bgfx backend's (d3d8_bgfx.inl) */
 	unsigned short bg_input_mask;
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+	void *bg_shader[10]; /* plus two xVertexExtra variants */
+#else
 	void *bg_shader[8]; /* immediate/streamed, per-pixel and Light effects forms */
+#endif
 #endif
 #ifdef HALO_VULKAN
 	/* the Vulkan backend's name for its program: a hash of its instructions
