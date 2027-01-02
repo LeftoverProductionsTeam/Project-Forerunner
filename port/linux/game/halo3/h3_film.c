@@ -1351,7 +1351,8 @@ static void h3_film_apply_client_records(long kind)
 			{
 				network_objects_reconcile(record.object_index, &record.position, &record.forward, &record.up,
 					TEST_FLAG(record.given, 0) ? &record.velocity : NULL,
-					TEST_FLAG(record.given, 1) ? &record.angular_velocity : NULL, record.blend_distance);
+					TEST_FLAG(record.given, 1) ? &record.angular_velocity : NULL, record.blend_distance,
+					_network_vehicle_write_prediction);
 			}
 		}
 		else if (type == kind)

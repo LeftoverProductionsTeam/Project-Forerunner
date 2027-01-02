@@ -688,6 +688,12 @@ static boolean distributed_send_boundary(long machine_index);
    native checkpoint header and its epoch intact. */
 boolean h2_net_kinds_on(void);
 boolean halo3_mode_active(void);
+unsigned short h3_campaign_coop_zone_mask(void);
+boolean h3_campaign_coop_client_structure_bsp(short index, unsigned short zone_mask);
+void h3_film_client_state_begin(void);
+void h3_film_client_state_end(void);
+real h3_gameplay_position_accept(short player_index, long unit_index, real accept);
+real h3_gameplay_position_blend(real blend);
 word forge_network_entry_size(void);
 void forge_network_handle(void const *entries, short count, long machine_index);
 void forge_network_host_tick(void);
@@ -4499,6 +4505,8 @@ static void distributed_take_prediction(
 	boolean leash;
 	boolean riding_applies;
 	real_vector3d kept_velocity = object->object.translational_velocity;
+	real accept = HOST_ACCEPT_TOLERANCE;
+	real blend = HOST_BLEND_DISTANCE;
 
 	/* MCC movement effects stay host-simulated, rather than widening the
 	 * security bounds on client-supplied positions and velocities. */
@@ -4570,7 +4578,13 @@ static void distributed_take_prediction(
 	}
 	distributed_divergence.taken_host_time[player_index] = NONE;
 	/* (each refusal counted for the server's moderators: host_evidence.h) */
-	if (!(dx * dx + dy * dy + dz * dz <= HOST_ACCEPT_TOLERANCE * HOST_ACCEPT_TOLERANCE))
+#ifdef HALO_HALO2
+	/* Retain Forerunner's hard movement bound even on Phantom dismounts. */
+	accept = h3_gameplay_position_accept(player_index, unit_index, accept);
+	accept = MIN(accept, HOST_ACCEPT_TOLERANCE);
+	blend = h3_gameplay_position_blend(blend);
+#endif
+	if (!(dx * dx + dy * dy + dz * dz <= accept * accept))
 	{
 		/* (port, this fork: the fair play checks count it, network_fairplay.c) */
 		network_fairplay_refused_move(player_index, NETWORK_FAIRPLAY_MOVE_FAR, (real)sqrt(dx * dx + dy * dy + dz * dz));
@@ -4625,7 +4639,7 @@ static void distributed_take_prediction(
 	}
 	/* (the client told which of its ticks the host has it at) */
 	if (distributed_apply_state(unit_index, state, &position, leash ? &kept_velocity : NULL, 0.0f,
-		leash ? 0.f : HOST_BLEND_DISTANCE, leash ? 0.f : bound->speed,
+		leash ? 0.f : blend, leash ? 0.f : bound->speed,
 		leash ? 0.f : distributed_on_foot_fall_speed(bound, position.z)))
 	{
 		distributed_predictions[player_index].taken_time = distributed_predictions[player_index].time;
@@ -6825,7 +6839,13 @@ static boolean distributed_send_structure_bsp(
 	}
 
 	message.structure_bsp.structure_bsp_index = index;
+#ifdef HALO_HALO2
+	/* The independent regional path returned above. Ark uses the same
+	   two wire bytes for the host's campaign zone set. */
+	message.structure_bsp.handoff = (short)h3_campaign_coop_zone_mask();
+#else
 	message.structure_bsp.handoff = 0;
+#endif
 	if (machine_index != NONE)
 	{
 		return distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_structure_bsp,
@@ -6846,9 +6866,17 @@ static void distributed_handle_structure_bsp(
 	short index = structure_bsp->structure_bsp_index;
 
 	if (!network_synchronizes_structure_bsp() ||
-		((structure_bsp->handoff == DISTRIBUTED_INDEPENDENT_BSP_HANDOFF) !=
-			network_regional_independent_bsp_ready()) ||
 		!VALID_INDEX(index, MIN(global_scenario_get()->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO)))
+		return;
+#ifdef HALO_HALO2
+	/* A valid zone mask can equal the independent handoff marker.
+	   Let a streamed Halo 3 level own its switch until the part is ready. */
+	if (!network_regional_independent_bsp_ready() &&
+		h3_campaign_coop_client_structure_bsp(index, (unsigned short)structure_bsp->handoff))
+		return;
+#endif
+	if ((structure_bsp->handoff == DISTRIBUTED_INDEPENDENT_BSP_HANDOFF) !=
+		network_regional_independent_bsp_ready())
 		return;
 
 	if (distributed_host_structure_bsp_index != index)
@@ -7404,9 +7432,15 @@ void network_distributed_tick(
 					distributed_living_unit(distributed_player(player_index)));
 			}
 		}
+#ifdef HALO_HALO2
+		h3_film_client_state_begin();
+#endif
 		profile_scope(distributed_tick_apply_predictions_section, distributed_apply_predictions(FALSE);)
 		profile_scope(distributed_tick_apply_vehicle_predictions_section, network_objects_apply_vehicle_predictions();)
 		profile_scope(distributed_tick_apply_predictions_section, distributed_apply_predictions(TRUE);)
+#ifdef HALO_HALO2
+		h3_film_client_state_end();
+#endif
 		if (game_time_get() % GAME_STATE_INTERVAL_TICKS == 0)
 			distributed_retry_checkpoints();
 		/* Announce the BSP before any new-region position stream. */

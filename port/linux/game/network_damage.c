@@ -3323,12 +3323,53 @@ void network_damage_handle_reports(
 			continue;
 		}
 		damage_dealt_reports++;
+#ifdef HALO_HALO2
+		/* Record only the target and hit accepted by distributed_report_valid. */
+		{
+			void h3_film_report_damage(struct damage_data const *damage, long object_index, short node_index,
+				short region_index, short material_index, real_vector3d const *normal);
+
+			h3_film_report_damage(&damage, report->object_index, report->node_index, report->region_index,
+				report->material_index, report->has_normal ? &report->object_normal : NULL);
+		}
+#endif
 		damage_dealing_report = TRUE;
 		object_cause_damage(&damage, report->object_index, report->node_index, report->region_index,
 			report->material_index, report->has_normal ? &report->object_normal : NULL);
 		damage_dealing_report = FALSE;
 	}
 }
+
+#ifdef HALO_HALO2
+/* (the host) a client's reported hit dealt again, as its report dealt it:
+a Halo 3 film played back (halo3/h3_film.c) */
+void network_damage_host_deal_report(
+	struct damage_data *damage,
+	long object_index,
+	short node_index,
+	short region_index,
+	short material_index,
+	real_vector3d const *normal)
+{
+	damage_dealing_report = TRUE;
+	object_cause_damage(damage, object_index, node_index, region_index, material_index, normal);
+	damage_dealing_report = FALSE;
+}
+
+/* (the host) an explosion dealt now, whoever's it is: a Halo 3 level's
+equipment's (a trip mine, a power drainer: halo3/h3_equipment.c), which the
+host sets off and no machine's report brings */
+void network_damage_host_area(
+	struct damage_data *damage,
+	long ignore_object_index)
+{
+	boolean dealing = damage_dealing_report;
+
+	damage_dealing_report = TRUE;
+	area_of_effect_cause_damage(damage, ignore_object_index);
+	damage_dealing_report = dealing;
+}
+#endif
 
 /* where each damage event of this tick goes: a player effect to its
 player's machine; damage to a unit to the machines of the players it
