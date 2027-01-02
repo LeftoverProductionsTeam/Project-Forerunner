@@ -851,6 +851,9 @@ static int open_socket(unsigned short port)
 	return delta_game.port != 0;
 }
 
+/* (the datagrams read: the rest's count and bytes, voice's count and bytes) */
+static unsigned long delta_game_received[4];
+
 static void receive(void)
 {
 	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM + 1];
@@ -867,17 +870,47 @@ static void receive(void)
 			&length);
 
 		if (size == SOCKET_ERROR)
-			break;
-		if (size > 3 && (data[3] == _delta_message_voice_up || data[3] == _delta_message_voice_down))
-			voice++;
-		else
+		{
+			int error = WSAGetLastError();
+
+			/* (one too big for the buffer, or Windows' word that an earlier
+			datagram found no one, is passed over and counted: the rest
+			behind it are still read. Anything else ends the frame's reads) */
+			if (error != WSAEMSGSIZE && error != WSAECONNRESET)
+				break;
 			count++;
+			continue;
+		}
+		if (size > 3 && (data[3] == _delta_message_voice_up || data[3] == _delta_message_voice_down))
+		{
+			voice++;
+			delta_game_received[2]++;
+			delta_game_received[3] += (unsigned long)size;
+		}
+		else
+		{
+			count++;
+			delta_game_received[0]++;
+			delta_game_received[1] += (unsigned long)size;
+		}
 		if (length < (int)sizeof(from) || from.sin_family != AF_INET)
 			continue;
-		/* (one too big is dropped by the session: read as one byte more) */
+		/* (one byte too big is read whole and dropped by the session; a
+		bigger one is cut short, and passed over above) */
 		delta_peer_receive(&delta_game.peer, GetTickCount(), (delta_u32)from.sin_addr.s_addr,
 			halo_ws_ntohs(from.sin_port), data, size);
 	}
+}
+
+/* the datagrams Delta Peer's socket read and their bytes, the rest and
+voice's (for the server monitor, port/linux/game/net_monitor.c) */
+void delta_peer_game_received_counts(unsigned long *datagrams, unsigned long *bytes, unsigned long *voice_datagrams,
+	unsigned long *voice_bytes)
+{
+	*datagrams = delta_game_received[0];
+	*bytes = delta_game_received[1];
+	*voice_datagrams = delta_game_received[2];
+	*voice_bytes = delta_game_received[3];
 }
 
 /* ---------- Halo PC maps' identity (ce_maps) */
@@ -1981,6 +2014,11 @@ void delta_peer_game_set_chat_mode(int mode, int flags)
 {
 	delta_peer_protocol();
 	delta_peer_set_chat_mode(&delta_game.peer, mode, flags);
+}
+
+void delta_peer_game_set_chat_grows(int grows)
+{
+	delta_peer_set_chat_grows(&delta_game.peer, grows);
 }
 
 void delta_peer_game_set_chat_cooldown(int seconds)
