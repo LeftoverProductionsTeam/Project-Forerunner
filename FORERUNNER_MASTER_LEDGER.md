@@ -6730,3 +6730,5 @@ Using those values, --mode and HALO_PACK_MENUS reached tick 180 with movement
 in Lockout Slayer and HALO_H3_START_MISSION campaigns 010_jungle and sc100.
 Sierra 117 saved scripts at checkpoint tick 173. Editor-driven map selection,
 checkpoint restoration and installed acceptance remain separate.
+
+- Unified private Win64 e8b58579 linked with H3/ODST save cancellation, revert and status bindings to the existing HS engine callbacks. Sierra 117 console revert at 480 restored scripts and AI at 243, reproduced player XYZ at 450 and saved again at 505. Tayari Plaza had no safe checkpoint by 480 and restarted. Script-originated recovery and ODST acceptance remain open. Latest unchanged.

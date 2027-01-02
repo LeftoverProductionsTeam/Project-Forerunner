@@ -111,6 +111,10 @@ void h3_level_segment_request(char const *name, long bsp, float const *position,
 void h3_level_segment_arrived(void);
 void main_set_map_name(char const *map_name);
 void main_save_map_safe(void);
+void main_save_cancel(void);
+void main_revert_map(void);
+boolean main_saving_map(void);
+boolean game_state_reverted(void);
 void main_goto_main_menu(void);
 void h3_memory_report(char const *when);
 void main_save_map_no_timeout(void);
@@ -318,6 +322,10 @@ enum
 	_h3s_coop_count,        /* (game_coop_player_count, player_count: the players in it, alone 1) */
 	_h3s_cannot_die,        /* (ai_cannot_die, object_cannot_die: the units' vitality pinned - hurt, never killed) */
 	_h3s_take_damage,       /* (object_can_take_damage, object_cannot_take_damage: the objects' damage on or off) */
+	_h3s_game_saving,
+	_h3s_game_reverted,
+	_h3s_game_save_cancel,
+	_h3s_game_revert,
 	NUMBER_OF_H3S_FUNCTIONS,
 };
 
@@ -353,7 +361,8 @@ static struct
 	{ "hud_activate_team_nav_point_flag", _h3s_nav_point_on }, { "hud_deactivate_team_nav_point_flag", _h3s_nav_point_off },
 	{ "game_save", _h3s_game_save }, { "game_save_immediate", _h3s_game_save }, { "game_save_no_timeout", _h3s_game_save },
 	{ "game_save_unsafe", _h3s_game_save },
-	{ "game_saving", _h3s_zero }, { "game_reverted", _h3s_zero },
+	{ "game_saving", _h3s_game_saving }, { "game_reverted", _h3s_game_reverted },
+	{ "game_save_cancel", _h3s_game_save_cancel }, { "game_revert", _h3s_game_revert },
 	{ "game_safe_to_save", _h3s_one }, { "game_safe_to_respawn", _h3s_one }, { "game_all_quiet", _h3s_one },
 	{ "random_range", _h3s_random_range }, { "real_random_range", _h3s_random_range },
 	{ "volume_test_object", _h3s_volume_test_object }, { "volume_test_objects", _h3s_volume_test_object },
@@ -411,7 +420,7 @@ static char const *const h3s_noop_names[] =
 	"device_group_change_only_once_more_set", "object_set_phantom_power",
 	"unit_set_integrated_flashlight", "object_set_always_active", "object_set_persistent", "unit_set_active_camo",
 	"unit_only_takes_damage_from_players_team", "damage_players",
-	"game_save_cancel", "unit_falling_damage_disable", "object_damage_damage_section", "object_set_custom_animation_speed",
+	"unit_falling_damage_disable", "object_damage_damage_section", "object_set_custom_animation_speed",
 	"unit_limit_lipsync_to_mouth_only", "vehicle_auto_turret", "object_set_collision_damage_armor_scale", "object_clear_function_variable",
 	"units_set_current_vitality", "units_set_maximum_vitality", "biped_morph", "scenery_animation_start", "scenery_animation_start_loop",
 	"scenery_animation_start_at_frame", "device_animate_overlay", "device_set_position_track", "device_set_overlay_track", "custom_animation",
@@ -479,6 +488,8 @@ enum
 	_step_camera,           /* (camera_set: a: the camera point, b: the expression of its ticks; camera_control: a: NONE, b: its value's) */
 	_step_cannot_die,       /* (ai_cannot_die, object_cannot_die: a: the AI's or object's expression, b: the boolean's) */
 	_step_take_damage,      /* (object_can/cannot_take_damage: a: the objects' expression, b: 1 can, 0 cannot) */
+	_step_save_cancel,
+	_step_revert,
 	NUMBER_OF_STEP_KINDS,
 };
 
@@ -3980,6 +3991,13 @@ static boolean evaluate(unsigned long datum, float *value, int depth)
 		*value = (float)game_difficulty_level_get();
 		return TRUE;
 	}
+	/* Match the native HS predicates, including the one-tick revert signal. */
+	case _h3s_game_saving:
+		*value = main_saving_map() ? 1.0f : 0.0f;
+		return TRUE;
+	case _h3s_game_reverted:
+		*value = game_state_reverted() ? 1.0f : 0.0f;
+		return TRUE;
 	case _h3s_zero:
 		*value = 0.0f;
 		return TRUE;
@@ -4476,6 +4494,12 @@ static void flatten(unsigned long datum, int depth)
 			step_add(_step_device_group, index | (head && strstr(expression_text(head), "_immediate") ? (1L << 16) : 0), (long)expression_next(group));
 		break;
 	}
+	case _h3s_game_save_cancel:
+		step_add(_step_save_cancel, 0, 0);
+		break;
+	case _h3s_game_revert:
+		step_add(_step_revert, 0, 0);
+		break;
 	case _h3s_game_save:
 	{
 		unsigned char const *name = expression_at(get32(e + 0x10));
@@ -7209,6 +7233,25 @@ static void script_run_steps(long script, long tick)
 				}
 			}
 			s->pc++;
+			break;
+		case _step_save_cancel:
+		case _step_revert:
+			s->pc++;
+			if (game_connection() == _game_connection_network_client ||
+				(HALO_ENV_TICK("HALO_H3_CHECKPOINTS") && !atoi(HALO_ENV_TICK("HALO_H3_CHECKPOINTS"))))
+				break;
+			if (step->kind == _step_revert && !h3s.checkpoint.taken)
+				break;
+			safe_wait_report(step->kind == _step_revert ? "reverting" : "cancelled");
+			h3s_safe_wait.pending = FALSE;
+			if (step->kind == _step_revert)
+			{
+				/* Let main restore the world before this thread runs again.
+				 * checkpoint_restore follows the engine's revert counter. */
+				main_revert_map();
+				return;
+			}
+			main_save_cancel();
 			break;
 		case _step_save:
 			/* (HALO_H3_CHECKPOINTS=0: none asked, as before) */
@@ -12252,7 +12295,7 @@ remake_later:
 		static char const *const kinds[] = { "end", "wait", "sleep", "place", "erase", "kill", "wake", "call", "set", "jump", "jump unless",
 			"zone set", "allegiance", "objective", "won", "bink", "text", "zone volume", "save", "device", "object", "teleport", "device group", "fly", "speed", "unload", "load", "enter",
 			"command script", "erase current", "unit kill", "player exit", "volume teleport", "point teleport", "vehicle exit", "vignette", "reserve seat", "device flag",
-			"kill volume", "ai grenades", "sleep other", "shield", "equipment", "sound", "disregard", "migrate", "survival", "wave", "objective reset", "progress", "camera", "cannot die", "take damage" };
+			"kill volume", "ai grenades", "sleep other", "shield", "equipment", "sound", "disregard", "migrate", "survival", "wave", "objective reset", "progress", "camera", "cannot die", "take damage", "save cancel", "revert" };
 		typedef char kinds_names_every_step_kind[NUMBEROF(kinds) == NUMBER_OF_STEP_KINDS ? 1 : -1];
 
 		for (i = 0; i < h3s.script_count; i++)
