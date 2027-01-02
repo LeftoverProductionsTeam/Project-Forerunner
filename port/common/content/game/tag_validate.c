@@ -94,11 +94,17 @@ enum
 	64-bit desktop, OpenSauce's, 0x02280000: tag_schema_opensauce.c; an
 	Xbox map's is at most physical_memory_map.h's TAG_CACHE_LARGEST_SIZE) */
 	CLAIM_BITS = 32,
-#ifdef HALO_HALO2
-	CLAIM_WORDS = TAG_CACHE_LARGEST_SIZE / CLAIM_BITS,
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_64BIT) && !defined(HALO_CONSOLE)
+	CLAIM_CACHE_SIZE = TAG_CACHE_LARGEST_SIZE > 0x02280000 ? TAG_CACHE_LARGEST_SIZE : 0x02280000,
+#elif defined(HALO_CUSTOM_EDITION)
+	CLAIM_CACHE_SIZE = TAG_CACHE_LARGEST_SIZE > 0x01700000 ? TAG_CACHE_LARGEST_SIZE : 0x01700000,
+#elif defined(HALO_CONSOLE_XBOX_TAG_CACHE)
+	CLAIM_CACHE_SIZE = TAG_CACHE_LARGEST_SIZE,
 #else
-	CLAIM_WORDS = TAG_CACHE_SIZE / CLAIM_BITS,
+	/* (the Asia release's, where the data folder's maps are its) */
+	CLAIM_CACHE_SIZE = TAG_CACHE_LARGEST_SIZE > TAG_CACHE_ASIA_SIZE ? TAG_CACHE_LARGEST_SIZE : TAG_CACHE_ASIA_SIZE,
 #endif
+	CLAIM_WORDS = CLAIM_CACHE_SIZE / CLAIM_BITS,
 
 	/* the shared extents' tables (shared_extent_claim): one for the tags,
 	one for the bsp loaded, each a power of two of entries; how far one is
@@ -1344,6 +1350,40 @@ static boolean tag_validate_halo3_graph_animations;
 boolean tag_validate_halo2_block_lifted(struct tag_validation const *, struct tag_schema_field const *);
 #endif
 
+/* how many corrections are logged one by one, for each map or bsp: fewer
+in Stubbs mode, whose maps' layouts are still being converted, the rest
+counted in one line (tag_validate_corrections_counted) */
+static long tag_validate_logged_corrections(
+	void)
+{
+	return map_kind_mode_on(MAP_KIND_STUBBS) ? MAXIMUM_LOGGED_STUBBS_CORRECTIONS : MAXIMUM_LOGGED_CORRECTIONS;
+}
+
+/* (Stubbs mode) the corrections past those logged, counted in one line */
+static void tag_validate_corrections_counted(
+	char const *what,
+	long corrections)
+{
+	char message[MAXIMUM_MESSAGE_LENGTH];
+
+	if (!map_kind_mode_on(MAP_KIND_STUBBS) || corrections <= MAXIMUM_LOGGED_STUBBS_CORRECTIONS)
+		return;
+	snprintf(message, sizeof(message), "the map '%s' has %ld corrections%s, the first %d logged (Stubbs mode)",
+		tag_validate_globals.map_name, corrections, what, (int)MAXIMUM_LOGGED_STUBBS_CORRECTIONS);
+	tag_validate_report(message);
+}
+
+/* the layout of the mode's maps: Stubbs's, Shadowrun's, else the Xbox's */
+static struct tag_schema_layout const *tag_validate_mode_layout(
+	void)
+{
+	if (map_kind_mode_on(MAP_KIND_STUBBS))
+		return &tag_schema_stubbs_layout;
+	if (map_kind_mode_on(MAP_KIND_SHADOWRUN))
+		return &tag_schema_shadowrun_layout;
+	return &tag_schema_xbox_layout;
+}
+
 static long tag_schema_stubbs_field_maximum(
 	struct tag_schema_field const *field,
 	long maximum)
@@ -1374,6 +1414,15 @@ static long tag_schema_stubbs_field_maximum(
 		return NUMBER_OF_STUBBS_CAMPAIGN_TEAMS;
 	}
 #endif
+	return maximum;
+}
+
+static long field_maximum(
+	struct tag_schema_field const *field,
+	long maximum)
+{
+	maximum = tag_validate_globals.layout && tag_validate_globals.layout->field_maximum ?
+		tag_validate_globals.layout->field_maximum(field, maximum) : maximum;
 #ifdef HALO_HALO2
 	/* (port, Halo 3 mode only: a made Halo 3 level's grenade types are four -
 	its spike and firebomb grenades, h2_weapons.c's extra grenades: the
@@ -1437,7 +1486,7 @@ static long tag_schema_stubbs_field_maximum(
 #endif
 	}
 #endif
-	return maximum;
+	return tag_schema_stubbs_field_maximum(field, maximum);
 }
 
 static void validate_block_extent(
@@ -1461,7 +1510,6 @@ static void validate_block_extent(
 	/* (a block of the tools' maximum, _tag_schema_tool_maximum_bit, is cut
 	too: this build's Halo PC maps, which go past them, are checked by their
 	own loader, ce_map_checks.c, not here) */
-	long maximum = tag_schema_stubbs_field_maximum(field, field->maximum);
 	if (maximum > 0 && block->count > maximum
 #ifdef HALO_HALO2
 		&& !tag_validate_halo2_block_lifted(validation, field)
@@ -1742,7 +1790,6 @@ static void validate_value(
 			TEST_FLAG(tag_validate_globals.layout->flags, _tag_schema_layout_pc_shader_types_bit) ?
 			field->target_offset : field->maximum);
 
-		long maximum = tag_schema_stubbs_field_maximum(field, field->maximum);
 		if ((value >= 0 && value < maximum && value != none) || (none_allowed && value == none))
 			break;
 		/* (a Halo PC map's short that names one of its values in the other
