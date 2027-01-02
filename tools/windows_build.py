@@ -826,6 +826,11 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 tracing_menu_flag = "-DHALO_OPENREMIX_SDK"
                 provider_flags += [*bgfx_include_flags(), tracing_menu_flag, f"-I{_quote(sdk_include)}"]
         for source in sorted(Path(linux_config["game_sources"]).glob("*.c")):
+            if use_halo2 and source.name == "guide.c":
+                # Ark's Guide owns the title playlist search and ticket handoff.
+                for unit in ("guide.c", "guide_switch.c"):
+                    add_object(Path("port/common/ui/game") / unit, game_unit_flags(source))
+                continue
             if source.name in ("halo2_mode.c", "titles.c"):
                 if use_halo2:
                     add_object(source, f"{game_cflags} {ark_includes} -I{posix_include}")

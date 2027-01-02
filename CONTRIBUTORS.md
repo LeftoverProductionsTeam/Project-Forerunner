@@ -474,3 +474,15 @@ Scarlet-Noble contributed pause FOV 44be1ee5f6efcf6028c5ba51e59ca6762a58ceb1 and
 Research includes Kirk (kirklandsig/halo2-decompiled), XboxChaos Assembly and Ben Vanik's Xenia.
 Rukus builds on Jorrit Rouwe's work with contributions from Milenko x Horrible Dev.
 See port/third_party and port/notices for component licenses and original notices.
+
+Ark Assault reuses Jonas Volman's CTF work (ef5d484df3917ddb4ed0bea4e48662e52294166d),
+Milenko's shared objective functions (4015113c37e6e0cc24ab86480978723a5d01af71)
+and missing-flag guard (d3d1c3cac370a3afcfee50301c89876ec421cb47).
+The Forge and film folder resolver includes Milenko's fa9780ed6e36d82a0904639696ea800753292c34.
+The dedicated server, game modes and render device headers come from the same ChupathingyCE snapshot above.
+Forerunner routes Ark aim queries through its BSP-specific interface.
+
+The opt-in title build uses Milenko's common Guide and title switch from the same snapshot,
+including FIND GAME 60a77a8dbab045fa83589a4b0796ae1c181e36ee and sign-in 6839d2947bb822997050ddd449c9a7cb034191af.
+Forerunner omits the unrelated Shadowrun prototype settings and keeps the existing CE Guide.
+Guide layout adaptations include Milenko's f1fe9a1eb5dce907fb232ed0ed29573fd0e9fedc and the upstream log action label.

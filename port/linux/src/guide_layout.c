@@ -493,7 +493,12 @@ void guide_layout_modal(struct guide_rect area, int qr, struct guide_modal_layou
 	reads it from across a room) */
 	if (qr)
 	{
+#ifdef HALO_HALO2
+		side = area.height - (2 * padding + title + gap + line + 4 + line + 4 + line + gap + button + gap + button +
+			2 * gap);
+#else
 		side = area.height - (2 * padding + title + gap + line + 4 + line + gap + button + 2 * gap);
+#endif
 		side = side > 168 ? 168 : side;
 		side = side < 64 ? 64 : side;
 	}
@@ -501,8 +506,13 @@ void guide_layout_modal(struct guide_rect area, int qr, struct guide_modal_layou
 	width = width < 280 ? 280 : width;
 	width = width > area.width - 24 ? area.width - 24 : width;
 	height = padding + title + gap + (qr ? side + gap : 0) + line + 4 + line + 2 * gap + button + padding;
+#ifdef HALO_HALO2
+	/* (a question's second line; the QR's link and the button below) */
+	height += qr ? line + 4 + gap + button : line;
+#else
 	if (!qr)
 		height += line;
+#endif
 	x = area.x + (area.width - width) * 0.5f;
 	y = area.y + (area.height - height) * 0.5f;
 	out->window = rect(x, y, width, height);
@@ -517,11 +527,28 @@ void guide_layout_modal(struct guide_rect area, int qr, struct guide_modal_layou
 	/* (a question's line may take two) */
 	out->line = rect(x + padding, y, width - 2 * padding, qr ? line : 2 * line);
 	y += out->line.height + 4;
+#ifdef HALO_HALO2
+	if (qr)
+	{
+		out->link = rect(x + padding, y, width - 2 * padding, line);
+		y += line + 4;
+	}
+#endif
 	out->status = rect(x + padding, y, width - 2 * padding, line);
 	y += line + 2 * gap;
 	if (qr)
 	{
+#ifdef HALO_HALO2
+		float each = (width - 2 * padding - gap) * 0.5f;
+
+		each = each > 120 ? 120 : each;
+#endif
 		out->button = rect(x + (width - 120) * 0.5f, y, 120, button);
+#ifdef HALO_HALO2
+		out->left = rect(x + width * 0.5f - gap * 0.5f - each, y, each, button);
+		out->right = rect(x + width * 0.5f + gap * 0.5f, y, each, button);
+		out->below = rect(out->left.x, y + button + gap, 2 * each + gap, button);
+#endif
 		return;
 	}
 	/* (a question: its yes and CANCEL, as wide as each other) */
@@ -626,3 +653,317 @@ int guide_layout_scroll_thumb(struct guide_rect track, int count, int shown, int
 	thumb->y = track.y + (track.height - height) * (float)scroll / (float)(count - shown);
 	return 1;
 }
+#ifdef HALO_HALO2
+
+/* whether a point is in a rect widened by reach each side */
+static int scroll_bar_hit(struct guide_rect rect, float reach, float x, float y)
+{
+	return x >= rect.x - reach && x < rect.x + rect.width + reach && y >= rect.y && y < rect.y + rect.height;
+}
+
+int guide_layout_scroll_bar_pointer(struct guide_scroll_bar *bar, int scroll, float x, float y, int down,
+	int pressed, float press_x, float press_y, int *taken)
+{
+	float room;
+	int most, wanted = -1;
+
+	*taken = 0;
+	if (bar->thumb.height <= 0 || bar->count <= bar->shown || bar->shown <= 0)
+	{
+		bar->hover = bar->dragging = 0;
+		return -1;
+	}
+	most = bar->count - bar->shown;
+	if (pressed && scroll_bar_hit(bar->track, GUIDE_SCROLL_BAR_REACH, press_x, press_y))
+	{
+		*taken = 1;
+		if (press_y >= bar->thumb.y && press_y < bar->thumb.y + bar->thumb.height)
+		{
+			bar->dragging = 1;
+			bar->grab = press_y - bar->thumb.y;
+		}
+		else
+			wanted = guide_layout_scroll_clamp(scroll + (press_y < bar->thumb.y ? -bar->shown : bar->shown),
+				bar->count, bar->shown);
+	}
+	else if (bar->dragging && !down)
+		bar->dragging = 0;
+	else if (bar->dragging)
+	{
+		room = bar->track.height - bar->thumb.height;
+		wanted = room > 0 ? (int)((y - bar->grab - bar->track.y) / room * (float)most + 0.5f) : 0;
+		wanted = guide_layout_scroll_clamp(wanted, bar->count, bar->shown);
+	}
+	bar->hover = bar->dragging || scroll_bar_hit(bar->thumb, GUIDE_SCROLL_BAR_REACH, x, y);
+	return wanted >= 0 && wanted != scroll ? wanted : -1;
+}
+
+/* ---------- a page of lines */
+
+int guide_lines_focusable(const int *kinds, int count, int line)
+{
+	return line >= 0 && line < count && kinds[line] == GUIDE_LINE_ACTION;
+}
+
+int guide_lines_move(const int *kinds, int count, int at, int step)
+{
+	int direction = step < 0 ? -1 : 1, left = step < 0 ? -step : step;
+
+	if (guide_lines_snap(kinds, count, at, direction) < 0)
+		return -1;
+	if (!guide_lines_focusable(kinds, count, at))
+		return guide_lines_snap(kinds, count, at, direction);
+	for (; left > 0; left--)
+	{
+		int next = at + direction;
+
+		while (next >= 0 && next < count && !guide_lines_focusable(kinds, count, next))
+			next += direction;
+		if (next < 0 || next >= count)
+			break;
+		at = next;
+	}
+	return at;
+}
+
+int guide_lines_snap(const int *kinds, int count, int at, int direction)
+{
+	int line;
+
+	if (direction == 0)
+		direction = 1;
+	if (guide_lines_focusable(kinds, count, at))
+		return at;
+	if (at < 0)
+		at = 0;
+	if (at >= count)
+		at = count - 1;
+	for (line = at; line >= 0 && line < count; line += direction)
+	{
+		if (guide_lines_focusable(kinds, count, line))
+			return line;
+	}
+	for (line = at; line >= 0 && line < count; line -= direction)
+	{
+		if (guide_lines_focusable(kinds, count, line))
+			return line;
+	}
+	return -1;
+}
+
+int guide_lines_shown(const int *kinds, const float *heights, int count, int first, float room)
+{
+	/* (a little slack for float sums) */
+	const float slack = 0.5f;
+	float used = 0.0f;
+	int line;
+
+	if (first < 0)
+		first = 0;
+	for (line = first; line < count; line++)
+	{
+		if (used + heights[line] > room + slack)
+			break;
+		/* (a caption with nothing of its block under it would dangle) */
+		if (kinds[line] == GUIDE_LINE_CAPTION && line + 1 < count && used + heights[line] + heights[line + 1] > room + slack)
+			break;
+		used += heights[line];
+	}
+	if (line == first && first < count)
+		line++;
+	return line - first;
+}
+
+int guide_lines_scroll(const int *kinds, const float *heights, int count, int chosen, int first, float room)
+{
+	const float slack = 0.5f;
+	int last_start = count, line;
+	float used = 0.0f;
+
+	if (count <= 0)
+		return 0;
+	/* (the last start that still fills the room: the end never floats up) */
+	while (last_start > 0 && used + heights[last_start - 1] <= room + slack)
+		used += heights[--last_start];
+	if (last_start >= count)
+		last_start = count - 1;
+	if (first < 0)
+		first = 0;
+	if (chosen >= 0 && chosen < count)
+	{
+		if (chosen < first)
+			first = chosen;
+		/* (its block's caption, words and lines over it with it, when it
+		is the block's first action and they fit with it) */
+		if (first == chosen)
+		{
+			line = chosen;
+			used = heights[chosen];
+			while (line > 0 && kinds[line - 1] != GUIDE_LINE_ACTION &&
+				used + heights[line - 1] <= room + slack)
+			{
+				used += heights[--line];
+			}
+			first = line;
+		}
+		/* (down as little as it takes to show it) */
+		for (;;)
+		{
+			used = 0.0f;
+			for (line = first; line <= chosen; line++)
+				used += heights[line];
+			if (used <= room + slack || first >= chosen)
+				break;
+			first++;
+		}
+	}
+	return first > last_start ? last_start : first;
+}
+
+/* ---------- the sections down the left */
+
+void guide_layout_sidebar(struct guide_rect area, int count, float item_height, struct guide_sidebar_layout *out)
+{
+	float gap = GUIDE_SIDEBAR_GAP, room, y;
+	int index;
+
+	memset(out, 0, sizeof(*out));
+	if (count > GUIDE_SIDEBAR_MOST)
+		count = GUIDE_SIDEBAR_MOST;
+	if (count < 0)
+		count = 0;
+	out->count = count;
+	/* (the sections squeezed, their gaps first, when they'd pass area's foot) */
+	room = area.height;
+	if (count > 0 && count * item_height + (count - 1) * gap > room)
+	{
+		gap = count > 1 ? (room - count * item_height) / (count - 1) : 0;
+		if (gap < 0)
+		{
+			gap = 0;
+			item_height = room / count;
+		}
+	}
+	y = area.y;
+	for (index = 0; index < count; index++)
+	{
+		out->items[index].x = area.x;
+		out->items[index].y = y;
+		out->items[index].width = area.width;
+		out->items[index].height = item_height;
+		y += item_height + gap;
+	}
+}
+
+void guide_layout_columns(struct guide_rect body, float gap, float list_share, float minimum_detail,
+	struct guide_rect *list, struct guide_rect *detail)
+{
+	float room = body.width - gap, list_width = room * list_share;
+
+	if (room < 0)
+		room = 0;
+	if (room - list_width < minimum_detail)
+		list_width = room - minimum_detail;
+	if (list_width < room * 0.5f)
+		list_width = room * 0.5f;
+	*list = body;
+	list->width = list_width;
+	*detail = body;
+	detail->x = body.x + list_width + gap;
+	detail->width = room - list_width;
+}
+
+int guide_sections_go(const int *shown, int count, int current, int wanted)
+{
+	int step = wanted < current ? -1 : 1, tries;
+
+	if (count <= 0)
+		return -1;
+	wanted = ((wanted % count) + count) % count;
+	for (tries = 0; tries < count; tries++)
+	{
+		if (shown[wanted])
+			return wanted;
+		wanted = (wanted + step + count) % count;
+	}
+	return -1;
+}
+
+void guide_layout_form(struct guide_rect area, int fields, struct guide_form_layout *out)
+{
+	const float padding = 16, gap = 8, title = 16, line = 12, label = 12, box = 22, button = 26;
+	float width, height, x, y, each;
+	int index;
+
+	memset(out, 0, sizeof(*out));
+	fields = fields < 1 ? 1 : fields > GUIDE_FORM_MAXIMUM_FIELDS ? GUIDE_FORM_MAXIMUM_FIELDS : fields;
+	out->field_count = fields;
+	width = 300;
+	width = width > area.width - 24 ? area.width - 24 : width;
+	const float help = GUIDE_FORM_HELP_LINES * GUIDE_FORM_HELP_LINE_HEIGHT;
+
+	height = padding + title + gap + help + gap + fields * (label + 2 + box + gap) + line + 4 + line + 2 * gap + button +
+		gap + button + padding;
+	x = area.x + (area.width - width) * 0.5f;
+	y = area.y + (area.height - height) * 0.5f;
+	out->window = rect(x, y, width, height);
+	y += padding;
+	out->title = rect(x + padding, y, width - 2 * padding, title);
+	y += title + gap;
+	out->help = rect(x + padding, y, width - 2 * padding, help);
+	y += help + gap;
+	for (index = 0; index < fields; index++)
+	{
+		out->labels[index] = rect(x + padding, y, width - 2 * padding, label);
+		y += label + 2;
+		out->boxes[index] = rect(x + padding, y, width - 2 * padding, box);
+		y += box + gap;
+	}
+	out->line = rect(x + padding, y, width - 2 * padding, line);
+	y += line + 4;
+	out->status = rect(x + padding, y, width - 2 * padding, line);
+	y += line + 2 * gap;
+	each = (width - 2 * padding - gap) * 0.5f;
+	each = each > 120 ? 120 : each;
+	out->left = rect(x + width * 0.5f - gap * 0.5f - each, y, each, button);
+	out->right = rect(x + width * 0.5f + gap * 0.5f, y, each, button);
+	y += button + gap;
+	out->below = rect(out->left.x, y, 2 * each + gap, button);
+}
+
+int guide_layout_steam_link(const char *text, char *shown, int size)
+{
+	static const char scheme[] = "https://", start[] = "https://s.team/q/";
+	const char *at;
+	int parts = 0, digits = 0, length;
+
+	if (shown && size > 0)
+		shown[0] = 0;
+	if (!text || strncmp(text, start, sizeof(start) - 1))
+		return 0;
+	/* (<version>/<id>: two runs of digits and nothing else, so that only
+	Steam's own sign-in link is ever opened) */
+	for (at = text + sizeof(start) - 1; ; at++)
+	{
+		if (*at >= '0' && *at <= '9')
+		{
+			if (++digits > 20)
+				return 0;
+			continue;
+		}
+		if (!digits || (*at != '/' && *at))
+			return 0;
+		parts++;
+		digits = 0;
+		if (!*at)
+			break;
+	}
+	if (parts != 2)
+		return 0;
+	length = (int)strlen(text + sizeof(scheme) - 1);
+	if (!shown || size <= length)
+		return shown == NULL;
+	memcpy(shown, text + sizeof(scheme) - 1, (size_t)length + 1);
+	return 1;
+}
+#endif

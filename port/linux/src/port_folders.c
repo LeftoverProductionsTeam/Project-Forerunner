@@ -17,6 +17,8 @@ static const char *const folder_names[k_port_folder_count] = {
 	"gametypes",
 	"screenshots",
 	"clips",
+	"forge",
+	"films",
 };
 
 static int is_set(const char *value)
@@ -43,7 +45,8 @@ const char *port_folder_name(enum port_folder folder)
 
 int port_folder_in_save_root(enum port_folder folder)
 {
-	return folder == _port_folder_cache || folder == _port_folder_private || folder == _port_folder_gametypes;
+	return folder == _port_folder_cache || folder == _port_folder_private || folder == _port_folder_gametypes ||
+		folder == _port_folder_forge || folder == _port_folder_films;
 }
 
 int port_folder_path(enum port_folder folder, const char *override, const char *data_root, const char *save_root,
@@ -120,6 +123,39 @@ static int leaves_folder(const char *value)
 			return 0;
 		part += length + 1;
 	}
+}
+
+int port_folder_whole(const char *working, const char *value, char *path, unsigned long size)
+{
+	size_t used;
+	int length;
+
+	if (size)
+		path[0] = '\0';
+	if (!value)
+		return 0;
+	if (port_folder_absolute(value))
+		return copy_trimmed(path, size, value);
+	if (!is_set(working))
+		return 0;
+	while (value[0] == '.' && (value[1] == '/' || value[1] == '\\'))
+	{
+		value += 2;
+		while (*value == '/' || *value == '\\')
+			value++;
+	}
+	if (!strcmp(value, "."))
+		value = "";
+	used = strlen(working);
+	length = snprintf(path, size, "%s%s%s", working,
+		*value && working[used - 1] != '/' && working[used - 1] != '\\' ? "/" : "", value);
+	if (length <= 0 || (unsigned long)length >= size)
+	{
+		if (size)
+			path[0] = '\0';
+		return 0;
+	}
+	return 1;
 }
 
 int port_folder_file(const char *folder, const char *value, char *path, unsigned long size)

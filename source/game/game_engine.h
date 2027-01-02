@@ -1043,6 +1043,9 @@ void game_show_score_extended(
 	long team_index);
 
 #endif
+struct scenario_netgame_flag;
+long ctf_create_flag_object(struct scenario_netgame_flag *flag);
+long ctf_find_flag_carrier(long weapon_index);
 #ifdef HALO_BIG_ENDIAN
 /* port: a big-endian console (port/linux/game/network_distributed.h): the
 game types' states the host sends (game_engine_write_network_state) are

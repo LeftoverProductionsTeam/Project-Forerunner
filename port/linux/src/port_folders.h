@@ -13,6 +13,10 @@ platform (the desktops, Android, the dedicated server):
 	<save root>/private/  what is the player's alone, never shared
 	<save root>/gametypes/ the player's game type files (the dedicated
 	                      server's format: server/docs/playlists.md)
+	<save root>/forge/    the player's Forge layouts, a folder a map
+	                      (forge_store.h)
+	<save root>/films/    films of the player's last games (films.record,
+	                      port/linux/game/films.h)
 
 The data root holds maps/ (paths.data, HALO_DATA_ROOT); the save root, the
 saves (paths.saves, HALO_SAVE_ROOT). logs/ and cache/ can be put elsewhere
@@ -23,8 +27,7 @@ so that copy's debug.txt is never mixed into the player's; without one they
 stay beside maps/. A file that was in the root itself before (debug.txt, crashes/) is
 left where it is and still read: only new files go in the new folders.
 
-No SDL or game dependency: the tests (port/linux/tests/port_folders_test.c)
-build it on their own. platform_folder (platform.h) is the game's.
+No SDL or game dependency. platform_folder (platform.h) is the game's.
 */
 
 #ifndef __HALO_PORT_FOLDERS_H
@@ -39,15 +42,17 @@ enum port_folder
 	_port_folder_gametypes,
 	_port_folder_screenshots,
 	_port_folder_clips,
+	_port_folder_forge,
+	_port_folder_films,
 
 	k_port_folder_count
 };
 
 /* the folder's name in its root: "data", "logs", "cache", "private",
-"gametypes", "screenshots" or "clips" */
+"gametypes", "screenshots", "clips", "forge" or "films" */
 const char *port_folder_name(enum port_folder folder);
 
-/* whether the folder is in the save root (cache, private, gametypes) rather
+/* whether the folder is in the save root (cache, private, gametypes, forge, films) rather
 than the data root (data, logs) */
 int port_folder_in_save_root(enum port_folder folder);
 
@@ -65,6 +70,11 @@ int port_folder_logs_override(const char *logs, const char *saves, char *path, u
 
 /* whether path is absolute: /..., \..., or a drive's (C:\..., C:/...) */
 int port_folder_absolute(const char *path);
+
+/* path whole: an absolute one as it is, a relative one (./logs, ., logs)
+in working (the working folder), without its leading ./ parts. 0, path
+empty, when working is not set or the path does not fit. */
+int port_folder_whole(const char *working, const char *value, char *path, unsigned long size);
 
 /* a file a setting names (display.high_res_font): an absolute path as it
 is, a relative one in folder. A relative one that would leave folder (a ..

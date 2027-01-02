@@ -563,7 +563,7 @@ static int h2_aim_collect(struct aim_assist_parameters const *parameters, real_p
 		return 0;
 	sine = (real)sin(angle);
 	cosine = (real)cos(angle);
-	cluster_count = structure_clusters_in_cone(cluster_index, position, direction, distance, sine, cosine, NUMBEROF(clusters), clusters);
+	cluster_count = structure_bsp_clusters_in_cone(global_structure_bsp_get(), cluster_index, position, direction, distance, sine, cosine, NUMBEROF(clusters), clusters);
 	object_count = objects_in_clusters_by_indices(FLAG(0), cluster_count, clusters, NUMBEROF(objects) - 64, objects);
 	/* (and every player's unit, or the root of what it rides, wherever it is) */
 	{
