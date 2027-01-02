@@ -48,6 +48,7 @@ void platform_text_field(int typing);
 int p2p_join_invite(char const *text);
 int p2p_join_listed_invite(char const *text);
 int p2p_take_link_join(char *text, int size, int *public);
+boolean browser_screen_join_busy(void);
 boolean browser_screen_join_link_listed(char const *link, char const *name, boolean open);
 boolean game_in_progress(void);
 boolean main_menu_is_active(void);
@@ -580,7 +581,7 @@ static void take_opened_link(
 			return;
 	}
 #endif
-	if (!p2p_take_link_join(link, sizeof(link), &open))
+	if ((main_menu_is_active() && browser_screen_join_busy()) || !p2p_take_link_join(link, sizeof(link), &open))
 		return;
 #ifdef HALO_HALO2
 	/* (Halo 2 mode: joined from Halo 2's own main menu, no screen of this

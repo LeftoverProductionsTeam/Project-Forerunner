@@ -590,10 +590,18 @@ static void network_test_read_settings(
 	{
 		network_test.mode = _network_test_join;
 	}
+	/* (a copy started again for another title's game it picked, which joins
+	that game itself: it watches, launcher.c's launcher_switch_title) */
+	else if ((!strcmp(setting, "browse") || !strcmp(setting, "browse:join")) && getenv("HALO_TITLE_RETURN") &&
+		getenv("HALO_TITLE_RETURN")[0])
+	{
+		network_test.mode = _network_test_watch;
+	}
 	else if (!strcmp(setting, "browse") || !strcmp(setting, "browse:join"))
 	{
 		network_test.mode = _network_test_browse;
-		network_test.browse_join = setting[6] != 0;
+		/* (a copy back from another title's game: it lists, and joins nothing) */
+		network_test.browse_join = setting[6] != 0 && !getenv("HALO_TITLE_RETURNED");
 	}
 	else if (!strcmp(setting, "watch"))
 	{

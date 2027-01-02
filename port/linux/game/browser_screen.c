@@ -3096,9 +3096,32 @@ boolean browser_screen_open_map_offer(
 following its leader, guide.c): the screen opens over the menus and joins
 it as a pasted link does, saying who it follows. Only report a new join
 when the browser accepted this request. */
+boolean browser_screen_join_busy(void)
+{
+	/* A Guide countdown can expire during another join. A playlist can
+	 * still dispatch its original target, and connection dialogs retain
+	 * credentials for their own server. Let the active flow finish first. */
+	return browser_screen.connecting || browser_screen.rejoin_pending || browser_screen.stock_pending ||
+		browser_screen.offer != _offer_none ||
+		(browser_screen.active && (browser_screen.playlist_offer != _playlist_none ||
+			browser_screen.connect_open || browser_screen.password_open || browser_screen.password_keyboard));
+}
+
+boolean browser_screen_join_link_listed(char const *link, char const *name, boolean open);
+
 boolean browser_screen_join_link(
 	char const *link,
 	char const *name)
+{
+	return browser_screen_join_link_listed(link, name, FALSE);
+}
+
+/* browser_screen_join_link, open TRUE for a public game's invite (a
+listing's, which Discord's Join gives: p2p_join_listed_invite) */
+boolean browser_screen_join_link_listed(
+	char const *link,
+	char const *name,
+	boolean open)
 {
 	char code[BROWSER_INVITE_LENGTH + 1];
 	char const *start = link;
@@ -3106,13 +3129,7 @@ boolean browser_screen_join_link(
 
 	if (!link || !main_menu_is_active())
 		return FALSE;
-	/* A Guide countdown can expire during another join. A playlist can
-	 * still dispatch its original target, and connection dialogs retain
-	 * credentials for their own server. Let the active flow finish first. */
-	if (browser_screen.connecting || browser_screen.rejoin_pending || browser_screen.stock_pending ||
-		browser_screen.offer != _offer_none ||
-		(browser_screen.active && (browser_screen.playlist_offer != _playlist_none ||
-			browser_screen.connect_open || browser_screen.password_open || browser_screen.password_keyboard)))
+	if (browser_screen_join_busy())
 		return FALSE;
 	if (p2p_invite_link_digits(link))
 		start = p2p_invite_link_digits(link);
@@ -3127,7 +3144,7 @@ boolean browser_screen_join_link(
 		return FALSE;
 	if (!browser_screen.active)
 		browser_screen_open();
-	join_invite(code, NULL, FALSE);
+	join_invite(code, NULL, open);
 	if (!browser_screen.connecting)
 		return FALSE;
 	browser_screen.connecting_name[0] = 0;

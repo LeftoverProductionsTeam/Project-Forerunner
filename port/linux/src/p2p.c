@@ -3597,6 +3597,8 @@ static int join_invite_text(const char *text, int public)
 	/* (a party's link: the Guide's party joins it, browser.c) */
 	if (browser_party_link(text))
 		return 1;
+	if (browser_find_link(text))
+		return 1;
 #endif
 	if (browser_dedicated())
 	{
@@ -3742,6 +3744,66 @@ int p2p_join_listed_invite(const char *text)
 	return join_invite_text(text, 1);
 }
 
+#ifdef HALO_GAME_BROWSER
+/* an invite link opened from outside the game (the command line it was
+started with, a link handed over by a second copy, macOS's open event,
+Android's join_link.txt, Discord's Join): held for the menus, which join it
+through Online Games once the main menu is up, as a party's link is, so the
+link starts the game and goes straight in (#994). In a game it is joined
+as before, its host listed under System Link (invite_prompt.c,
+p2p_take_link_join). Not held for a dedicated server or the probe, which
+have no menus. Under a lock of its own: the p2p thread holds p2p_lock
+while it hands a link over (handoff_readable, Discord's Join,
+poll_invite_file), and the game thread takes the link. */
+static pthread_mutex_t link_join_lock = PTHREAD_MUTEX_INITIALIZER;
+static char link_join[256];
+static int link_join_public;
+
+static int hold_link_join(const char *text, int public)
+{
+	unsigned char hash[P2P_KEY_HASH_SIZE], token[P2P_TOKEN_SIZE];
+	char shown[128];
+
+	if (!text || !p2p_native_online() || browser_headless() || strlen(text) >= sizeof(link_join) ||
+		p2p_parse_invite(text, hash, token, NULL) <= 0)
+	{
+		return 0;
+	}
+	pthread_mutex_lock(&link_join_lock);
+	snprintf(link_join, sizeof(link_join), "%s", text);
+	link_join_public = public;
+	pthread_mutex_unlock(&link_join_lock);
+	platform_log("Internet play: opened %s; it is joined once the menus are up",
+		p2p_invite_log_text(text, shown, sizeof(shown)));
+	return 1;
+}
+
+int p2p_take_link_join(char *text, int size, int *public)
+{
+	int result;
+
+	pthread_mutex_lock(&link_join_lock);
+	result = link_join[0] != 0 && size > (int)strlen(link_join);
+	if (result)
+	{
+		snprintf(text, (size_t)size, "%s", link_join);
+		*public = link_join_public;
+		link_join[0] = 0;
+	}
+	pthread_mutex_unlock(&link_join_lock);
+	return result;
+}
+#endif
+
+void p2p_link_opened(const char *text, int public)
+{
+#ifdef HALO_GAME_BROWSER
+	if (hold_link_join(text, public))
+		return;
+#endif
+	join_invite_text(text, public);
+}
+
 void p2p_invite_received(const char *text, int public)
 {
 	if (!p2p_native_online())
@@ -3750,6 +3812,13 @@ void p2p_invite_received(const char *text, int public)
 	/* (a party's link opened while the game runs: the Guide asks about it,
 	browser.c; join_invite alone would drop it) */
 	if (browser_party_link(text))
+		return;
+	/* (FIND GAME's: the menus open it with the playlist chosen) */
+	if (browser_find_link(text))
+		return;
+#endif
+#ifdef HALO_GAME_BROWSER
+	if (hold_link_join(text, public))
 		return;
 #endif
 	/* (an older version's is logged as such) */
@@ -5530,5 +5599,28 @@ void p2p_initialize(unsigned long local_address)
 		pending_startup_public = 0;
 	}
 	else if (command_line_invite(invite, sizeof(invite)))
-		p2p_join_invite(invite);
+		p2p_link_opened(invite, 0);
+	/* (a listed game of another title, this copy started in its mode to
+	join it: launcher.c's launcher_switch_title) */
+	else if (getenv("HALO_TITLE_JOIN") && getenv("HALO_TITLE_JOIN")[0] &&
+		strlen(getenv("HALO_TITLE_JOIN")) < sizeof(invite))
+	{
+		snprintf(invite, sizeof(invite), "%s", getenv("HALO_TITLE_JOIN"));
+#ifdef _WIN32
+		_putenv_s("HALO_TITLE_JOIN", "");
+#else
+		unsetenv("HALO_TITLE_JOIN");
+#endif
+		p2p_link_opened(invite, 1);
+#ifdef HALO_HALO2
+		/* (Halo 2 mode's menu: this join taken as its own, h2_menu.c) */
+		{
+			void h2_menu_join_from_outside(int system_link);
+			unsigned char halo3_mode_active(void);
+
+			if (p2p_native_online() && !halo3_mode_active())
+				h2_menu_join_from_outside(0);
+		}
+#endif
+	}
 }
