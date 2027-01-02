@@ -989,7 +989,7 @@ struct vertex_shader_object
 	/* as shader[], the bgfx backend's (d3d8_bgfx.inl) */
 	unsigned short bg_input_mask;
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
-	void *bg_shader[10]; /* plus two xVertexExtra variants */
+	void *bg_shader[14]; /* Ark uses 8/9 for xVertexExtra and 12/13 for sun receivers. */
 #else
 	void *bg_shader[8]; /* immediate/streamed, per-pixel and Light effects forms */
 #endif

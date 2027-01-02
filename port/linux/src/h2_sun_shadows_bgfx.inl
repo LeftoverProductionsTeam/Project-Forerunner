@@ -166,12 +166,11 @@ static BOOL bg_sun_programs(void)
 		bg_log_once("LIGHTING max: the sun shadows' programs failed; none drawn");
 		return FALSE;
 	}
-	if (!bg_shader_ready(bg_sun.fragment) || !bg_shader_ready(bg_sun.shade_fragment))
-	{
-		bg_shader_hurry(bg_sun.fragment);
-		bg_shader_hurry(bg_sun.shade_fragment);
+	/* bg_shader_ready raises each outstanding job on Forerunner's queue. */
+	BOOL cast_ready = bg_shader_ready(bg_sun.fragment);
+	BOOL shade_ready = bg_shader_ready(bg_sun.shade_fragment);
+	if (!cast_ready || !shade_ready)
 		return FALSE;
-	}
 	return TRUE;
 }
 
@@ -308,6 +307,17 @@ static struct bg_shader *bg_sun_vertex_shader(struct vertex_shader_object *progr
 	return *slot;
 }
 
+/* Metal copies both stages for each submit. Match bg_draw's alignment and
+   budget, including the extra submits into the cascade views. */
+static BOOL bg_sun_reserve(const struct bg_shader *vertex, const struct bg_shader *fragment, unsigned int draws)
+{
+	unsigned long bytes = ((vertex->uniform_size + 255) & ~255UL) + ((fragment->uniform_size + 255) & ~255UL);
+	if (bg.uniform_bytes > BG_UNIFORM_BUDGET || !draws || bytes > (BG_UNIFORM_BUDGET - bg.uniform_bytes) / draws)
+		return FALSE;
+	bg.uniform_bytes += draws * bytes;
+	return TRUE;
+}
+
 /* (bg_draw, just before its submit; its state, stencil and buffers set) the
 draw again into each cascade of its kind, if it casts */
 static void bg_sun_cast(struct vertex_shader_object *program, BOOL immediate, uint64_t topology, uint64_t state,
@@ -324,18 +334,14 @@ static void bg_sun_cast(struct vertex_shader_object *program, BOOL immediate, ui
 	if (!bg_sun_opaque(topology))
 		return;
 	kind = halo_sun_shadow_casting == 2 ? 1 : 0;
-	vertex = bg_vertex_shader_world(program, immediate, FALSE, FALSE, FALSE);
-	if (!bg_shader_ready(vertex))
-	{
-		bg_shader_hurry(vertex);
+	vertex = bg_vertex_shader(program, immediate, FALSE, FALSE);
+	if (!vertex)
 		return;
-	}
 	entry = bg_program_entry(vertex, bg_sun.fragment);
-	if (!entry || !BGFX_HANDLE_IS_VALID(entry->program))
+	if (!entry || !BGFX_HANDLE_IS_VALID(entry->program) ||
+		!bg_sun_reserve(vertex, bg_sun.fragment, bg_sun.cascades))
 		return;
-	/* (all of the draw's uniforms with the casts: they are drawn in the shadow maps' views, in an order of
-	their own, so none can count on an earlier draw's: bg_uniforms_sent) */
-	bg_uniforms_send(TRUE);
+	/* Forerunner submits the full uniform set for every draw in bg_uniforms_update. */
 	memcpy(saved_scale, device.constants[scale_at], sizeof(saved_scale));
 	memcpy(saved_offset, device.constants[offset_at], sizeof(saved_offset));
 	for (row = 0; row < 4; row++)
@@ -402,9 +408,8 @@ static void bg_sun_shade(struct vertex_shader_object *program, BOOL immediate, u
 	int kind, cascade;
 
 	if (!bg_shader_ready(vertex) || !(entry = bg_program_entry(vertex, bg_sun.shade_fragment)) ||
-		!BGFX_HANDLE_IS_VALID(entry->program))
+		!BGFX_HANDLE_IS_VALID(entry->program) || !bg_sun_reserve(vertex, bg_sun.shade_fragment, 1))
 	{
-		bg_shader_hurry(vertex);
 		bgfx_discard(BGFX_DISCARD_ALL);
 		return;
 	}

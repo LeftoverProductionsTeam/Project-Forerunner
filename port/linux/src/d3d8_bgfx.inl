@@ -5186,6 +5186,11 @@ static void bg_h2_pair_set(const char *vertex_source, const char *fragment_sourc
 }
 
 static void bg_h2_occlusion(float z_near, float z_far, float strength);
+/* display.lighting "max": the sun's shadow map */
+extern int nv2a_world_output;
+#define BG_SUN_UNIFORM_DEPTH_RANGE 16
+#include "h2_sun_shadows_bgfx.inl"
+
 static void bg_h2_install(void)
 {
 	extern int halo_custom_fragment_bgfx;
@@ -5196,6 +5201,7 @@ static void bg_h2_install(void)
 	halo_custom_fragment_bgfx = 1;
 	halo_occlusion_pass = bg_h2_occlusion;
 	h2_materials_custom_program = bg_h2_pair_set;
+	bg_sun_install();
 }
 
 /* the draw's program when a pass of Halo 2's is set (*taken TRUE; NULL: not
@@ -5623,13 +5629,32 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	}
 	else
 	{
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+		/* (display.lighting "max": into the sun's shadow map first, if it casts; and
+		after it, the sun's shadow over it, if it takes one) */
+		BOOL sun_shade = FALSE;
+
+		if (!meter.state)
+		{
+			bg_sun_cast(program, immediate, bg_topology(type), state, rgba, stencil, back_stencil);
+			sun_shade = !(has_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE]) && bg_sun_receives(state);
+		}
+#endif
 		if (meter.state)
 		{
 			bgfx_set_state(meter.state, meter.rgba);
 			bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_NONE);
 			bgfx_set_state(state, rgba);
 		}
-		bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_ALL);
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+		if (sun_shade)
+		{
+			bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_NONE);
+			bg_sun_shade(program, immediate, bg_topology(type), stencil, back_stencil);
+		}
+		else
+#endif
+			bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_ALL);
 		if (key.armor_wear)
 		{
 			static BOOL reported;
@@ -7683,6 +7708,9 @@ static void bg_present(void)
 	bg.view_used = FALSE;
 	bgfx_set_view_mode(0, BGFX_VIEW_MODE_SEQUENTIAL);
 	bgfx_set_view_clear(0, BGFX_CLEAR_NONE, 0, 1.0f, 0);
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+	bg_sun_frame_end();
+#endif
 }
 
 /* ---------- bgfx's callbacks: its errors to the log, screenshots as BMP */
