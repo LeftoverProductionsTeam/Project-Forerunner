@@ -13,7 +13,10 @@ static struct
 	float rows[4097][3][4];
 	float camera[4], pitch;
 	int lights[4097], pages;
-	unsigned lit;
+	unsigned lit, weapon_first, weapon_count, equipped;
+	int use_held, drop_held;
+	unsigned char visible[256];
+	struct h2_weapon_spawn weapons[256];
 	struct { long id; bgfx_texture_handle_t handle; } texture[1280];
 	struct { int slot, light, dome; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
 	bgfx_vertex_layout_t layout;
@@ -45,6 +48,27 @@ static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 	return 1;
 }
 
+static int bg_h2_weapons(const struct h2_weapon_spawn *items, unsigned count, const char *name)
+{
+	if (!count || count>256-h2v.weapon_count || count>4097-h2v.placed) return 0;
+	if (!h2v.weapon_count) h2v.weapon_first=h2v.placed;
+	h2v.first=h2v.placed;
+	h2v.copies=count;
+	for (unsigned n=0; n<count; n++)
+	{
+		const float *r=items[n].rotation;
+		float cy=cosf(r[0]), sy=sinf(r[0]), cp=cosf(r[1]), sp=sinf(r[1]), cr=cosf(r[2]), sr=sinf(r[2]);
+		const float *v=items[n].position;
+		float rows[3][4]={{cy*cp,cy*sp*sr-sy*cr,cy*sp*cr+sy*sr,v[0]},
+			{sy*cp,sy*sp*sr+cy*cr,sy*sp*cr-cy*sr,v[1]}, {-sp,cp*sr,cp*cr,v[2]}};
+		memcpy(h2v.rows[h2v.placed++],rows,sizeof(rows));
+		h2v.weapons[h2v.weapon_count++]=items[n];
+		if (h2v.scripted)
+			platform_log("H2 item: %ld %s %.3f %.3f %.3f",items[n].scenario_index,name,v[0],v[1],v[2]);
+	}
+	return 1;
+}
+
 static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *pixels)
 {
 	unsigned bytes = w*h*4;
@@ -64,7 +88,11 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 {
 	int slot;
 	for (slot=0; slot<h2v.textures && h2v.texture[slot].id!=id; slot++) {}
-	if (bounds) { h2v.first=0; h2v.copies=1; light_uv=NULL; }
+	if (bounds)
+	{
+		if (!h2v.weapon_count) { h2v.first=0; h2v.copies=1; }
+		light_uv=NULL;
+	}
 	unsigned count = triangles*3, bytes = count*32;
 	if (h2v.copies>2048-h2v.draws || slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
 	const bgfx_memory_t *mem = bgfx_alloc(bytes);
@@ -88,7 +116,7 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	}
 	bgfx_vertex_buffer_handle_t buffer = bgfx_create_vertex_buffer(mem,&h2v.layout,0);
 	if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
-	h2v.part[h2v.parts].dome = bounds!=NULL;
+	h2v.part[h2v.parts].dome = bounds!=NULL && !h2v.weapon_count;
 	h2v.part[h2v.parts].first = h2v.first;
 	h2v.part[h2v.parts].copies = h2v.copies;
 	h2v.part[h2v.parts].slot = slot;
@@ -99,9 +127,22 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 	h2v.part[h2v.parts].count = count;
 	h2v.part[h2v.parts++].buffer = buffer;
 	h2v.bytes += bytes;
+	if (h2v.weapon_count)
+		memset(h2v.visible+h2v.first-h2v.weapon_first,1,h2v.copies);
 	h2v.draws += h2v.copies;
 	h2v.triangles += triangles*h2v.copies;
 	return 1;
+}
+
+static void bg_h2_held_rows(float rows[3][4])
+{
+	float c=cosf(h2v.camera[3]), s=sinf(h2v.camera[3]), cp=cosf(h2v.pitch), sp=sinf(h2v.pitch);
+	float basis[3][3]={{c*cp,-s,-c*sp},{s*cp,c,-s*sp},{sp,0,cp}};
+	for (int k=0; k<3; k++)
+	{
+		memcpy(rows[k],basis[k],12);
+		rows[k][3]=h2v.camera[k]+.21f*basis[k][0]-.095f*basis[k][1]-.09f*basis[k][2];
+	}
 }
 
 static void bg_h2_finish(void)
@@ -119,7 +160,7 @@ static void bg_h2_finish(void)
 
 static void bg_h2_view(void)
 {
-	static const struct h2_view_sink sink = {bg_h2_placements,bg_h2_texture,bg_h2_triangles};
+	static const struct h2_view_sink sink = {bg_h2_weapons,bg_h2_placements,bg_h2_texture,bg_h2_triangles};
 	static const char vertex[] =
 		"layout(location = 0) in vec4 a_position;\n"
 		"layout(location = 1) in vec4 a_normal;\n"
@@ -153,6 +194,7 @@ static void bg_h2_view(void)
 		h2v.row[0] = bgfx_create_uniform("h2_x",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.row[1] = bgfx_create_uniform("h2_y",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.row[2] = bgfx_create_uniform("h2_z",BGFX_UNIFORM_TYPE_VEC4,1);
+		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
 		h2v.placed = h2v.copies = 1;
 		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
 		h2v.lighting = bgfx_create_uniform("h2_light",BGFX_UNIFORM_TYPE_VEC4,1);
@@ -174,8 +216,7 @@ static void bg_h2_view(void)
 		h2v.fs = bg_shader_get(fragment,TRUE,0,"H2 native lightmaps",TRUE);
 		h2v.enabled = 1;
 		platform_log("H2 view: %d lightmap pages, %u charted triangles",h2v.pages,h2v.lit);
-		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
-		platform_log("H2 view: %s %d parts %u triangles %d textures %u bytes %u placements",name,h2v.parts,h2v.triangles,h2v.textures,h2v.bytes,h2v.placed-1);
+		platform_log("H2 view: %s %d parts %u triangles %d textures %u bytes %u placements",name,h2v.parts,h2v.triangles,h2v.textures,h2v.bytes,h2v.placed-1-h2v.weapon_count);
 	}
 	if (++h2v.frames>360 && !h2v.start) { bg_h2_finish(); return; }
 	if (!bg_shader_ready(h2v.vs) || !bg_shader_ready(h2v.fs)) return;
@@ -191,7 +232,7 @@ static void bg_h2_view(void)
 	if (!h2v.start) h2v.start = SDL_GetTicksNS();
 	Uint64 elapsed = SDL_GetTicksNS()-h2v.start;
 	const bool *keys = SDL_GetKeyboardState(NULL);
-	if (elapsed>(h2v.scripted ? 5500000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
+	if (elapsed>(h2v.scripted ? 6800000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
 	int due = (int)(elapsed*30/1000000000ULL);
 	if (due-h2v.ticks>8) due = h2v.ticks+8;
 	int capture_tick = 0;
@@ -215,6 +256,18 @@ static void bg_h2_view(void)
 			f = (t>65 && t<=85) || (t>86 && t<=150);
 			r = (t>86 && t<=150) ? .36f : 0;
 			jump = t==15;
+			if (t>123)
+			{
+				f=-.45f;
+				r=-1.f;
+				if (t>=145)
+				{
+					h2v.camera[3]=-1.76f;
+					f=t<=158 ? 1 : 0;
+					r=0;
+				}
+				h2v.pitch=-.72f;
+			}
 			if (t==3 || t==7 || t==11)
 			{
 				float yaw_delta,pitch_delta;
@@ -232,6 +285,33 @@ static void bg_h2_view(void)
 		float step = f && r ? .05f/sqrtf(f*f+r*r) : .05f;
 		int state = h2_view_step(h2v.camera,f*step,r*step,jump);
 		if (!state) { platform_log("H2 view: invalid contacts at tick %d",t); bg_h2_finish(); return; }
+		int take=h2v.scripted ? t==12 || t==164 || t==181 : keys[SDL_SCANCODE_E];
+		int drop=h2v.scripted ? t==172 : keys[SDL_SCANCODE_G];
+		unsigned previous=h2v.equipped;
+		h2v.equipped=h2_view_use(h2v.weapons,h2v.visible,h2v.weapon_count,
+			take && !h2v.use_held,drop && !h2v.drop_held);
+		if (previous!=h2v.equipped)
+		{
+			if (previous)
+			{
+				struct h2_weapon_spawn *old=&h2v.weapons[previous-1];
+				for (int j=0; j<3; j++)
+					h2v.rows[h2v.weapon_first+previous-1][j][3]=old->position[j];
+				if (h2v.scripted) platform_log("H2 drop: tick %d row %ld",t,old->scenario_index);
+			}
+			if (h2v.scripted && h2v.equipped)
+			{
+				struct h2_weapon_spawn *held=&h2v.weapons[h2v.equipped-1];
+				platform_log("H2 pickup: tick %d row %ld definition %ld",t,held->scenario_index,held->definition);
+			}
+		}
+		h2v.use_held=take;
+		h2v.drop_held=drop;
+		if (h2v.scripted && (t==144 || t==160 || t==168 || t==176 || t==185))
+		{
+			platform_log("H2 inventory: tick %d at %.3f %.3f %.3f held %u",t,h2v.camera[0],h2v.camera[1],h2v.camera[2],h2v.equipped);
+			capture_tick=t;
+		}
 		if (h2v.scripted && (state&4))
 			platform_log("H2 view: placed wall tick %d at %.4f %.4f",t,h2v.camera[0],h2v.camera[1]);
 		if (capture_tick) break;
@@ -248,10 +328,14 @@ static void bg_h2_view(void)
 	float facing[4] = {cosf(yaw),sinf(yaw),(float)rect[2]/rect[3],0};
 	bg_view_set(framebuffer,rect,TRUE);
 	bgfx_set_view_clear(bg.view,BGFX_CLEAR_DEPTH|BGFX_CLEAR_COLOR,0x000000ff,1.f,0);
+	float held[3][4];
+	if (h2v.equipped) bg_h2_held_rows(held);
 	for (int p=0; p<h2v.parts; p++)
 	for (unsigned c=0; c<h2v.part[p].copies; c++)
 	{
-		for (int k=0; k<3; k++) bgfx_set_uniform(h2v.row[k],h2v.rows[h2v.part[p].first+c][k],1);
+		unsigned index=h2v.part[p].first+c;
+		float (*pose)[4]=h2v.equipped && index==h2v.weapon_first+h2v.equipped-1 ? held : h2v.rows[index];
+		for (int k=0; k<3; k++) bgfx_set_uniform(h2v.row[k],pose[k],1);
 		bgfx_set_vertex_buffer(0,h2v.part[p].buffer,0,h2v.part[p].count);
 		bgfx_set_texture(0,bg.samplers[0],h2v.texture[h2v.part[p].slot].handle,UINT32_MAX);
 		int light = h2v.part[p].light;

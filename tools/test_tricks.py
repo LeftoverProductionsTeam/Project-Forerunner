@@ -294,6 +294,19 @@ def test_native_lockout_view(tmp_path):
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
         for tick, pitch in [(3, .44), (7, -.44), (11, 0)]:
             assert f"H2 view: look {tick} pitch {pitch:.4f}" in output, output[-1200:]
+        assert re.search(r"H2 item: 7 .*\\needler\\needler ", output)
+        pickups = re.findall(r"H2 pickup: tick (\d+) row (\d+) definition (\d+)", output)
+        assert len(pickups) == 2 and pickups == [("164","7",pickups[0][2]),("181","7",pickups[0][2])], pickups
+        assert re.findall(r"H2 drop: tick (\d+) row (\d+)", output) == [("172","7")]
+        def weapon_pixels(t):
+            frame = (tmp_path / f"h2-view-{t}.bmp").read_bytes()
+            assert len(frame) == 54 + 960*540*4
+            return [frame[i:i+3] for y in range(16,524,4) for x in range(550,940,4)
+                    for i in (54+4*(960*y+x),)]
+        held = weapon_pixels(168)
+        for t in (160, 176, 185):
+            changed = sum(a != b for a,b in zip(held,weapon_pixels(t)))/len(held)
+            assert (changed < .02 if t == 185 else changed > .06), (t,changed)
         # This route reaches the placed pillar after the open-ground walk.
         # A terrain-only collision path can pass all four camera checks.
         wall = re.search(r"H2 view: placed wall tick (\d+) at ([-.\d]+) ([-.\d]+)", output)

@@ -212,6 +212,7 @@ static struct
 	real_point3d spawn, position;
 	real velocity, height, radius, eye, jump, floor_k;
 	boolean grounded;
+	unsigned equipped;
 } h2_walk;
 
 void h2_view_leave(void)
@@ -346,4 +347,38 @@ int h2_view_step(float camera[4], float forward, float strafe, int jump)
 	memcpy(camera,&next,12);
 	camera[2] += h2_walk.eye-h2_walk.radius;
 	return placed_wall | (h2_walk.grounded ? 2 : 1);
+}
+
+/* Slot zero means empty. A grounded swap moves the old instance back to
+ * the base of the player capsule without creating a second weapon. */
+unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *available, unsigned count,
+	int take, int drop)
+{
+	unsigned choice=0;
+	real best=.6f*.6f;
+	if (!h2_walk.storage || !weapons || !available || count>256 || h2_walk.equipped>count) return 0;
+	if ((!take && !drop) || !h2_walk.grounded) return h2_walk.equipped;
+	real floor_z=h2_walk.position.z-h2_walk.radius;
+	if (take)
+		for (unsigned i=0; i<count; i++)
+		{
+			const float *v=weapons[i].position;
+			real x=v[0]-h2_walk.position.x, y=v[1]-h2_walk.position.y, z=v[2]-floor_z;
+			real d=x*x+y*y;
+			if (available[i] && i+1!=h2_walk.equipped && d<best && z>=-.1f && z<=h2_walk.eye)
+			{
+				choice=i+1;
+				best=d;
+			}
+		}
+	if (!choice && !drop) return h2_walk.equipped;
+	if (h2_walk.equipped)
+	{
+		float *v=weapons[h2_walk.equipped-1].position;
+		v[0]=h2_walk.position.x;
+		v[1]=h2_walk.position.y;
+		v[2]=floor_z+.04f;
+	}
+	h2_walk.equipped=choice;
+	return choice;
 }

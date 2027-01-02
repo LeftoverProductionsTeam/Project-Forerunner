@@ -6,8 +6,14 @@ struct h2_placement
 	float axis[3][3], translation[3], scale;
 	long light;
 };
+struct h2_weapon_spawn
+{
+	float position[3], rotation[3];
+	long definition, scenario_index;
+};
 struct h2_view_sink
 {
+	int (*weapons)(const struct h2_weapon_spawn *items, unsigned count, const char *name);
 	int (*placements)(const struct h2_placement *items, unsigned count);
 	int (*texture)(long bitmap, unsigned width, unsigned height, const unsigned char *bgra);
 	int (*triangles)(long bitmap, unsigned count, const unsigned char *indices,
@@ -17,6 +23,8 @@ struct h2_cache;
 int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float eye_yaw[4]);
 int h2_view_collision(struct h2_cache *cache, unsigned long collision, const struct h2_placement *items, unsigned count);
 int h2_view_step(float eye_yaw[4], float forward, float strafe, int jump);
+unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *available, unsigned count,
+	int take, int drop);
 void h2_view_leave(void);
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink);
 #endif

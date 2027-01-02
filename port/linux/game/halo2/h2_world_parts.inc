@@ -177,6 +177,7 @@ struct h2_view_source
 	unsigned short loaded[1024];
 	unsigned page_count;
 	float bounds[10];
+	boolean weapon;
 };
 
 /* BirchWoodGod, ChupathingyCE #3017, h2_level.c page_unused_texels_fill,
@@ -321,6 +322,8 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 			if (id==NONE) continue;
 			const char *path=h2_cache_tag_name(cache,id);
 			if (strstr(path,"\\default_") || strstr(path,"\\color_")) continue;
+			if (source->weapon && (strstr(path,"normal") || strstr(path,"bump") ||
+				strstr(path,"_spec") || strstr(path,"_mask") || strstr(path,"_cube"))) continue;
 			index=id;
 			break;
 		}
@@ -407,24 +410,115 @@ done:
 	return ok;
 }
 
-/* First authored sky dome. Additional cloud and sun passes need their own materials. */
-static void h2_view_dome(struct h2_view_source *source, unsigned long scenario)
+/* Both the dome and rigid pickup meshes use compressed model sections. */
+static void h2_view_section(struct h2_view_source *source, struct h2_cache_tag model, unsigned long sections)
 {
 	struct h2_cache *cache=source->cache;
-	struct h2_cache_tag sky,model;
 	long count;
-	unsigned long skies,sections,bounds;
-	if (!h2_cache_block(cache,scenario+8,8,&count,&skies) || !count ||
-		!h2_cache_tag_get(cache,h2_cache_reference(cache,skies),&sky) || sky.size<8 ||
-		!h2_cache_tag_get(cache,h2_cache_reference(cache,sky.address),&model) || model.size<0x68 ||
-		!h2_cache_block(cache,model.address+0x60,32,&source->count,&source->materials) ||
-		!h2_cache_block(cache,model.address+0x24,0x5c,&count,&sections) || !count) return;
+	unsigned long bounds;
 	if ((!h2_cache_block(cache,sections+0x1c,0x38,&count,&bounds) || !count) &&
 		(!h2_cache_block(cache,model.address+0x14,0x38,&count,&bounds) || !count)) return;
 	const unsigned char *data=h2_cache_at(cache,bounds,40);
 	if (!data || !h2_world_finite(data,10)) return;
 	memcpy(source->bounds,data,40);
 	h2_world_section(cache,sections+0x10,-2,h2_view_part,source);
+}
+
+/* First authored sky dome. Additional cloud and sun passes need their own materials. */
+static void h2_view_model(struct h2_view_source *source, struct h2_cache_tag model, int dome)
+{
+	struct h2_cache *cache=source->cache;
+	long count;
+	unsigned long sections,regions;
+	if (model.group_tag!='mode' || model.size<0x68 ||
+		!h2_cache_block(cache,model.address+0x60,32,&source->count,&source->materials) ||
+		!h2_cache_block(cache,model.address+0x24,0x5c,&count,&sections) || !count) return;
+	source->weapon=!dome;
+	if (dome) { h2_view_section(source,model,sections); return; }
+	/* model_from_render_model in the credited h2_level.c. Use the default
+	 * permutation of each region and share sections referenced twice. */
+	unsigned char seen[256]={0};
+	long region_count;
+	if (count>256 || !h2_cache_block(cache,model.address+0x1c,16,&region_count,&regions) || region_count>64) return;
+	for (long i=0; i<region_count; i++)
+	{
+		long choices;
+		unsigned long list;
+		if (!h2_cache_block(cache,regions+16*i+8,16,&choices,&list) || !choices) continue;
+		const unsigned char *permutation=h2_cache_at(cache,list,16);
+		if (!permutation) continue;
+		for (int lod=14; lod>=4; lod-=2)
+		{
+			unsigned section=h2_world_u16(permutation+lod);
+			if (section>=count) continue;
+			if (!seen[section]) h2_view_section(source,model,sections+section*0x5c);
+			seen[section]=1;
+			break;
+		}
+	}
+}
+
+static void h2_view_dome(struct h2_view_source *source, unsigned long scenario)
+{
+	struct h2_cache *cache=source->cache;
+	struct h2_cache_tag sky,model;
+	long count;
+	unsigned long skies;
+	if (!h2_cache_block(cache,scenario+8,8,&count,&skies) || !count ||
+		!h2_cache_tag_get(cache,h2_cache_reference(cache,skies),&sky) || sky.size<8 ||
+		!h2_cache_tag_get(cache,h2_cache_reference(cache,sky.address),&model)) return;
+	h2_view_model(source,model,TRUE);
+}
+
+/* MCC netgame equipment from h2_level.c (credits above), with the direct
+ * permutation resolution from Forerunner's Ark patch 0065. Never infer a
+ * weapon from a collection filename or choose a weighted variant here. */
+static void h2_view_weapons(struct h2_view_source *source, struct h2_cache_tag scenario)
+{
+	struct h2_cache *cache=source->cache;
+	struct h2_weapon_spawn items[256];
+	unsigned long rows;
+	long count;
+	unsigned used=0;
+	if (scenario.size<0x128 || !h2_cache_block(cache,scenario.address+0x120,0x90,&count,&rows) ||
+		count<1 || count>256) return;
+	for (long i=0; i<count; i++)
+	{
+		struct h2_cache_tag collection,weapon;
+		unsigned long row=rows+0x90*i, permutations;
+		long choices;
+		if (!h2_cache_tag_get(cache,h2_cache_reference(cache,row+0x58),&collection) ||
+			collection.group_tag!='itmc' || collection.size<8 ||
+			!h2_cache_block(cache,collection.address,16,&choices,&permutations) || choices!=1) continue;
+		long id=h2_cache_reference(cache,permutations+4);
+		if (!h2_cache_tag_get(cache,id,&weapon) || weapon.group_tag!='weap' || weapon.size<0x3c) continue;
+		unsigned char const *pose=h2_cache_at(cache,row+0x40,24);
+		if (!pose || !h2_world_finite(pose,6)) continue;
+		memcpy(items[used].position,pose,12);
+		memcpy(items[used].rotation,pose+12,12);
+		items[used].scenario_index=i;
+		items[used++].definition=id;
+	}
+	/* Upload once per definition, retaining each independent placement. */
+	for (unsigned cursor=0; cursor<used;)
+	{
+		struct h2_cache_tag weapon,object,model;
+		long id=items[cursor].definition;
+		unsigned first=cursor++;
+		for (unsigned n=cursor; n<used; n++)
+			if (items[n].definition==id)
+			{
+				struct h2_weapon_spawn tmp=items[cursor];
+				items[cursor++]=items[n];
+				items[n]=tmp;
+			}
+		if (!h2_cache_tag_get(cache,id,&weapon) ||
+			!h2_cache_tag_get(cache,h2_cache_reference(cache,weapon.address+0x34),&object) ||
+			object.group_tag!='hlmt' || object.size<8 ||
+			!h2_cache_tag_get(cache,h2_cache_reference(cache,object.address),&model)) continue;
+		if (source->sink->weapons(items+first,cursor-first,h2_cache_tag_name(cache,id)))
+			h2_view_model(source,model,FALSE);
+	}
 }
 
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink)
@@ -455,7 +549,11 @@ int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *
 				h2_view_lighting(&source,lighting);
 				ok = h2_cache_world_parts(cache,bsp,h2_view_part,&source) && source.used && h2_view_spawn(cache,bsp,eye_yaw) &&
 					h2_view_instances(&source,bsp);
-				if (ok) h2_view_dome(&source,scenario.address);
+				if (ok)
+				{
+					h2_view_dome(&source,scenario.address);
+					h2_view_weapons(&source,scenario);
+				}
 			}
 		}
 	}
