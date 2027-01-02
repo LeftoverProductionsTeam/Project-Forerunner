@@ -808,6 +808,7 @@ boolean ui_widget_map_browser_item(struct widget_instance *widget);
 #include "mcc_ui_network.h" /* port: port/linux/game/mcc_ui_network.h */
 #include "mcc_ui.h" /* port: port/linux/game/mcc_ui.h */
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.h */
+#include "../../port/linux/game/hud_buttons.h"
 #include "mcc_menu_preview.h" /* port: port/linux/game/mcc_menu_preview.c */
 #include "mcc_menu_text.h" /* port: port/linux/game/mcc_menu_text.c */
 #include "mcc_maps.h" /* port: port/linux/game/mcc_maps.h */
@@ -3656,7 +3657,6 @@ static void widget_instance_give_focus_directly(
 			focused_child = focused_child->focused_child;
 		}
 	}
-	focus = new_focus;
 	while (new_focus->parent)
 	{
 		new_focus->parent->focused_child = new_focus;
@@ -5419,6 +5419,19 @@ static void widget_instance_take_place_of(
 	widget->previous = NULL;
 	widget->next = NULL;
 	widget->parent = NULL;
+}
+
+static long ui_widget_view_width = 0;
+
+static boolean ui_widget_port_opens_menus_screen(
+	long widget_tag)
+{
+#ifdef HALO_GAME_BROWSER
+	return widget_tag != NONE && widget_tag == pc_menus_direct_ip_screen();
+#else
+	(void)widget_tag;
+	return FALSE;
+#endif
 }
 
 static void event_handler_dispatch(
@@ -7984,6 +7997,28 @@ static wchar_t const *ui_widget_port_error_message(
 	return NULL;
 }
 
+static void widget_instance_text_box_text_set(
+	struct widget_instance *widget,
+	wchar_t const *string,
+	unsigned long length)
+{
+	wchar_t *text = pool_resize_pointer(
+		widget_memory_pool,
+		widget->parameters.text_box.text,
+		2 * length + 2,
+		"c:\\halo\\SOURCE\\interface\\ui_widget.c",
+		4421);
+
+	if (text)
+	{
+		widget->parameters.text_box.text = text;
+		csmemcpy(text, string, 2 * length);
+		text[length] = 0;
+	}
+
+	return;
+}
+
 static void widget_instance_render_text_box(
 	struct widget_instance *widget,
 	struct ui_widget_definition *definition,
@@ -8282,19 +8317,19 @@ static void widget_instance_render_text_box(
 
 				draw_string_measuring = TRUE;
 				draw_string_key_caps_wider = 0;
-				draw_string_and_hack_in_icons(&measured, &clip, NULL, 0, drawn, FALSE);
+				draw_string_and_hack_in_icons(&measured, &clip, NULL, 0, *text, FALSE);
 				draw_string_measuring = FALSE;
 				if (draw_string_key_caps_wider > 0)
 					bounds.x0 = (short)(bounds.x0 - draw_string_key_caps_wider / 2);
 			}
 		}
 #endif
-		draw_string_and_hack_in_icons(&bounds, &clip, NULL, 0, drawn, FALSE);
+		draw_string_and_hack_in_icons(&bounds, &clip, NULL, 0, *text, FALSE);
 		draw_string_key_caps = FALSE;
 		draw_string_icons_for_menus = FALSE;
 	}
 	else
-		rasterizer_draw_unicode_string(&bounds, &clip, NULL, 0, drawn);
+		rasterizer_draw_unicode_string(&bounds, &clip, NULL, 0, *text);
 
 	return;
 }
@@ -10753,7 +10788,10 @@ static void widget_instance_render_recursive(
 	long input_index;
 	struct widget_instance *child;
 	struct bitmap_data *bitmap;
-	short mcc_picture_index; /* port: MCC owns its preview cache. */
+	short mcc_picture_index = NONE, picture_frame;
+#ifdef HALO_MAP_LIST
+	short site_picture = NONE;
+#endif /* port: MCC owns its preview cache. */
 	boolean fitted_map_picture = FALSE;
 
 	if (!use_nifty_plasma_fx &&
@@ -10782,22 +10820,18 @@ static void widget_instance_render_recursive(
 #ifndef HALO_XBOX_CONSOLE
 	ui_mouse_note_target(widget, definition, offset);
 #endif
-	/* port: an MCC map's preview (mcc_menu_preview.c) is drawn over the
-	unknown level's frame; its display index never reaches the map list's
-	pictures */
-	mcc_picture_index = mcc_menu_preview_index(definition->background_bitmap.index,
-		widget->animation.current_frame_index);
+	picture_frame = widget->animation.current_frame_index;
 	bitmap = NULL;
 #ifdef HALO_MAP_LIST
-	/* port: a picture of the menus' map list's own, past ui.map's */
-	if (mcc_picture_index == NONE)
-		bitmap = ui_map_list_picture(widget->animation.current_frame_index, &fitted_map_picture);
+	mcc_picture_index = ui_map_list_mcc_picture(picture_frame);
+	if (ui_map_list_site_picture(picture_frame) != NONE)
+		site_picture = picture_frame;
+	if (mcc_picture_index != NONE || site_picture != NONE)
+		picture_frame = ui_map_list_unknown_picture();
+	bitmap = ui_map_list_picture(picture_frame, &fitted_map_picture);
 	if (!bitmap)
 #endif
-	bitmap = bitmap_group_get_bitmap_from_sequence(
-		definition->background_bitmap.index,
-		0,
-		mcc_picture_index != NONE ? 13 : widget->animation.current_frame_index);
+		bitmap = bitmap_group_get_bitmap_from_sequence(definition->background_bitmap.index, 0, picture_frame);
 	if (bitmap)
 	{
 		real alpha = alpha_modifier;
@@ -10812,27 +10846,23 @@ static void widget_instance_render_recursive(
 			&bitmap_group->sequences,
 			0,
 			struct bitmap_group_sequence);
-		/* port: a widget whose bounds cover the whole 640x480 design space (the
-		 * pause menu's dim, for example) should cover the whole screen too,
-		 * not just the centered 640 columns -- same as the fade_to_black
-		 * quad in render_ui_widgets(). Both the bounds and the clip are
-		 * widened symmetrically below, before the centering offset is
-		 * added. Only flat fills (the dims, and the menus' vertical
-		 * gradient, at most 16 texels wide): a picture is drawn texel for
-		 * texel, so wider bounds would shift it (the loading screen). */
-		/* (a split screen's too: the pause menu's dim of a half screen,
-		640x240, and of a quarter, 320x240, whose right edge is already the
-		quarter's: the 640 columns are centred in the screen) */
-		boolean widen_to_screen =
+		/* A two player split screen's view is 240 high, and its pause
+		 * menu's dim covers that (#1419). */
+		long screen_width = halo_screen_width();
+		/* (a quarter's: its share of the 640 columns, centered in it by its
+		own margin, as render.c shifts it: halo_screen_ui_offset_view; the whole
+		screen's otherwise) */
+		boolean narrow_view = ui_widget_view_width > 0 && ui_widget_view_width < screen_width;
+		long view_extra = narrow_view ? (screen_width - 640) * ui_widget_view_width / screen_width / 2 :
+			(screen_width - 640) / 2;
+		long design_width = narrow_view ? ui_widget_view_width - 2 * view_extra : 640;
+		/* (a flat fill over the whole view, on any screen: the HD HUD
+		buttons are dimmed by it too, below) */
+		boolean covers_view =
 			bounds.x0 <= 0 && bounds.y0 <= 0 &&
-			bounds.x1 >= 320 && bounds.y1 >= 240 &&
-			bitmap->width <= 16 &&
-			halo_screen_width() > 640;
-		/* (the view's margins: the centring shift, on either side of the
-		640 columns, or of a quarter's 320; declared here, before the first
-		statement: C89) */
-		long extra = halo_screen_ui_offset_current();
-		short design_right = bounds.x1;
+			bounds.x1 >= design_width && (bounds.y1 >= 480 || (local_player_count() > 1 && bounds.y1 >= 240)) &&
+			bitmap->width <= 16;
+		boolean widen_to_screen = covers_view && screen_width > 640;
 
 		if (use_nifty_plasma_fx)
 		{
@@ -10843,8 +10873,8 @@ static void widget_instance_render_recursive(
 		}
 		if (widen_to_screen)
 		{
-			bounds.x0 -= (short)extra;
-			bounds.x1 = (short)(bounds.x1 + extra);
+			bounds.x0 -= (short)view_extra;
+			bounds.x1 = (short)(narrow_view ? ui_widget_view_width - view_extra : 640 + view_extra);
 		}
 		bounds.x0 += offset.x;
 		bounds.x1 += offset.x;
@@ -10865,9 +10895,9 @@ static void widget_instance_render_recursive(
 			 * still 640-wide at the edges) so the dim is not clipped back
 			 * to the centered columns */
 			if (clip->x0 <= 0)
-				clip->x0 -= (short)extra;
-			if (clip->x1 >= design_right)
-				clip->x1 = (short)(clip->x1 + extra);
+				clip->x0 -= (short)view_extra;
+			if (clip->x1 >= design_width)
+				clip->x1 = (short)(clip->x1 + view_extra);
 		}
 		if (TEST_FLAG(definition->flags, _widget_flash_background_bitmap_bit))
 		{
@@ -10900,6 +10930,11 @@ static void widget_instance_render_recursive(
 			{
 				shown = FALSE;
 			}
+#ifdef HALO_MAP_LIST
+			else if (site_picture != NONE &&
+				ui_map_list_site_picture_draw(site_picture, &bounds, clip, color, &multitexture_params))
+				shown = FALSE;
+#endif
 			else if (pc_menu_button_key_cap(
 				definition->background_bitmap.index,
 				bounds.x0,

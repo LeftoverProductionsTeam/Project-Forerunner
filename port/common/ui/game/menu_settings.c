@@ -500,13 +500,14 @@ static void settings_render(
 	edges) */
 	{
 		char const *child;
+		boolean fitted;
 		short pc_frame = pc_menu_settings_pc_frame(frame);
 		boolean placed = pc_menu_widget_look(SETTINGS "picture", &look) &&
 			pc_menu_widget_child(SETTINGS "description", 1, &child, &picture_x, &picture_y);
 
 		if (pc_frame != NONE)
 		{
-			menu_picture_bitmap(ui_map_list_picture(pc_frame), pc_frame, (short)PICTURE_WIDTH, (short)PICTURE_HEIGHT,
+			menu_picture_bitmap(ui_map_list_picture(pc_frame, &fitted), pc_frame, (short)PICTURE_WIDTH, (short)PICTURE_HEIGHT,
 				placed ? look.x0 + picture_x : PICTURE_X, placed ? look.y0 + picture_y : PICTURE_Y, PICTURE_WIDTH,
 				PICTURE_HEIGHT, 0xFFFFFFFF);
 		}

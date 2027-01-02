@@ -44,6 +44,8 @@ In the Xbox's menus the cards stay as the Xbox drew them, and the set's name
 #include "../../../linux/src/map_facts.h"
 #include "../../../linux/src/ui_overlay.h"
 #include "halo_ui_map_list.h"
+#include "bitmaps/bitmap_group.h"
+#include "bitmaps/bitmaps.h"
 #include "halo_ui_pointer.h"
 #include "halo_menu_screens.h"
 
@@ -432,6 +434,7 @@ static void picture_render(
 {
 	short frame = ui_map_list_picture_index(row);
 	struct bitmap_data *bitmap;
+	boolean fitted;
 	boolean drawn = FALSE;
 
 	ui_overlay_rect(x, y, width, height, 4.0f, 0x0A1A33FF);
@@ -456,9 +459,10 @@ static void picture_render(
 	}
 	if (ui_map_list_mcc_picture(frame) != NONE)
 		frame = ui_map_list_unknown_picture();
-	bitmap = ui_map_list_picture(frame);
+	bitmap = ui_map_list_picture(frame, &fitted);
 	if (bitmap)
-		drawn = menu_picture_bitmap(bitmap, frame, PICTURE_ART_WIDTH, PICTURE_ART_HEIGHT, x, y, width, height, 0xFFFFFFFF);
+		drawn = menu_picture_bitmap(bitmap, frame, fitted ? bitmap->width : PICTURE_ART_WIDTH,
+			fitted ? bitmap->height : PICTURE_ART_HEIGHT, x, y, width, height, 0xFFFFFFFF);
 	if (!drawn)
 	{
 		long tag = ui_widget_port_map_select_picture_tag();
