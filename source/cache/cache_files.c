@@ -164,6 +164,7 @@ void tag_validate_allow_tool_maximums(boolean allowed);
 #include "stubbs_looks.h"
 #endif
 #include "models/models.h"
+#include "map_kind.h"
 #include "mcc_cache.h"
 #include "structures/structure_bsp_definitions.h" /* port: port/linux/game/mcc_cache.c */
 #include "mcc_pause_runtime.h" /* port: port/linux/game/mcc_pause_runtime.c */

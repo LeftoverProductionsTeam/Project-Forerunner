@@ -25,6 +25,8 @@ symbols in this file:
 #include "memory/data.h"
 #include "units/units.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "shadowrun_abilities.h"
+#include "shadowrun_mode.h"
 
 /* ---------- constants */
 

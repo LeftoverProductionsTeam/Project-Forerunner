@@ -425,6 +425,7 @@ symbols in this file:
 #include "mcc_scripts.h"
 #ifdef HALO_CUSTOM_EDITION
 #include "cseries/errors.h"
+#include "opensauce_survey.h"
 
 extern boolean cache_file_tags_are_ce(void);
 /* (port/common/modes/stubbs/game/stubbs_mode.c) */

@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HUD_ASSETS = Path("port/assets/hud")
 LAYOUT = HUD_ASSETS / "layout.json"
 CE_LAYOUT = HUD_ASSETS / "ce_layout.json"
+MCC_HUD_ASSETS = HUD_ASSETS / "mcc"
 MCC_LAYOUT = HUD_ASSETS / "mcc_layout.json"
 CE_STOCK = HUD_ASSETS / "ce_stock.json"
 # the HUD textures whose bitmaps Halo Custom Edition lays out alike
@@ -139,11 +140,14 @@ def textures() -> List[tuple]:
     result = []
     for folder, listing, title in ((HUD_ASSETS, LAYOUT, 0), (TITLE_ASSETS, TITLE_LIST, 1),
                                    (BUTTON_ASSETS, BUTTON_LIST, 1), (HUD_ASSETS, CE_LAYOUT, 0),
-                                   (HUD_ASSETS, MCC_LAYOUT, 0),
+                                   (MCC_HUD_ASSETS, MCC_LAYOUT, 0),
                                    (CONTROLLER_ASSETS, CONTROLLER_LIST, 1),
                                    (TITLE_CYBORG_ASSETS, TITLE_CYBORG_LIST, 2)):
         if (ROOT / listing).is_file():
-            result += [(folder, asset, title) for asset in json.loads((ROOT / listing).read_text())["assets"]]
+            for asset in json.loads((ROOT / listing).read_text())["assets"]:
+                # Forerunner's two existing MCC overrides live beside the CE sheets.
+                override = listing == MCC_LAYOUT and asset["name"] in ("mcc_rocket_reticle", "mcc_sniper_scope")
+                result.append((HUD_ASSETS if override else folder, asset, title))
     return result
 
 
@@ -207,7 +211,7 @@ def hud_configure_inputs() -> List[Path]:
     folders, for files added or removed), not each file, which a change of a
     list may rename or remove."""
     inputs = []
-    for folder, listing in ((HUD_ASSETS, LAYOUT), (HUD_ASSETS, CE_LAYOUT), (HUD_ASSETS, MCC_LAYOUT), (TITLE_ASSETS, TITLE_LIST), (BUTTON_ASSETS, BUTTON_LIST),
+    for folder, listing in ((HUD_ASSETS, LAYOUT), (HUD_ASSETS, CE_LAYOUT), (MCC_HUD_ASSETS, MCC_LAYOUT), (TITLE_ASSETS, TITLE_LIST), (BUTTON_ASSETS, BUTTON_LIST),
                             (TITLE_CYBORG_ASSETS, TITLE_CYBORG_LIST), (CONTROLLER_ASSETS, CONTROLLER_LIST),
                             (FONT_ASSETS, FONT_LIST), (MENU_ASSETS, MENU_LIST)):
         if (ROOT / listing).is_file():
@@ -448,6 +452,10 @@ def main() -> None:
         lines.append(f"static const unsigned int asset{index}[] = {{")
         lines.extend(words(data))
         lines.append("};")
+        keep = asset.get("keep", [])
+        if keep:
+            values = ", ".join(str(value) for cell in keep for value in cell)
+            lines.append(f"static const unsigned short keep{index}[] = {{ {values} }};")
         lines.extend(["#endif"] if choice else [])
         lines.append("")
         tag = asset["tag"].replace("\\", "\\\\")
@@ -459,13 +467,14 @@ def main() -> None:
             sys.exit(f"{name}: sprite sequences must be 0 to 31 (hud_hires.h: sprites)")
         sprites = sum(1 << sequence for sequence in sequences)
         ce = custom_edition.get((asset["tag"], asset["bitmap"]), {})
-        if ce.get("replacement", asset["name"]) != asset["name"]:
+        if folder == MCC_HUD_ASSETS or ce.get("replacement", asset["name"]) != asset["name"]:
             ce = {}
         table.extend(choice)
         table.append(f'\t{{ "{tag}", {asset["bitmap"]}, {width}, {height}, 0x{asset["crc"]:08x}u, {coverage}, '
                      f'{point_threshold}, {title}, 0x{sprites:x}u, '
                      f'{int(bool(ce))}, {int(asset.get("ce_only", False))}, {ce.get("width", 0)}, {ce.get("height", 0)}, '
-                     f'{ce.get("size", 0)}, 0x{ce.get("crc", 0):08x}u, asset{index}, {len(data)} }},')
+                     f'{ce.get("size", 0)}, 0x{ce.get("crc", 0):08x}u, asset{index}, {len(data)}, '
+                     f'{int(folder == MCC_HUD_ASSETS)}, {f"keep{index}" if keep else "0"}, {len(keep)} }},')
         table.extend(["#endif"] if choice else [])
     lines.append("const struct hud_hires_embedded hud_hires_embedded[] =")
     lines.append("{")

@@ -115,6 +115,11 @@ int hud_hires_asset_custom_edition(long asset)
 	return asset >= 0 && asset < hud_hires_asset_count() && hud_hires_embedded[asset].custom_edition;
 }
 
+long hud_hires_asset_mcc(long asset)
+{
+	return asset >= 0 && asset < hud_hires_asset_count() && hud_hires_embedded[asset].mcc;
+}
+
 int hud_hires_asset_ce_only(long asset)
 {
 	return asset >= 0 && asset < hud_hires_asset_count() && hud_hires_embedded[asset].ce_only;

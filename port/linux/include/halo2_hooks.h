@@ -368,8 +368,8 @@ made - and the weapon drawn by its own table alone, as Project Ark's */
 set on a Halo 2 level (h2_dual_fp.c) */
 #define HALO2_FP_MODEL(weapon_definition, unit_index) \
 	(__extension__ ({ long h2_fp_model(struct weapon_definition const *, long); h2_fp_model((weapon_definition), (unit_index)); }))
-#define HALO2_FP_ANIMATIONS(weapon_definition, unit_index) \
-	(__extension__ ({ long h2_fp_animations(struct weapon_definition const *, long); h2_fp_animations((weapon_definition), (unit_index)); }))
+#define HALO2_FP_ANIMATIONS(weapon_def, unit_index) \
+	(__extension__ ({ long h2_fp_animations(struct weapon_definition const *, long); h2_fp_animations((weapon_def), (unit_index)); }))
 
 /* (first_person_weapons.c) the rate a first-person weapon's sway moves by: a Halo 2 weapon's own where it has one
 (h2_dual_fp.c), the engine's otherwise */
@@ -627,7 +627,7 @@ void platform_log(const char *format, ...);
 #define HALO3_HOOK_FOLIAGE(primary)
 #define HALO2_HOOK_FP_OFFSET(weapon_definition, node_matrices, node_count)
 #define HALO2_FP_MODEL(weapon_definition, unit_index) 0
-#define HALO2_FP_ANIMATIONS(weapon_definition, unit_index) 0
+#define HALO2_FP_ANIMATIONS(weapon_def, unit_index) 0
 #define HALO2_FP_SWAY(weapon_definition, kind, rate) 0
 #define HALO2_FP_MOVING_BLEND(starting, frames) 0
 #define HALO2_DRAW_LABEL(pass, shader)

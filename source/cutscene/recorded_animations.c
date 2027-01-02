@@ -106,6 +106,7 @@ symbols in this file:
 #include "units/unit_control_data.h"
 #include "units/units.h"
 #include "units/vehicles.h"
+#include "shadowrun_mode.h"
 #include "extraction.h" /* port: invalidate readiness when a managed aircraft takes a recording */
 #include "mcc_recordings.h" /* port: port/linux/game/mcc_recording_control.c */
 

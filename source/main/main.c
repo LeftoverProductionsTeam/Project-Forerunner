@@ -369,6 +369,7 @@ symbols in this file:
 #include "interface/attract_mode.h"
 #include "interface/interface.h"
 #include "interface/marketing_and_strategic_business_development.h"
+#include "opensauce.h"
 #include "interface/player_ui.h"
 #include "interface/terminal.h"
 #include "saved games/player_profile.h"
@@ -383,6 +384,7 @@ symbols in this file:
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h" /* port: a co-op game's level won */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "coop_progress.h"
 #include "coop_enemies.h" /* port: opt-in Firefight encounter */
 #include "extraction.h" /* port: opt-in native Extraction owns return/redeployment. */
 #include "coop_scripts.h" /* port: port/linux/game/coop_scripts.c */
@@ -449,6 +451,9 @@ void platform_log(const char *format, ...);
 #include "mcc_main.h"
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_campaign.h" /* port: port/linux/game/stubbs_campaign.c */
+#include "ce_session.h"
+#include "lua_scripting.h"
+#include "spv3_mode.h"
 
 /* port: the main loop's stage, for the console's bring-up watchdog
 (port/xbox/src/xbox_port.c); nothing elsewhere */
@@ -458,6 +463,7 @@ extern char const *volatile xbox_main_stage;
 #elif defined(HALO_CONSOLE_BRINGUP_LOG)
 /* (the console's profile log: cseries/frame_profile.h) */
 #include "cseries/frame_profile.h"
+#include "map_load_timing.h"
 #define MAIN_STAGE(name) FRAME_STAGE(name)
 #else
 #define MAIN_STAGE(name) ((void)0)

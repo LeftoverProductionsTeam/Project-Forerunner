@@ -291,6 +291,7 @@ symbols in this file:
 #include "cseries/cseries_windows.h"
 #endif
 #include "mcc_scripts.h"
+#include "lua_scripting.h"
 #include "extraction.h" /* port: port/linux/game/extraction.c */
 
 /* port: bipeds.c's; cheats.c's (hs_evaluate_set) */

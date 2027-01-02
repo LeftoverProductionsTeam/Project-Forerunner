@@ -2862,7 +2862,8 @@ symbols in this file:
 #include "console_endian.h" /* port: the maps' byte order (hs_syntax_data_byte_swap) */
 #endif
 #include "mcc_script_parameters.h" /* port: port/linux/game/mcc_script_parameters.h */
-#include "mcc_syntax.h" /* port: port/linux/game/mcc_syntax.h */
+#include "mcc_syntax.h"
+#include "lua_scripting.h" /* port: port/linux/game/mcc_syntax.h */
 #include "mcc_scripts.h" /* port: port/linux/game/mcc_scripts.c */
 
 /* ---------- constants */
@@ -3706,6 +3707,7 @@ for them */
 #endif
 #ifdef HALO_HALO2
 #include "halo2_mode.h" /* port: port/linux/game/halo2_mode.c */
+#include "opensauce_scripts.h"
 #endif
 /* port: the console's stand-in array (hs_allocate) */
 #define HS_SYNTAX_STAND_IN_NODES 2048

@@ -47,6 +47,7 @@ runs it alone on a map file.
 #include "cseries.h"
 #include "cseries/errors.h"
 #include "cache/physical_memory_map.h"
+#include "map_kind.h"
 #include "tag_schema.h"
 #include "stubbs_mode.h"
 #include "game/game.h"

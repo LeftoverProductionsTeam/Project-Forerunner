@@ -76,6 +76,7 @@ symbols in this file:
 #include "actions.h"
 #include "actors.h"
 #include "actor_types.h"
+#include "shadowrun_mode.h"
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 
 /* ---------- constants */

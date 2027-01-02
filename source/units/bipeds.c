@@ -250,6 +250,7 @@ symbols in this file:
 #include "game/cheats.h"
 #include "game/game.h"
 #include "game/game_engine.h"
+#include "game/game_modes.h"
 #include "game/game_globals.h"
 #include "game/player_rumble.h"
 #include "game/players.h"
@@ -279,10 +280,14 @@ symbols in this file:
 #include "structures/structure_bsp_definitions.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "mcc_seats.h" /* port: port/linux/game/mcc_seats.c */
+#include "opensauce_units.h"
 #include "mcc_script_effects.h" /* port: MCC campaign effects and host-owned possession */
 #include "mcc_movement.h" /* port: MCC weapon-authored movement penalties */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_player.h" /* port: port/linux/game/stubbs_player.c */
+#include "shadowrun_abilities.h"
+#include "opensauce.h"
+#include "shadowrun_grapple.h"
 
 /* port: port/linux/game/network_objects.c's (a client deletes the host's
 objects on the host's word alone) */

@@ -144,7 +144,7 @@ port/common/mcc/game/mcc_script_effects.c                           mcc         
 port/common/mcc/game/mcc_script_parameters.c                        mcc               port-game
 port/common/mcc/game/mcc_scripts.c                                  mcc               port-game
 port/common/mcc/game/mcc_seats.c                                    mcc               port-game
-port/common/mcc/game/mcc_share_rules.c                              mcc               port-game
+port/linux/game/mcc_share_rules.c                                   forerunner        port-game
 port/common/mcc/game/mcc_skulls.c                                   mcc               port-game
 port/common/mcc/game/mcc_sprites.c                                  mcc               port-game
 port/common/mcc/game/mcc_syntax.c                                   mcc               port-game

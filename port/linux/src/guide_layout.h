@@ -89,29 +89,6 @@ struct guide_modal_layout
 #endif
 };
 void guide_layout_modal(struct guide_rect area, int qr, struct guide_modal_layout *out);
-#ifdef HALO_HALO2
-
-/* the Steam sign-in's form in the middle of area: its title, a help of
-two lines (GUIDE_FORM_HELP_LINES) under it, fields (1 or 2, each a label
-over its box), a line under them, the status line, two buttons side by
-side (left the main one, right CANCEL) and one as wide as both under them
-(SIGN IN WITH A QR CODE INSTEAD, SEND A NEW REQUEST). Nothing overlaps;
-all of it in the window, and the window in area */
-enum { GUIDE_FORM_MAXIMUM_FIELDS = 2, GUIDE_FORM_HELP_LINES = 2, GUIDE_FORM_HELP_LINE_HEIGHT = 12 };
-struct guide_form_layout
-{
-	struct guide_rect window, title, help, labels[GUIDE_FORM_MAXIMUM_FIELDS], boxes[GUIDE_FORM_MAXIMUM_FIELDS], line,
-		status, left, right, below;
-	int field_count;
-};
-void guide_layout_form(struct guide_rect area, int fields, struct guide_form_layout *out);
-
-/* Steam's sign-in code, the link its QR holds ("https://s.team/q/<version>/<id>",
-digits only, which the Steam app opens): 1 when text is one, and shown
-the link without its "https://" (the text under the QR). 0 for anything
-else: nothing to open or show */
-int guide_layout_steam_link(const char *text, char *shown, int size);
-#endif
 
 /* the Steam sign-in's form in the middle of area: its title, a help of
 two lines (GUIDE_FORM_HELP_LINES) under it, fields (1 or 2, each a label

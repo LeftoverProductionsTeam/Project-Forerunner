@@ -24,6 +24,7 @@ symbols in this file:
 #ifdef HALO_HALO2
 #include "game/game_globals.h"
 #include "scenario/scenario.h"
+#include "spv3_mode.h"
 #endif
 #include "game/game_engine.h"
 #include "game/players.h"

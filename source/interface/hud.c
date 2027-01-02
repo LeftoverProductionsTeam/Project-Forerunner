@@ -126,6 +126,8 @@ symbols in this file:
 too) */
 #if defined(HALO_PORT_CHAT) || defined(HALO_BROWSER)
 #include "chat.h" /* port: port/linux/game/chat.c */
+#include "stubbs_functions.h"
+#include "shadowrun_mode.h"
 #endif
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "network_votekick.h" /* port: port/linux/game/network_votekick.c */

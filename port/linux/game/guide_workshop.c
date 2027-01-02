@@ -252,6 +252,30 @@ static struct
 	boolean link_shown_code, link_scanned, link_refreshing;
 	short link_refreshes;
 	char get_after_link[WORKSHOP_BROWSER_ID_SIZE];
+	/* the code's link handed to the Steam app (OPEN STEAM APP), and when
+	it was last copied */
+	char link_opened[256];
+	unsigned long link_copied_time;
+	/* the Steam app is on this phone (Android's): OPEN STEAM APP; else
+	COPY LINK, the focus on SIGN IN WITH PASSWORD */
+	boolean link_steam_app;
+	/* SIGN IN WITH PASSWORD's form: which (FORM_*), the focus (a field,
+	then the left and right buttons), the field typed into (-1 none), and
+	what is typed (the password wiped once sent, and as the form closes) */
+	short form;
+	short form_focus;
+	short form_typing;
+	char form_account[64];
+	char form_password[128];
+	char form_code[16];
+	/* the form's sign-in sent and not yet answered */
+	boolean form_sent;
+	/* the code form's: the code Steam Guard asked for (STEAM_LINK_CODE_*,
+	kept while a new request starts), the request run out said, and the
+	last frame it followed (the game away when it was long ago) */
+	int form_code_kind;
+	boolean form_expired_shown;
+	unsigned long form_frame_time;
 	boolean update_after_link;
 	/* PLAY couldn't open its screen: the item and when */
 	char play_failed_id[WORKSHOP_BROWSER_ID_SIZE];

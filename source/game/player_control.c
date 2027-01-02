@@ -214,6 +214,8 @@ symbols in this file:
 #include "real_math.h"
 #include "passenger_camera.h" /* port: port/linux/game/passenger_camera.c; after the limit2d alias above */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "shadowrun_buy_menu.h"
+#include "shadowrun_mode.h"
 #include "vr_render.h" /* port: optional OpenXR native aim, port/linux/game/vr_render.c */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_functions.h" /* port: port/linux/game/stubbs_functions.c */
@@ -1841,6 +1843,7 @@ static void get_local_player_input_blob(
 	{
 		stubbs_functions_action_note(local_player_index, input->unit_control_flags,
 			TEST_FLAG(input->player_control_flags, _player_control_rotate_grenades_bit),
+			TEST_FLAG(input->player_control_flags, _player_control_rotate_weapons_bit),
 			input->throttle.i, input->throttle.j);
 	}
 	player_control_action_test_check_reset_input_blob(input);

@@ -77,6 +77,8 @@ symbols in this file:
 #include "scenario/scenario_definitions.h" /* port: cheats_refused_on_map */
 #include "tag_files/tag_groups.h"
 #include "units/units.h"
+#include "map_kind.h"
+#include "spv3_mode.h"
 
 #if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && \
 	!defined(HALO_XBOX_CONSOLE) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && \

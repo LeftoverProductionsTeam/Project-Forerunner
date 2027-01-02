@@ -149,6 +149,10 @@ symbols in this file:
 #include "text/text_group.h"
 #include "text/unicode.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "stubbs_player.h"
+#include "stubbs_functions.h"
+#include "stubbs_mode.h"
+#include "shadowrun_mode.h"
 #include "controller_remap.h" /* port: port/linux/game/controller_remap_game.c */
 #ifdef HALO_MEDAL_ICONS
 #include "../../port/linux/game/medal_hud.h" /* port: display.medals */

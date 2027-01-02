@@ -86,6 +86,7 @@ hud_definitions.hpp agrees).
 #include "cseries.h"
 #include "cseries_windows.h"
 #include "errors.h"
+#include "ce_gearbox_maps.h"
 #include "ce_map_checks.h"
 #include "ce_hud.h"
 #include "bitmaps/bitmap_group.h"
