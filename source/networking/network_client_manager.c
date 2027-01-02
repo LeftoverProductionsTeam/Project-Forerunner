@@ -968,6 +968,17 @@ this machine will say HELLO */
 int delta_compat_join_mark(unsigned short *name, int count);
 /* port: the joined game's host's identifier (its XNADDR's abEnet) */
 static byte network_game_client_joined_host[6];
+#ifdef HALO_GAME_BROWSER
+/* port: the address and port the game being joined was joined at (IPv4,
+first byte highest; 0 for none): a host joined without an invite is named
+by them in its players' reports (network_game_client_joined_host_address) */
+static unsigned long network_game_client_joined_address;
+static word network_game_client_joined_port;
+/* port: the join under way is Direct IP's (network_game_client_join_address),
+which has no password to give: a password refusal says to use the invite
+(network_game_client_rejected_by_game) */
+static boolean network_game_client_joining_by_address;
+#endif
 static void network_game_client_delta_frame(struct network_game_client *client);
 void delta_peer_game_stop(int host);
 unsigned delta_peer_game_host_number(void);
@@ -2626,6 +2637,10 @@ boolean network_game_client_initiate_join_game(
 	client->join_in_progress = TRUE;
 	client->connect_process = 0;
 	client->connection_attempt_time = system_milliseconds();
+#ifdef HALO_GAME_BROWSER
+	/* (network_game_client_join_address sets it again for its own) */
+	network_game_client_joining_by_address = FALSE;
+#endif
 	/* port (this fork): the host's network version as it advertised it, in
 	every build (network_rules_of_version: the rules of 33 to 36 a client
 	plays by it; a Delta host of an older wire is taken as not known, below) */
@@ -2682,6 +2697,12 @@ boolean network_game_client_initiate_join_game(
 	once a map it needs is downloaded, browser_screen.c) */
 	if (!network_game_client_joining_with_link)
 		csmemcpy(network_game_client_joined_host, game->xnaddr.data + 2, sizeof(network_game_client_joined_host));
+#ifdef HALO_GAME_BROWSER
+	/* (where it is joined: an IPv4 address, or none) */
+	network_game_client_joined_address = address && address->address_length == IPV4_ADDRESS_LENGTH ?
+		(unsigned long)address->address.long_words[0] : 0;
+	network_game_client_joined_port = address ? address->port : 0;
+#endif
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_GAME_REPORTS)
 	/* (the invite's report: the desktop builds' game list, a console's
 	reports, p2p.c) */
@@ -2908,6 +2929,9 @@ void network_game_client_reset(
 #ifdef HALO_XBOX_CONSOLE
 /* (network_game_client_direct_join) */
 static boolean network_game_client_direct_join_tried;
+/* port: a join it started, whose lobby the menus have yet to open
+(network_game_client_direct_join_lobby_take) */
+static boolean network_game_client_direct_join_lobby_due;
 #endif
 
 struct network_game_client *network_game_client_create(
@@ -2923,6 +2947,7 @@ struct network_game_client *network_game_client_create(
 	network_game_client_dont_use_directly_in_use = TRUE;
 #ifdef HALO_XBOX_CONSOLE
 	network_game_client_direct_join_tried = FALSE;
+	network_game_client_direct_join_lobby_due = FALSE;
 #endif
 
 	csmemset(
@@ -3107,22 +3132,47 @@ void network_game_client_rejected_by_game(
 		/* (too old: this machine's, as the host says it, network_game_server_delta_refusals) */
 		rejection_code == _rejection_code_version_too_old ? JOIN_REASON_NEEDS_UPDATE :
 		rejection_code == _rejection_code_version_too_new ? JOIN_REASON_HOST_OLDER : "");
+#ifdef HALO_GAME_BROWSER
+	/* port: a game with a password refuses a join by its address from the
+	internet (network_rules_join_password_refused), and Direct IP has no
+	password to give: the invite is the way in */
+	if (rejection_code == _rejection_code_bad_password && network_game_client_joining_by_address)
+		csprintf(network_game_client_refusal_text, "%s", JOIN_REASON_PASSWORD_INVITE);
+#endif
 	/* port: an OpenCE server's own refusal, in plain words, and said at once
 	(the menu's message after it is the stock "closed") */
 	if (network_game_client_opence_refusal(rejection_code))
 	{
 		csprintf(network_game_client_refusal_text, "%s", network_game_client_opence_refusal(rejection_code));
+		HALO2(if (!(HALO2_MODE() && halo2_mode_join_message(network_game_client_refusal_text)))) /* port (Halo 3 mode with its front end: said in the front end's own dialog, port/linux/game/halo2_mode.c) */
 		platform_show_message(JOIN_FAILED_TITLE, network_game_client_refusal_text);
 	}
 	/* port: the join went to the pregame screen at once (and a machine
 	refused a game in progress, network_game_server_refuse_late_joiner, is in
 	it): with no game behind it, it is left for the main menu, which says
 	why, rather than sitting in a lobby that will never start */
+#ifdef HALO_GAME_BROWSER
+	/* (Direct IP's refused for the password: said in its own words) */
+	if (rejection_code == _rejection_code_bad_password && network_game_client_joining_by_address)
+	{
+		wchar_t text[NUMBEROF(network_game_client_refusal_text)];
+		short index;
+
+		for (index = 0; index < NUMBEROF(text) - 1 && network_game_client_refusal_text[index]; index++)
+			text[index] = (wchar_t)(unsigned char)network_game_client_refusal_text[index];
+		text[index] = 0;
+		display_error_text_when_main_menu_loaded(text);
+	}
+	else
+#endif
 	display_error_when_main_menu_loaded(
 		rejection_code == _rejection_code_game_is_full || rejection_code == _rejection_code_game_is_closed ||
 			network_game_client_opence_refusal(rejection_code) ?
 			_error_network_join_game_closed :
 			_error_network_failed_to_join_game);
+#ifdef HALO_GAME_BROWSER
+	network_game_client_joining_by_address = FALSE;
+#endif
 	/* port: the game being played is left for the menus at once, while its
 	settings are still there to say whether objects are loaded: the reset
 	below clears them, and network_game_client_start_frame would then leave
@@ -3561,7 +3611,24 @@ static boolean network_game_client_direct_join(
 	csmemset(&join_parameters, 0, sizeof(join_parameters));
 	network_game_generate_join_game_token(join_parameters.join_token);
 	network_event("cross-play: joining the host in console.join directly");
-	return network_game_client_initiate_join_game(client, &direct_game, &join_parameters, &server_address);
+	if (!network_game_client_initiate_join_game(client, &direct_game, &join_parameters, &server_address))
+		return FALSE;
+	network_game_client_direct_join_lobby_due = TRUE;
+	return TRUE;
+}
+
+/* port: whether a join console.join started wants its lobby opened (once):
+the menus open it as A on a game in System Link's list does (ui_widget.c).
+Left on the list, the console never added its player, and the host dropped
+it as a machine with no player 15 seconds after it joined: "The System Link
+game has closed down" (warthog-xbox #210) */
+boolean network_game_client_direct_join_lobby_take(
+	void)
+{
+	boolean due = network_game_client_direct_join_lobby_due;
+
+	network_game_client_direct_join_lobby_due = FALSE;
+	return due && global_network_game_client_get() != NULL;
 }
 #endif
 
@@ -4588,7 +4655,10 @@ boolean network_game_client_join_address(
 		if (!game_address.address.long_words[0] || !game_address.port)
 			return FALSE;
 		network_game_generate_join_game_token(join_parameters.join_token);
-		return network_game_client_initiate_join_game(client, game, &join_parameters, &game_address);
+		if (!network_game_client_initiate_join_game(client, game, &join_parameters, &game_address))
+			return FALSE;
+		network_game_client_joining_by_address = TRUE;
+		return TRUE;
 	}
 	if (direct)
 	{
@@ -4604,7 +4674,10 @@ boolean network_game_client_join_address(
 		csmemset(&join_parameters, 0, sizeof(join_parameters));
 		network_game_generate_join_game_token(join_parameters.join_token);
 		network_event("map fetch: joining the host directly");
-		return network_game_client_initiate_join_game(client, &direct_game, &join_parameters, &server_address);
+		if (!network_game_client_initiate_join_game(client, &direct_game, &join_parameters, &server_address))
+			return FALSE;
+		network_game_client_joining_by_address = TRUE;
+		return TRUE;
 	}
 	return FALSE;
 }
@@ -4961,6 +5034,14 @@ void network_game_client_joined_host_identifier(
 		return;
 	for (index = 0; index < 6; index++)
 		snprintf(text + index * 2, 3, "%02x", network_game_client_joined_host[index]);
+}
+
+void network_game_client_joined_host_address(
+	unsigned long *address,
+	unsigned short *port)
+{
+	*address = network_game_client_joined_address;
+	*port = network_game_client_joined_port;
 }
 
 long network_game_client_invite_host_advertisement(
