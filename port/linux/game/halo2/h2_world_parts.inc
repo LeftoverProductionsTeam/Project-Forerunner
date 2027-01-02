@@ -122,3 +122,88 @@ static boolean h2_count_world_part(void *context, struct h2_world_part const *pa
 	if (part->light_uv) stats->light_uv += part->triangles;
 	return TRUE;
 }
+
+#ifdef _WIN64
+#include "h2_view.h"
+#include "h2_map_source.h"
+#include "../../src/steam_workshop.h"
+
+struct h2_view_source
+{
+	struct h2_cache *cache;
+	const struct h2_view_sink *sink;
+	unsigned long materials;
+	long count;
+	long seen[256], used;
+};
+
+/* BirchWoodGod, h2_level.c shader_for, #3017 (source above).
+ * shad runtime properties name the diffuse texture. Never guess from
+ * filenames or bind a normal map in place of a missing diffuse. */
+static boolean h2_view_part(void *context, const struct h2_world_part *part)
+{
+	struct h2_view_source *source = context;
+	struct h2_cache *cache = source->cache;
+	struct h2_cache_tag shader, bitmap;
+	unsigned long properties, material;
+	long index, count;
+	if (part->material >= source->count) return FALSE;
+	if (!part->uv || part->type == 4) return TRUE;
+	material = source->materials + 32*part->material;
+	index = h2_cache_reference(cache, material+8);
+	if (index == NONE) index = h2_cache_reference(cache, material);
+	if (index == NONE || !h2_cache_tag_get(cache,index,&shader) || shader.group_tag != 'shad' ||
+		shader.size < 0x14 || !h2_cache_block(cache,shader.address+12,80,&count,&properties) || !count)
+		return TRUE;
+	index = h2_cache_reference(cache,properties);
+	if (index == NONE || !h2_cache_tag_get(cache,index,&bitmap) || bitmap.group_tag != 'bitm' || bitmap.size < 0x4c)
+		return TRUE;
+	long i;
+	for (i=0; i<source->used && source->seen[i]!=index; i++) {}
+	if (i == source->used)
+	{
+		struct h2_map_bitmap_image image;
+		if (i >= 256 || !h2_map_source_bitmap_image(cache,bitmap.address,0,&image) ||
+			image.type != 0 || !image.width || !image.height || image.width>4096 || image.height>4096)
+			return TRUE;
+		unsigned char *pixels = h2_map_source_bitmap_bgra(cache,&image);
+		if (!pixels) return TRUE;
+		int ok = source->sink->texture(index,image.width,image.height,pixels);
+		free(pixels);
+		if (!ok) return FALSE;
+		source->seen[source->used++] = index;
+	}
+	return source->sink->triangles(index,part->triangles,part->indices,part->xyz,part->uv);
+}
+
+int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink)
+{
+	struct h2_view_source source = {0};
+	struct h2_cache_tag scenario;
+	unsigned long starts, bsp, lighting;
+	long count;
+	char directory[512], reason[H2_CACHE_WHY_SIZE] = {0};
+	int ok = 0;
+	if (!name || !*name || strlen(name)>63 || strspn(name,"abcdefghijklmnopqrstuvwxyz0123456789_")!=strlen(name) ||
+		!steam_workshop_mcc_folder("halo2/h2_maps_win64_dx11",directory,sizeof(directory)-2)) return 0;
+	strcat(directory,"/");
+	struct h2_cache *cache = h2_cache_open_own(directory,name,reason,sizeof(reason));
+	if (!cache) return 0;
+	source.cache = cache;
+	source.sink = sink;
+	if (h2_cache_is_mcc(cache) && h2_cache_tag_get(cache,h2_cache_scenario_tag(cache),&scenario) &&
+		scenario.size>=0x108 && h2_cache_block(cache,scenario.address+0x100,0x34,&count,&starts) && count>0)
+	{
+		const unsigned char *start = h2_cache_at(cache,starts,16);
+		if (start && h2_world_finite(start,4))
+		{
+			memcpy(eye_yaw,start,16);
+			if (h2_cache_structure_load(cache,0,&bsp,&lighting,reason,sizeof(reason)) && bsp &&
+				h2_cache_block(cache,bsp+0xa4,32,&source.count,&source.materials))
+				ok = h2_cache_world_parts(cache,bsp,h2_view_part,&source) && source.used && h2_view_spawn(cache,bsp,eye_yaw);
+		}
+	}
+	h2_cache_close(cache);
+	return ok;
+}
+#endif

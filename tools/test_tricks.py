@@ -267,6 +267,50 @@ def run_tricks(binary, maps, work, names, game_map=DEFAULT_MAP, trace=False):
     return problems, results
 
 
+def test_native_lockout_view(tmp_path):
+    """Exercise the native world without a CE match or a child Ark runtime."""
+    from pathlib import Path
+    import re
+    import subprocess
+    import pytest
+    import forerunner_build
+    import net_compare
+
+    binary = os.environ.get("HALO_DETERMINISM_BINARY")
+    maps = os.environ.get("HALO_DETERMINISM_MAPS")
+    if os.name != "nt" or not binary or not maps or os.environ.get("FORERUNNER_H2_WALK_CHECK") != "1":
+        pytest.skip("requires Win64 Vulkan and installed MCC Halo 2")
+    with net_compare.qa_batch(tmp_path, "gameplay"), \
+            forerunner_build.scratch_admission(Path(ROOT), 700 * 1024**2):
+        env = test_determinism.copy_environment(str(tmp_path / "view"), maps, test_determinism.loopback_address())
+        env.update(FORERUNNER_H2_WALK_CHECK="1", FORERUNNER_H2_VIEW="lockout",
+                   SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
+                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="8",
+                   HALO_SCREENSHOT_DIR=str(tmp_path))
+        with (tmp_path / "view.log").open("wb") as log:
+            net_compare.run_owned([os.path.abspath(binary)], cwd=tmp_path / "view/data", env=env,
+                                  stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
+        output = (tmp_path / "view.log").read_text(errors="replace")
+        assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        frames = []
+        points = []
+        for tick, grounded in [(12, 1), (37, 0), (64, 1), (86, 1)]:
+            hit = re.search(rf"H2 view: tick {tick} eye ([-.\d]+) ([-.\d]+) ([-.\d]+) grounded {grounded}", output)
+            assert hit, output[-1000:]
+            points.append(tuple(map(float, hit.groups())))
+            bmp = (tmp_path / f"h2-view-{tick}.bmp").read_bytes()
+            assert bmp[:2] == b"BM" and len(bmp) == 54 + 960*540*4
+            # Sample central pixels, excluding the Guide and other edge overlays.
+            frames.append([bmp[i:i+3] for y in range(100,440,4) for x in range(140,820,4)
+                           for i in (54+4*(960*y+x),)])
+        assert abs(points[1][2]-points[0][2]-1.082) < .01
+        assert math.dist(points[0], points[2]) < .002
+        assert abs(math.dist(points[2], points[3])-1) < .01
+        changes = [sum(a != b for a,b in zip(frames[0],frame))/len(frame) for frame in frames[1:]]
+        print("Lockout jump, landing, walk:", points, changes)
+        assert changes[0] > .3 and changes[1] < .05 and changes[2] > .3
+
+
 def test_ark_spartan_motion(tmp_path):
     """Same local Blood Gulch inputs, host executable and spawn with and without the Lockout tag."""
     import pytest

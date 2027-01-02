@@ -6989,6 +6989,10 @@ static void bg_clip_finish(uint32_t frame_number)
 
 #endif
 
+#ifdef _WIN64
+#include "h2_view.inl"
+#endif
+
 static void bg_present(void)
 {
 	double frame_start, frame_end;
@@ -7018,6 +7022,9 @@ static void bg_present(void)
 #endif
 
 	bg_warm();
+#ifdef _WIN64
+	bg_h2_view();
+#endif
 	bg.present_view = (unsigned short)(bg.view + 1);
 	window = bg_window_due();
 #ifdef HALO_OPENXR

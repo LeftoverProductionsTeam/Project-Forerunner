@@ -1,0 +1,171 @@
+/* Forerunner native Win64 development view of an MCC Halo 2 BSP.
+ * No cache files or geometry owned by a second process. */
+#include "../game/halo2/h2_view.h"
+
+static struct
+{
+	int enabled, frames, textures, parts, ticks, scripted, held;
+	Uint64 start;
+	unsigned bytes, triangles;
+	float camera[4];
+	struct { long id; bgfx_texture_handle_t handle; } texture[256];
+	struct { int slot; unsigned count; bgfx_vertex_buffer_handle_t buffer; } part[2048];
+	bgfx_vertex_layout_t layout;
+	bgfx_uniform_handle_t eye, facing;
+	struct bg_shader *vs, *fs;
+} h2v;
+
+static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *pixels)
+{
+	unsigned bytes = w*h*4;
+	if (h2v.textures >= 256 || bytes > 128*1024*1024-h2v.bytes) return 0;
+	bgfx_texture_handle_t tex = bgfx_create_texture_2d(w,h,false,1,BGFX_TEXTURE_FORMAT_BGRA8,
+		BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC,bgfx_copy(pixels,bytes),0);
+	if (!BGFX_HANDLE_IS_VALID(tex)) return 0;
+	h2v.texture[h2v.textures].id = id;
+	h2v.texture[h2v.textures++].handle = tex;
+	h2v.bytes += bytes;
+	return 1;
+}
+
+static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *indices,
+	const unsigned char *xyz, const unsigned char *uv)
+{
+	int slot;
+	for (slot=0; slot<h2v.textures && h2v.texture[slot].id!=id; slot++) {}
+	unsigned count = triangles*3, bytes = count*32;
+	if (slot==h2v.textures || h2v.parts>=2048 || bytes>128*1024*1024-h2v.bytes) return 0;
+	const bgfx_memory_t *mem = bgfx_alloc(bytes);
+	if (!mem) return 0;
+	memset(mem->data,0,bytes);
+	for (unsigned i=0; i<count; i++)
+	{
+		unsigned v = indices[2*i] | ((unsigned)indices[2*i+1]<<8);
+		memcpy(mem->data+32*i,xyz+v*12,12);
+		memcpy(mem->data+32*i+16,uv+v*8,8);
+	}
+	bgfx_vertex_buffer_handle_t buffer = bgfx_create_vertex_buffer(mem,&h2v.layout,0);
+	if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
+	h2v.part[h2v.parts].slot = slot;
+	h2v.part[h2v.parts].count = count;
+	h2v.part[h2v.parts++].buffer = buffer;
+	h2v.bytes += bytes;
+	h2v.triangles += triangles;
+	return 1;
+}
+
+static void bg_h2_finish(void)
+{
+	h2_view_leave();
+	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
+	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	if (BGFX_HANDLE_IS_VALID(h2v.eye)) bgfx_destroy_uniform(h2v.eye);
+	if (BGFX_HANDLE_IS_VALID(h2v.facing)) bgfx_destroy_uniform(h2v.facing);
+	h2v.enabled = -1;
+}
+
+static void bg_h2_view(void)
+{
+	static const struct h2_view_sink sink = {bg_h2_texture,bg_h2_triangles};
+	static const char vertex[] =
+		"layout(location = 0) in vec4 a_position;\n"
+		"layout(location = 1) in vec4 a_normal;\n"
+		"uniform vec4 h2_eye;\nuniform vec4 h2_facing;\nout vec4 xT0;\n"
+		"void main()\n{\n"
+		"vec3 p=a_position.xyz-h2_eye.xyz;\n"
+		"float z=dot(p.xy,h2_facing.xy);\n"
+		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),p.z*h2_facing.z,z-0.02,z);\n"
+		"xT0=a_normal;\n}\n";
+	if (h2v.enabled < 0) return;
+	if (!h2v.enabled)
+	{
+		const char *name = getenv("FORERUNNER_H2_VIEW");
+		h2v.enabled = -1;
+		if (!name || !*name || !bg_vulkan) return;
+		h2v.eye = bgfx_create_uniform("h2_eye",BGFX_UNIFORM_TYPE_VEC4,1);
+		h2v.facing = bgfx_create_uniform("h2_facing",BGFX_UNIFORM_TYPE_VEC4,1);
+		bgfx_vertex_layout_begin(&h2v.layout,BGFX_RENDERER_TYPE_NOOP);
+		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_POSITION,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
+		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_NORMAL,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
+		bgfx_vertex_layout_end(&h2v.layout);
+		if (!BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
+			!h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
+		{
+			platform_log("H2 view: load failed after %d parts",h2v.parts);
+			bg_h2_finish();
+			return;
+		}
+		h2v.vs = bg_shader_get(vertex,FALSE,0,"H2 native world",TRUE);
+		h2v.fs = bg_shader_get(bg_blit_fragment_source,TRUE,0,"blit pixel",TRUE);
+		h2v.enabled = 1;
+		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
+		platform_log("H2 view: %s %d parts %u triangles %d textures %u bytes",name,h2v.parts,h2v.triangles,h2v.textures,h2v.bytes);
+	}
+	if (++h2v.frames>360 && !h2v.start) { bg_h2_finish(); return; }
+	if (!bg_shader_ready(h2v.vs) || !bg_shader_ready(h2v.fs)) return;
+	bgfx_program_handle_t program = bg_program_get(h2v.vs,h2v.fs);
+	struct bg_target *target = bg_target_get(&device.back_buffer);
+	struct bg_target *depth = bg_target_get(device.depth_stencil);
+	if (!BGFX_HANDLE_IS_VALID(program) || !target || !depth || !depth->depth ||
+		depth->pixel_width!=target->pixel_width || depth->pixel_height!=target->pixel_height ||
+		!target->pixel_height || depth->samples!=target->samples || bg.view+3>=BG_MAXIMUM_VIEWS) return;
+	bgfx_frame_buffer_handle_t framebuffer = bg_framebuffer_get(target,depth);
+	if (!BGFX_HANDLE_IS_VALID(framebuffer)) return;
+	unsigned short rect[4] = {0,0,(unsigned short)target->pixel_width,(unsigned short)target->pixel_height};
+	if (!h2v.start) h2v.start = SDL_GetTicksNS();
+	Uint64 elapsed = SDL_GetTicksNS()-h2v.start;
+	const bool *keys = SDL_GetKeyboardState(NULL);
+	if (elapsed>(h2v.scripted ? 5500000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
+	int due = (int)(elapsed*30/1000000000ULL);
+	if (due-h2v.ticks>8) due = h2v.ticks+8;
+	int capture_tick = 0;
+	while (h2v.ticks < due)
+	{
+		int t = ++h2v.ticks;
+		float f = keys[SDL_SCANCODE_W]-keys[SDL_SCANCODE_S];
+		float r = keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A];
+		int jump = keys[SDL_SCANCODE_SPACE] && !h2v.held;
+		h2v.held = keys[SDL_SCANCODE_SPACE];
+		if (h2v.scripted)
+		{
+			f = t>65 && t<=85;
+			r = 0;
+			jump = t==15;
+		}
+		else h2v.camera[3] += (keys[SDL_SCANCODE_LEFT]-keys[SDL_SCANCODE_RIGHT])*.05f;
+		float step = f && r ? .03535534f : .05f;
+		int state = h2_view_step(h2v.camera,f*step,r*step,jump);
+		if (!state) { platform_log("H2 view: invalid contacts at tick %d",t); bg_h2_finish(); return; }
+		if (h2v.scripted && (t==12 || t==37 || t==64 || t==86))
+		{
+			capture_tick = t;
+			platform_log("H2 view: tick %d eye %.4f %.4f %.4f grounded %d",t,h2v.camera[0],h2v.camera[1],h2v.camera[2],state==2);
+			break;
+		}
+	}
+	float yaw = h2v.camera[3];
+	float facing[4] = {cosf(yaw),sinf(yaw),(float)rect[2]/rect[3],0};
+	bg_view_set(framebuffer,rect,TRUE);
+	bgfx_set_view_clear(bg.view,BGFX_CLEAR_DEPTH|BGFX_CLEAR_COLOR,0x000000ff,1.f,0);
+	for (int p=0; p<h2v.parts; p++)
+	{
+		bgfx_set_vertex_buffer(0,h2v.part[p].buffer,0,h2v.part[p].count);
+		bgfx_set_texture(0,bg.samplers[0],h2v.texture[h2v.part[p].slot].handle,UINT32_MAX);
+		bgfx_set_uniform(h2v.eye,h2v.camera,1);
+		bgfx_set_uniform(h2v.facing,facing,1);
+		bg_output_gamma_set(FALSE);
+		bgfx_set_state(BGFX_STATE_WRITE_RGB|BGFX_STATE_WRITE_A|BGFX_STATE_WRITE_Z|BGFX_STATE_DEPTH_TEST_LESS,0);
+		bgfx_submit(bg.view,program,0,BGFX_DISCARD_ALL);
+	}
+	bg.view_used = TRUE;
+	target->written = ++bg.write_serial;
+	if (h2v.enabled==1) platform_log("H2 view: submitted %ux%u",rect[2],rect[3]);
+	h2v.enabled = 2;
+	if (capture_tick && *config_string("debug.screenshot_directory"))
+	{
+		char path[1024];
+		int len = snprintf(path,sizeof(path),"%s/h2-view-%d.bmp",config_string("debug.screenshot_directory"),capture_tick);
+		if (len>0 && len<(int)sizeof(path))
+			bgfx_request_screen_shot((bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE,path);
+	}
+}

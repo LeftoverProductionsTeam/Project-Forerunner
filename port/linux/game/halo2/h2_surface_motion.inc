@@ -15,9 +15,10 @@ static unsigned h2_halfword(const byte *p)
 	return p[0] | ((unsigned)p[1] << 8);
 }
 
+static const unsigned h2_row_sizes[] = {0,16,0,0,0,8,12,16};
+
 static boolean h2_surface_data_read(struct h2_cache *cache, unsigned long bsp, struct h2_surface_data *data)
 {
-	static const unsigned sizes[] = {0,16,0,0,0,8,12,16};
 	unsigned long collision, address;
 	long count;
 	if (bsp > 0xffffffdf || !h2_cache_block(cache, bsp+0x14, 64, &count, &collision) ||
@@ -26,10 +27,10 @@ static boolean h2_surface_data_read(struct h2_cache *cache, unsigned long bsp, s
 	/* Only used on the private, untrimmed movement cache. */
 	for (int k=1; k<8; k++)
 	{
-		if (!sizes[k]) continue;
-		if (!h2_cache_block(cache, collision+8*k, sizes[k], &data->counts[k], &address) ||
+		if (!h2_row_sizes[k]) continue;
+		if (!h2_cache_block(cache, collision+8*k, h2_row_sizes[k], &data->counts[k], &address) ||
 			data->counts[k] <= 0 || data->counts[k] > 65535 ||
-			!(data->blocks[k] = h2_cache_at(cache, address, sizes[k]*data->counts[k])))
+			!(data->blocks[k] = h2_cache_at(cache, address, h2_row_sizes[k]*data->counts[k])))
 			return FALSE;
 	}
 	return TRUE;
@@ -151,4 +152,87 @@ static void h2_surface_probe(struct h2_cache *cache)
 		}
 	}
 	platform_log("H2 movement: Lockout surfaces %ld starts %ld collected %d landed %d ceiling %d",data.counts[5],count,collected,landed,limited);
+}
+
+#include "h2_view.h"
+
+/* Keep this player's contacts local to the native preview. No map pointer
+ * or tag handle survives the cache close, and no CE datum is allocated. */
+static struct
+{
+	struct h2_surface_data surfaces;
+	byte *storage;
+	real_point3d spawn, position;
+	real velocity, height, radius, eye, jump, floor_k;
+	boolean grounded;
+} h2_walk;
+
+void h2_view_leave(void)
+{
+	if (h2_walk.storage) (free)(h2_walk.storage);
+	memset(&h2_walk,0,sizeof(h2_walk));
+}
+
+int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float camera[4])
+{
+	struct h2_cache_tag tag;
+	struct h2_surface_data data = {0};
+	unsigned long bytes = 0;
+	long index = h2_cache_tag_find(cache,'bipd',"objects\\characters\\masterchief\\masterchief_mp");
+	const byte *body;
+	h2_view_leave();
+	if (index == NONE || !h2_cache_tag_get(cache,index,&tag) || tag.size<0x2bc ||
+		!(body=h2_cache_at(cache,tag.address,0x2bc))) return 0;
+	h2_walk.radius = h2_motion_read(body,0x270);
+	h2_walk.height = h2_motion_read(body,0x268)-2*h2_walk.radius;
+	h2_walk.eye = h2_motion_read(body,0x218);
+	h2_walk.jump = h2_motion_read(body,0x1f8)/TICKS_PER_SECOND;
+	h2_walk.floor_k = h2_motion_read(body,0x2b8);
+	if (!(h2_walk.radius>.05f && h2_walk.radius<.5f && h2_walk.height>0 && h2_walk.height<2 &&
+		h2_walk.eye>.1f && h2_walk.eye<2 && h2_walk.jump>0 && h2_walk.jump<.4f &&
+		h2_walk.floor_k>0 && h2_walk.floor_k<=1)) return 0;
+	memcpy(&h2_walk.spawn,camera,12);
+	h2_walk.spawn.z += h2_walk.radius;
+	if (!h2_point_valid(h2_walk.spawn) || !h2_surface_data_read(cache,bsp,&data)) return 0;
+	for (int k=1; k<8; k++) bytes += data.counts[k]*h2_row_sizes[k];
+	/* Renderer lifetime is independent of the map debug heap. */
+	h2_walk.storage = (malloc)(bytes);
+	if (!h2_walk.storage) return 0;
+	h2_walk.surfaces = data;
+	bytes = 0;
+	for (int j=1; j<8; j++)
+	{
+		unsigned long size = data.counts[j]*h2_row_sizes[j];
+		if (!size) continue;
+		memcpy(h2_walk.storage+bytes,data.blocks[j],size);
+		h2_walk.surfaces.blocks[j] = h2_walk.storage+bytes;
+		bytes += size;
+	}
+	h2_walk.position = h2_walk.spawn;
+	camera[2] += h2_walk.eye;
+	return 1;
+}
+
+int h2_view_step(float camera[4], float forward, float strafe, int jump)
+{
+	struct collision_feature_list features;
+	struct collision_plane contacts[16];
+	real_point3d next;
+	real_vector3d velocity, clipped;
+	real x = cosf(camera[3]), y = sinf(camera[3]);
+	if (!h2_walk.storage || !h2_surface_collect(&h2_walk.surfaces,h2_walk.position,
+		h2_walk.height,h2_walk.radius,&features)) return 0;
+	velocity.i = x*forward+y*strafe;
+	velocity.j = y*forward-x*strafe;
+	velocity.k = (jump && h2_walk.grounded ? h2_walk.jump : h2_walk.velocity)-h2_motion_gravity();
+	int hits = collision_move_point(&h2_walk.position,&velocity,&features,&next,&clipped,16,contacts);
+	if (!h2_point_valid(next)) return 0;
+	h2_walk.grounded = FALSE;
+	for (int i=0; i<hits; i++)
+		if (contacts[i].plane.n.k>=h2_walk.floor_k) h2_walk.grounded = TRUE;
+	h2_walk.position = next;
+	h2_walk.velocity = h2_walk.grounded ? 0 : clipped.k;
+	memcpy(camera,&next,12);
+	camera[2] += h2_walk.eye-h2_walk.radius;
+	return h2_walk.grounded ? 2 : 1;
 }
