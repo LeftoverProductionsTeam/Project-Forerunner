@@ -638,6 +638,7 @@ long object_impulse_sound_new(
 	if (track_object_impulse_sound(object_index, &attachment_data, &source))
 	{
 		source.scale = scale;
+		HALO2({ extern boolean h2_sound_local(long, long); /* port: a Halo 2 level's local player's own sound plays unplaced, as the Xbox's Halo 2 plays it (h2_sound.c) */ if (h2_sound_local(definition_index, object_index)) source.spatialization_mode = _sound_spatialization_mode_none; })
 		sound_index = sound_new_impulse(
 			definition_index,
 			&source,
@@ -1044,6 +1045,9 @@ void scripted_looping_sound_start(
 	return;
 }
 
+HALO2(extern boolean h2_sound_gain_impulses(void); extern boolean h2_sound_local(long, long); /* (h2-sfx1: the Halo 2 scenery's and objects' sounds at a gain - h2_sound.c; off, 0 as the stubs were) */ long unspatialized_impulse_sound_new_gain(long definition_index, real scale, real gain) { struct sound_source source; if (!h2_sound_gain_impulses()) return 0; source.spatialization_mode = _sound_spatialization_mode_none; source.scale = scale; source.gain = gain; return sound_new_impulse(definition_index, &source, NONE, NULL, NULL, 0); } long unattached_impulse_sound_new_gain(long definition_index, struct sound_location const *location, real scale, real gain) { struct sound_source source; if (!h2_sound_gain_impulses()) return 0; source.location = *location; source.scale = scale; source.spatialization_mode = _sound_spatialization_mode_absolute; source.gain = gain; return sound_new_impulse(definition_index, &source, NONE, NULL, NULL, 0); } long object_impulse_sound_new_gain(long object_index, long definition_index, short node_index, real_point3d const *position, real_vector3d const *forward, real scale, real gain) { struct sound_attachment_data attachment_data; struct sound_source source; if (!h2_sound_gain_impulses()) return 0; attachment_data.function_index = NONE; attachment_data.node_index = node_index; attachment_data.position = *position; attachment_data.forward = *forward; source.spatialization_mode = _sound_spatialization_mode_absolute; source.gain = gain; source.location.game_location.cluster_index = NONE; if (!track_object_impulse_sound(object_index, &attachment_data, &source)) return NONE; source.scale = scale; if (h2_sound_local(definition_index, object_index)) source.spatialization_mode = _sound_spatialization_mode_none; return sound_new_impulse(definition_index, &source, object_index, track_object_impulse_sound, &attachment_data, sizeof(attachment_data)); })
+
+HALO2(/* port: (h2_hud.c, only on a Halo 2 level) every unattached looping sound of a tag asked to stop: a HUD warning loop that a game state load put back with no handle to it */ long game_sound_port_stop_unattached_loops(long definition_index) { long looping_sound_index, stopped = 0; for (looping_sound_index = data_next_index(game_looping_sound_data, NONE); looping_sound_index != NONE; looping_sound_index = data_next_index(game_looping_sound_data, looping_sound_index)) { struct game_looping_sound_datum *sound = game_looping_sound_get(looping_sound_index); if (sound->definition_index == definition_index && sound->object_index == NONE && TEST_FLAG(sound->flags, _game_looping_sound_unattached_bit)) { SET_FLAG(sound->flags, _game_looping_sound_unattached_stop_bit, TRUE); stopped++; } } return stopped; })
 long unattached_looping_sound_start(
 	long definition_index,
 	long source_object_index,
@@ -1082,7 +1086,7 @@ void game_sound_update(
 		&sound_environment,
 		&crossed_water_boundary);
 	sound_manager_set_sound_environment(sound_environment);
-	compute_combined_pas();
+	compute_combined_pas(); HALO2({ extern void h2_sounds_update(real dt); h2_sounds_update(dt); })
 
 	if (background_sound_definition_index == NONE)
 	{
@@ -1529,6 +1533,7 @@ static void update_potentially_audible_looping_sound(
 				&source.location.translational_velocity);
 			source.location.game_location = *location;
 			source.spatialization_mode = _sound_spatialization_mode_absolute;
+			HALO2({ extern boolean h2_sound_local_loop(long); /* port: a Halo 2 level's local player's own vehicle's (or unit's, or weapon's) loop plays unplaced, as the Xbox's Halo 2 plays it (h2_sound.c) */ if (h2_sound_local_loop(sound->object_index)) source.spatialization_mode = _sound_spatialization_mode_none; })
 		}
 		else
 		{

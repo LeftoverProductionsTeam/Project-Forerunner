@@ -120,6 +120,9 @@ Switch's game thread for each such call in a busy firefight */
 #define MIX_PASS_FRAMES 256
 /* the frames a voice cut off fades out over (voice_cut): 5 ms */
 #define CUT_FADE_FRAMES 240
+/* (Halo 2 mode: Halo 2 let a stopped voice's envelope run out, a tenth of a
+second - cut_fade_frames) the longest fade */
+#define CUT_FADE_MAXIMUM_FRAMES 4800
 
 #include "dsound_xbox_types.h"
 
@@ -241,12 +244,17 @@ struct sdl_stream
 	float hrtf_delays[2];
 	float current_hrtf;
 	BOOL hrtf_valid;
-	/* what the voice was playing when the game cut it off, faded out
-	(voice_cut): frames of output_channels floats and their room send, and
-	how many of them have played */
-	float cut[CUT_FADE_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
-	float cut_send[CUT_FADE_FRAMES];
-	unsigned long cut_played;
+	/* the fade of the voice Flush cut off (voice_cut_tail): cut_tail_frames
+	frames of the output's channels (cut_tail_channels of them), then as
+	many of the reverb's send, already faded; the frames of it left to play
+	and where they start. Made the first time the stream is cut. flushing
+	is set while Flush runs: the game's callback, called as each packet is
+	given back, may flush the stream again */
+	float *cut_tail;
+	unsigned long cut_tail_channels;
+	unsigned long cut_tail_frames;
+	unsigned long cut_tail_left;
+	unsigned long cut_tail_read;
 	/* being flushed (stream_flush): the mixer leaves the packets not yet
 	given back, which the cut has played already, while the game's callback
 	runs without the lock */
@@ -2437,57 +2445,108 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 	stream->ramp_frames = ramp_frames > frame ? ramp_frames - frame : 0;
 }
 
-/* The game cuts a voice off (Flush) to play the next sound on its channel:
-each shot of a weapon fired faster than its sound lasts takes the last's
-channel (sound classes allow one weapon_fire sound an object). Stopped dead,
-a waveform drops from wherever it was to nothing, a click, and a rifle's
-shots crackled. The packets must go back to the game at once (it refills the
-channel, and may reuse their memory), so what the voice would play next is
-mixed now, CUT_FADE_FRAMES of it at its gains, faded out along half a cosine,
-and played over the next mixes beside the new sound (mix_cut). What is left
-of a cut still playing is kept under it. The fade is the voice's own output
-only while that is its frames at its gains through its low passes (whose
-state mix_voice carries on into it): processing of a voice that holds what
-it played (an HRTF's filters, a delay) must take the fade through itself
-too, or the cut jumps from the one to the other and clicks again. */
-static void voice_cut(struct sdl_stream *stream)
+/* (h2_sound.c, a Halo 2 level's sounds loaded) the frames a cut voice
+fades out over there, 0 this mixer's own (CUT_FADE_FRAMES) */
+unsigned long dsound_sdl_cut_fade_frames;
+
+static unsigned long cut_fade_frames(void)
 {
-	static float output[CUT_FADE_FRAMES * MAXIMUM_OUTPUT_CHANNELS], send[CUT_FADE_FRAMES];
-	unsigned long frame, channel, left = CUT_FADE_FRAMES - stream->cut_played;
+	unsigned long frames = dsound_sdl_cut_fade_frames ? dsound_sdl_cut_fade_frames : CUT_FADE_FRAMES;
 
-	if (stream->paused || !stream->packet_count || !stream->gains_valid)
-		return;
-	memset(output, 0, sizeof(output));
-	memset(send, 0, sizeof(send));
-	mix_voice(stream, output, send, CUT_FADE_FRAMES, FALSE);
-	for (frame = 0; frame < CUT_FADE_FRAMES; frame++)
-	{
-		float fade = 0.5f + 0.5f * (float)cos(3.14159265358979 * (double)(frame + 1) / CUT_FADE_FRAMES);
-
-		/* (what is left of the earlier cut is read only where it is: past
-		it is whatever it was, a NaN perhaps, which no factor of 0 hides) */
-		for (channel = 0; channel < output_channels; channel++)
-		{
-			stream->cut[frame * output_channels + channel] = output[frame * output_channels + channel] * fade +
-				(frame < left ? stream->cut[(stream->cut_played + frame) * output_channels + channel] : 0.0f);
-		}
-		stream->cut_send[frame] = send[frame] * fade +
-			(frame < left ? stream->cut_send[stream->cut_played + frame] : 0.0f);
-	}
-	stream->cut_played = 0;
+	return frames < CUT_FADE_MAXIMUM_FRAMES ? frames : CUT_FADE_MAXIMUM_FRAMES;
 }
 
-/* a cut voice's fade out (voice_cut), into the mix */
-static void mix_cut(struct sdl_stream *stream, float *output, float *send, unsigned long frames)
+/* the voice's next frames (cut_fade_frames of them), mixed now at its gains
+and faded out from whole to nothing over them (a half cosine), kept to be
+played under whatever the stream plays next (voice_cut_tail_mix): Flush
+gives its packets back to the game at once, and the game refills them, so
+nothing of theirs is kept but these frames. What was left of an earlier
+cut's fade plays on under this one. Called with the lock held */
+static void voice_cut_tail(struct sdl_stream *stream)
 {
-	unsigned long frame, channel;
+	static float output[CUT_FADE_MAXIMUM_FRAMES * MAXIMUM_OUTPUT_CHANNELS], send[CUT_FADE_MAXIMUM_FRAMES];
+	unsigned long channels = output_channels, frames = cut_fade_frames(), frame, channel, count;
 
-	for (frame = 0; frame < frames && stream->cut_played < CUT_FADE_FRAMES; frame++, stream->cut_played++)
+	if (stream->paused || !stream->packet_count || !stream->gains_valid || channels > MAXIMUM_OUTPUT_CHANNELS)
+		return;
+	memset(output, 0, frames * channels * sizeof(float));
+	memset(send, 0, frames * sizeof(float));
+	/* (the earlier fade's rest first: its memory may be made again below) */
+	if (stream->cut_tail && stream->cut_tail_channels == channels)
 	{
-		for (channel = 0; channel < output_channels; channel++)
-			output[frame * output_channels + channel] += stream->cut[stream->cut_played * output_channels + channel];
-		send[frame] += stream->cut_send[stream->cut_played];
+		const float *old_send = stream->cut_tail + stream->cut_tail_frames * channels;
+
+		count = stream->cut_tail_left < frames ? stream->cut_tail_left : frames;
+		for (frame = 0; frame < count; frame++)
+		{
+			for (channel = 0; channel < channels; channel++)
+				output[frame * channels + channel] = stream->cut_tail[(stream->cut_tail_read + frame) * channels + channel];
+			send[frame] = old_send[stream->cut_tail_read + frame];
+		}
 	}
+	if (!stream->cut_tail || stream->cut_tail_channels != channels || stream->cut_tail_frames != frames)
+	{
+		float *tail = realloc(stream->cut_tail, frames * (channels + 1) * sizeof(float));
+
+		if (!tail)
+		{
+			stream->cut_tail_left = 0;
+			return;
+		}
+		stream->cut_tail = tail;
+		stream->cut_tail_channels = channels;
+		stream->cut_tail_frames = frames;
+	}
+	/* (a mix's length at a time, as the mixer plays the voice) */
+	{
+		float *voice = stream->cut_tail, *voice_send = stream->cut_tail + frames * channels;
+
+		memset(voice, 0, frames * (channels + 1) * sizeof(float));
+		for (frame = 0; frame < frames; frame += count)
+		{
+			count = frames - frame < CUT_FADE_FRAMES ? frames - frame : CUT_FADE_FRAMES;
+			if (stream->packet_count)
+				mix_voice(stream, voice + frame * channels, voice_send + frame, count, FALSE);
+		}
+		for (frame = 0; frame < frames; frame++)
+		{
+			float gain = 0.5f + 0.5f * cosf(3.14159265f * ((float)frame + 0.5f) / (float)frames);
+
+			for (channel = 0; channel < channels; channel++)
+				voice[frame * channels + channel] = voice[frame * channels + channel] * gain + output[frame * channels + channel];
+			voice_send[frame] = voice_send[frame] * gain + send[frame];
+		}
+	}
+	stream->cut_tail_left = frames;
+	stream->cut_tail_read = 0;
+}
+
+/* the cut voice's fade (voice_cut_tail), as much of it as the mix has room
+for, into output and the reverb's send */
+static void voice_cut_tail_mix(struct sdl_stream *stream, float *output, float *send, unsigned long frames)
+{
+	unsigned long channels = stream->cut_tail_channels, count, frame, channel;
+	const float *tail, *tail_send;
+
+	if (!stream->cut_tail_left)
+		return;
+	/* (the output changed its channels since: let go) */
+	if (channels != output_channels)
+	{
+		stream->cut_tail_left = 0;
+		return;
+	}
+	count = frames < stream->cut_tail_left ? frames : stream->cut_tail_left;
+	tail = stream->cut_tail + stream->cut_tail_read * channels;
+	tail_send = stream->cut_tail + stream->cut_tail_frames * channels + stream->cut_tail_read;
+	for (frame = 0; frame < count; frame++)
+	{
+		for (channel = 0; channel < channels; channel++)
+			output[frame * channels + channel] += tail[frame * channels + channel];
+		send[frame] += tail_send[frame];
+	}
+	stream->cut_tail_read += count;
+	stream->cut_tail_left -= count;
 }
 
 #include "dsound_xbox_reverb.inl"
@@ -3098,7 +3157,7 @@ static void mix_chunk(float *output, unsigned long frames)
 	for (stream = streams; stream; stream = mix_cursor)
 	{
 		mix_voice(stream, output, reverb.send, frames, TRUE);
-		mix_cut(stream, output, reverb.send, frames);
+		voice_cut_tail_mix(stream, output, reverb.send, frames);
 		mix_cursor = stream->next;
 		if (mix_cursor && __atomic_load_n(&mixer_lock_wanted, __ATOMIC_RELAXED))
 		{
@@ -3796,6 +3855,7 @@ static ULONG STDMETHODCALLTYPE stream_release(IDirectSoundStream *object)
 		}
 	}
 	pthread_mutex_unlock(&mixer_lock);
+	free(stream->cut_tail);
 	free(stream);
 	return 0;
 }
@@ -3898,7 +3958,7 @@ static void stream_cut(struct sdl_stream *stream, BOOL fade)
 		return;
 	}
 	if (fade)
-		voice_cut(stream);
+		voice_cut_tail(stream);
 	/* Completion callbacks release the lock. Only the captured fade may
 	play then, not the packets still awaiting cancellation. */
 	stream->flushing = TRUE;
@@ -4190,8 +4250,6 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, LPCDSSTREAMDE
 	stream->channels = format && format->nChannels == 2 ? 2 : 1;
 	stream->sample_rate = format ? format->nSamplesPerSec : 0;
 	stream->frequency = stream->sample_rate;
-	/* (no cut playing: voice_cut) */
-	stream->cut_played = CUT_FADE_FRAMES;
 	stream->volume = 1.0f;
 	/* DirectSound's default mix bins: a mono voice to both fronts, a
 	stereo voice's channels to the front left and right */
