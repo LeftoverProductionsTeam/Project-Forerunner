@@ -2,13 +2,16 @@
  * No cache files or geometry owned by a second process. */
 #include "../game/halo2/h2_view.h"
 
+extern void platform_h2_look(int active, float *dx, float *dy);
+extern void halo_mouse_angles(float x, float y, float *yaw, float *pitch);
+
 static struct
 {
 	int enabled, frames, textures, parts, ticks, scripted, held;
 	Uint64 start;
 	unsigned bytes, triangles, draws, first, copies, placed;
 	float rows[4097][3][4];
-	float camera[4];
+	float camera[4], pitch;
 	int lights[4097], pages;
 	unsigned lit;
 	struct { long id; bgfx_texture_handle_t handle; } texture[1280];
@@ -103,6 +106,7 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 
 static void bg_h2_finish(void)
 {
+	platform_h2_look(0,NULL,NULL);
 	h2_view_leave();
 	for (int i=0; i<3; i++) if (BGFX_HANDLE_IS_VALID(h2v.row[i])) bgfx_destroy_uniform(h2v.row[i]);
 	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
@@ -124,8 +128,10 @@ static void bg_h2_view(void)
 		"void main()\n{\n"
 		"vec4 q=vec4(a_position.xyz,1.0);\n"
 		"vec3 p=vec3(dot(h2_x,q),dot(h2_y,q),dot(h2_z,q))-h2_eye.xyz*(1.0-h2_facing.w);\n"
-		"float z=dot(p.xy,h2_facing.xy);\n"
-		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),p.z*h2_facing.z,mix(z-0.02,z*0.999999,h2_facing.w),z);\n"
+		"float forwardZ=dot(p.xy,h2_facing.xy);\n"
+		"float z=forwardZ*cos(h2_eye.w)+p.z*sin(h2_eye.w);\n"
+		"float upZ=p.z*cos(h2_eye.w)-forwardZ*sin(h2_eye.w);\n"
+		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),upZ*h2_facing.z,mix(z-0.02,z*0.999999,h2_facing.w),z);\n"
 		"xT0=a_normal;\n}\n";
 	/* BirchWoodGod, ChupathingyCE/chupathingyce #3017,
 	 * f8265a563fad02f6bc78d92fd7433265883630d0, h2_lighting.c PC H2 tier.
@@ -189,6 +195,14 @@ static void bg_h2_view(void)
 	int due = (int)(elapsed*30/1000000000ULL);
 	if (due-h2v.ticks>8) due = h2v.ticks+8;
 	int capture_tick = 0;
+	if (!h2v.scripted)
+	{
+		float dx,dy,yaw_delta,pitch_delta;
+		platform_h2_look(1,&dx,&dy);
+		halo_mouse_angles(dx,dy,&yaw_delta,&pitch_delta);
+		h2v.camera[3] += yaw_delta;
+		h2v.pitch += pitch_delta;
+	}
 	while (h2v.ticks < due)
 	{
 		int t = ++h2v.ticks;
@@ -201,13 +215,26 @@ static void bg_h2_view(void)
 			f = (t>65 && t<=85) || (t>86 && t<=150);
 			r = (t>86 && t<=150) ? .36f : 0;
 			jump = t==15;
+			if (t==3 || t==7 || t==11)
+			{
+				float yaw_delta,pitch_delta;
+				halo_mouse_angles(0,t==7 ? 400.f : -200.f,&yaw_delta,&pitch_delta);
+				h2v.pitch += pitch_delta;
+				capture_tick = t;
+				platform_log("H2 view: look %d pitch %.4f",t,h2v.pitch);
+			}
 		}
-		else h2v.camera[3] += (keys[SDL_SCANCODE_LEFT]-keys[SDL_SCANCODE_RIGHT])*.05f;
+		else
+		{
+			h2v.camera[3] += (keys[SDL_SCANCODE_LEFT]-keys[SDL_SCANCODE_RIGHT])*.05f;
+			h2v.pitch += (keys[SDL_SCANCODE_UP]-keys[SDL_SCANCODE_DOWN])*.05f;
+		}
 		float step = f && r ? .05f/sqrtf(f*f+r*r) : .05f;
 		int state = h2_view_step(h2v.camera,f*step,r*step,jump);
 		if (!state) { platform_log("H2 view: invalid contacts at tick %d",t); bg_h2_finish(); return; }
 		if (h2v.scripted && (state&4))
 			platform_log("H2 view: placed wall tick %d at %.4f %.4f",t,h2v.camera[0],h2v.camera[1]);
+		if (capture_tick) break;
 		if (h2v.scripted && (t==12 || t==37 || t==64 || t==86))
 		{
 			capture_tick = t;
@@ -216,6 +243,8 @@ static void bg_h2_view(void)
 		}
 	}
 	float yaw = h2v.camera[3];
+	h2v.pitch = fminf(1.55f,fmaxf(-1.55f,h2v.pitch));
+	float eye[4] = {h2v.camera[0],h2v.camera[1],h2v.camera[2],h2v.pitch};
 	float facing[4] = {cosf(yaw),sinf(yaw),(float)rect[2]/rect[3],0};
 	bg_view_set(framebuffer,rect,TRUE);
 	bgfx_set_view_clear(bg.view,BGFX_CLEAR_DEPTH|BGFX_CLEAR_COLOR,0x000000ff,1.f,0);
@@ -231,7 +260,7 @@ static void bg_h2_view(void)
 		bgfx_set_texture(1,bg.samplers[1],h2v.texture[light>=0 ? light : h2v.part[p].slot].handle,
 			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 		bgfx_set_uniform(h2v.lighting,chart,1);
-		bgfx_set_uniform(h2v.eye,h2v.camera,1);
+		bgfx_set_uniform(h2v.eye,eye,1);
 		facing[3]=h2v.part[p].dome ? 1.f : 0.f;
 		bgfx_set_uniform(h2v.facing,facing,1);
 		bg_output_gamma_set(FALSE);

@@ -292,6 +292,8 @@ def test_native_lockout_view(tmp_path):
                                   stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        for tick, pitch in [(3, .44), (7, -.44), (11, 0)]:
+            assert f"H2 view: look {tick} pitch {pitch:.4f}" in output, output[-1200:]
         # This route reaches the placed pillar after the open-ground walk.
         # A terrain-only collision path can pass all four camera checks.
         wall = re.search(r"H2 view: placed wall tick (\d+) at ([-.\d]+) ([-.\d]+)", output)
@@ -310,6 +312,13 @@ def test_native_lockout_view(tmp_path):
             # Sample central pixels, excluding the Guide and other edge overlays.
             frames.append([bmp[i:i+3] for y in range(100,440,4) for x in range(140,820,4)
                            for i in (54+4*(960*y+x),)])
+        # Same grounded camera position, opposed pitch, then level again.
+        for tick in (3, 7, 11):
+            bmp = (tmp_path / f"h2-view-{tick}.bmp").read_bytes()
+            samples = [bmp[i:i+3] for y in range(100,440,4) for x in range(140,820,4)
+                       for i in (54+4*(960*y+x),)]
+            delta = sum(a != b for a,b in zip(frames[0], samples))/len(samples)
+            assert (delta < .05 if tick == 11 else delta > .3), (tick, delta)
         assert abs(points[1][2]-points[0][2]-1.082) < .01
         assert math.dist(points[0], points[2]) < .002
         assert abs(math.dist(points[2], points[3])-1) < .01

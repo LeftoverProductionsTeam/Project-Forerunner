@@ -213,23 +213,29 @@ short halo_stick_dead_range(short stick)
 
 /* radians of yaw and pitch for the mouse motion since the last call; the
 game adds these to the facing change of the player on gamepad 0 */
-int halo_linux_mouse_look(short gamepad_index, float *yaw, float *pitch)
+void halo_mouse_angles(float x, float y, float *yaw, float *pitch)
 {
 	/* radians per pixel of relative motion at sensitivity 1 */
 	const float scale = 0.0022f;
 	static int invert;
 	static unsigned long read_at = (unsigned long)-1;
+	if (read_at != config_changes())
+	{
+		read_at = config_changes();
+		invert = config_boolean("input.invert_mouse");
+	}
+	*yaw = -x * scale * mouse_sensitivity();
+	*pitch = (invert ? y : -y) * scale * vertical_sensitivity;
+}
+
+int halo_linux_mouse_look(short gamepad_index, float *yaw, float *pitch)
+{
 	float x, y;
 
 	*yaw = 0.0f;
 	*pitch = 0.0f;
 	if (gamepad_index != 0)
 		return FALSE;
-	if (read_at != config_changes())
-	{
-		read_at = config_changes();
-		invert = config_boolean("input.invert_mouse");
-	}
 	pthread_mutex_lock(&mouse_lock);
 	x = mouse_pending_x;
 	y = mouse_pending_y;
@@ -239,8 +245,7 @@ int halo_linux_mouse_look(short gamepad_index, float *yaw, float *pitch)
 	pthread_mutex_unlock(&mouse_lock);
 	if (x == 0.0f && y == 0.0f)
 		return FALSE;
-	*yaw = -x * scale * mouse_sensitivity();
-	*pitch = (invert ? y : -y) * scale * vertical_sensitivity;
+	halo_mouse_angles(x,y,yaw,pitch);
 	return TRUE;
 }
 

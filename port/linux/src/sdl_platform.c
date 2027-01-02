@@ -4182,6 +4182,25 @@ static int mouse_warp_x;
 static int mouse_warp_y;
 #endif
 
+#ifdef _WIN64
+static BOOL h2_look_active;
+static float h2_dx, h2_dy;
+
+void platform_h2_look(int active, float *dx, float *dy)
+{
+	if (!!active != !!h2_look_active)
+	{
+		h2_look_active = active;
+		h2_dx = h2_dy = 0;
+		platform_mouse_capture(!input_state.mouse_released && (active || !input_state.ui_pointer));
+		show_pointer(input_state.mouse_released || (!active && input_state.ui_pointer));
+	}
+	if (dx) *dx = h2_dx;
+	if (dy) *dy = h2_dy;
+	h2_dx = h2_dy = 0;
+}
+#endif
+
 void platform_mouse_capture(BOOL capture)
 {
 #ifdef HALO_WEB
@@ -5136,6 +5155,9 @@ void platform_pump_events(void)
 			platform_exit_window_closed();
 		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP:
+#ifdef _WIN64
+			if (h2_look_active && event.key.down && event.key.scancode!=SDL_SCANCODE_F12) break;
+#endif
 			if (event.key.scancode < SDL_SCANCODE_COUNT)
 			{
 				input_state.keys[event.key.scancode] = event.key.down;
@@ -5172,6 +5194,14 @@ void platform_pump_events(void)
 			if (event.key.down && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F12)
 			{
 				input_state.mouse_released = !input_state.mouse_released;
+#ifdef _WIN64
+				if (h2_look_active)
+				{
+					platform_mouse_capture(!input_state.mouse_released);
+					show_pointer(input_state.mouse_released);
+					break;
+				}
+#endif
 				platform_mouse_capture(!input_state.mouse_released && !input_state.ui_pointer);
 				/* (the pointer shows while released, hidden again in play) */
 				show_pointer(input_state.mouse_released || input_state.ui_pointer);
@@ -5191,6 +5221,17 @@ void platform_pump_events(void)
 #endif
 			break;
 		case SDL_EVENT_MOUSE_MOTION:
+#ifdef _WIN64
+			if (h2_look_active)
+			{
+				if (!input_state.mouse_released && SDL_GetKeyboardFocus()==platform_window)
+				{
+					h2_dx += event.motion.xrel;
+					h2_dy += event.motion.yrel;
+				}
+				break;
+			}
+#endif
 		#if !defined(HALO_ANDROID) || defined(HALO_BROWSER)
 #ifndef HALO_GLES
 			/* (not the warps: to the middle as a menu opens, and back to
@@ -5233,6 +5274,9 @@ void platform_pump_events(void)
 			input_state.mouse_dy += event.motion.yrel;
 			break;
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+#ifdef _WIN64
+			if (h2_look_active) break;
+#endif
 		case SDL_EVENT_MOUSE_BUTTON_UP:
 #if !defined(HALO_ANDROID) && !defined(HALO_GLES)
 			if (event.button.down)
