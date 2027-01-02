@@ -479,6 +479,11 @@ short director_desired_perspective(
 			third_person_on_enter = TEST_FLAG(seat->flags, _unit_seat_third_person_on_enter_bit);
 			if (TEST_FLAG(seat->flags, _unit_seat_third_person_camera_bit))
 				following = TRUE;
+#ifdef HALO_HALO2
+				HALO2({ /* port: every seat of a Halo 3 vehicle is third person (the Mongoose's
+					passenger seat, its stand-in's, was first person) */ boolean h3_vehicle_seat_third_person(long vehicle_index);
+					if (h3_vehicle_seat_third_person(unit->object.parent_object_index)) following = TRUE; })
+#endif
 			if (third_person_on_enter)
 			{
 				if (unit->unit.animation.state == _unit_state_entering_seat)
@@ -509,6 +514,13 @@ short director_desired_perspective(
 		*perspective = _director_perspective_third_person;
 		following = TRUE;
 	}
+#ifdef HALO_HALO2
+	/* port: a Halo 3 turret carried off its mount (missile pod,
+	flamethrower) seen from behind, as Halo 3 shows it: no first-person model
+	for it in the maps (h3_weapon_camera.c) */
+	HALO2({ boolean h3_weapon_camera_following(long unit_index); if (h3_weapon_camera_following(unit_index)) {
+		*perspective = _director_perspective_third_person; following = TRUE; } })
+#endif
 	/* port: Stubbs mode's camera behind Stubbs, the same for drawing and
 	aiming (port/linux/game/stubbs_player.c) */
 	if (stubbs_mode_active() && stubbs_player_camera_following(unit_index, perspective))
@@ -827,6 +839,9 @@ static void director_rotate_cameras(
 	return;
 }
 
+#ifdef HALO_HALO2
+HALO2(boolean h3_chase_camera_cut(long unit_index);)
+#endif
 static void director_choose_game_perspective(
 	short local_player_index,
 	boolean force)
@@ -869,7 +884,11 @@ static void director_choose_game_perspective(
 				director_set_camera(
 					local_player_index,
 					(director_camera_update_proc)following_camera_update,
+#ifdef HALO_HALO2
+					!force HALO2(&& !h3_chase_camera_cut(unit_index)));
+#else
 					!force);
+#endif
 			}
 		}
 		else if (force || director->camera_proc == (director_camera_update_proc)following_camera_update)
@@ -1679,6 +1698,9 @@ static boolean director_update_controls(
 
 		/* port: cycle the camera from its physical binding in every context;
 		 * the director's existing camera selection still enforces permissions. */
+#ifdef HALO_HALO2
+		{ boolean h3_camera_switch_by_pad(void); if (!h3_camera_switch_by_pad()) switch_camera = FALSE; }
+#endif
 		if (remapped) switch_camera = controller_remap_camera_cycle((short)player_index, director_camera_switch_fast);
 		if (director->camera_proc !=
 				(director_camera_update_proc)first_person_camera_update &&
@@ -1975,6 +1997,9 @@ void director_update(
 					FALSE);
 			}
 
+#ifdef HALO_HALO2
+			HALO2(if (__extension__ ({ boolean halo3_mode_active(void); boolean halo3odst_mode_active(void); halo3_mode_active() || halo3odst_mode_active(); }) && __extension__ ({ boolean h3_theater_camera(short, struct observer_command const *); h3_theater_camera(local_player_index, &director->command); })) continue; /* port: a Halo 3 film's Theater camera; the director as recorded (port/linux/game/halo3/h3_theater.c) */)
+#endif
 			observer_set_camera(local_player_index, &director->command);
 		}
 		/* port: a host with no player of its own runs the scripts' camera all

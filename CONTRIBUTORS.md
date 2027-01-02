@@ -632,3 +632,9 @@ by BirchWoodGod (bee1feb096d2, 156422c5c194, bc215ad99936) and Milenko
 
 Native title menu loading and return to lobby from [Milenko's ChupathingyCE work](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/main)
 (d16d4c557deb, 8debff90d77e, 369de6aacedb, 24acb5e796ec), GPL-3.0-or-later.
+
+Ark cinematic, observer, Theater and vehicle cameras from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/camera)
+by BirchWoodGod (f66586ce95eb, 27ff27810f3d, 637138ac0304 PR #3542,
+ade8721423e9) and Milenko (43d77c2e0bb2, c63494b9e400, faf3d6ccba15).
+Halo 2 spectator fall behavior draws on Kirk's camera research as credited
+in dead_camera.c. GPL-3.0-or-later.

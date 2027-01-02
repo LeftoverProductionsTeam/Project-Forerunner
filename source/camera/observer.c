@@ -1431,6 +1431,9 @@ static void observer_postcheck(
 	struct structure_bsp const *structure = bsp == NONE ?
 		global_structure_bsp_get() : scenario_structure_bsp_try_and_get(bsp);
 	real water_depth;
+#ifdef HALO_HALO2
+	HALO2(if (h2_scripts_level_fast()) { /* port: Halo 2's camera_observer_build_view: a view whose forward and up are not an orthonormal pair - either length squared off 1 by 0.001 or more, or their dot 0.001 or more - is built looking along the world's forward with the world's up, both kept. A camera looking along its own up otherwise gave the frustum a side axis of rounding (08a's frustum-integrity errors). HALO_H2_OBSERVER_AXES_OLD=1: as before, a test */ static signed char h2_old = -1; real h2_dot = dot_product3d(&observer->forward, &observer->up); if (h2_old < 0) h2_old = getenv("HALO_H2_OBSERVER_AXES_OLD") != NULL; if (!h2_old && !(fabs(magnitude_squared3d(&observer->forward) - 1.0f) < 0.001f && fabs(magnitude_squared3d(&observer->up) - 1.0f) < 0.001f && fabs(h2_dot) < 0.001f)) { observer->forward = *global_forward3d; observer->up = *global_up3d; } })
+#endif
 
 	match_assert(
 		"c:\\halo\\SOURCE\\camera\\observer.c",
