@@ -25,6 +25,8 @@ Conventions carried over from the Xbox:
 #include "flare_visibility.h"
 #include "plasma_occlusion.h"
 #include "xgpu.h"
+#include "modern_lighting.h"
+#include "opensauce_shader_extensions.h"
 #include "xgpu_shader_keys.h"
 #include "mcc_environment_shader.h"
 #include "sdl_platform.h"
@@ -106,6 +108,7 @@ static void prep_note_pipeline(struct vertex_shader_object *object, BOOL immedia
 d3d8_bgfx.inl, at the end of this file, which shares the device's state) */
 static BOOL bg_initialize(void);
 static BOOL bg_active(void);
+static void bg_glow(short x0, short y0, short x1, short y1);
 static void bg_draw_loading_picture(const unsigned char *rgba, long width, long height);
 static void bg_draw_vertices(D3DPRIMITIVETYPE type, unsigned long start, unsigned long count);
 static void bg_draw_indexed(D3DPRIMITIVETYPE type, unsigned long count, const WORD *indices);
@@ -881,7 +884,48 @@ static struct
 	/* the most samples a pixel of a GL_RGBA16F renderbuffer */
 	GLint maximum_samples;
 #endif
+	int kind;
 } hdr;
+
+/* what the game's code knows of the draws that follow (HALO_HDR_KIND_*):
+the first-person weapon's own transparent parts, the HUD's glows, the light
+of the world (erin.cena's and g0atbutt's hooks in OpenH1, with the team's
+permission) */
+/* (a console build that has the hook as a no-op macro, halo_linux_source_fixups.h, defines
+nothing here) */
+#ifndef halo_hdr_draw_kind
+void halo_hdr_draw_kind(int kind)
+{
+	hdr.kind = kind;
+}
+#endif
+
+/* the tag of a draw into the HDR back buffer (nv2a_pixel_shader_key.hdr):
+a glow brightened past white, where the draw is one the code named and its
+blend adds light (xgpu_tone_map.h's _xgpu_hdr_tag_*); 0 for every other
+draw, and every draw without display.hdr */
+static unsigned char hdr_draw_tag(void)
+{
+	BOOL additive;
+
+	if (!hdr.active || !hdr.kind || !D3D__RenderState[D3DRS_ALPHABLENDENABLE])
+		return _xgpu_hdr_tag_none;
+	/* (an add of the source, by its own color or alpha, onto the destination
+	kept whole: what can leave [0, 1]) */
+	additive = D3D__RenderState[D3DRS_BLENDOP] == D3DBLENDOP_ADD &&
+		D3D__RenderState[D3DRS_DESTBLEND] == D3DBLEND_ONE &&
+		(D3D__RenderState[D3DRS_SRCBLEND] == D3DBLEND_ONE || D3D__RenderState[D3DRS_SRCBLEND] == D3DBLEND_SRCALPHA ||
+			D3D__RenderState[D3DRS_SRCBLEND] == D3DBLEND_SRCCOLOR);
+	if (hdr.kind & HALO_HDR_KIND_HUD_GLOW)
+		return additive ? _xgpu_hdr_tag_hud_glow : _xgpu_hdr_tag_none;
+	if ((hdr.kind & HALO_HDR_KIND_FIRST_PERSON) &&
+		((hdr.kind & (HALO_HDR_KIND_NUMERIC | HALO_HDR_KIND_METER)) || additive))
+		return _xgpu_hdr_tag_weapon_glow;
+	if ((hdr.kind & HALO_HDR_KIND_LIGHT) && additive)
+		return _xgpu_hdr_tag_light;
+	return _xgpu_hdr_tag_none;
+}
+
 
 static GLenum back_buffer_format(void)
 {
@@ -989,8 +1033,10 @@ struct vertex_shader_object
 	/* as shader[], the bgfx backend's (d3d8_bgfx.inl) */
 	unsigned short bg_input_mask;
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
+	void *bg_world_shader[4];
 	void *bg_shader[14]; /* Ark uses 8/9 for xVertexExtra and 12/13 for sun receivers. */
 #else
+	void *bg_world_shader[4];
 	void *bg_shader[8]; /* immediate/streamed, per-pixel and Light effects forms */
 #endif
 #endif
@@ -2380,6 +2426,46 @@ static void gl_check_errors(const char *where);
 #define gl_check_errors(where) ((void)0)
 #endif
 
+/* a shader's text handed to the driver, as it compiles here: Halo 2 mode's
+own texts with this context's #version line. The shader cache's warming
+and the loading screen's compiles hand theirs over this way too
+(xgpu_shader_cache.c), so that a text kept from an earlier run compiles as
+it did then */
+void xgpu_shader_source(GLuint shader, GLenum type, const char *source)
+{
+#ifdef HALO_HALO2
+	/* (Halo 2 mode's own shaders are written with 4.5's #version line: on a
+	context that takes an older one (macOS's 4.1, an older driver) they take
+	its line instead - they use nothing past 4.1) */
+	if (!strncmp(source, "#version 450 core\n", 18) && strcmp(XGPU_GL_VERSION_LINE, "#version 450 core\n"))
+	{
+		const char *parts[4];
+		int count = 0;
+		/* (a pass's vertex program that makes the screen position from the
+		Xbox's viewport as the translated programs do: on a context without
+		glClipControl it takes their rows from the bottom and depth -1..1
+		too, nv2a_vsh.c, or it draws upside down and apart from the base pass) */
+		boolean screen = type == GL_VERTEX_SHADER && XGPU_GL_LEGACY && strstr(source, "viewport_offset") &&
+			strstr(source, "void main()");
+
+		parts[count++] = XGPU_GL_VERSION_LINE;
+		if (screen)
+			parts[count++] = "#define main halo2_pass_main\n";
+		parts[count++] = source + 18;
+		if (screen)
+		{
+			parts[count++] = "\n#undef main\nvoid main()\n{\n\thalo2_pass_main();\n"
+				"\tgl_Position.y = -gl_Position.y;\n\tgl_Position.z = 2.0 * gl_Position.z - gl_Position.w;\n}\n";
+		}
+		glShaderSource(shader, count, parts, NULL);
+		return;
+	}
+#else
+	(void)type;
+#endif
+	glShaderSource(shader, 1, &source, NULL);
+}
+
 GLuint xgpu_compile_shader(GLenum type, const char *source, const char *what)
 {
 	GLuint shader = glCreateShader(type);
@@ -2388,7 +2474,7 @@ GLuint xgpu_compile_shader(GLenum type, const char *source, const char *what)
 	double start = stats_seconds();
 #endif
 
-	glShaderSource(shader, 1, &source, NULL);
+	xgpu_shader_source(shader, type, source);
 	glCompileShader(shader);
 	glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
 #ifdef HALO_BGFX
@@ -2923,6 +3009,84 @@ static BOOL bind_targets(BOOL *has_depth)
 #endif
 	*has_depth = depth != NULL;
 	return TRUE;
+}
+
+/* ---------- the back buffer's GL objects
+for modern_lighting.c's passes over a window's 3D view, in the middle of the
+frame (source/render/render.c): the depth buffer resolved into its texture,
+the color too if asked, the framebuffer to draw over the view in (color
+and depth-stencil, multisampled with multisampling, so that a stencil test
+can leave out the first-person weapon), and the view's rectangle in the
+target's pixels */
+/* (modern_lighting.c: ray tracing is OpenGL's alone) whether OpenGL draws,
+and whether bgfx does */
+int halo_ml_renderer_ready(void)
+{
+#ifdef HALO_BGFX
+	if (bg_active())
+		return FALSE;
+#endif
+	return device.gl_ready ? TRUE : FALSE;
+}
+
+int halo_ml_renderer_bgfx(void)
+{
+#ifdef HALO_BGFX
+	return bg_active() ? TRUE : FALSE;
+#else
+	return FALSE;
+#endif
+}
+
+int halo_ml_targets_get(short x0, short y0, short x1, short y1, int resolve_color, struct halo_ml_targets *out)
+{
+	struct render_target_entry *color, *depth;
+
+	memset(out, 0, sizeof(*out));
+#ifdef HALO_BGFX
+	if (bg_active())
+		return FALSE;
+#endif
+	if (!device.gl_ready || !device.depth_stencil)
+		return FALSE;
+	color = render_target_get(&device.back_buffer);
+	depth = render_target_get(device.depth_stencil);
+	if (!color || !depth || color->target.gl_width != depth->target.gl_width ||
+		color->target.gl_height != depth->target.gl_height)
+	{
+		return FALSE;
+	}
+	out->corners[0] = scaled_pixel(x0, color->target.scale[0]);
+	out->corners[1] = scaled_pixel(y0, color->target.scale[1]);
+	out->corners[2] = scaled_pixel(x1, color->target.scale[0]);
+	out->corners[3] = scaled_pixel(y1, color->target.scale[1]);
+	render_target_resolve(&depth->target);
+	if (resolve_color)
+		render_target_resolve(&color->target);
+	out->color_texture = color->target.texture;
+	out->depth_texture = depth->target.texture;
+	out->width = (int)color->target.gl_width;
+	out->height = (int)color->target.gl_height;
+	out->samples = color->target.samples;
+	out->hdr = color->target.format == GL_RGBA16F;
+	/* (both found first: making a framebuffer binds it) */
+	out->read_framebuffer = framebuffer_get(color->target.texture, 0);
+	out->draw_framebuffer = color->target.samples ?
+		framebuffer_find(color->target.multisample, depth->target.multisample, TRUE) :
+		framebuffer_get(color->target.texture, depth->target.texture);
+	return TRUE;
+}
+
+/* after a pass drew into draw_framebuffer: its texture's pixels are old
+again with multisampling, and the game's state is the cache's no longer */
+void halo_ml_targets_drawn(int drew)
+{
+	struct render_target_entry *color = render_target_get(&device.back_buffer);
+
+	if (drew && color && color->target.samples)
+		color->target.unresolved = TRUE;
+	glBindVertexArray(device.vertex_array);
+	xgpu_gl_state_invalidate();
 }
 
 /* ---------- display.hdr */
@@ -6630,6 +6794,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	visibility_run.open = FALSE;
 #endif
 	/* (the fixed-function pipeline's draws: immediate mode's only) */
+	key.hdr = hdr_draw_tag();
 	if (!device.gl_ready || !program || !(device.vertex_shader || device.fixed_function) || !program->instructions ||
 		(device.fixed_function && !immediate))
 	{
@@ -9746,6 +9911,18 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 	GLuint source, destination;
 	GLint corners[4];
 
+#ifdef HALO_BGFX
+	if (bg_active())
+	{
+		if (halo_ml_glow_on())
+			bg_glow(x0, y0, x1, y1);
+		return;
+	}
+#endif
+	/* Display.glow's bloom over an 8-bit
+	view */
+	if (device.gl_ready && !hdr.active)
+		halo_ml_glow_sdr(x0, y0, x1, y1);
 	if (!device.gl_ready || !hdr.active)
 		return;
 	target = render_target_get(&device.back_buffer);
@@ -9759,6 +9936,14 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 	/* (both found first: making a framebuffer binds it) */
 	source = framebuffer_get(target->target.texture, 0);
 	destination = target->target.samples ? framebuffer_find(target->target.multisample, 0, TRUE) : source;
+	/* display.glow's bloom (modern_lighting.c) over the light past white,
+	into the resolved texture the tone mapping reads */
+	{
+		int ml_corners[4] = { corners[0], corners[1], corners[2], corners[3] };
+
+		halo_ml_bloom(target->target.texture, source, (int)target->target.gl_width, (int)target->target.gl_height,
+			ml_corners);
+	}
 	if (xgpu_post_tone_map(source, target->target.texture, destination, target->target.gl_width,
 		target->target.gl_height, corners, &hdr.tone_mapping) && target->target.samples)
 	{
@@ -11204,6 +11389,48 @@ HRESULT WINAPI D3DDevice_PersistDisplay(void)
 	return S_OK;
 }
 
+
+/* an OpenSauce map's model shader extensions for the model draws until the
+next call (opensauce_shader_extensions.h): drawn by bgfx alone
+(d3d8_bgfx.inl's bg_opensauce_model), never by OpenGL */
+static struct
+{
+	BOOL active;
+	struct opensauce_model_draw draw;
+} xgpu_opensauce_model;
+
+void xgpu_opensauce_model_draw(struct opensauce_model_draw const *draw)
+{
+	xgpu_opensauce_model.active = draw != NULL;
+	if (draw)
+		xgpu_opensauce_model.draw = *draw;
+}
+
+/* the same for an environment shader's lightmap draws: a BSP's directional
+lightmaps (d3d8_bgfx.inl's bg_opensauce_lightmap) */
+static struct
+{
+	BOOL active;
+	struct opensauce_model_draw draw;
+} xgpu_opensauce_lightmap;
+
+void xgpu_opensauce_lightmap_draw(struct opensauce_model_draw const *draw)
+{
+	xgpu_opensauce_lightmap.active = draw != NULL;
+	if (draw)
+		xgpu_opensauce_lightmap.draw = *draw;
+}
+
+int xgpu_opensauce_model_supported(void)
+{
+#ifdef HALO_BGFX
+	return xgpu_bgfx ? 1 : 0;
+#else
+	return 0;
+#endif
+}
+
+
 #ifdef HALO_BGFX
 #include "d3d8_bgfx.inl"
 #endif
@@ -11246,6 +11473,8 @@ int halo_pathtrace_composite(void)
 #ifdef HALO_SHADER_PREP
 #include "d3d8_shader_prep.inl"
 #endif
+/* OpenSauce maps' post-processing (port/linux/game/opensauce_postprocess.c) */
+#include "opensauce_postprocess_gl.inl"
 
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
 /* (port) Halo 2 mode: a pass's own fragment program (Project Ark's

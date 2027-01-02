@@ -155,7 +155,16 @@ static struct draw_uniforms bg_uniforms;
 offset (x slope factor, y constant in depth units) */
 static float bg_depth_range[4], bg_depth_bias[4];
 /* The same native light registers prepare_draw uploads for OpenGL. */
+/* display.glow's bloom textures (bg_glow): half the back buffer's size, then
+halved again for each (modern_lighting.c's BLOOM_LEVELS) */
+#define BG_GLOW_LEVELS 7
 static float bg_model_lights[XGPU_MODEL_LIGHT_COUNT][4];
+/* an OpenSauce map's model shader extensions' values for the draw
+(bg_opensauce_model_update; nv2a_psh.c's os_model) */
+#define BG_OPENSAUCE_MODEL_ROWS 8
+static float bg_opensauce_model[BG_OPENSAUCE_MODEL_ROWS][4];
+
+#define BG_OPENSAUCE_STAGE 8 /* stages 6-7 are Forerunner plasma */
 
 static const struct
 {
@@ -184,8 +193,10 @@ static const struct
 	{ "depth_range", bg_depth_range, 1, 4 },
 	{ "depth_bias", bg_depth_bias, 1, 4 },
 	{ "model_lights", &bg_model_lights[0][0], XGPU_MODEL_LIGHT_COUNT, 4 },
+	{ "os_model", &bg_opensauce_model[0][0], BG_OPENSAUCE_MODEL_ROWS, 4 },
 };
 #define BG_UNIFORM_COUNT (sizeof(bg_uniform_sources) / sizeof(bg_uniform_sources[0]))
+#define BG_UNIFORM_OPENSAUCE_MODEL (BG_UNIFORM_COUNT - 1)
 
 /* the varyings, at the same locations in both stages */
 static const char *const bg_varyings[] =
@@ -326,6 +337,7 @@ struct bg_target
 	unsigned long width, height, pixel_width, pixel_height;
 	float scale[2];
 	BOOL depth, fresh;
+	BOOL readable;
 	BOOL screen_buffer;
 	bgfx_texture_format_t format;
 	/* samples a pixel (0: not multisampled; bg_screen_samples) */
@@ -391,6 +403,19 @@ static struct
 	draws into, and whether it has a stencil (bg_formats_choose) */
 	bgfx_texture_format_t depth_format;
 	BOOL depth_stencil;
+	/* display.glow's bloom (bg_glow): its programs (bright, down, up,
+	combine) and uniform, its copy of the back buffer (of the back buffer's
+	format and size) and its levels, made for that size */
+	bgfx_program_handle_t glow_programs[4];
+	bgfx_uniform_handle_t glow;
+	bgfx_texture_handle_t glow_copy;
+	bgfx_texture_format_t glow_format;
+	bgfx_texture_handle_t glow_levels[BG_GLOW_LEVELS];
+	bgfx_frame_buffer_handle_t glow_framebuffers[BG_GLOW_LEVELS];
+	unsigned long glow_width, glow_height;
+	/* (they could not all be made at glow_width x glow_height: no bloom
+	until the back buffer's size or format changes) */
+	BOOL glow_failed;
 	bgfx_vertex_layout_t layout;
 	bgfx_uniform_handle_t uniforms[BG_UNIFORM_COUNT];
 	bgfx_uniform_handle_t samplers[4];
@@ -400,6 +425,8 @@ static struct
 #endif
 	/* GulchCE's existing model falloff and visibility fields, units 6/7. */
 	bgfx_uniform_handle_t plasma_uniforms[4], plasma_samplers[2];
+	/* OpenSauce's model shader extensions' (BG_OPENSAUCE_STAGE) */
+	bgfx_uniform_handle_t opensauce_samplers[NUMBER_OF_OPENSAUCE_MODEL_TEXTURES];
 	bgfx_texture_handle_t plasma_white;
 	unsigned long frame;
 
@@ -747,6 +774,10 @@ static char *bg_vulkan_glsl(const char *source, BOOL fragment, int flags, unsign
 				 * ordinary material stages either shader declares. */
 				if (!strcmp(name, "plasma_occ_texture0")) binding = 6;
 				if (!strcmp(name, "plasma_occ_texture1")) binding = 7;
+				if (!strncmp(name, "os_tex", 6) && name[6] >= '0' && name[6] <= '3' && !name[7])
+					binding = BG_OPENSAUCE_STAGE + name[6] - '0';
+				if (!strncmp(name, "pp_s", 4) && name[4] >= '0' && name[4] <= '9')
+					binding = atoi(name + 4);
 
 				sampler_next = binding + 1;
 				if (bg_vulkan)
@@ -2007,20 +2038,28 @@ static struct bg_shader *bg_shader_get(const char *glsl, BOOL fragment, int flag
 	return shader;
 }
 
-static struct bg_shader *bg_vertex_shader(struct vertex_shader_object *program, BOOL immediate, BOOL lit, BOOL plasma)
+static struct bg_shader *bg_vertex_shader_world(struct vertex_shader_object *program, BOOL immediate, BOOL lit, BOOL plasma, BOOL world)
 {
-	void **slot = &program->bg_shader[(immediate ? 1 : 0) + (lit ? 2 : 0) + (plasma ? 4 : 0)];
+	void **slot = world ? &program->bg_world_shader[(immediate ? 1 : 0) + (plasma ? 2 : 0)] :
+		&program->bg_shader[(immediate ? 1 : 0) + (lit ? 2 : 0) + (plasma ? 4 : 0)];
 
 	if (!*slot)
 	{
+		struct nv2a_vertex_lighting lighting = program->lighting;
+		lighting.world_wanted = world;
 		/* (packed normals are unpacked as they are staged: bg_vertex_element) */
 		char *glsl = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count, 0,
-			lit ? &program->lighting : NULL, plasma);
+			lit ? &lighting : NULL, plasma);
 
 		*slot = bg_shader_get(glsl, FALSE, 0, "vertex", FALSE);
 		free(glsl);
 	}
 	return bg_shader_ready(*slot) ? *slot : NULL;
+}
+
+static struct bg_shader *bg_vertex_shader(struct vertex_shader_object *program, BOOL immediate, BOOL lit, BOOL plasma)
+{
+	return bg_vertex_shader_world(program, immediate, lit, plasma, FALSE);
 }
 
 static struct bg_shader *bg_fragment_shader(const struct nv2a_pixel_shader_key *key, int flags)
@@ -2259,6 +2298,23 @@ static struct bg_program *bg_model_program(struct vertex_shader_object *program,
 {
 	struct bg_program *entry;
 
+	/* an OpenSauce map's model shader extensions (key->opensauce_model, set
+	by bg_draw): lit for each pixel whatever display.per_pixel_lighting
+	says, as OpenSauce draws them, by a program that hands on its normal and
+	world position; else as the draw would be without them */
+
+	if (key->opensauce_model && program->lighting.lights && !program->lighting_failed &&
+		(program->lighting.lights == 2 || program->lighting.world_found))
+	{
+		key->per_pixel_lighting = (unsigned char)program->lighting.lights;
+		key->plasma_model = *plasma_mask != 0;
+		*vertex = bg_vertex_shader_world(program, immediate, TRUE, *plasma_mask != 0, TRUE);
+		*fragment = bg_fragment_shader(key, flags);
+		entry = *vertex && *fragment ? bg_program_entry(*vertex, *fragment) : NULL;
+		if (entry && BGFX_HANDLE_IS_VALID(entry->program))
+			return entry;
+	}
+	key->opensauce_model = 0;
 	key->per_pixel_lighting = program->lighting.lights && !program->lighting_failed && per_pixel_lighting() ?
 		(unsigned char)program->lighting.lights : 0;
 	key->plasma_model = (unsigned char)(*plasma_mask && key->per_pixel_lighting);
@@ -2651,12 +2707,19 @@ static void bg_hdr_targets_retire(void)
 #define bg_screen_float() (hdr.active)
 #endif
 
+/* the screen's multisampled depth buffer made readable, not write-only
+(bg_samples_flags): OpenSauce's post-processing reads it for its G-buffer
+(opensauce_postprocess_bgfx.inl), which asks for it on a map that draws
+some and lets it go as the map unloads. bgfx resolves its samples to one
+on every renderer: bgpp_depth_readable_ask */
+static BOOL bg_depth_readable;
+
 static struct bg_target *bg_target_get(const D3DSurface *surface)
 {
 	struct bg_target *entry;
 	unsigned long width, height;
 	float scale[2] = { 1.0f, 1.0f };
-	BOOL depth;
+	BOOL depth, readable;
 	BOOL screen_buffer = FALSE;
 	int samples = 0;
 
@@ -2701,17 +2764,19 @@ static struct bg_target *bg_target_get(const D3DSurface *surface)
 		samples = bg_openxr.draw_target ? bg_openxr.draw_target->samples : 0;
 	}
 #endif
+	readable = depth && samples > 1 && bg_depth_readable;
 	for (entry = *bg_target_bucket(surface->Data); entry; entry = entry->next)
 	{
 		/* (one bgfx would not make is kept, so it is asked for once, and is
 		no target: what would draw into it is left out) */
 		if (entry->data == surface->Data && entry->width == width && entry->height == height && entry->depth == depth &&
-			entry->scale[0] == scale[0] && entry->scale[1] == scale[1] && entry->samples == samples)
+			entry->scale[0] == scale[0] && entry->scale[1] == scale[1] && entry->samples == samples && entry->readable == readable)
 			return BGFX_HANDLE_IS_VALID(entry->texture) ? entry : NULL;
 	}
 	entry = calloc(1, sizeof(*entry));
 	entry->data = surface->Data;
 	entry->width = width;
+	entry->readable = readable;
 	entry->height = height;
 	entry->depth = depth;
 	entry->screen_buffer = screen_buffer;
@@ -2723,7 +2788,7 @@ static struct bg_target *bg_target_get(const D3DSurface *surface)
 	entry->pixel_height = (unsigned long)(height * scale[1] + 0.5f);
 	entry->texture = bgfx_create_texture_2d((uint16_t)entry->pixel_width, (uint16_t)entry->pixel_height, false, 1,
 		entry->format,
-		bg_samples_flags(samples, depth) | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
+		bg_samples_flags(samples, depth && !readable) | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
 	if (!BGFX_HANDLE_IS_VALID(entry->texture) && entry->format == BGFX_TEXTURE_FORMAT_RGBA16F)
 	{
 		/* Keep this frame drawable in native SDR and disable HDR at the next
@@ -3851,6 +3916,145 @@ static void bg_model_effects_start(void)
 	}
 }
 
+/* ---------- an OpenSauce map's model shader extensions
+
+(opensauce_shader_extensions.h: the game hands the renderer a model shader's
+parts, d3d8_gl.c's xgpu_opensauce_model, around its draw.) Their textures at
+BG_OPENSAUCE_STAGE, their values in os_model (nv2a_psh.c): the parts' rows,
+then the camera's position (c[-92]) and the reflection's tint across and
+along the surface (c[-81], c[-80], as the model draw sets them). */
+
+static struct
+{
+	bgfx_texture_handle_t handle[NUMBER_OF_OPENSAUCE_MODEL_TEXTURES];
+	uint32_t flags[NUMBER_OF_OPENSAUCE_MODEL_TEXTURES];
+} bg_opensauce_textures;
+
+/* the draw's parts whose textures can be drawn (0 for none), their textures
+found */
+static unsigned char bg_opensauce_model_prepare(void)
+{
+	const struct opensauce_model_draw *draw = &xgpu_opensauce_model.draw;
+	unsigned char features;
+	int texture;
+
+	if (!xgpu_opensauce_model.active || !draw->features)
+		return 0;
+	features = draw->features;
+	for (texture = 0; texture < NUMBER_OF_OPENSAUCE_MODEL_TEXTURES; texture++)
+	{
+		const D3DBaseTexture *resource = draw->textures[texture];
+		struct xgpu_texture_description description;
+		bgfx_texture_handle_t handle = BGFX_INVALID_HANDLE;
+		BOOL mipmapped = FALSE;
+		long override = -1;
+		const D3DCOLOR *palette;
+
+		bg_opensauce_textures.handle[texture] = bg.blank;
+		bg_opensauce_textures.flags[texture] = BGFX_SAMPLER_MIP_POINT;
+		if (!resource || !resource->Data)
+			continue;
+		xgpu_texture_describe(resource->Format, resource->Size, &description);
+		/* (a 2D texture without a palette, as every normal and specular
+		color map is: anything else left out; but a base normal map may be a
+		paletted bump map, a Stubbs model shader's, drawn with the palette
+		the game gives every stage, its vectors' (rasterizer_xbox.c)) */
+		palette = NULL;
+		if (description.format == D3DFMT_P8 && texture == _opensauce_model_texture_base_normal &&
+			device.palettes[0] && device.palettes[0]->Data)
+		{
+			palette = (const D3DCOLOR *)PLATFORM_PHYSICAL_TO_VIRTUAL(device.palettes[0]->Data);
+		}
+		if (description.cube_map || description.depth > 1 || (description.format == D3DFMT_P8 && !palette) ||
+			!bg_texture_get((const DWORD *)resource, palette, &description, &handle, &mipmapped, &override) ||
+			override >= 0 || !BGFX_HANDLE_IS_VALID(handle))
+		{
+			continue;
+		}
+		bg_opensauce_textures.handle[texture] = handle;
+		bg_opensauce_textures.flags[texture] = (mipmapped ? 0 : BGFX_SAMPLER_MIP_POINT) |
+			((bg.reset_flags & BGFX_RESET_MAXANISOTROPY) && mipmapped ?
+				BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC : 0);
+	}
+	if (!BGFX_HANDLE_IS_VALID(bg_opensauce_textures.handle[_opensauce_model_texture_base_normal]) ||
+		bg_opensauce_textures.handle[_opensauce_model_texture_base_normal].idx == bg.blank.idx)
+	{
+		features &= ~OPENSAUCE_MODEL_FLAG(_opensauce_model_normal_map_bit);
+	}
+	if (bg_opensauce_textures.handle[_opensauce_model_texture_detail_normal_1].idx == bg.blank.idx &&
+		bg_opensauce_textures.handle[_opensauce_model_texture_detail_normal_2].idx == bg.blank.idx)
+	{
+		features &= ~OPENSAUCE_MODEL_FLAG(_opensauce_model_detail_normal_bit);
+	}
+	if (bg_opensauce_textures.handle[_opensauce_model_texture_specular_color].idx == bg.blank.idx)
+		features &= ~OPENSAUCE_MODEL_FLAG(_opensauce_model_specular_map_bit);
+	return features;
+}
+
+/* an environment shader's lightmap draw from a BSP's directional lightmaps
+(xgpu_opensauce_lightmap: their three textures at BG_OPENSAUCE_STAGE, the
+bump map's scale in os_model's first row): its key's bits, 0 for none */
+static unsigned char bg_opensauce_lightmap_prepare(void)
+{
+	const struct opensauce_model_draw *draw = &xgpu_opensauce_lightmap.draw;
+	int texture;
+
+	if (!xgpu_opensauce_lightmap.active || xgpu_opensauce_model.active)
+		return 0;
+	for (texture = 0; texture < NUMBER_OF_OPENSAUCE_MODEL_TEXTURES; texture++)
+	{
+		const D3DBaseTexture *resource = draw->textures[texture];
+		struct xgpu_texture_description description;
+		bgfx_texture_handle_t handle = BGFX_INVALID_HANDLE;
+		BOOL mipmapped = FALSE;
+		long override = -1;
+
+		bg_opensauce_textures.handle[texture] = bg.blank;
+		bg_opensauce_textures.flags[texture] = BGFX_SAMPLER_MIP_POINT;
+		if (texture == 3)
+			continue;
+		/* (the three, 2D, or none: the standard lightmap is drawn) */
+		if (!resource || !resource->Data)
+			return 0;
+		xgpu_texture_describe(resource->Format, resource->Size, &description);
+		if (description.cube_map || description.depth > 1 || description.format == D3DFMT_P8 ||
+			!bg_texture_get((const DWORD *)resource, NULL, &description, &handle, &mipmapped, &override) ||
+			override >= 0 || !BGFX_HANDLE_IS_VALID(handle))
+		{
+			return 0;
+		}
+		/* (clamped and filtered, as the game samples its lightmaps) */
+		bg_opensauce_textures.handle[texture] = handle;
+		bg_opensauce_textures.flags[texture] = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP |
+			(mipmapped ? 0 : BGFX_SAMPLER_MIP_POINT);
+	}
+	return draw->features;
+}
+
+/* the draw's values, and its textures set (after bg_apply_textures) */
+static void bg_opensauce_model_update(void)
+{
+	const struct opensauce_model_draw *draw = xgpu_opensauce_model.active ? &xgpu_opensauce_model.draw :
+		&xgpu_opensauce_lightmap.draw;
+	int texture;
+
+	memset(bg_opensauce_model, 0, sizeof(bg_opensauce_model));
+	memcpy(bg_opensauce_model, draw->rows, sizeof(draw->rows));
+	/* (a detail normal map that could not be drawn weighs nothing) */
+	if (bg_opensauce_textures.handle[_opensauce_model_texture_detail_normal_1].idx == bg.blank.idx)
+		bg_opensauce_model[_opensauce_model_row_detail][0] = 0.0f;
+	if (bg_opensauce_textures.handle[_opensauce_model_texture_detail_normal_2].idx == bg.blank.idx)
+		bg_opensauce_model[_opensauce_model_row_detail][1] = 0.0f;
+	memcpy(bg_opensauce_model[NUMBER_OF_OPENSAUCE_MODEL_ROWS], device.constants[XGPU_VERTEX_CONSTANT_BIAS - 92],
+		sizeof(bg_opensauce_model[0]));
+	memcpy(bg_opensauce_model[NUMBER_OF_OPENSAUCE_MODEL_ROWS + 1], device.constants[XGPU_VERTEX_CONSTANT_BIAS - 81],
+		2 * sizeof(bg_opensauce_model[0]));
+	bgfx_set_uniform(bg.uniforms[BG_UNIFORM_OPENSAUCE_MODEL], &bg_opensauce_model[0][0], BG_OPENSAUCE_MODEL_ROWS);
+	for (texture = 0; texture < NUMBER_OF_OPENSAUCE_MODEL_TEXTURES; texture++)
+		bgfx_set_texture((uint8_t)(BG_OPENSAUCE_STAGE + texture), bg.opensauce_samplers[texture],
+			bg_opensauce_textures.handle[texture], bg_opensauce_textures.flags[texture]);
+}
+
 static void bg_model_effects_bind(unsigned int mask)
 {
 	float slots[4] = { (mask & 1) ? 1.0f : 0.0f, (mask & 2) ? 1.0f : 0.0f, 0.0f, 0.0f };
@@ -4221,6 +4425,8 @@ static void bg_uniforms_update(float texture_scale[4][4], BOOL lit)
 	bg_depth_bias[2] = bg_depth_bias[3] = 0.0f;
 	for (index = 0; index < BG_UNIFORM_COUNT; index++)
 	{
+		if (index == BG_UNIFORM_OPENSAUCE_MODEL)
+			continue;
 		if (!lit && bg_uniform_sources[index].source == &bg_model_lights[0][0])
 			continue;
 		if (bg_uniform_sources[index].components == 1)
@@ -5723,6 +5929,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		key.alpha_test_samples = (unsigned char)bg.target_samples;
 	key.fog_enable = D3D__RenderState[D3DRS_FOGENABLE] != 0;
 	key.fog_table_mode = (unsigned char)D3D__RenderState[D3DRS_FOGTABLEMODE];
+	key.hdr = hdr_draw_tag();
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
 	/* (a Halo 3 level's model draw with its light at a quarter: its colour
 	times 4, nv2a_psh.c, and its fog colour at a quarter - opaque, or
@@ -5746,6 +5953,10 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		struct bg_program *entry;
 		plasma_mask = program->plasma_model && !program->plasma_lighting_failed && bg_model_effects_supported() ?
 			plasma_model_lighting_mask() : 0;
+	/* (an OpenSauce map's model shader extensions: bg_draw_program; its
+	directional lightmaps) */
+	key.opensauce_model = bg_opensauce_model_prepare();
+	key.opensauce_lightmap = key.opensauce_model ? 0 : bg_opensauce_lightmap_prepare();
 		bg.selecting_draw = TRUE;
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
 		entry = bg_h2_program(program, immediate,
@@ -5758,6 +5969,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 			ark_program = entry;
 #endif
 			key.per_pixel_lighting = key.plasma_model = 0;
+				key.opensauce_model = key.opensauce_lightmap = 0;
 		}
 		else
 #endif
@@ -6004,6 +6216,8 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	}
 #endif
 	if (plasma_mask) bg_model_effects_bind(plasma_mask);
+	if (key.opensauce_model || key.opensauce_lightmap)
+		bg_opensauce_model_update();
 	if (bg.test_active)
 	{
 		/* (inside a visibility test: a query of its own, summed at the end) */
@@ -8654,15 +8868,186 @@ static BOOL bg_start(bgfx_renderer_type_t type, int width, int height)
 	return TRUE;
 }
 
-#if defined(HALO_HALO2) && !defined(HALO_GLES)
-/* a half float's value */
-static float bg_half(uint16_t half)
+static BOOL bg_window_rect(const struct bg_target *back_buffer, short x0, short y0, short x1, short y1,
+	unsigned short rect[4])
 {
-	int exponent = (half >> 10) & 0x1f, mantissa = half & 0x3ff;
-	float value = exponent == 0 ? ldexpf((float)mantissa, -24) : exponent == 31 ? (mantissa ? NAN : INFINITY) :
-		ldexpf((float)(mantissa | 0x400), exponent - 25);
+	long px0, py0, px1, py1;
 
-	return (half & 0x8000) ? -value : value;
+	px0 = scaled_pixel((float)x0, back_buffer->scale[0]);
+	py0 = scaled_pixel((float)y0, back_buffer->scale[1]);
+	px1 = scaled_pixel((float)x1, back_buffer->scale[0]);
+	py1 = scaled_pixel((float)y1, back_buffer->scale[1]);
+	px0 = px0 < 0 ? 0 : px0;
+	py0 = py0 < 0 ? 0 : py0;
+	px1 = px1 > (long)back_buffer->pixel_width ? (long)back_buffer->pixel_width : px1;
+	py1 = py1 > (long)back_buffer->pixel_height ? (long)back_buffer->pixel_height : py1;
+	if (px1 <= px0 || py1 <= py0)
+		return FALSE;
+	rect[0] = (unsigned short)px0;
+	rect[1] = (unsigned short)py0;
+	rect[2] = (unsigned short)(px1 - px0);
+	rect[3] = (unsigned short)(py1 - py0);
+	return TRUE;
+}
+
+
+static bgfx_texture_format_t bg_target_format(const struct bg_target *target)
+{
+	return target->format;
+}
+
+/* ---------- display.glow's bloom (game issue #2036)
+
+modern_lighting.c's bloom for OpenGL (halo_ml_bloom), drawn by bgfx: the
+light past display.glow_threshold of a window's 3D view taken into a texture
+of half the back buffer's size, halved six more times, added back up level
+by level, and added to the view, scaled by display.glow_intensity
+(halo_ml_glow_parameters). Before display.hdr's tone mapping (bg_tone_map),
+or over the 8-bit view without it, as OpenGL draws it. The shaders are
+modern_lighting.c's bloom_*_source, in bgfx's names (tex0, tex1, xT0,
+fragment_color); every pass finds its texels from gl_FragCoord in its
+target's own pixels, as the tone mapping does, so that each backend's
+targets read the same way round. Not here: "shafts", the sky's light
+streaked toward the sun (it needs OpenGL's copy of the depth buffer): bgfx
+draws "shafts" as "on". */
+
+static const char bg_glow_bright_fragment_source[] =
+	"in vec4 xT0;\n"
+	"uniform sampler2D tex0;\n"
+	"uniform vec4 glow;\n"
+	"layout(location = 0) out vec4 fragment_color;\n"
+	"vec3 past_white(vec2 uv)\n"
+	"{\n"
+	"\tvec3 c = pow(max(textureLod(tex0, uv, 0.0).rgb, vec3(0.0)), vec3(2.2));\n"
+	"\tfloat l = max(c.r, max(c.g, c.b));\n"
+	"\tfloat knee = clamp(l - glow.x + glow.y, 0.0, 2.0 * glow.y);\n"
+	"\tknee = knee * knee / (4.0 * glow.y + 1e-4);\n"
+	"\treturn c * max(knee, l - glow.x) / max(l, 1e-4);\n"
+	"}\n"
+	"void main()\n"
+	"{\n"
+	"\tvec2 texel = 1.0 / vec2(textureSize(tex0, 0));\n"
+	"\tvec2 uv = (floor(gl_FragCoord.xy) * 2.0 + 1.0) * texel;\n"
+	"\tfragment_color = vec4((past_white(uv + texel * vec2(-0.5, -0.5)) + past_white(uv + texel * vec2(0.5, -0.5)) +\n"
+	"\t\tpast_white(uv + texel * vec2(-0.5, 0.5)) + past_white(uv + texel * vec2(0.5, 0.5))) * 0.25, 1.0);\n"
+	"}\n";
+
+static const char bg_glow_down_fragment_source[] =
+	"in vec4 xT0;\n"
+	"uniform sampler2D tex0;\n"
+	"layout(location = 0) out vec4 fragment_color;\n"
+	"void main()\n"
+	"{\n"
+	"\tvec2 texel = 1.0 / vec2(textureSize(tex0, 0));\n"
+	"\tvec2 uv = (floor(gl_FragCoord.xy) * 2.0 + 1.0) * texel;\n"
+	"\tvec3 c = textureLod(tex0, uv, 0.0).rgb * 0.5;\n"
+	"\tc += (textureLod(tex0, uv + texel * vec2(-1.0, -1.0), 0.0).rgb + textureLod(tex0, uv + texel * vec2(1.0, -1.0), 0.0).rgb +\n"
+	"\t\ttextureLod(tex0, uv + texel * vec2(-1.0, 1.0), 0.0).rgb + textureLod(tex0, uv + texel * vec2(1.0, 1.0), 0.0).rgb) * 0.125;\n"
+	"\tfragment_color = vec4(c, 1.0);\n"
+	"}\n";
+
+static const char bg_glow_up_fragment_source[] =
+	"in vec4 xT0;\n"
+	"uniform sampler2D tex0;\n"
+	"layout(location = 0) out vec4 fragment_color;\n"
+	"void main()\n"
+	"{\n"
+	"\tvec2 texel = 1.0 / vec2(textureSize(tex0, 0));\n"
+	"\tvec2 uv = (gl_FragCoord.xy * 0.5) * texel;\n"
+	"\tvec3 c = textureLod(tex0, uv, 0.0).rgb * 4.0;\n"
+	"\tc += (textureLod(tex0, uv + texel * vec2(-1.0, 0.0), 0.0).rgb + textureLod(tex0, uv + texel * vec2(1.0, 0.0), 0.0).rgb +\n"
+	"\t\ttextureLod(tex0, uv + texel * vec2(0.0, -1.0), 0.0).rgb + textureLod(tex0, uv + texel * vec2(0.0, 1.0), 0.0).rgb) * 2.0;\n"
+	"\tc += textureLod(tex0, uv + texel * vec2(-1.0, -1.0), 0.0).rgb + textureLod(tex0, uv + texel * vec2(1.0, -1.0), 0.0).rgb +\n"
+	"\t\ttextureLod(tex0, uv + texel * vec2(-1.0, 1.0), 0.0).rgb + textureLod(tex0, uv + texel * vec2(1.0, 1.0), 0.0).rgb;\n"
+	"\tfragment_color = vec4(c / 16.0, 1.0);\n"
+	"}\n";
+
+/* (alpha kept: the game keeps values of its own in destination alpha) */
+static const char bg_glow_combine_fragment_source[] =
+	"in vec4 xT0;\n"
+	"uniform sampler2D tex0;\n"
+	"uniform sampler2D tex1;\n"
+	"uniform vec4 glow;\n"
+	"layout(location = 0) out vec4 fragment_color;\n"
+	"void main()\n"
+	"{\n"
+	"\tvec4 color = texelFetch(tex0, ivec2(gl_FragCoord.xy), 0);\n"
+	"\tvec3 c = pow(max(color.rgb, vec3(0.0)), vec3(2.2));\n"
+	"\tvec2 uv = gl_FragCoord.xy / vec2(textureSize(tex0, 0));\n"
+	"\tc += textureLod(tex1, uv, 0.0).rgb * glow.z;\n"
+	"\tfragment_color = vec4(pow(c, vec3(1.0 / 2.2)), color.a);\n"
+	"}\n";
+
+/* a level's size, from the back buffer's */
+static void bg_glow_level_size(unsigned long width, unsigned long height, int level, uint16_t size[2])
+{
+	unsigned long level_width = width >> (level + 1), level_height = height >> (level + 1);
+
+	size[0] = (uint16_t)(level_width > 1 ? level_width : 1);
+	size[1] = (uint16_t)(level_height > 1 ? level_height : 1);
+}
+
+/* frees the bloom's textures and framebuffers */
+static void bg_glow_textures_free(void)
+{
+	int level;
+
+	if (BGFX_HANDLE_IS_VALID(bg.glow_copy))
+		bgfx_destroy_texture(bg.glow_copy);
+	bg.glow_copy = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
+	for (level = 0; level < BG_GLOW_LEVELS; level++)
+	{
+		if (BGFX_HANDLE_IS_VALID(bg.glow_framebuffers[level]))
+			bgfx_destroy_frame_buffer(bg.glow_framebuffers[level]);
+		if (BGFX_HANDLE_IS_VALID(bg.glow_levels[level]))
+			bgfx_destroy_texture(bg.glow_levels[level]);
+		bg.glow_framebuffers[level] = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
+		bg.glow_levels[level] = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
+	}
+}
+
+/* the textures the bloom draws in, for a back buffer of this size and
+format (its copy: bgfx's blit copies between one format only); FALSE if
+they cannot be made. Any one missing frees them all, so no pass draws into
+an invalid handle (an invalid framebuffer is the back buffer to bgfx), and
+they are tried again only when the back buffer's size or format changes */
+static BOOL bg_glow_textures(unsigned long width, unsigned long height, bgfx_texture_format_t format)
+{
+	int level;
+	BOOL same;
+
+	same = bg.glow_width == width && bg.glow_height == height && bg.glow_format == format;
+	if (same && BGFX_HANDLE_IS_VALID(bg.glow_copy))
+		return TRUE;
+	if (same && bg.glow_failed)
+		return FALSE;
+	bg_glow_textures_free();
+	bg.glow_width = width;
+	bg.glow_height = height;
+	bg.glow_format = format;
+	bg.glow_failed = FALSE;
+	bg.glow_copy = bgfx_create_texture_2d((uint16_t)width, (uint16_t)height, false, 1, format,
+		BGFX_TEXTURE_BLIT_DST | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
+	for (level = 0; BGFX_HANDLE_IS_VALID(bg.glow_copy) && level < BG_GLOW_LEVELS; level++)
+	{
+		uint16_t size[2];
+
+		bg_glow_level_size(width, height, level, size);
+		bg.glow_levels[level] = bgfx_create_texture_2d(size[0], size[1], false, 1, BGFX_TEXTURE_FORMAT_RGBA16F,
+			BGFX_TEXTURE_RT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
+		if (BGFX_HANDLE_IS_VALID(bg.glow_levels[level]))
+			bg.glow_framebuffers[level] = bgfx_create_frame_buffer_from_handles(1, &bg.glow_levels[level], false);
+		if (!BGFX_HANDLE_IS_VALID(bg.glow_framebuffers[level]))
+			break;
+	}
+	if (level < BG_GLOW_LEVELS)
+	{
+		bg_glow_textures_free();
+		bg.glow_failed = TRUE;
+		bg_log_once("display.glow's textures could not be made, no glow at this size");
+		return FALSE;
+	}
+	return TRUE;
 }
 
 /* a view of its own for one of the bloom's passes, into framebuffer over
@@ -8682,6 +9067,116 @@ static void bg_glow_view(bgfx_frame_buffer_handle_t framebuffer, uint16_t x, uin
 	bg.view_rect[3] = height;
 }
 
+/* display.glow's bloom over a window's 3D view (the game's x0, y0 to x1, y1
+on the screen), as halo_ml_bloom draws it: the back buffer copied (bgfx
+reads no target a draw goes into), the light past the threshold of all of
+it into the first level, the levels halved and added back up, and the sum
+added to the window's rectangle, each pass in a view of its own; the next
+draw's view is a new one (bg_view_set) */
+static void bg_glow(short x0, short y0, short x1, short y1)
+{
+	struct bg_target *back_buffer = bg_target_get(&device.back_buffer);
+	bgfx_frame_buffer_handle_t framebuffer;
+	uint64_t sampler = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+	unsigned short rect[4];
+	uint16_t size[2];
+	float glow[4], threshold, knee, intensity;
+	int level, index;
+
+	if (!back_buffer || !BGFX_HANDLE_IS_VALID(bg.full_quad) || !BGFX_HANDLE_IS_VALID(bg.glow) ||
+		!bg_window_rect(back_buffer, x0, y0, x1, y1, rect))
+	{
+		return;
+	}
+	for (index = 0; index < 4; index++)
+	{
+		if (!BGFX_HANDLE_IS_VALID(bg.glow_programs[index]))
+			return;
+	}
+	framebuffer = bg_framebuffer_get(back_buffer, NULL);
+	if (!BGFX_HANDLE_IS_VALID(framebuffer) ||
+		!bg_glow_textures(back_buffer->pixel_width, back_buffer->pixel_height, bg_target_format(back_buffer)))
+	{
+		return;
+	}
+	/* (the copy's view, a pass's for each level down and up, the combine's;
+	and the view after them that the next draw takes) */
+	if (bg.view + 2 * BG_GLOW_LEVELS + 2 >= BG_MAXIMUM_VIEWS)
+	{
+		bg_log_once("more views than a frame has");
+		return;
+	}
+	halo_ml_glow_parameters(&threshold, &knee, &intensity);
+	if (bg.view_used)
+	{
+		bg.view++;
+		bg.view_used = FALSE;
+	}
+	/* the copy, in a view before the passes': bgfx blits as a view starts */
+	bgfx_set_view_mode(bg.view, BGFX_VIEW_MODE_SEQUENTIAL);
+	bgfx_set_view_clear(bg.view, BGFX_CLEAR_NONE, 0, 1.0f, 0);
+	bg_blit_2d(bg.view, bg.glow_copy, 0, back_buffer->texture, (uint16_t)bg.glow_width, (uint16_t)bg.glow_height);
+
+	/* the light past the threshold, halved */
+	bg_glow_level_size(bg.glow_width, bg.glow_height, 0, size);
+	bg_glow_view(bg.glow_framebuffers[0], 0, 0, size[0], size[1]);
+	glow[0] = threshold;
+	glow[1] = knee;
+	glow[2] = glow[3] = 0.0f;
+	bgfx_set_uniform(bg.glow, glow, 1);
+	bgfx_set_vertex_buffer(0, bg.full_quad, 0, 4);
+	bgfx_set_texture(0, bg.samplers[0], bg.glow_copy, sampler);
+	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP, 0);
+	bgfx_submit(bg.view, bg.glow_programs[0], 0, BGFX_DISCARD_ALL);
+
+	/* halved again, level by level */
+	for (level = 1; level < BG_GLOW_LEVELS; level++)
+	{
+		bg_glow_level_size(bg.glow_width, bg.glow_height, level, size);
+		bg_glow_view(bg.glow_framebuffers[level], 0, 0, size[0], size[1]);
+		bgfx_set_vertex_buffer(0, bg.full_quad, 0, 4);
+		bgfx_set_texture(0, bg.samplers[0], bg.glow_levels[level - 1], sampler);
+		bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP, 0);
+		bgfx_submit(bg.view, bg.glow_programs[1], 0, BGFX_DISCARD_ALL);
+	}
+	/* and added back up: each level gets the one below it */
+	for (level = BG_GLOW_LEVELS - 1; level > 0; level--)
+	{
+		bg_glow_level_size(bg.glow_width, bg.glow_height, level - 1, size);
+		bg_glow_view(bg.glow_framebuffers[level - 1], 0, 0, size[0], size[1]);
+		bgfx_set_vertex_buffer(0, bg.full_quad, 0, 4);
+		bgfx_set_texture(0, bg.samplers[0], bg.glow_levels[level], sampler);
+		bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP | BGFX_STATE_BLEND_ADD, 0);
+		bgfx_submit(bg.view, bg.glow_programs[2], 0, BGFX_DISCARD_ALL);
+	}
+
+	/* the sum into the window's rectangle (the levels summed: each
+	level's share of the intensity) */
+	bg_glow_view(framebuffer, rect[0], rect[1], rect[2], rect[3]);
+	glow[0] = glow[1] = glow[3] = 0.0f;
+	glow[2] = intensity / (float)(BG_GLOW_LEVELS - 2);
+	bgfx_set_uniform(bg.glow, glow, 1);
+	bgfx_set_vertex_buffer(0, bg.full_quad, 0, 4);
+	bgfx_set_texture(0, bg.samplers[0], bg.glow_copy, sampler);
+	bgfx_set_texture(1, bg.samplers[1], bg.glow_levels[0], sampler);
+	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_PT_TRISTRIP, 0);
+	bgfx_submit(bg.view, bg.glow_programs[3], 0, BGFX_DISCARD_ALL);
+	bg.view_used = TRUE;
+}
+
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+/* a half float's value */
+static float bg_half(uint16_t half)
+{
+	int exponent = (half >> 10) & 0x1f, mantissa = half & 0x3ff;
+	float value = exponent == 0 ? ldexpf((float)mantissa, -24) : exponent == 31 ? (mantissa ? NAN : INFINITY) :
+		ldexpf((float)(mantissa | 0x400), exponent - 25);
+
+	return (half & 0x8000) ? -value : value;
+}
+
+/* a view of its own for one of the bloom's passes, into framebuffer over
+rect (x, y, width, height) */
 /* ---------- Halo 2's bloom (h2_bloom.c's halo_bloom_pass)
 
 The OpenGL path's bloom_pass (d3d8_gl.c), drawn by bgfx: a Halo 2 level's
@@ -9175,6 +9670,13 @@ static BOOL bg_initialize(void)
 		snprintf(name, sizeof(name), "tex%lu", index);
 		bg.samplers[index] = bgfx_create_uniform(name, BGFX_UNIFORM_TYPE_SAMPLER, 1);
 	}
+	for (index = 0; index < NUMBER_OF_OPENSAUCE_MODEL_TEXTURES; index++)
+	{
+		char name[8];
+
+		snprintf(name, sizeof(name), "os_tex%lu", index);
+		bg.opensauce_samplers[index] = bgfx_create_uniform(name, BGFX_UNIFORM_TYPE_SAMPLER, 1);
+	}
 	for (index = 0; index < BG_QUERY_COUNT; index++)
 		bg.queries[index] = bgfx_create_occlusion_query();
 	bg_model_effects_start();
@@ -9202,6 +9704,37 @@ static BOOL bg_initialize(void)
 
 		if (!vertex->failed && !fragment->failed)
 			bg.blit = bgfx_create_program(vertex->shader, fragment->shader, false);
+	bg.glow = (bgfx_uniform_handle_t)BGFX_INVALID_HANDLE;
+	bg.glow_copy = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
+	bg.glow_failed = FALSE;
+	for (index = 0; index < 4; index++)
+		bg.glow_programs[index] = (bgfx_program_handle_t)BGFX_INVALID_HANDLE;
+	for (index = 0; index < BG_GLOW_LEVELS; index++)
+	{
+		bg.glow_levels[index] = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
+		bg.glow_framebuffers[index] = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
+	}
+		bg.glow = bgfx_create_uniform("glow", BGFX_UNIFORM_TYPE_VEC4, 1);
+		/* display.glow's (bg_glow) */
+		{
+			static const char *const glow_sources[4] =
+			{
+				bg_glow_bright_fragment_source, bg_glow_down_fragment_source, bg_glow_up_fragment_source,
+				bg_glow_combine_fragment_source
+			};
+			static const char *const glow_names[4] =
+			{
+				"glow threshold pixel", "glow down pixel", "glow up pixel", "glow combine pixel"
+			};
+			int glow_index;
+
+			for (glow_index = 0; glow_index < 4; glow_index++)
+			{
+				fragment = bg_shader_get(glow_sources[glow_index], TRUE, 0, glow_names[glow_index], TRUE);
+				if (!vertex->failed && !fragment->failed)
+					bg.glow_programs[glow_index] = bgfx_create_program(vertex->shader, fragment->shader, false);
+			}
+		}
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
 	bg.h2_bloom = (bgfx_uniform_handle_t)BGFX_INVALID_HANDLE;
 	bg.h2_bloom_copy = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;

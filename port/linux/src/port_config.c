@@ -386,6 +386,76 @@ static const struct config_setting config_settings[] =
 #endif
 	{ "display.vsync", _config_boolean, "true", "HALO_NO_VSYNC", _environment_set_is_false, _platform_all,
 		"Wait for the display between frames (V-Sync)." },
+	{ "display.opensauce_effects", _config_boolean, "true", "HALO_OPENSAUCE_EFFECTS", _environment_value,
+		_platform_all,
+		"Draw the look an OpenSauce map carries (SPV3's): its post-processing\n"
+		"(bloom, tone mapping, depth of field, ambient occlusion, visor and the\n"
+		"rest), and its model shaders' normal and specular maps and its BSPs'\n"
+		"directional lightmaps (the bgfx renderer). Only maps that have them\n"
+		"change; false draws them without, for performance." },
+	{ "display.opensauce_weapon_forward", _config_real, "0.0", "HALO_OPENSAUCE_WEAPON_FORWARD", _environment_value,
+		_platform_all,
+		"On an OpenSauce map, move your weapon and arms forward (or back, below\n"
+		"0) by this many world units, -1 to 1, as OpenSauce's weapon position\n"
+		"did. Only how it looks changes. 0 leaves it where the map has it." },
+	{ "display.opensauce_weapon_right", _config_real, "0.0", "HALO_OPENSAUCE_WEAPON_RIGHT", _environment_value,
+		_platform_all,
+		"On an OpenSauce map, move your weapon and arms right (or left, below 0)\n"
+		"by this many world units, -1 to 1. Only how it looks changes." },
+	{ "display.opensauce_weapon_up", _config_real, "0.0", "HALO_OPENSAUCE_WEAPON_UP", _environment_value,
+		_platform_all,
+		"On an OpenSauce map, move your weapon and arms up (or down, below 0)\n"
+		"by this many world units, -1 to 1. Only how it looks changes." },
+	{ "display.opensauce_motion_blur", _config_boolean, "false", "HALO_OPENSAUCE_MOTION_BLUR", _environment_value,
+		_platform_all,
+		"On an OpenSauce map, blur the view as the camera moves, as OpenSauce's\n"
+		"motion blur did (the OpenGL and bgfx renderers). Off at first." },
+	{ "display.opensauce_motion_blur_amount", _config_real, "1.0", "HALO_OPENSAUCE_MOTION_BLUR_AMOUNT",
+		_environment_value, _platform_all,
+		"How strong display.opensauce_motion_blur is, 0 to 5. 1 is OpenSauce's\n"
+		"own." },
+	/* (the two display.opensauce_effects took the place of, until v0.9.3:
+	read while it isn't set, config_opensauce_effects) */
+	{ "display.opensauce_post_processing", _config_boolean, "true", "HALO_OPENSAUCE_POST_PROCESSING",
+		_environment_value, _platform_desktop | _platform_old,
+		"Draw the post-processing an OpenSauce map carries (SPV3's look: its\n"
+		"bloom, tone mapping, depth of field, ambient occlusion, visor and the\n"
+		"rest of its effects), with the OpenGL renderer. Only maps that have it\n"
+		"change; false draws them without it, for performance." },
+	{ "display.opensauce_shaders", _config_boolean, "true", "HALO_OPENSAUCE_SHADERS", _environment_value,
+		_platform_desktop | _platform_old,
+		"Draw the shader extensions an OpenSauce map's model shaders carry\n"
+		"(SPV3's look: their normal maps, detail normal maps, specular maps\n"
+		"and specular lighting), lit for each pixel, and their BSPs'\n"
+		"directional lightmaps, with the bgfx renderer.\n"
+		"Only maps that have them change; false draws them without, as the\n"
+		"OpenGL renderer does. Read as a map loads." },
+	{ "tuning.particle_thinning", _config_integer, "1", "HALO_PARTICLE_THINNING", _environment_value,
+		_platform_all | _platform_xbox,
+		"Draw one in this many of the loose particles in the world: sparks,\n"
+		"debris, dust and the puffs of explosions, from 1 to 4. 1 draws every\n"
+		"one, as the Xbox. Particles on a weapon, player or vehicle are always\n"
+		"drawn. In a network game you never see fewer than the Xbox would.\n"
+		"Changes at once." },
+	{ "tuning.effects", _config_string, "\"full\"", "HALO_TUNING_EFFECTS", _environment_value,
+		_platform_all | _platform_xbox,
+		"\"full\" draws every pass, as the Xbox. \"reduced\" leaves out the\n"
+		"shine of lights, metal and water, mirrors and the grass on the ground.\n"
+		"\"minimal\" also leaves out decals, rain and snow. Lens flares and\n"
+		"contrails are always drawn, and in a network game the grass, rain and\n"
+		"snow too. Changes at once." },
+	{ "tuning.shadow_pixels", _config_integer, "30", "HALO_SHADOW_PIXELS", _environment_value,
+		_platform_all | _platform_xbox,
+		"How big an object must look, in pixels across, to cast a shadow, from\n"
+		"30 to 400. 30 is the Xbox's. Higher keeps the shadows of near objects\n"
+		"only. Changes at once." },
+	{ "tuning.object_cull_pixels", _config_integer, "0", "HALO_OBJECT_CULL_PIXELS", _environment_value,
+		_platform_all | _platform_xbox,
+		"Leave out objects that look smaller than this, in pixels across,\n"
+		"before they are lit, from 0 to 16. 0 draws every one, as the Xbox.\n"
+		"Players, AI, vehicles, shots and grenades are always drawn. In a\n"
+		"network game only debris is left out: never weapons, power-ups or\n"
+		"cover. Changes at once." },
 #if (!defined(__APPLE__) || defined(HALO_IOS)) && !defined(HALO_BROWSER)
 	{ "tuning.present_mode", _config_string, "\"vblank\"", "HALO_PRESENT_MODE", _environment_value,
 		_platform_all,
@@ -858,6 +928,38 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.full_model_detail", _config_boolean, "false", "HALO_FULL_MODEL_DETAIL", _environment_value,
 		_platform_all,
 		"Draw every model at full detail at any distance." },
+	{ "display.ray_tracing", _config_string, "\"off\"", "HALO_RAY_TRACING", _environment_value,
+		_platform_desktop,
+		"Ray-traced lighting (the OpenGL renderer, 64-bit Linux, a GPU with\n"
+		"VK_KHR_ray_query: Vulkan beside OpenGL), traced against the level's\n"
+		"and the objects' render geometry. \"off\" (the default) draws as the\n"
+		"Xbox does. \"shadows\": the sun's shadows of characters, vehicles and\n"
+		"props, in place of their projected ones. \"ao\": and ambient occlusion\n"
+		"and reflections. Set here only until bgfx draws it (the menus have no\n"
+		"row for it). Live, drawing only." },
+	{ "display.ray_tracing_quality", _config_string, "\"auto\"", "HALO_RAY_TRACING_QUALITY", _environment_value,
+		_platform_desktop,
+		"What display.ray_tracing costs. \"high\": every pixel traced, four\n"
+		"rays toward the sun and four of occlusion. \"medium\": one pixel of\n"
+		"each 2x2 block a frame at 1280x800 (a different one each frame,\n"
+		"brought up to full size by depth), two and two; the blocks wider in a\n"
+		"larger view (3x3 at 1920x1080), so that the cost does not grow with\n"
+		"the pixels. \"low\": one of each 3x3 block (4x4 at 1920x1080), one\n"
+		"and one. \"auto\" (the default): medium on an integrated GPU (an\n"
+		"APU), high on others. Live, drawing only." },
+	{ "display.glow", _config_string, "\"off\"", "HALO_GLOW", _environment_value, _platform_all,
+		"A bloom (OpenGL and bgfx). \"off\" (the default) draws as the Xbox\n"
+		"does. \"on\": the lights, the self-lit surfaces, plasma and muzzle\n"
+		"flashes glow, seven levels wide (past white with display.hdr, from\n"
+		"display.glow_threshold without it). Live, drawing only. \"shafts\",\n"
+		"retired in v0.9.3, added the sky's light streaked toward the sun\n"
+		"(OpenGL): a file that has it is asked once about \"on\" where it\n"
+		"drew them." },
+	{ "display.glow_intensity", _config_real, "0.45", "HALO_GLOW_INTENSITY", _environment_value, _platform_all,
+		"display.glow's strength, 0 to 4 (0.45, the default: subtle). Set here\n"
+		"only; display.lighting's \"max\" turns the glow on." },
+	{ "display.glow_threshold", _config_real, "0.6", "HALO_GLOW_THRESHOLD", _environment_value, _platform_all,
+		"The brightness (linear, 1 is white) display.glow starts from." },
 	{ "display.lighting_unit_floor", _config_real, "0.8", "HALO_LIGHTING_UNIT_FLOOR", _environment_value,
 		_platform_desktop,
 		"In a network game, the darkest display.ray_tracing may make a player,\n"
@@ -6863,6 +6965,7 @@ static const struct
 	{ "delta.guide_background", { "auto", "plain", "cellwall", NULL }, "\"auto\"" },
 	{ "display.mode", { "", "fullscreen", "borderless", "windowed", NULL }, "display.fullscreen's" },
 	{ "delta.confirm_button", { "bottom", "right", NULL }, "\"bottom\"" },
+	{ "tuning.effects", { "full", "reduced", "minimal", NULL }, NULL },
 	{ "display.resolution_scaling", { "native", "75%", "50%", "25%", "original", NULL }, RESOLUTION_SCALING },
 	{ "tuning.present_mode", { "vblank", "adaptive", NULL }, NULL },
 	{ "display.vrr", { "off", "on", "auto", NULL }, "\"off\"" },
@@ -6972,6 +7075,9 @@ static const struct
 	{ "halo2.physics", { "", "full", "reduced", "off", NULL }, "\"full\"" },
 	{ "halo2.physics_engine", { "classic", "rukus", NULL }, "\"classic\"" },
 #endif
+	{ "display.ray_tracing", { "off", "shadows", "ao", "gi", NULL }, "\"off\"" },
+	{ "display.ray_tracing_quality", { "auto", "low", "medium", "high", NULL }, "\"auto\"" },
+	{ "display.glow", { "off", "on", "shafts", NULL }, "\"off\"" },
 	{ "display.lighting", { "xbox", "enhanced", "max", NULL }, NULL },
 #if HALO_MPBOTS
 	{ "mpbots.skill", { "easy", "normal", "heroic", "legendary", "mixed", NULL }, "\"normal\"" },
@@ -8419,6 +8525,27 @@ static void config_follow_file(void)
 }
 #endif
 
+/* ---------- display.opensauce_effects, read from the two it took the
+place of while it isn't set: an older file with either of them false
+draws without the effects (nothing written for it) */
+
+int config_opensauce_effects(void)
+{
+	long index = config_setting_index("display.opensauce_effects");
+	int effects = config_boolean("display.opensauce_effects"), chosen = 0;
+
+	/* (set: in the file or the environment, or written this run, as its
+	row does, and not reset since) */
+	if (index >= 0)
+	{
+		pthread_mutex_lock(&config_lock);
+		chosen = config_touched[index] > 0 || (!config_touched[index] && config_given[index]);
+		pthread_mutex_unlock(&config_lock);
+	}
+	if (chosen)
+		return effects;
+	return effects && config_boolean("display.opensauce_post_processing") && config_boolean("display.opensauce_shaders");
+}
 unsigned long config_changes(void)
 {
 	config_follow_file();

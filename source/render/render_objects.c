@@ -285,7 +285,7 @@ static real port_shadow_minimum_pixels(
 		return OBJECT_SHADOW_MINIMUM_PIXELS;
 	if (port_shadow_windows[window].collect && port_shadow_windows[window].count < PORT_SHADOW_CANDIDATE_LIMIT)
 		port_shadow_windows[window].sizes[port_shadow_windows[window].count++] = level_of_detail_pixels;
-	return MAX(port_shadow_windows[window].threshold, OBJECT_SHADOW_MINIMUM_PIXELS);
+	return MAX(port_shadow_windows[window].threshold, render_tuning_shadow_pixels());
 }
 
 #define OBJECT_LIGHTING_MAXIMUM_COLOR_DELTA 0.03f
@@ -813,6 +813,39 @@ static void find_rendered_objects(void)
 		render_object_globals.rendered_object_count = find_rendered_regional_objects(
 			render_structure_bsp(), bsp, (short)render.cluster_index, MAXIMUM_RENDERED_OBJECTS,
 			render_object_globals.rendered_object_indices);
+
+	/* port: tuning.object_cull_pixels, the objects that look smaller than
+	it left out here, before they are lit or cast a shadow: never one with
+	something attached (a player's weapon, a flag), the camera's own, a unit
+	or a projectile, and in a network game only debris
+	(render_tuning_object_type_culled).
+	0, the default, keeps every one, as the Xbox */
+	{
+		real cull_pixels = render_tuning_object_cull_pixels();
+
+		if (cull_pixels > 0.f)
+		{
+			short i, kept = 0;
+
+			for (i = 0; i < render_object_globals.rendered_object_count; i++)
+			{
+				long object_index = render_object_globals.rendered_object_indices[i];
+				struct object_datum *object = object_get(object_index);
+
+				if (object->object.first_child_object_index != NONE ||
+					object->object.first_widget_index != NONE ||
+					!render_tuning_object_type_culled(object->object.type) ||
+					object_is_first_person_camera(object_index) ||
+					object_get_level_of_detail_pixels(object_index) >= cull_pixels)
+				{
+					render_object_globals.rendered_object_indices[kept++] = object_index;
+				}
+			}
+			render_tuning_count(_render_tuning_objects_count,
+				render_object_globals.rendered_object_count - kept);
+			render_object_globals.rendered_object_count = kept;
+		}
+	}
 
 	/* Only the viewport's objects cast onto that viewport's shadow receivers. */
 	rendered_shadow_object_count = render_object_globals.rendered_object_count;
