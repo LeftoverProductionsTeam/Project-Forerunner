@@ -639,6 +639,9 @@ struct distributed_packer
 /* ---------- globals */
 
 static long distributed_last_sent_time = NONE;
+#ifdef HALO_HALO2
+extern boolean h2_board_net_seat_now(long unit_index, long vehicle_index, short seat_index);
+#endif
 
 /* the tick's steps, timed in the profiling build */
 PROFILE_SECTION(distributed_tick_apply_predictions_section, "network_distributed_tick.apply_predictions")
@@ -4904,7 +4907,11 @@ static void distributed_handle_unit_state(
 				seat->valid = TRUE;
 			}
 		}
-		else if (!local || (seat->valid && host_time > seat->host_time &&
+		else if (!local ||
+#ifdef HALO_HALO2
+			h2_board_net_seat_now(unit_index, state->vehicle_index, state->seat_index) ||
+#endif
+			(seat->valid && host_time > seat->host_time &&
 			vehicle_index == seat->vehicle_index &&
 			(vehicle_index == NONE || unit->unit.parent_seat_index == seat->seat_index)) ||
 			++seat->disagreement > MAX(SEAT_DISAGREEMENT_TICKS,

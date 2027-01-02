@@ -1312,6 +1312,25 @@ static struct
 static short host_damage_animation_count;
 static byte host_damage_animation_number;
 
+#ifdef HALO_HALO2
+extern void h2_board_net_handle_animation(long unit_index, short animation_index, byte number);
+extern boolean h2_board_net_seat_boarded(long unit_index, long vehicle_index, short seat_index);
+extern void h2_board_net_seat_taken(long unit_index, long vehicle_index, short seat_index);
+
+void network_objects_h2_board_animation(long unit_index, short animation_index)
+{
+	if (game_connection() == _game_connection_network_server && host_damage_animation_count < MAXIMUM_QUEUED_DAMAGE_ANIMATIONS)
+	{
+		struct distributed_damage_animation *animation = &host_damage_animations[host_damage_animation_count].animation;
+		animation->unit_index = unit_index;
+		animation->animation_index = animation_index;
+		animation->type = 0xB0;
+		animation->number = ++host_damage_animation_number;
+		host_damage_animations[host_damage_animation_count++].sends = DAMAGE_ANIMATION_SENDS;
+	}
+}
+#endif
+
 /* client: the host's latest pick of each type for each unit, by absolute
 index: its number, and when it came (NONE once played) */
 static struct
@@ -1411,6 +1430,13 @@ void network_objects_handle_damage_animations(
 		long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(animation->unit_index);
 		short type;
 
+#ifdef HALO_HALO2
+		if (animation->type == 0xB0)
+		{
+			h2_board_net_handle_animation(animation->unit_index, animation->animation_index, animation->number);
+			continue;
+		}
+#endif
 		if (!distributed_object_index_valid(animation->unit_index) || absolute_index >= MAXIMUM_TRACKED_OBJECTS ||
 			animation->type >= NUMBER_OF_UNIT_DAMAGE_ANIMATIONS || !network_objects_client_has(animation->unit_index) ||
 			!object_try_and_get_and_verify_type(animation->unit_index, _object_mask_unit) ||
@@ -5340,6 +5366,9 @@ void network_objects_set_seat(
 {
 	struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(unit_index, _object_mask_unit);
 	long occupant_index = NONE;
+#ifdef HALO_HALO2
+	boolean h2_boarded;
+#endif
 
 	if (!unit)
 		return;
@@ -5387,6 +5416,9 @@ void network_objects_set_seat(
 			}
 		}
 	}
+#ifdef HALO_HALO2
+	h2_boarded = h2_board_net_seat_boarded(unit_index, vehicle_index, seat_index);
+#endif
 	if (unit->object.parent_object_index != NONE && unit->unit.parent_seat_index != NONE)
 		unit_exit_seat_end(unit_index);
 	if (vehicle_index == NONE || unit->object.parent_object_index != NONE)
@@ -5396,6 +5428,10 @@ void network_objects_set_seat(
 	if (occupant_index != NONE && occupant_index != unit_index)
 		unit_exit_seat_end(occupant_index);
 	vehicle_hijack_apply_host_seat(unit_index, vehicle_index, seat_index);
+#ifdef HALO_HALO2
+	if (h2_boarded && unit->object.parent_object_index == vehicle_index && unit->unit.parent_seat_index == seat_index)
+		h2_board_net_seat_taken(unit_index, vehicle_index, seat_index);
+#endif
 }
 
 /* the vehicles its own players drive, to the host, with this tick (which
