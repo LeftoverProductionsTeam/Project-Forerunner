@@ -437,6 +437,16 @@ static void test_extended_options(void)
 	/* hardcore on any engine (a CTF variant: plain CTF, hardcore still) */
 	options[1] = 1;
 	CHECK(network_rules_extended_options_mode(options, 0, 1, &hardcore) == NETWORK_RULES_MODE_NONE && hardcore);
+	options[0] = NETWORK_RULES_MODE_HEADHUNTER;
+	CHECK(network_rules_extended_options_mode(options, 1, 1, &hardcore) == NETWORK_RULES_MODE_NONE);
+	CHECK(network_rules_extended_options_engine_mode(options, 4, 0, &hardcore) == NETWORK_RULES_MODE_HEADHUNTER);
+	CHECK(network_rules_kind_needed(0x81, 2) == (NETWORK_RULES_MODES_SWAT | NETWORK_RULES_MODES_HARDCORE));
+	CHECK(network_rules_kind_needed(0x81, 6) == 0);
+	CHECK(network_rules_mode_refusal(1, 1, 0, 1, 35) == NETWORK_RULES_MODE_REFUSE_BUILD);
+	CHECK(network_rules_mode_refusal(3, 1, 1, 1, 35) == NETWORK_RULES_MODE_REFUSE_BUILD);
+	CHECK(network_rules_mode_refusal(3, 1, 1, 3, 35) == NETWORK_RULES_MODE_PLAYS);
+	CHECK(network_rules_mode_refusal(1, 0, 0, 0, 34) == NETWORK_RULES_MODE_REFUSE_VERSION);
+	CHECK(network_rules_mode_refusal(1, 0, 0, 0, 35) == NETWORK_RULES_MODE_PLAYS);
 }
 
 static void test_shield_effects_message(void)
@@ -553,6 +563,8 @@ static void test_listing_kind(void)
 	CHECK(strcmp(network_rules_kind_name(0x03, 2, 1), "GUN GAME") == 0);
 	CHECK(strcmp(network_rules_kind_name(0x81, 2, 1), "HC SWAT") == 0);
 	CHECK(strcmp(network_rules_kind_name(0x82, 2, 1), "HC INFECTION") == 0);
+	CHECK(network_rules_kind_name(0x04, 2, 0) == NULL);
+	CHECK(strcmp(network_rules_kind_name(0x84, 4, 1), "HC HEADHUNTER") == 0);
 	/* any other engine: the mode counts as none, hardcore stays */
 	CHECK(strcmp(network_rules_kind_name(0x83, 1, 0), "HARDCORE CTF") == 0);
 	CHECK(strcmp(network_rules_kind_name(0x83, 1, 1), "HC CTF") == 0);

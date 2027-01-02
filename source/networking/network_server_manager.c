@@ -7488,6 +7488,7 @@ unsigned long network_game_server_machine_ipv4_address(
 
 #ifdef HALO_GAME_BROWSER
 #include "../../port/linux/src/delta_peer.h"
+#include "network_rules.h"
 
 /* Delta Peer's view of the hosted game (port/linux/src/delta_peer.h): its
 machines joined (the host's own, and each other's address, as
@@ -7567,6 +7568,10 @@ static void network_game_server_delta_refusals(
 	boolean regional = network_regional_bsp_active() &&
 		(global_structure_bsp_index_get() > 0 || network_regional_independent_bsp_ready());
 	long index;
+	/* Only enforce rules this host advertises for cross-fork play. */
+	unsigned modes_needed = network_rules_kind_needed(
+		game_modes_kind(&server->game.variant, &server->game.variant_options),
+		server->game.variant.game_engine_index) & NETWORK_RULES_MODES_PLAYED;
 
 	for (index = 0; index < MAXIMUM_NETWORK_MACHINE_COUNT; index++)
 	{
@@ -7589,7 +7594,24 @@ static void network_game_server_delta_refusals(
 		boolean regional_bsp = regional &&
 			delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_regional_bsp);
 
-		if ((!under_floor && !bomb && !pack_map && !mcc_map && !number_changed && !forge_physics && !regional_bsp) ||
+		int mode_refusal = NETWORK_RULES_MODE_PLAYS;
+		if (modes_needed && !under_floor && !regional_bsp && !forge_physics)
+		{
+			int session = delta_peer_game_machine_session(machine->machine_index);
+
+			/* -1 includes the handshake window. Private boarding HELLOs
+			 * omit the mode word and require a compatible game record. */
+			if (session >= 0)
+			{
+				int capable = session > 0 &&
+					!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_game_modes);
+				int legacy_record = session == 0 || (!capable &&
+					delta_peer_game_accepts_vehicle_hijack(machine->machine_index));
+				mode_refusal = network_rules_mode_refusal(modes_needed, !legacy_record, capable,
+					delta_peer_game_machine_modes(machine->machine_index), (unsigned)delta_legacy_announce());
+			}
+		}
+		if ((mode_refusal == NETWORK_RULES_MODE_PLAYS && !under_floor && !bomb && !pack_map && !mcc_map && !number_changed && !forge_physics && !regional_bsp) ||
 			!network_game_server_client_machine_is_joined_to_game(server, machine) ||
 			network_game_server_client_machine_is_local(server, machine) ||
 			machine->machine_index < 0 || machine->machine_index >= MAXIMUM_NETWORK_MACHINE_COUNT)
@@ -7597,7 +7619,7 @@ static void network_game_server_delta_refusals(
 			refused_addresses[index] = 0;
 			continue;
 		}
-		if (!under_floor && !regional_bsp && !forge_physics && number_changed && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) &&
+		if (mode_refusal == NETWORK_RULES_MODE_PLAYS && !under_floor && !regional_bsp && !forge_physics && number_changed && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) &&
 			!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_mcc_maps))
 		{
 			number_changed = FALSE;
@@ -7605,16 +7627,16 @@ static void network_game_server_delta_refusals(
 				continue;
 		}
 		/* (bomb_traits: a Grifball test build 2 or 3 says TRAITS as 18) */
-		if (!under_floor && !regional_bsp && !forge_physics && !number_changed && bomb && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_bomb) &&
+		if (mode_refusal == NETWORK_RULES_MODE_PLAYS && !under_floor && !regional_bsp && !forge_physics && !number_changed && bomb && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_bomb) &&
 			!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_bomb_traits))
 		{
 			continue;
 		}
-		if (!under_floor && !regional_bsp && !forge_physics && !number_changed && pack_map && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform))
+		if (mode_refusal == NETWORK_RULES_MODE_PLAYS && !under_floor && !regional_bsp && !forge_physics && !number_changed && pack_map && !delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform))
 			continue;
 		/* (an MCC map: a machine without Delta, OpenCE's own, plays it by its own
 		MCC support; a Delta machine needs mcc_maps: docs/delta.md, bit 24) */
-		if (!under_floor && !regional_bsp && !forge_physics && !number_changed && mcc_map && (delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) ||
+		if (mode_refusal == NETWORK_RULES_MODE_PLAYS && !under_floor && !regional_bsp && !forge_physics && !number_changed && mcc_map && (delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_platform) ||
 			!delta_peer_game_machine_lacks(machine->machine_index, _delta_capability_mcc_maps)))
 		{
 			continue;
@@ -7672,6 +7694,26 @@ static void network_game_server_delta_refusals(
 					names[0] ? names : "A player");
 				network_event("forge: client machine #%ld did not negotiate placement physics: dropped",
 					(long)machine->machine_index);
+			}
+			else if (mode_refusal != NETWORK_RULES_MODE_PLAYS)
+			{
+				char const *mode_name = network_rules_modes_name(modes_needed);
+
+				if (mode_refusal == NETWORK_RULES_MODE_REFUSE_VERSION)
+				{
+					snprintf(notice, sizeof(notice), "%s can't play %s: it needs network version %d or later",
+						names[0] ? names : "A player", mode_name, NETWORK_RULES_MODES_VERSION);
+					network_event("modes: client machine #%ld has no Delta and the host announces %d, before %d: "
+						"it would read a record without the mode: dropped", (long)machine->machine_index,
+						delta_legacy_announce(), NETWORK_RULES_MODES_VERSION);
+				}
+				else
+				{
+					snprintf(notice, sizeof(notice), "%s can't play %s: their build doesn't have it",
+						names[0] ? names : "A player", mode_name);
+					network_event("modes: client machine #%ld lacks game_modes or the mode (%s): dropped",
+						(long)machine->machine_index, mode_name);
+				}
 			}
 			else if (number_changed)
 			{

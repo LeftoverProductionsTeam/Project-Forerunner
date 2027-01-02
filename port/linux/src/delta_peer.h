@@ -1576,6 +1576,9 @@ machine knows it (its own, the host's, the roster's); none for a player
 without one */
 int delta_peer_game_player_has(int player_index, int capability);
 int delta_peer_game_machine_pending(int machine_index);
+/* ... and whether it speaks Delta with this host (delta_peer_machine_session;
+-1 while this host has no Delta) */
+int delta_peer_game_machine_session(int machine_index);
 /* ... and whether its HELLO is under its platform's floor in the legacy
 table in use (delta_platform_floor_refuses: delta.h): 0 while this host has
 no Delta, or the machine no session */

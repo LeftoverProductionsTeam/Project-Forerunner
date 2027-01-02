@@ -256,7 +256,9 @@ enum
 enum
 {
 	NETWORK_RULES_MODES_SWAT = 0x01,
-	NETWORK_RULES_MODES_HARDCORE = 0x02
+	NETWORK_RULES_MODES_HARDCORE = 0x02,
+	NETWORK_RULES_MODES_GUN_GAME = 0x04,
+	NETWORK_RULES_MODES_INFECTION = 0x08
 };
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER)
 #define NETWORK_RULES_MODES_PLAYED (NETWORK_RULES_MODES_SWAT | NETWORK_RULES_MODES_HARDCORE)
@@ -315,15 +317,56 @@ the mode only on the Slayer engine (SWAT on any, Infection with teams alone,
 Gun Game free for all alone), else NETWORK_RULES_MODE_NONE; hardcore (on any
 engine) in *hardcore */
 int network_rules_extended_options_mode(uint8_t const *options, int slayer, int teams, int *hardcore);
+/* the first OpenCE version whose record carries the modes (an OpenCE machine
+of an older one reads a record without them) */
+#define NETWORK_RULES_MODES_VERSION 35
+/* the game engines, as the game's variant numbers them (1 CTF to 5 Race, 6
+Bomb: a game type of ours that plays no mode and no Hardcore) */
+#define NETWORK_RULES_ENGINE_SLAYER 2
+#define NETWORK_RULES_ENGINE_KING 4
+#define NETWORK_RULES_ENGINE_BOMB 6
+/* the modes a game needs: its (sanitized) options' mode as it plays on the
+variant's engine (1 CTF to 6 Bomb) and teams (network_rules_extended_options_mode),
+and Hardcore; none on the Bomb engine */
+unsigned network_rules_modes_needed(uint8_t const *options, int engine, int teams);
+/* whether a build whose HELLO says played (NETWORK_RULES_MODES_PLAYED for
+this one) plays a game that needs these bits */
+int network_rules_modes_played(unsigned played, unsigned needed);
+unsigned network_rules_kind_needed(int kind, int engine);
+/* what a host does with a machine of its game when the game needs modes:
+plays, or is refused for its build (a Delta machine without the capability
+or the bits) or for its version (a machine without Delta, OpenCE's or an
+older build's, when the host announces a number before 35: it would read a
+record without the modes and desync). has_delta: the machine said HELLO;
+has_capability: it agreed to game_modes; machine_modes: its HELLO's modes;
+announce: the number the host announces. A game that needs none plays with
+every machine */
+enum
+{
+	NETWORK_RULES_MODE_PLAYS = 0,
+	NETWORK_RULES_MODE_REFUSE_BUILD,
+	NETWORK_RULES_MODE_REFUSE_VERSION
+};
+int network_rules_mode_refusal(unsigned needed, int has_delta, int has_capability, unsigned machine_modes,
+	unsigned announce);
+/* the name of a game a build does not play, for a notice: "SWAT",
+"Hardcore", "Gun Game", "Infection" (the mode's before Hardcore's); "" for
+a game that needs nothing */
+char const *network_rules_modes_name(unsigned needed);
+/* the name of what a game needs that this build does not play (the mode's
+before Hardcore's), or NULL when it plays all of it: the reason a client of
+this build leaves such a game */
+char const *network_rules_modes_unplayed(unsigned needed);
+
 /* the same on the variant's engine (1 CTF to 6 Bomb): Slayer's modes on the
 Slayer engine as above, Headhunter on the King engine alone (free for all
 or teams), else none */
 int network_rules_extended_options_engine_mode(uint8_t const *options, int engine, int teams, int *hardcore);
 /* a game's kind byte in a listing or a LAN advertisement (version 37): the
 low seven bits an OpenCE game type's number (0 none, 1 SWAT, 2 Infection,
-3 Gun Game), bit 7 Hardcore. Its name for a list, in capitals, or NULL for
-a game with no name of its own (a stock game). The mode counts only on the
-Slayer engine (2 in the stock order, 1 CTF to 5 Race) and an unknown mode is
+3 Gun Game, 4 Headhunter), bit 7 Hardcore. Its name for a list, in capitals,
+or NULL for a game with no name of its own (a stock game). Headhunter counts
+only on King, the other modes only on Slayer. An unknown mode is
 none; Hardcore on its own is "HARDCORE " and the engine's name (no name for
 an engine outside 1 to 5). short_form: "HC SWAT" for "HARDCORE SWAT". The
 name is the game types this build does not play, so a name is also the
