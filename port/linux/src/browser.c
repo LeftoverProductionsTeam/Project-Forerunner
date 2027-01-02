@@ -57,6 +57,7 @@ with it under the lock.
 #include "usage_checkin.h" /* (port, this fork) */
 #ifndef HALO_CONSOLE_NO_GUIDE
 #include "social.h"
+#include "delta_services/delta_presence.h"
 #endif
 #ifdef HALO_DELTA_PEER_IDENTITY
 #include "identity.h"
@@ -310,6 +311,27 @@ static struct
 	unsigned long presence_said;
 	struct social_presence presence;
 	int presence_logged;
+	/* what a title's menus and game say the player is doing
+	(browser_presence_activity), when they last said it, and its
+	schedule (delta_presence.h) */
+	int presence_title;
+	int presence_activity;
+	int presence_lobby;
+	/* (and whether its voice chat is on: browser_presence_voice) */
+	int presence_voice;
+	unsigned long presence_activity_said;
+	/* the members a title adds after its activity, and that title (browser_presence_detail) */
+	int presence_detail_title;
+	char presence_detail[DELTA_PRESENCE_DETAIL_SIZE];
+	struct delta_presence_schedule presence_schedule;
+
+	/* appearance sync (browser_appearance_*): the request the game asked
+	for (its JSON members), whether it is out, and its answer once in */
+	char appearance_fields[1024];
+	int appearance_wanted;
+	int appearance_done;
+	int appearance_status;
+	char appearance_answer[4096];
 
 	/* the Guide's friends (browser_social_*): where the game says the
 	player is, and when it last said so; the schedule; the state (made the
@@ -384,9 +406,21 @@ static struct
 	int game_clan_id;
 	/* (invite and kick, DELTA's: the member's handle) */
 	char game_clan_handle[24];
+	/* (Halo 2's CLAN: a rank given - "officer" or "member" -, and a new
+	clan's name and tag: browser_profile_clan_rank, _create) */
+	char game_clan_rank[12];
+	char game_clan_name[40];
+	char game_clan_tag[12];
 	/* the profile was read again (its clan without the roster's handles
 	and presence): the next friends poll asks for the whole state */
 	int social_whole;
+	/* the friends poll's last HTTP status (-1: no key) once one was asked,
+	whether it said the old key is off, and whether the site signed this
+	device out (browser_delta_logon) */
+	int social_http;
+	int social_asked;
+	int social_legacy_off;
+	int identity_off;
 	int game_action;
 	char game_message[128];
 	/* the link kept in the save root forgotten (the copy was unlinked) */
@@ -1065,6 +1099,10 @@ static void identity_refused(int status, const char *response)
 	{
 		FILE *file;
 
+		pthread_mutex_lock(&browser_lock);
+		browser.identity_off = 1;
+		pthread_mutex_unlock(&browser_lock);
+
 		/* (revoked or signed out on the site: as signed out here, this run
 		and after, so the player key never goes in its place; signing in by
 		code again ends it) */
@@ -1577,6 +1615,40 @@ int browser_identity_revoked(const unsigned char *device_id)
 #define identity_wipe_key(data, size) memset((data), 0, (size_t)(size))
 #endif
 
+/* a GET of url with this device's token (Authorization: Delta), for what
+the network gives only to some devices (the game files' test channel): its
+HTTP status, its body in response and its length in *length. No token to
+send (none yet, no identity, not over HTTPS): 401, as the site would answer
+a device it doesn't grant. The browser thread's */
+int browser_granted_get(const char *url, char *response, int size, int *length, char *error, int error_size)
+{
+	int status = 401;
+
+	if (length)
+		*length = 0;
+	if (response && size > 0)
+		response[0] = 0;
+	if (!url || !safe_for_key(url))
+		return status;
+#ifdef HALO_DELTA_IDENTITY
+	{
+		char token[IDENTITY_TOKEN_SIZE], headers[IDENTITY_TOKEN_SIZE + 64];
+
+		update_token();
+		if (identity_token(&identity, identity_clock(), token, sizeof(token)))
+		{
+			snprintf(headers, sizeof(headers), "Authorization: Delta %s\r\n", token);
+			status = posix_browser_send(url, NULL, 0, NULL, headers, response, size, error, error_size);
+			identity_wipe(token, sizeof(token));
+			identity_wipe(headers, sizeof(headers));
+			if (length)
+				*length = status && response ? (int)strlen(response) : 0;
+		}
+	}
+#endif
+	return status;
+}
+
 /* a request that takes the player key (members: the body's other JSON
 members, or ""): with this device's token (Authorization: Delta) when it
 has one. A token the site lost is asked for again and the request sent
@@ -2042,6 +2114,10 @@ static int quick_connect_ask(const char *token, int answer, const char *handle, 
 			identity_wipe(identity_copy, sizeof(identity_copy));
 		identity_certificate(200, response, 0);
 		signed_out_mark(0);
+		pthread_mutex_lock(&browser_lock);
+		browser.identity_off = 0;
+		browser.social_legacy_off = 0;
+		pthread_mutex_unlock(&browser_lock);
 		identity_wipe(identity.token, sizeof(identity.token));
 		member_text(response, "handle", who, sizeof(who));
 		snprintf(line, (size_t)line_size, "connected %s", who[0] ? who : handle);
@@ -2317,6 +2393,56 @@ static void check_profile(void)
 	pthread_mutex_unlock(&browser_lock);
 }
 
+#ifndef HALO_CONSOLE_NO_GUIDE
+int browser_appearance_send(const char *fields)
+{
+	int sent = 0;
+
+	pthread_once(&browser_once, start_thread);
+	read_profile_file();
+	pthread_mutex_lock(&browser_lock);
+	if (!browser.appearance_wanted && fields && strlen(fields) < sizeof(browser.appearance_fields))
+	{
+		snprintf(browser.appearance_fields, sizeof(browser.appearance_fields), "%s", fields);
+		browser.appearance_wanted = 1;
+		browser.appearance_done = 0;
+		sent = 1;
+	}
+	pthread_mutex_unlock(&browser_lock);
+	return sent;
+}
+
+int browser_appearance_answer(int *status, char *text, int size)
+{
+	int done;
+
+	pthread_mutex_lock(&browser_lock);
+	done = browser.appearance_wanted && browser.appearance_done;
+	if (done)
+	{
+		*status = browser.appearance_status;
+		snprintf(text, (size_t)size, "%s", browser.appearance_answer);
+		browser.appearance_wanted = browser.appearance_done = 0;
+	}
+	pthread_mutex_unlock(&browser_lock);
+	return done;
+}
+#else
+int browser_appearance_send(const char *fields)
+{
+	(void)fields;
+	return 0;
+}
+
+int browser_appearance_answer(int *status, char *text, int size)
+{
+	(void)status;
+	(void)text;
+	(void)size;
+	return 0;
+}
+#endif
+
 int browser_profile_linked(char *handle, int size)
 {
 	int linked;
@@ -2381,6 +2507,8 @@ static void update_game_profile(void)
 	char clan_action[sizeof(browser.game_clan_action)];
 	char friends_requests[24], friends_join[24], friends_presence[24], friends_page[24];
 	char clan_handle[sizeof(browser.game_clan_handle)];
+	char clan_rank[sizeof(browser.game_clan_rank)], clan_name[sizeof(browser.game_clan_name)];
+	char clan_tag[sizeof(browser.game_clan_tag)];
 	char revoke[sizeof(browser.device_revoke)];
 	int wanted, unlink, privacy_count, status, no_key, ok, clan_id, index, sign_out;
 
@@ -2404,6 +2532,9 @@ static void update_game_profile(void)
 	browser.game_friends_page[0] = 0;
 	memcpy(clan_action, browser.game_clan_action, sizeof(clan_action));
 	memcpy(clan_handle, browser.game_clan_handle, sizeof(clan_handle));
+	memcpy(clan_rank, browser.game_clan_rank, sizeof(clan_rank));
+	memcpy(clan_name, browser.game_clan_name, sizeof(clan_name));
+	memcpy(clan_tag, browser.game_clan_tag, sizeof(clan_tag));
 	clan_id = browser.game_clan_id;
 	browser.game_clan_action[0] = 0;
 	sign_out = browser.device_sign_out_wanted;
@@ -2551,7 +2682,14 @@ static void update_game_profile(void)
 	}
 	if (clan_action[0])
 	{
-		if (clan_handle[0])
+		/* (a new clan's name and tag, and a rank: only the letters the site's
+		rules take - browser_profile_clan_create's -, nothing to escape) */
+		if (!strcmp(clan_action, "create"))
+			snprintf(fields, sizeof(fields), "\"action\": \"create\", \"name\": \"%s\", \"tag\": \"%s\"", clan_name, clan_tag);
+		else if (clan_handle[0] && clan_rank[0])
+			snprintf(fields, sizeof(fields), "\"action\": \"%s\", \"handle\": \"%s\", \"rank\": \"%s\"", clan_action,
+				clan_handle, clan_rank);
+		else if (clan_handle[0])
 			snprintf(fields, sizeof(fields), "\"action\": \"%s\", \"handle\": \"%s\"", clan_action, clan_handle);
 		else
 			snprintf(fields, sizeof(fields), "\"action\": \"%s\", \"clan\": %d", clan_action, clan_id);
@@ -2563,7 +2701,9 @@ static void update_game_profile(void)
 		{
 			game_action_done(BROWSER_PROFILE_ACTION_DONE, !strcmp(clan_action, "accept") ? "Joined" :
 				!strcmp(clan_action, "leave") ? "Left" : !strcmp(clan_action, "invite") ? "Invite sent" :
-				!strcmp(clan_action, "kick") ? "Removed" : "Declined");
+				!strcmp(clan_action, "kick") ? "Removed" : !strcmp(clan_action, "create") ? "Clan created" :
+				!strcmp(clan_action, "rank") ? "Rank changed" : !strcmp(clan_action, "transfer") ? "Clan handed over" :
+				!strcmp(clan_action, "uninvite") ? "Invite taken back" : "Declined");
 			browser.game_profile_serial++;
 		}
 		else if (status >= 400 && status < 500 && status != 429)
@@ -3877,6 +4017,50 @@ and the invite itself only to those allowed to join. Nothing in the menus,
 only this copy's own player key, nothing about other players. The site
 keeps it in memory only, with no address. */
 
+/* ---------- appearance sync (the browser thread)
+
+The game's request to /v1/game/appearance (delta_appearance.h), sent with
+this copy's own key or device token as the other game profile requests are,
+one at a time; its answer kept for the game to take. Only for a copy that
+counts for a Delta profile; debug.txt says the status, never the look. */
+
+static void update_appearance(void)
+{
+	static char response[sizeof(browser.appearance_answer)];
+	char fields[sizeof(browser.appearance_fields)], error[256];
+	int status, no_key, linked;
+
+	pthread_mutex_lock(&browser_lock);
+	linked = browser.profile_linked || (browser.game_profile_has && browser.game_profile.linked);
+	if (!browser.appearance_wanted || browser.appearance_done)
+	{
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
+	memcpy(fields, browser.appearance_fields, sizeof(fields));
+	if (!linked)
+	{
+		/* (no profile: nothing sent, the game told so) */
+		browser.appearance_status = 0;
+		browser.appearance_answer[0] = 0;
+		browser.appearance_done = 1;
+		pthread_mutex_unlock(&browser_lock);
+		return;
+	}
+	pthread_mutex_unlock(&browser_lock);
+	response[0] = 0;
+	status = game_request("/v1/game/appearance", fields, response, sizeof(response), error, sizeof(error), &no_key);
+	if (no_key)
+		status = 0;
+	pthread_mutex_lock(&browser_lock);
+	browser.appearance_status = status;
+	snprintf(browser.appearance_answer, sizeof(browser.appearance_answer), "%s", status ? response : "");
+	browser.appearance_done = 1;
+	pthread_mutex_unlock(&browser_lock);
+	if (status != 200)
+		platform_log("Delta appearance: the site answered %d", status);
+}
+
 /* the game says it is playing this often (discord_game.c, once a second):
 quiet longer, and it no longer is */
 #define PRESENCE_SAID_TIMEOUT 5000
@@ -3884,8 +4068,8 @@ quiet longer, and it no longer is */
 static void update_presence(void)
 {
 	struct social_presence_inputs inputs;
-	char invite[BROWSER_INVITE_LENGTH + 1], fields[128], response[256], error[256];
-	int status, no_key, answer, logged;
+	char invite[BROWSER_INVITE_LENGTH + 1], fields[DELTA_PRESENCE_FIELDS_SIZE], response[256], error[256];
+	int status, no_key, answer, logged, activity;
 
 	/* (whether this copy is linked, without waiting for a screen to ask:
 	the link kept in the save root, once a run, then the site's word on the
@@ -3908,19 +4092,67 @@ static void update_presence(void)
 		browser.profile_check_wanted = 1;
 	inputs.hidden = browser.game_profile_has && browser.game_profile.has_privacy &&
 		!browser.game_profile.show_presence;
-	if (!social_presence_due(&browser.presence, &inputs, p2p_now()))
+	activity = browser.presence_activity_said && !elapsed(browser.presence_activity_said, PRESENCE_SAID_TIMEOUT) ?
+		browser.presence_activity : DELTA_ACTIVITY_NONE;
+	if (activity != DELTA_ACTIVITY_NONE)
+	{
+		/* (a title says what the player is doing: sent on a change, at
+		most one every 10 s, and once a minute - delta_presence_due -,
+		with the game's invite when it has one; the site's last word
+		waited out as below) */
+		int lobby = browser.presence_lobby, title = browser.presence_title, voice = browser.presence_voice;
+		char detail[DELTA_PRESENCE_DETAIL_SIZE];
+		int choices = (inputs.share ? 1 : 0) | (inputs.linked ? 2 : 0) | (inputs.hidden ? 4 : 0);
+
+		if (choices != browser.presence.choices)
+		{
+			browser.presence.choices = choices;
+			browser.presence.active = browser.presence.waiting = 0;
+			browser.presence.wait = 0;
+			delta_presence_restart(&browser.presence_schedule);
+		}
+		if (!inputs.share || !inputs.linked || inputs.hidden || browser.presence.waiting ||
+			(browser.presence.active && browser.presence.wait > SOCIAL_PRESENCE_INTERVAL &&
+				!elapsed(browser.presence.last, browser.presence.wait)))
+		{
+			pthread_mutex_unlock(&browser_lock);
+			return;
+		}
+		/* (what more the title said: Halo 3's, delta_presence_detail_fields) */
+		snprintf(detail, sizeof(detail), "%s", browser.presence_detail_title == title ? browser.presence_detail : "");
+		pthread_mutex_unlock(&browser_lock);
+		if (delta_presence_add_voice(fields, sizeof(fields), delta_presence_fields_lobby(fields, sizeof(fields), title,
+			activity, inputs.has_invite && (inputs.in_game || title != TITLE_HALO1) ? invite : "", lobby), title, voice) < 0)
+			return;
+		if (detail[0] && strlen(fields) + strlen(detail) < sizeof(fields))
+			strcat(fields, detail);
+		pthread_mutex_lock(&browser_lock);
+		if (!delta_presence_due(&browser.presence_schedule, fields, p2p_now()))
+		{
+			pthread_mutex_unlock(&browser_lock);
+			return;
+		}
+		browser.presence.active = browser.presence.waiting = 1;
+		browser.presence.last = p2p_now();
+		browser.presence.sent++;
+		pthread_mutex_unlock(&browser_lock);
+	}
+	else if (!social_presence_due(&browser.presence, &inputs, p2p_now()))
 	{
 		pthread_mutex_unlock(&browser_lock);
 		return;
 	}
-	pthread_mutex_unlock(&browser_lock);
+	else
+	{
+		pthread_mutex_unlock(&browser_lock);
+		if (social_presence_fields(fields, sizeof(fields), invite) < 0)
+			fields[0] = 0;
+		/* (another title's game says its title, "halo2"; Halo 1's request is as
+		it was: delta_services/delta_titles.h) */
+		else if (delta_title_append_field(fields, sizeof(fields), title_current()) < 0)
+			fields[0] = 0;
+	}
 	response[0] = 0;
-	if (social_presence_fields(fields, sizeof(fields), invite) < 0)
-		fields[0] = 0;
-#ifdef HALO_HALO2
-	else if (delta_title_append_field(fields, sizeof(fields), title_current()) < 0)
-		fields[0] = 0;
-#endif
 	status = game_request("/v1/presence", fields, response, sizeof(response), error, sizeof(error), &no_key);
 	pthread_mutex_lock(&browser_lock);
 	answer = social_presence_answer(&browser.presence, no_key ? 0 : status, response, p2p_now());
@@ -4200,6 +4432,9 @@ static void update_social(void)
 	status = game_request("/v1/social/state", fields, response, SOCIAL_RESPONSE, error, sizeof(error), &no_key);
 	parsed = status == 200 ? delta_profile_parse_social(response, read) : 0;
 	pthread_mutex_lock(&browser_lock);
+	browser.social_http = no_key ? -1 : status;
+	browser.social_asked = 1;
+	browser.social_legacy_off = status == 403 && strstr(response, "legacy_key_off") != NULL;
 	before = browser.social_status;
 	social_poll_answer(&browser.social_poll, no_key ? 0 : status, parsed != 0);
 	if (parsed)
@@ -5120,6 +5355,7 @@ static void browser_poll(void)
 	if (allowed)
 	{
 #ifndef HALO_CONSOLE_NO_GUIDE
+		update_appearance();
 		update_presence();
 		update_social();
 		update_party();
@@ -6305,6 +6541,34 @@ void browser_presence_playing(int playing)
 	pthread_mutex_unlock(&browser_lock);
 }
 
+void browser_presence_detail(int title, const char *members)
+{
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	browser.presence_detail_title = title;
+	snprintf(browser.presence_detail, sizeof(browser.presence_detail), "%s", members ? members : "");
+	pthread_mutex_unlock(&browser_lock);
+}
+
+void browser_presence_activity(int title, int activity, int lobby)
+{
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	browser.presence_title = title;
+	browser.presence_activity = activity;
+	browser.presence_lobby = lobby;
+	browser.presence_activity_said = p2p_now() | 1;
+	pthread_mutex_unlock(&browser_lock);
+}
+
+void browser_presence_voice(int on)
+{
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	browser.presence_voice = on != 0;
+	pthread_mutex_unlock(&browser_lock);
+}
+
 void browser_social_where(int in_game, int guide_open)
 {
 	pthread_once(&browser_once, start_thread);
@@ -6316,6 +6580,16 @@ void browser_social_where(int in_game, int guide_open)
 		social_poll_soon(&browser.social_poll);
 	browser.social_in_game = in_game != 0;
 	browser.social_guide_open = guide_open != 0;
+	browser.social_said = p2p_now();
+	pthread_mutex_unlock(&browser_lock);
+}
+
+void browser_social_keep(void)
+{
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	if (!browser.social_state)
+		browser.social_state = calloc(1, sizeof(*browser.social_state));
 	browser.social_said = p2p_now();
 	pthread_mutex_unlock(&browser_lock);
 }
@@ -6356,6 +6630,31 @@ int browser_social_act(int action, const char *handle)
 	}
 	pthread_mutex_unlock(&browser_lock);
 	return taken;
+}
+
+int browser_delta_logon(void)
+{
+	int linked, status, http, legacy, off, asked;
+
+	pthread_mutex_lock(&browser_lock);
+	linked = browser.profile_linked || (browser.game_profile_has && browser.game_profile.linked);
+	status = browser.social_status;
+	http = browser.social_http;
+	asked = browser.social_asked;
+	legacy = browser.social_legacy_off;
+	off = browser.identity_off;
+	pthread_mutex_unlock(&browser_lock);
+	if (off)
+		return BROWSER_LOGON_REVOKED;
+	if (legacy)
+		return BROWSER_LOGON_TOO_OLD;
+	if (!linked || status == BROWSER_SOCIAL_UNLINKED)
+		return BROWSER_LOGON_NO_PROFILE;
+	if (status == BROWSER_SOCIAL_LOADED)
+		return BROWSER_LOGON_SIGNED_IN;
+	if (status == BROWSER_SOCIAL_FAILED || (asked && (http == 0 || http >= 500)))
+		return BROWSER_LOGON_SITE_DOWN;
+	return BROWSER_LOGON_PENDING;
 }
 
 void browser_social_result(struct browser_social_result *result)
@@ -6612,7 +6911,7 @@ void browser_profile_clan(const char *action, int clan)
 	pthread_mutex_lock(&browser_lock);
 	snprintf(browser.game_clan_action, sizeof(browser.game_clan_action), "%s", action);
 	browser.game_clan_id = clan;
-	browser.game_clan_handle[0] = 0;
+	browser.game_clan_handle[0] = browser.game_clan_rank[0] = 0;
 	browser.game_action = BROWSER_PROFILE_ACTION_WORKING;
 	browser.game_message[0] = 0;
 	pthread_mutex_unlock(&browser_lock);
@@ -6621,12 +6920,49 @@ void browser_profile_clan(const char *action, int clan)
 #ifndef HALO_CONSOLE_NO_GUIDE
 int browser_profile_clan_member(const char *action, const char *handle)
 {
-	if ((strcmp(action, "invite") && strcmp(action, "kick")) || !social_handle_valid(handle))
+	if ((strcmp(action, "invite") && strcmp(action, "kick") && strcmp(action, "uninvite") && strcmp(action, "transfer")) ||
+		!social_handle_valid(handle))
+	{
 		return 0;
+	}
 	pthread_once(&browser_once, start_thread);
 	pthread_mutex_lock(&browser_lock);
 	snprintf(browser.game_clan_action, sizeof(browser.game_clan_action), "%s", action);
 	snprintf(browser.game_clan_handle, sizeof(browser.game_clan_handle), "%s", handle);
+	browser.game_clan_rank[0] = 0;
+	browser.game_clan_id = 0;
+	browser.game_action = BROWSER_PROFILE_ACTION_WORKING;
+	browser.game_message[0] = 0;
+	pthread_mutex_unlock(&browser_lock);
+	return 1;
+}
+
+int browser_profile_clan_rank(const char *handle, const char *rank)
+{
+	if (!rank || (strcmp(rank, "officer") && strcmp(rank, "member")) || !social_handle_valid(handle))
+		return 0;
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	snprintf(browser.game_clan_action, sizeof(browser.game_clan_action), "%s", "rank");
+	snprintf(browser.game_clan_handle, sizeof(browser.game_clan_handle), "%s", handle);
+	snprintf(browser.game_clan_rank, sizeof(browser.game_clan_rank), "%s", rank);
+	browser.game_clan_id = 0;
+	browser.game_action = BROWSER_PROFILE_ACTION_WORKING;
+	browser.game_message[0] = 0;
+	pthread_mutex_unlock(&browser_lock);
+	return 1;
+}
+
+int browser_profile_clan_create(const char *name, const char *tag)
+{
+	if (!social_clan_name_valid(name) || !social_clan_tag_valid(tag))
+		return 0;
+	pthread_once(&browser_once, start_thread);
+	pthread_mutex_lock(&browser_lock);
+	snprintf(browser.game_clan_action, sizeof(browser.game_clan_action), "%s", "create");
+	snprintf(browser.game_clan_name, sizeof(browser.game_clan_name), "%s", name);
+	snprintf(browser.game_clan_tag, sizeof(browser.game_clan_tag), "%s", tag);
+	browser.game_clan_handle[0] = browser.game_clan_rank[0] = 0;
 	browser.game_clan_id = 0;
 	browser.game_action = BROWSER_PROFILE_ACTION_WORKING;
 	browser.game_message[0] = 0;

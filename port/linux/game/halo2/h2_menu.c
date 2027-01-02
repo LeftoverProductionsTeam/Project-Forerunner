@@ -8279,7 +8279,7 @@ Xbox has it) - a host's code typed on its keys (or the PC's), DONE joining
 its game as the settings panel's Join by code does - and a wrong code said
 in Halo 2's error dialog */
 
-void network_test_request_join_code(char const *code);
+boolean halo2_mode_join_invite(char const *link, int open);
 void network_test_request_cancel(void);
 
 
@@ -8714,14 +8714,20 @@ static void h2_menu_keyboard_done(void)
 		h2_menu_sound(_h2_menu_sound_error);
 		return;
 	}
-	h2_menu_keyboard_typing(FALSE);
 	snprintf(code, sizeof(code), "%.4s-%.4s", h2_menu_keyboard.code, h2_menu_keyboard.code + 4);
-	platform_log("h2 menu: joining the code %s", code);
+	/* This protocol requires a full invite. Never enter a timed lookup
+	   unless the native join path actually accepted the request. */
+	if (!halo2_mode_join_invite(code, 0))
+	{
+		snprintf(h2_menu_keyboard.hint, sizeof(h2_menu_keyboard.hint), "%s", "Use Online Games to join this server.");
+		h2_menu_sound(_h2_menu_sound_error);
+		return;
+	}
+	h2_menu_keyboard_typing(FALSE);
 	h2_menu_sound(_h2_menu_sound_forward);
 	h2_menu.game_kind = 2;
 	h2_menu_keyboard.looking_up = TRUE;
 	h2_menu_keyboard.looked_up_at = system_milliseconds();
-	network_test_request_join_code(code);
 	h2_menu.leaving = TRUE;
 	h2_menu.returning = TRUE;
 	h2_menu.away = FALSE;

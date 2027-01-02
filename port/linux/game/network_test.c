@@ -133,6 +133,7 @@ network_test_update, which does nothing there */
 #include "saved games/player_profile.h"
 #include "saved games/game_state.h"
 #include "interface/ui_widget.h"
+#include "interface/ui_widget_definitions.h"
 #include "networking/network_game_globals.h"
 #if defined(_WIN64) && defined(HALO_CUSTOM_EDITION)
 #include "networking/network_game_manager.h"
@@ -276,6 +277,11 @@ static struct
 	struct direct_address direct;
 #endif
 	char map_name[64]; /* find, offer and download */
+	boolean menu_request;
+	boolean request_local;
+#ifdef HALO_HALO2
+	char request_rotation[192];
+#endif
 	char const *map_list;
 	char const *variant_name;
 	short map_count;
@@ -2818,6 +2824,20 @@ static boolean network_test_host_local_players_ready(void)
 	return TRUE;
 }
 
+/* Automated tests fail the process. A menu host must instead return
+   to the front end without leaving a joinable default lobby behind. */
+static void network_test_host_failed(void)
+{
+	if (!network_test.menu_request)
+		exit(2);
+	network_test.mode = _network_test_off;
+	network_test.menu_request = FALSE;
+	network_game_accept_remote_connections(FALSE);
+	dispose_global_network_game_server();
+	dispose_global_network_game_client();
+	game_connection_set(_game_connection_local);
+}
+
 /* Populate the authoritative game before the split-screen widgets or
  * joining peers read it. Later rotations select again after the reset. */
 static void network_test_select_game(char const *path)
@@ -2828,7 +2848,7 @@ static void network_test_select_game(char const *path)
 	if (!network_test_variant(network_test.variant_index, variant_name, sizeof(variant_name)))
 	{
 		platform_log("network test: no rules for game %d", network_test.variant_index + 1);
-		exit(2);
+		goto failed;
 	}
 	if (!strcmp(variant_name, "coop"))
 	{
@@ -2845,7 +2865,7 @@ static void network_test_select_game(char const *path)
 			ui_widget_port_cooperative_level_choose(path, difficulty)))
 		{
 			platform_log("network test: cannot start co-op on %s", path);
-			exit(2);
+			goto failed;
 		}
 #ifdef HALO_GAME_BROWSER
 		/* Match Server Setup and the dedicated server's co-op entries. */
@@ -2867,11 +2887,11 @@ static void network_test_select_game(char const *path)
 		{
 #ifdef HALO_GAME_BROWSER
 			if (!gametype_files_read_game(variant_name + 5, &variant, &options))
-				exit(2);
+				goto failed;
 			has_options = TRUE;
 #else
 			platform_log("network test: this build cannot load game type files");
-			exit(2);
+			goto failed;
 #endif
 		}
 		else
@@ -2890,7 +2910,7 @@ static void network_test_select_game(char const *path)
 			if (cache_files_map_host_refused(path, refused, sizeof(refused)))
 			{
 				platform_log("network test: not hosted: %s", refused);
-				exit(2);
+				goto failed;
 			}
 		}
 		if (!has_options)
@@ -2898,12 +2918,12 @@ static void network_test_select_game(char const *path)
 		if (variant.game_engine_index == game_engine_none)
 		{
 			platform_log("network test: unknown game type '%s'. Use file:<name> for saved rules.", variant_name);
-			exit(2);
+			goto failed;
 		}
 		if (!network_game_server_change_map_name(global_network_game_server_get(), path))
 		{
 			platform_log("network test: server refused map %s", path);
-			exit(2);
+			goto failed;
 		}
 		platform_log("network test: game %d, %s", network_test.variant_index + 1, variant_name);
 		/* debug.network_test_score: a short game, to test the next */
@@ -2920,21 +2940,75 @@ static void network_test_select_game(char const *path)
 		network_game_server_change_game_variant(global_network_game_server_get(), &variant);
 	}
 	network_test.map_set = TRUE;
+	return;
+
+failed:
+	network_test_host_failed();
+}
+
+/* the server and client the fast setup makes (player_ui.c), without the
+lobby screen it opens first: for menus that have none */
+static boolean network_test_server_without_lobby(
+	void)
+{
+	ui_widgets_close_all();
+	dispose_global_network_game_server();
+	dispose_global_network_game_client();
+	game_connection_set(_game_connection_local);
+	game_engine_playlist_initialize();
+#ifdef HALO_HALO2
+	/* (Halo 2's menu's Split Screen: this machine's players alone) */
+	network_game_accept_remote_connections(!network_test.request_local);
+#else
+	network_game_accept_remote_connections(TRUE);
+#endif
+	if (create_global_network_game_server() && create_global_network_game_client())
+	{
+		game_engine_playlist_begin();
+		game_connection_set(_game_connection_network_server);
+		return TRUE;
+	}
+	dispose_global_network_game_server();
+	dispose_global_network_game_client();
+	network_game_accept_remote_connections(FALSE);
+	return FALSE;
 }
 
 static void network_test_setup_host(char const *map)
 {
-	player_ui_fast_setup_network_server();
+	if (network_test.menu_request)
+	{
+		if (tag_loaded(UI_WIDGET_DEFINITION_TAG,
+			"ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen") != NONE)
+		{
+			player_ui_fast_setup_network_server();
+#ifdef HALO_HALO2
+			/* (Halo 2's menu's Split Screen: this machine's players
+			alone, as the server made without the lobby) */
+			if (network_test.request_local)
+				network_game_accept_remote_connections(FALSE);
+#endif
+		}
+		else if (network_test_server_without_lobby())
+		{
+			platform_log("network test: these menus have no lobby screen; hosted without one");
+		}
+	}
+	else
+		player_ui_fast_setup_network_server();
 	if (!global_network_game_server_get() || !global_network_game_client_get())
 	{
 		platform_log("network test: could not initialize the network lobby");
-		exit(2);
+		network_test_host_failed();
+		return;
 	}
 	/* Fast setup seeds Slayer. Apply the requested rules before the next
 	 * network idle can answer a search or send settings to a joining peer.
 	 * MCC still uses its deferred package admission in the running lobby. */
 	if (!mcc_level_name(map))
 		network_test_select_game(map);
+	if (network_test.mode == _network_test_off)
+		return;
 	platform_log("network test: hosting %s", map);
 	if (network_test.public_game)
 		p2p_set_hosting_public(TRUE);
@@ -3733,7 +3807,8 @@ void network_test_update(
 			if (!network_test_playable_map(map, sizeof(map)))
 			{
 				platform_log("network test: not hosted: none of the maps %.*s is installed here", (int)strcspn(network_test.map_list, ":"), network_test.map_list);
-				exit(2);
+				network_test_host_failed();
+				return;
 			}
 			main_set_multiplayer_map_name(map);
 			if (network_test.local)
@@ -3769,7 +3844,7 @@ void network_test_update(
 		{
 			network_test.setup_seconds += seconds;
 			/* Initial MCC admission and later rotations use the running lobby. */
-			if (!network_test.map_set && network_test.setup_seconds >= 1.0f && global_network_game_server_get())
+			if (!network_test.map_set && (network_test.menu_request || network_test.setup_seconds >= 1.0f) && global_network_game_server_get())
 			{
 				char path[128];
 
@@ -3778,11 +3853,14 @@ void network_test_update(
 				if (!network_test_playable_map(path, sizeof(path)))
 				{
 					platform_log("network test: not hosted: none of the maps %.*s is installed here", (int)strcspn(network_test.map_list, ":"), network_test.map_list);
-					exit(2);
+					network_test_host_failed();
+					return;
 				}
 				network_test_select_game(path);
+				if (network_test.mode == _network_test_off)
+					return;
 			}
-			if (!network_test.player_added && network_test.setup_seconds >= 2.0f && global_network_game_client_get())
+			if (!network_test.player_added && (network_test.menu_request ? network_test.map_set : network_test.setup_seconds >= 2.0f) && global_network_game_client_get())
 			{
 #ifdef _WIN64
 				if ((network_test.local || !config_boolean("network.online")) && network_test_use_saved_profile())
@@ -3966,6 +4044,56 @@ double network_test_game_seconds(
 {
 	return game_time_initialized() && game_in_progress() ? (double)game_time_get() / TICKS_PER_SECOND : -1.0;
 }
+
+#ifdef HALO_HALO2
+/* ---------- Halo 2 mode's own front end (port/linux/game/halo2/h2_menu.c)
+
+Last in the file, so that a build without the mode compiles it line for
+line as before. Halo 2's menu starts its games through this test's host:
+a game on `map` with `variant` hosted at once, its lobby left to the
+player - Halo 2's lobby drawn over this engine's, its START GAME starting
+it, none before. Split screen and system link games both host one here
+(Halo 2 mode plays offline: no game is joined from elsewhere) */
+void network_test_request(char const *map, char const *variant, int local)
+{
+	int count;
+	if (!map || !map[0] || strpbrk(map, "+:") || (variant && strchr(variant, ',')))
+		return;
+	count = snprintf(network_test.request_rotation, sizeof(network_test.request_rotation), "%s:%s",
+		map, variant && variant[0] ? variant : "slayer");
+	if (count < 0 || count >= (int)sizeof(network_test.request_rotation) ||
+		!network_test_rotation(network_test.request_rotation))
+	{
+		network_test.mode = _network_test_off;
+		return;
+	}
+	network_test.local = FALSE;
+	network_test.local_players_added = 0;
+	network_test.invite_logged = TRUE; /* never log a player's private invite */
+	network_test.checked = TRUE;
+	network_test.mode = _network_test_host;
+	network_test.set_up = FALSE;
+	network_test.menu_seconds = 0.0f;
+	network_test.setup_seconds = 0.0f;
+	network_test.started = FALSE;
+	network_test.map_set = FALSE;
+	network_test.player_added = FALSE;
+	network_test.game_over = FALSE;
+	network_test.start_delay = 1.0e9f;
+	network_test.menu_request = TRUE;
+	network_test.request_local = local != 0;
+	network_test.variant_index = 0;
+	network_test.map_entry = 0;
+	if (network_test.local_players < 1)
+		network_test.local_players = 1;
+}
+
+void network_test_request_cancel(void)
+{
+	network_test.mode = _network_test_off;
+	platform_log("network test: Halo 2's menu gave up its game");
+}
+#endif
 
 #else
 
