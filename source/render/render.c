@@ -566,7 +566,10 @@ static void render_window(
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 		halo_traced_models = has_pathtrace_frame;
 #endif
+		HALO2_HOOK_SUN_SHADOWS_BEGIN(rasterizer_camera, rasterizer_target == _render_target_primary)
+		HALO2_HOOK_SUN_SHADOWS_CAST(1)
 		render_objects();
+		HALO2_HOOK_SUN_SHADOWS_CAST(0)
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 		halo_traced_models = FALSE;
 #endif
@@ -575,7 +578,9 @@ static void render_window(
 		render_enumerate_models();
 #endif
 		HALO_PERF_RENDER_PART(_halo_perf_render_world);
+		HALO2_HOOK_SUN_SHADOWS_CAST(2)
 		structure_render_lightmaps();
+		HALO2_HOOK_SUN_SHADOWS_CAST(0)
 		HALO_PERF_RENDER_PART(_halo_perf_render_lens_flares);
 		rasterizer_lens_flares_submit_occlusion_tests();
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
@@ -635,12 +640,14 @@ static void render_window(
 			structure_render_reflection_mirrors();
 		structure_render_reflections();
 		HALO_PERF_RENDER_PART(_halo_perf_render_transparent);
+		HALO3_HOOK_FOLIAGE(rasterizer_target == _render_target_primary);
 		structure_render_transparent_geometry();
 		HALO_PERF_RENDER_PART(_halo_perf_render_world);
 		structure_render_fog();
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
 		game_engine_post_rasterize_objects();
 		HALO_PERF_RENDER_PART(_halo_perf_render_effects);
+		HALO2_HOOK_EFFECTS_BEGIN(rasterizer_target == _render_target_primary);
 		if (render_view_bsp == NONE)
 		{
 			weather_particle_systems_render();
@@ -653,6 +660,7 @@ static void render_window(
 		render_enumerate_effects();
 #endif
 		HALO_PERF_RENDER_PART(_halo_perf_render_transparent);
+		HALO2_HOOK_PARTICLES_END(rasterizer_target == _render_target_primary);
 		rasterizer_transparent_geometry_draw(TRUE);
 		HALO_PERF_RENDER_PART(_halo_perf_render_world);
 
@@ -674,6 +682,7 @@ static void render_window(
 		structure_render_fog_screen();
 		HALO_PERF_RENDER_PART(_halo_perf_render_lens_flares);
 		rasterizer_lens_flares_draw();
+		HALO2_HOOK_BLOOM(rasterizer_target == _render_target_primary);
 		HALO_PERF_RENDER_PART(_halo_perf_render_world);
 		/* port: Stubbs mode's image effect over the 3D view
 		(port/linux/game/stubbs_image_effects.c) */

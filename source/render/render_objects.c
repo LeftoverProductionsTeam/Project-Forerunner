@@ -586,11 +586,15 @@ void render_objects(
 	{
 		if (first_person_pass != rasterizer_debug_options.draw_first_person_weapon_first)
 		{
+			HALO2_HOOK_SUN_SHADOWS_CAST(0)
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 			if (!director_machinima_reviewing(render.local_player_index) &&
 				!director_forge_flight_active(render.local_player_index))
 #endif
-				first_person_weapon_draw();
+			{
+					HALO2(if (!(__extension__ ({ boolean halo3_mode_active(void); boolean halo3odst_mode_active(void); halo3_mode_active() || halo3odst_mode_active(); }) && __extension__ ({ boolean h3_theater_hides_first_person_weapon(short); h3_theater_hides_first_person_weapon(render.local_player_index); /* port: a Halo 3 film's Theater view not the watched player's eyes: no first-person weapon drawn (port/linux/game/halo3/h3_theater.c) */ })))) first_person_weapon_draw();
+			}
+			HALO2_HOOK_SUN_SHADOWS_CAST(1)
 		}
 		else
 		{
@@ -2096,6 +2100,7 @@ static void render_object(
 			if (editor_preprocess_rendered_object(data->object_index, data->lighting))
 			{
 				struct render_model_effect model_effect;
+				int sun_casting = 0;
 
 				model_effect.type = _render_model_effect_type_none;
 				model_effect.modifier_shader = NULL;
@@ -2109,7 +2114,10 @@ static void render_object(
 						&object->object.bounding_sphere_center) >
 						definition->object.bounding_radius;
 
+				(void)sun_casting;
+				HALO2_HOOK_SUN_SHADOWS_OBJECT_BEGIN(sun_casting, data->lighting)
 				render_object_list(data, &model_effect, data->object_index);
+				HALO2_HOOK_SUN_SHADOWS_OBJECT_END(sun_casting)
 			}
 		}
 	}
