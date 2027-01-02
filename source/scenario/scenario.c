@@ -199,6 +199,10 @@ symbols in this file:
 #include "structures/structure_bsp_definitions.h"
 #include "units/units.h"
 #include "structure_culling.h" /* port: port/linux/game/structure_culling.c */
+#include "opensauce_bsp_sets.h" /* port: port/common/modes/opensauce/game/opensauce_bsp_sets.c */
+#ifdef HALO_CONSOLE_COLLISION_CACHES
+#include "physics/point_leaf_cache.h"
+#endif
 
 /* ---------- constants */
 
@@ -238,6 +242,12 @@ extern boolean debug_sound_environment;
 
 long global_scenario_index = NONE;
 short global_structure_bsp_index = NONE;
+#ifdef HALO_CONSOLE_COLLISION_CACHES
+/* port: one more each time the structure bsp is loaded or let go of, for what
+keeps answers of the bsp's tests (collisions.c's obstruction rays): a bsp of
+another map may be read at the same address */
+unsigned long scenario_structure_bsp_generation = 1;
+#endif
 
 static scenario_structure_bsp_connection_proc scenario_structure_bsp_reconnect_proc_table[] =
 {
@@ -405,6 +415,9 @@ void scenario_unload(
 	global_collision_bsp = NULL;
 	global_bsp3d = NULL;
 	global_game_globals = NULL;
+#ifdef HALO_CONSOLE_COLLISION_CACHES
+	scenario_structure_bsp_generation++;
+#endif
 
 	return;
 }
@@ -413,6 +426,14 @@ struct scenario *global_scenario_try_and_get(
 	void)
 {
 	return global_scenario;
+}
+
+/* port: the loaded structure bsp, or NULL with none (a failed switch),
+without global_structure_bsp_get's assert: the main loop checks for one */
+struct structure_bsp *global_structure_bsp_try_and_get(
+	void)
+{
+	return global_structure_bsp;
 }
 
 struct scenario *global_scenario_get(
@@ -603,7 +624,19 @@ long scenario_get_sky_definition_index(
 			struct tag_reference);
 
 		definition_index = sky_reference->index;
+		/* port: an OpenSauce map's sky set's sky for this index
+		(port/common/modes/opensauce/game/opensauce_bsp_sets.c); any other map, the scenario's */
+		definition_index = opensauce_bsp_sets_sky(sky_index, definition_index);
 	}
+#ifndef HALO_CONSOLE_NO_FORGE
+	/* port: a Forge layout's sky in place of the map's
+	(port/common/modes/forge/game/forge_environment.inc) */
+	{
+		long forge_sky_definition_index(long definition_index);
+
+		definition_index = forge_sky_definition_index(definition_index);
+	}
+#endif
 
 	return definition_index;
 }
@@ -949,12 +982,29 @@ static void scenario_location_in_bsp_tree(
 	struct bsp3d const *tree,
 	const real_point3d *point)
 {
+#ifdef HALO_CONSOLE_COLLISION_CACHES
+	location->leaf_index = bsp3d_test_point(
+		global_bsp3d_get(),
+		0,
+		point);
+	scenario_location_from_leaf(location);
+
+	return;
+}
+
+/* port: the rest of scenario_location_from_point: the leaf's cluster */
+static void scenario_location_from_leaf(
+	struct location *location)
+{
+	long cluster_index;
+#else
 	long cluster_index;
 
 	location->leaf_index = bsp3d_test_point(
 		tree,
 		0,
 		point);
+#endif
 
 	if (location->leaf_index == NONE)
 	{
@@ -1307,7 +1357,7 @@ boolean scenario_switch_structure_bsp(
 	struct players_bsp_crossing_clearance clearance;
 	enum scenario_bsp_prepare_result preparation = _scenario_bsp_prepare_deferred;
 	/* port: (the bsp loaded before, loaded again if the new one is refused) */
-	short old_structure_bsp_index = NONE;
+	short old_structure_bsp_index = NONE; HALO2(short asked_structure_bsp_index = structure_bsp_index; boolean test_memory_short = FALSE; boolean h2_world_memory_short(void);)
 
 	/* port: and one the per-bsp arrays hold (MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO:
 	breakable_surfaces.c's; a map's count. The retail scenarios have at most
@@ -1330,7 +1380,7 @@ boolean scenario_switch_structure_bsp(
 		}
 		had_old_structure_bsp = FALSE;
 
-		match_assert("c:\\halo\\SOURCE\\scenario\\scenario.c", 0x2B7, global_scenario);
+		match_assert("c:\\halo\\SOURCE\\scenario\\scenario.c", 0x2B7, global_scenario); HALO2(if (global_structure_bsp_index != NONE) scenario_structure_bsp_leaving_halo3(structure_bsp_index);)
 #ifdef HALO_CONSOLE_BRINGUP_LOG
 		/* port: bring-up (the console developer tools), which bsp is loaded when */
 		error(_error_silent, "structure bsp switch: %d -> %d", global_structure_bsp_index, structure_bsp_index);
@@ -1503,6 +1553,9 @@ boolean scenario_switch_structure_bsp(
 			/* port: cache buckets while the newly current bsp's tags are loaded */
 			structure_culling_load_settings();
 			structure_culling_structure_bsp_loaded();
+			/* port: an OpenSauce map's lightmap and sky sets chosen for this
+			bsp (port/common/modes/opensauce/game/opensauce_bsp_sets.c); any other map, none */
+			opensauce_bsp_sets_structure_bsp_loaded(structure_bsp_index);
 
 			/* Port: native campaign scripts also switch BSPs through this loader. */
 			result = structure_bsp_index != old_structure_bsp_index;
@@ -1566,6 +1619,17 @@ boolean scenario_load(
 
 	check_memory_status(scenario_memory_status_attributed, "scenario_load");
 	global_scenario_index = scenario_tags_load(name);
+#ifndef HALO_CONSOLE_NO_FORGE
+	/* port: Forge (port/common/modes/forge/game/forge.c): a Forge game asked for on
+	this map starts; anything of the last map's is gone. Every map load
+	(an Xbox map, a Custom Edition map, an MCC map, one refused), so that
+	no Forge state outlives its map */
+	{
+		extern void forge_map_loaded(char const *scenario_name);
+
+		forge_map_loaded(global_scenario_index != NONE ? tag_get_name(global_scenario_index) : NULL);
+	}
+#endif
 	if (global_scenario_index != NONE)
 	{
 		global_scenario = scenario_definition_get(global_scenario_index);
@@ -1881,6 +1945,15 @@ void scenario_get_atmospheric_fog(
 		else
 		{
 			fog = &sky->outdoor_fog;
+#ifndef HALO_CONSOLE_NO_FORGE
+			/* port: a Forge layout's fog outdoors
+			(port/common/modes/forge/game/forge_environment.inc) */
+			{
+				struct sky_atmospheric_fog const *forge_outdoor_fog(struct sky_atmospheric_fog const *fog);
+
+				fog = (struct sky_atmospheric_fog *)forge_outdoor_fog(fog);
+			}
+#endif
 		}
 		indoor_fog_scale =
 			(short)sky_index == NONE && sky->indoor_fog_screen.index != NONE

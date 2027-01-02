@@ -28,6 +28,8 @@ int halo_interpolation_enabled(void);
 float game_time_get_tick_fraction(void);
 void render_interpolation_tick(void);
 void render_interpolation_reset(void);
+void render_interpolation_camera_cut(short local_player_index);
+void render_interpolation_first_person_cut(short local_player_index);
 void render_interpolation_frame_begin(void);
 void render_interpolation_frame_end(void);
 float render_interpolation_fraction(void);
@@ -139,6 +141,64 @@ void halo_vertex_shader_lighting(unsigned long handle);
 /* display.anti_aliasing's pass over a window's 3D view, before the HUD and
 menus (source/render/render.c): the window's bounds on the screen */
 void halo_screen_anti_alias(short x0, short y0, short x1, short y1);
+/* display.hdr's tone mapping of a window's 3D view, before its
+anti-aliasing (source/render/render.c), and what the code drawing knows of
+the draws that follow (HALO_HDR_KIND_*, 0 none: port/linux/src/d3d8_gl.c's
+hdr_draw_tag, xgpu_tone_map.h) */
+/* (the ports with port/linux/src/d3d8_gl.c, the desktop's, Android's and
+iOS's, have them; the others, the original Xbox's, the Switch's and the
+PS3's own renderers, draw into their own 8 bits: nothing to do, and no stub
+to add in their ports. The dedicated server draws nothing. Only the game's
+units see this header (the prefix headers include it without
+HALO_LINUX_PLATFORM_LAYER), so that define can't be the test here) */
+#if !defined(HALO_XBOX_CONSOLE) && !defined(HALO_SWITCH_CONSOLE) && !defined(HALO_CONSOLE) && \
+	!defined(HALO_CONSOLE_GL_LAYER) && !defined(HALO_WIIU_CONSOLE) && !defined(HALO_XBOX360_CONSOLE) && \
+	!defined(HALO_SERVER)
+#define HALO_PORT_HDR 1
+#endif
+/* Port/linux/game/modern_lighting_scene.c,
+in the 64-bit desktop builds (HALO_PORT_HDR is the platform layer's alone:
+the game's units, render.c among them, do not have it): the builds of
+halo_port_features.h's HALO_PORT_MODERN_LIGHTING, its gate word for word
+(the Switch's build defines HALO_SWITCH_CONSOLE alone, and the Mac's
+OpenGL draws none of it) */
+#if defined(HALO_64BIT) && !defined(HALO_SERVER) && !defined(HALO_ANDROID) && !defined(__APPLE__) && \
+	!(defined(HALO_CONSOLE) || defined(HALO_SWITCH_CONSOLE) || defined(HALO_WIIU_CONSOLE) || \
+	defined(HALO_XBOX_CONSOLE) || defined(HALO_XBOX360_CONSOLE) || defined(HALO_CONSOLE_GL_LAYER))
+struct render_camera;
+void modern_lighting_opaque(const struct render_camera *camera);
+void modern_lighting_shine(const struct render_camera *camera);
+void modern_lighting_reflections(const struct render_camera *camera);
+unsigned char modern_lighting_replaces_object_shadows(void);
+#else
+#define modern_lighting_opaque(camera) ((void)(camera))
+#define modern_lighting_shine(camera) ((void)(camera))
+#define modern_lighting_reflections(camera) ((void)(camera))
+#define modern_lighting_replaces_object_shadows() 0
+#endif
+#ifdef HALO_PORT_HDR
+void halo_screen_tone_map(short x0, short y0, short x1, short y1);
+void halo_hdr_draw_kind(int kind);
+#else
+#define halo_screen_tone_map(x0, y0, x1, y1) ((void)0)
+#define halo_hdr_draw_kind(kind) ((void)sizeof(kind))
+#endif
+#ifndef HALO_HDR_KIND_NONE
+#define HALO_HDR_KIND_NONE 0
+/* a transparent part of the first-person weapon (and the bits below) */
+#define HALO_HDR_KIND_FIRST_PERSON 1
+/* ... its shader draws a number (the assault rifle's ammunition) */
+#define HALO_HDR_KIND_NUMERIC 2
+/* ... its shader is a meter (a plasma weapon's heat) */
+#define HALO_HDR_KIND_METER 4
+/* a deliberate glow of the HUD's: a meter flashing, the motion tracker */
+#define HALO_HDR_KIND_HUD_GLOW 16
+/* a surface that is light (in the 3D view): a transparent shader the map
+says emits light (its radiosity power: a teleporter's field, a light
+fixture), a plasma shader (an energy shield), a light's volume (a plasma
+bolt's) */
+#define HALO_HDR_KIND_LIGHT 32
+#endif
 /* the loading screen's picture, RGBA bytes with its top row first, over the
 whole back buffer (port/linux/src/d3d8_gl.c, port/linux/game/loading_screen.c) */
 void halo_draw_picture(const unsigned char *rgba, long width, long height);

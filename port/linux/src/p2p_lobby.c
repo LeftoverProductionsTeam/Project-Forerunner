@@ -81,6 +81,7 @@ back for good.
 #include "server_master.h"
 #include "master_list.h"
 #include "delta_compat.h"
+#include "titles.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,6 +106,19 @@ enum
 	both) */
 	_listing_chupa_dedicated = 128,
 	STAMP_SIZE = 8,
+	/* the stamp's bytes from OpenCE's version 46 (STAMP_KIND is version
+	37's): the population's format, the bots, the map's format */
+	STAMP_KIND = 0,
+	STAMP_POPULATION = 1,
+	STAMP_BOTS = 2,
+	STAMP_MAP_FORMAT = 3,
+	/* (ours: a Halo 2 or Halo 3 host's title, its number, its last byte;
+	0 from every other host, OpenCE's included: titles.h) */
+	STAMP_TITLE = TITLES_LISTING_STAMP_TITLE,
+	/* the population's formats: the players byte is everyone, or people
+	alone with the bots in their own byte */
+	STAMP_POPULATION_TOGETHER = 0,
+	STAMP_POPULATION_SEPARATE_BOTS = 1,
 	/* the signed part's end: everything but the signature */
 	MAXIMUM_LISTING_SIZE = 2 + 1 + 2 + 1 + 4 + 4 + P2P_KEY_SIZE + P2P_SEALED_TOKEN_SIZE + 3 +
 		(1 + P2P_LISTING_NAME_SIZE) + (1 + P2P_LISTING_MAP_SIZE) + (1 + P2P_LISTING_GAMETYPE_SIZE) + STAMP_SIZE +
@@ -167,11 +181,20 @@ struct listing
 	unsigned char sealed_token[P2P_SEALED_TOKEN_SIZE];
 	int player_count, maximum_player_count, engine_type;
 	char name[P2P_LISTING_NAME_SIZE + 1];
+	/* (as sent, for the blocked-names check: struct p2p_listing's) */
+	char name_utf8[P2P_LISTING_NAME_SIZE + 1];
 	char map[P2P_LISTING_MAP_SIZE + 1];
 	char gametype[P2P_LISTING_GAMETYPE_SIZE + 1];
 	/* the stamp's first byte: the game's kind (version 37; the rest of the
 	stamp is reserved, and whatever it holds is signed over and kept) */
 	unsigned char kind;
+	/* the stamp's bots (-1: not said, or said wrong: more than fit) and map
+	format (P2P_MAP_*: P2P_MAP_UNKNOWN for one not known) */
+	int bot_count;
+	int map_format;
+	/* the title its host says (TITLE_UNKNOWN: none, Halo 1 unless its
+	engine is the Shadowrun prototype's: titles_of_listing) */
+	int title;
 	/* the signed part's size */
 	int signed_size;
 };
@@ -357,7 +380,10 @@ static int listing_make_token(unsigned char *bytes, int flags, const unsigned ch
 	unsigned char *signed_part = bytes;
 	unsigned char data[sizeof(signature_label) - 1 + MAXIMUM_LISTING_SIZE];
 	int size = 0;
-	int version = delta_legacy_announce();
+	int players_at;
+	/* (another title's game with the closed bit: no Halo build lists it,
+	titles.h) */
+	int version = (int)title_advertised_version((unsigned int)delta_legacy_announce());
 
 	if (lobby.has_password && !(flags & _listing_closed))
 		flags |= _listing_password;
@@ -392,6 +418,7 @@ static int listing_make_token(unsigned char *bytes, int flags, const unsigned ch
 			memcpy(bytes + size, token, P2P_TOKEN_SIZE);
 		size += P2P_TOKEN_SIZE;
 	}
+	players_at = size;
 	bytes[size++] = (unsigned char)(lobby.player_count > 255 ? 255 : lobby.player_count);
 	bytes[size++] = (unsigned char)(lobby.maximum_player_count > 255 ? 255 : lobby.maximum_player_count);
 	bytes[size++] = (unsigned char)lobby.engine_type;
@@ -424,6 +451,21 @@ static int get_text(const unsigned char *bytes, int size, int *offset, char *tex
 	sanitize(text, maximum, (const char *)bytes + *offset, length);
 	*offset += length;
 	return 1;
+}
+
+/* a text field as sent (UTF-8), control bytes as spaces, cut to size: the
+blocked-names check's copy of a name (struct p2p_listing's name_utf8) */
+static void copy_utf8(char *destination, int size, const char *source, int source_size)
+{
+	int index;
+
+	for (index = 0; index < size && index < source_size && source[index]; index++)
+	{
+		unsigned char character = (unsigned char)source[index];
+
+		destination[index] = character < 0x20 || character == 0x7F ? ' ' : (char)character;
+	}
+	destination[index] = 0;
 }
 
 /* reads a listing (not its signature); 0 if it is malformed */
@@ -463,6 +505,11 @@ static int listing_read(const unsigned char *bytes, int size, struct listing *li
 	listing->player_count = bytes[offset++];
 	listing->maximum_player_count = bytes[offset++];
 	listing->engine_type = bytes[offset++];
+	/* (the name's bytes as sent, before get_text makes them ASCII) */
+	if (offset < size && bytes[offset] <= P2P_LISTING_NAME_SIZE && offset + 1 + bytes[offset] <= size)
+		copy_utf8(listing->name_utf8, P2P_LISTING_NAME_SIZE, (const char *)bytes + offset + 1, bytes[offset]);
+	else
+		listing->name_utf8[0] = 0;
 	if (!get_text(bytes, size, &offset, listing->name, P2P_LISTING_NAME_SIZE) ||
 		!get_text(bytes, size, &offset, listing->map, P2P_LISTING_MAP_SIZE) ||
 		!get_text(bytes, size, &offset, listing->gametype, P2P_LISTING_GAMETYPE_SIZE))
@@ -581,7 +628,7 @@ static void update_hosting(const unsigned char *token, int player_count, int max
 		return;
 	}
 	if ((lobby.republish_wanted && (long)(p2p_now() - lobby.republish_time) >= 0) ||
-		elapsed(lobby.published_time, REPUBLISH_INTERVAL) || delta_legacy_announce() != lobby.listing_version)
+		elapsed(lobby.published_time, REPUBLISH_INTERVAL) || (int)title_advertised_version((unsigned int)delta_legacy_announce()) != lobby.listing_version)
 	{
 		publish();
 	}
@@ -835,12 +882,16 @@ static void listing_take(const struct queued *queued, const struct listing *list
 	}
 	p2p_identifier_from_hash(queued->key_hash, shown->identifier);
 	memcpy(shown->name, listing->name, sizeof(shown->name));
+	memcpy(shown->name_utf8, listing->name_utf8, sizeof(shown->name_utf8));
 	memcpy(shown->map, listing->map, sizeof(shown->map));
 	memcpy(shown->gametype, listing->gametype, sizeof(shown->gametype));
 	shown->player_count = (unsigned char)listing->player_count;
 	shown->maximum_player_count = (unsigned char)listing->maximum_player_count;
 	shown->engine_type = (unsigned char)listing->engine_type;
 	shown->kind = listing->kind;
+	shown->bot_count = (short)listing->bot_count;
+	shown->map_format = (unsigned char)listing->map_format;
+	shown->title = (unsigned char)listing->title;
 	shown->open = (listing->flags & _listing_open) != 0;
 	shown->in_progress = (listing->flags & _listing_in_progress) != 0;
 	shown->has_teams = (listing->flags & _listing_has_teams) != 0;

@@ -87,6 +87,7 @@ audio.output_device names the output (port_config.c).
 #include "hrec_audio.h"
 #include "thread_stop.h"
 #include "capture.h"
+#include "../game/content_audio.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -137,6 +138,13 @@ struct voice_packet
 	short *samples;           /* interleaved, source channel count */
 	unsigned long frames;
 	BOOL finished;            /* played out by the mixer, not yet completed */
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+	/* the frames of samples decoded so far: an ADPCM stream packet's are
+	decoded by the mixer a block at a time as it reaches them, samples
+	NULL until its first (voice_packet_decode); every other packet's are
+	all its frames */
+	unsigned long decoded_frames;
+#endif
 };
 
 struct sdl_stream
@@ -183,7 +191,8 @@ struct sdl_stream
 	with obstruction and occlusion (SetI3DL2Source) */
 	LONG direct, direct_hf;
 	/* the I3DL2 room (reverb) send's level and high frequency level, in
-	millibels with occlusion, and its rolloff factor (SetI3DL2Source) */
+	millibels with occlusion and obstruction (SetI3DL2Source). Its room
+	rolloff factor is not kept: an Xbox's did nothing (voice_gains) */
 	LONG room, room_hf;
 	float room_rolloff_factor;
 	/* the voice's velocity in the game's units a second (SetVelocity) */
@@ -351,7 +360,7 @@ static DSI3DL2LISTENER environment =
 	DSBVOLUME_MIN, 0, 0.0f, 1.49f, 0.83f, -2602, 0.007f, 200, 0.011f, 100.0f, 100.0f, 5000.0f
 };
 static unsigned long environment_serial;
-/* audio.reverb */
+/* the reverb (audio.spatial: config_audio_reverb) */
 static BOOL reverb_enabled = TRUE;
 /* audio.stereo_doppler: positioned stereo voices shift as 3D ones do
 (doppler_ratio); the Xbox played stereo sounds at their own pitch */
@@ -362,6 +371,36 @@ static float gain_from_millibels(LONG millibels)
 	if (millibels <= DSBVOLUME_MIN)
 		return 0.0f;
 	return powf(10.0f, (float)millibels / 2000.0f);
+}
+
+/* The Xbox's quiet floor: what it played a voice's gain at. Measured on an
+Xbox by goatbutt and the OpenH1 team, a gain came out exact down to about
+-44 dB (QUIET_FLOOR_KNEE_DB), then fell away on a straight line in dB to
+silence at -57 dB (QUIET_FLOOR_SILENCE_DB). The line here ends at
+DirectSound's silence, -100 dB, at -57 dB in; below it a voice is silent.
+A 2D voice's floor is of its volume at each mix bin; a 3D voice's of twice
+its volume and distance rolloff, with its direct level (obstruction and
+occlusion) on the direct path, without on the reverb send (direct_level,
+voice_gains). Before, the quiet tails of distant sounds went on at levels
+an Xbox never played. */
+#define QUIET_FLOOR_KNEE_DB (-44.0f)
+#define QUIET_FLOOR_SILENCE_DB (-57.0f)
+#define QUIET_FLOOR_BOTTOM_DB (-100.0f)
+
+static float quiet_floor(float gain)
+{
+	const float knee = 0.0063095734f; /* -44 dB */
+	const float silence = 0.0014125375f; /* -57 dB */
+	float decibels;
+
+	if (gain >= knee)
+		return gain;
+	if (gain <= silence)
+		return 0.0f;
+	decibels = 20.0f * log10f(gain);
+	decibels = QUIET_FLOOR_KNEE_DB + (decibels - QUIET_FLOOR_KNEE_DB) *
+		((QUIET_FLOOR_KNEE_DB - QUIET_FLOOR_BOTTOM_DB) / (QUIET_FLOOR_KNEE_DB - QUIET_FLOOR_SILENCE_DB));
+	return powf(10.0f, decibels / 20.0f);
 }
 
 /* value, or 0 once it is far too small to hear: the state of a filter or of
@@ -412,42 +451,7 @@ static float lowpass_coefficient(float gain, float cosine)
 	return (b - sqrtf(b * b - a * a)) / a;
 }
 
-/* ---------- decoding */
-
-static const int ima_index_table[16] =
-{
-	-1, -1, -1, -1, 2, 4, 6, 8,
-	-1, -1, -1, -1, 2, 4, 6, 8,
-};
-
-static const int ima_step_table[89] =
-{
-	7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
-	50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
-	253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
-	1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
-	3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
-	11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
-	32767,
-};
-
-static int ima_expand(int nibble, int *predictor, int *index)
-{
-	int step = ima_step_table[*index];
-	int difference = step >> 3;
-
-	if (nibble & 1) difference += step >> 2;
-	if (nibble & 2) difference += step >> 1;
-	if (nibble & 4) difference += step;
-	if (nibble & 8) difference = -difference;
-	*predictor += difference;
-	if (*predictor > 32767) *predictor = 32767;
-	if (*predictor < -32768) *predictor = -32768;
-	*index += ima_index_table[nibble];
-	if (*index < 0) *index = 0;
-	if (*index > 88) *index = 88;
-	return *predictor;
-}
+/* ---------- decoding (IMA ADPCM's step: content_audio.c) */
 
 /* Xbox ADPCM: per block, a 4-byte header per channel (first sample, step
 index), then 4-byte groups of eight nibbles, low nibble first, alternating
@@ -455,21 +459,65 @@ between channels; 64 samples per channel. The header's sample is the block's
 first, and the nibbles code the 63 after it: the 64th nibble only pads the
 block (the maps' sounds always have 0 there), and decoding it in place of the
 header's sample put a wrong sample in every 64, a buzz at 344 Hz in 22 kHz
-sounds. */
-static short *decode_adpcm(const unsigned char *source, unsigned long size, unsigned long channels,
-	unsigned long *frame_count)
+sounds. The block decoder is content_audio.c's (content_xbox_adpcm_decode),
+the hit tone's too; the consoles' below is the same loop from tables. */
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+/* IMA ADPCM's expansion from tables (HALO_CONSOLE_DECODE_IN_MIXER): the
+difference each nibble makes at each step index and the step index it leads
+to, worked out once with content_ima_expand's own integer arithmetic
+(content_audio.c), so the samples are the same. From Lord BirchWood's Vita
+port, where it halved a packet's decode on a Pi 4 */
+static int ima_difference_table[89][16];
+static unsigned char ima_next_index_table[89][16];
+static BOOL ima_tables_built;
+
+static void ima_build_tables(void)
+{
+	int index, nibble;
+
+	if (ima_tables_built)
+		return;
+	for (index = 0; index < 89; index++)
+	{
+		for (nibble = 0; nibble < 16; nibble++)
+		{
+			int step = content_ima_steps[index];
+			int difference = step >> 3;
+			int next = index + content_ima_changes[nibble];
+
+			if (nibble & 1) difference += step >> 2;
+			if (nibble & 2) difference += step >> 1;
+			if (nibble & 4) difference += step;
+			if (nibble & 8) difference = -difference;
+			if (next < 0) next = 0;
+			if (next > 88) next = 88;
+			ima_difference_table[index][nibble] = difference;
+			ima_next_index_table[index][nibble] = (unsigned char)next;
+		}
+	}
+	ima_tables_built = TRUE;
+}
+
+static inline int ima_expand_table(int nibble, int *predictor, int *index)
+{
+	int value = *predictor + ima_difference_table[*index][nibble];
+
+	if (value > 32767) value = 32767;
+	if (value < -32768) value = -32768;
+	*predictor = value;
+	*index = ima_next_index_table[*index][nibble];
+	return value;
+}
+
+/* blocks [first, end) of an Xbox ADPCM packet into samples, which hold the
+whole packet's (a block is decoded from its own header alone) */
+static void decode_adpcm_blocks(const unsigned char *source, unsigned long channels, short *samples,
+	unsigned long first, unsigned long end)
 {
 	unsigned long block_bytes = XBOX_ADPCM_BLOCK_BYTES * channels;
-	unsigned long blocks = size / block_bytes;
-	short *samples = malloc((blocks ? blocks : 1) * XBOX_ADPCM_BLOCK_SAMPLES * channels * sizeof(short));
 	unsigned long block, channel;
 
-	if (!samples)
-	{
-		*frame_count = 0;
-		return NULL;
-	}
-	for (block = 0; block < blocks; block++)
+	for (block = first; block < end; block++)
 	{
 		const unsigned char *data = source + block * block_bytes;
 		short *output = samples + block * XBOX_ADPCM_BLOCK_SAMPLES * channels;
@@ -491,13 +539,44 @@ static short *decode_adpcm(const unsigned char *source, unsigned long size, unsi
 					/* nibble n codes sample n + 1 */
 					unsigned long sample = group * 8 + byte * 2 + 1;
 
-					output[sample * channels + channel] = (short)ima_expand(nibbles[byte] & 0xf, &predictor, &index);
+					output[sample * channels + channel] = (short)ima_expand_table(nibbles[byte] & 0xf, &predictor, &index);
 					if (sample + 1 < XBOX_ADPCM_BLOCK_SAMPLES)
-						output[(sample + 1) * channels + channel] = (short)ima_expand(nibbles[byte] >> 4, &predictor, &index);
+						output[(sample + 1) * channels + channel] = (short)ima_expand_table(nibbles[byte] >> 4, &predictor, &index);
 				}
 			}
 		}
 	}
+}
+#endif
+
+static short *decode_adpcm(const unsigned char *source, unsigned long size, unsigned long channels,
+	unsigned long *frame_count)
+{
+	unsigned long block_bytes = XBOX_ADPCM_BLOCK_BYTES * channels;
+	unsigned long blocks = size / block_bytes;
+	short *samples = malloc((blocks ? blocks : 1) * XBOX_ADPCM_BLOCK_SAMPLES * channels * sizeof(short));
+#ifndef HALO_CONSOLE_DECODE_IN_MIXER
+	unsigned long block, channel;
+#endif
+
+	if (!samples)
+	{
+		*frame_count = 0;
+		return NULL;
+	}
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+	ima_build_tables();
+	decode_adpcm_blocks(source, channels, samples, 0, blocks);
+#else
+	for (block = 0; block < blocks; block++)
+	{
+		for (channel = 0; channel < channels; channel++)
+		{
+			content_xbox_adpcm_decode(source + block * block_bytes, (int)channels, (int)channel,
+				samples + block * XBOX_ADPCM_BLOCK_SAMPLES * channels + channel, (long)channels);
+		}
+	}
+#endif
 	*frame_count = blocks * XBOX_ADPCM_BLOCK_SAMPLES;
 	return samples;
 }
@@ -543,11 +622,40 @@ static float dot3(const float *a, const float *b)
 /* DirectSound's inverse distance law, held beyond the maximum distance. The
 game sets a voice's maximum distance before its minimum, so the maximum can
 be under the minimum for a moment: it is held at the minimum */
+#ifdef HALO_HALO2
+/* (port, Halo 2 mode: set while a Halo 2 level's sounds are loaded
+(h2_sound.c). The Xbox's Halo 2 sets DirectSound's rolloff to nothing and
+works out a sound's distance gain itself: inverse distance from the
+minimum distance, times a linear fade from 1 at the minimum to silence at
+the maximum (the game gives each voice its sound's maximum distance then,
+sound_manager.c) */
+int dsound_sdl_falloff_halo2;
+/* (and a stereo sound placed in the world: the Xbox's Halo 2 sends both of
+its channels, each at its sound mix's "stereo to 3D" gain, into the one 3D
+voice at the sound's place, so the two are summed there and placed as a
+mono sound is. The gain, 0 while there is none: each channel then goes to
+its own side by the pan, as before) */
+float dsound_sdl_stereo_3d_gain;
+#endif
+
 static float distance_attenuation(const struct sdl_stream *stream, float distance, float rolloff_factor)
 {
 	float minimum = stream->minimum_distance;
 	float maximum = stream->maximum_distance > minimum ? stream->maximum_distance : minimum;
 
+#ifdef HALO_HALO2
+	if (dsound_sdl_falloff_halo2 && minimum > 0.0f && maximum > minimum && maximum < 1.0e6f)
+	{
+		float fade;
+
+		if (distance <= minimum)
+			return 1.0f;
+		if (distance >= maximum)
+			return 0.0f;
+		fade = (maximum - distance) / (maximum - minimum);
+		return minimum / distance * fade;
+	}
+#endif
 	if (minimum <= 0.0f || distance <= minimum)
 		return 1.0f;
 	if (distance > maximum)
@@ -876,8 +984,8 @@ static void voice_gains(const struct sdl_stream *stream, float *left, float *rig
 	}
 	else
 	{
-		*left = stream->mix_left;
-		*right = stream->mix_right;
+		*left = quiet_floor(stream->volume * stream->mix_left);
+		*right = quiet_floor(stream->volume * stream->mix_right);
 	}
 	/* (the Xbox's quietest levels before audio.volume, which it did not
 	have: voice_level) */
@@ -1786,6 +1894,35 @@ static float packet_sample(const struct voice_packet *packet, unsigned long fram
 	return packet->samples[frame * channels + channel] * (1.0f / 32768.0f);
 }
 
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+/* an ADPCM stream packet decoded through frame end at least, a whole block
+at a time from where it got to, on the mixer's thread with the lock held
+(take_frame): its samples made at its first. stream_process left it to the
+mixer, as the game's thread (on a console, the tick's) queued tens of
+packets a frame in a fight; its memory is the sound cache's, which the game
+keeps until the packet completes, after the mixer has played it. A packet
+whose samples can't be had has no frames, as stream_process gave it */
+static void voice_packet_decode(const struct sdl_stream *stream, struct voice_packet *packet, unsigned long end)
+{
+	unsigned long first, last;
+
+	if (!packet->samples)
+	{
+		ima_build_tables();
+		packet->samples = malloc(packet->frames * stream->channels * sizeof(short));
+		if (!packet->samples)
+		{
+			packet->frames = 0;
+			return;
+		}
+	}
+	first = packet->decoded_frames / XBOX_ADPCM_BLOCK_SAMPLES;
+	last = (end + XBOX_ADPCM_BLOCK_SAMPLES - 1) / XBOX_ADPCM_BLOCK_SAMPLES;
+	decode_adpcm_blocks((const unsigned char *)packet->packet.pvBuffer, stream->channels, packet->samples, first, last);
+	packet->decoded_frames = last * XBOX_ADPCM_BLOCK_SAMPLES;
+}
+#endif
+
 /* the voice's next frame, finishing the packets it passes; FALSE once they
 run out */
 static BOOL take_frame(struct sdl_stream *stream, float *frame)
@@ -1807,6 +1944,10 @@ static BOOL take_frame(struct sdl_stream *stream, float *frame)
 		}
 		if (!packet)
 			return FALSE;
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+		if (stream->cursor < packet->frames && stream->cursor >= packet->decoded_frames)
+			voice_packet_decode(stream, packet, stream->cursor + 1);
+#endif
 		if (stream->cursor < packet->frames)
 		{
 			frame[0] = packet_sample(packet, stream->cursor, 0, stream->channels);
@@ -2315,8 +2456,9 @@ static void mix_cut(struct sdl_stream *stream, float *output, float *send, unsig
 
 The game sets its mix bins' headroom to 0 (sound_dsound_xbox.c), so the voices
 sum at their full level, as on the Xbox, and a pile of loud ones goes over
-full scale. Clipping each sample, or bending it near full scale, distorts the
-sound: dialogue over gunfire crackled. Instead the whole mix is turned down
+full scale (at the Xbox's output level, OUTPUT_LEVEL_XBOX, a sum over twice
+full scale does). Clipping each sample, or bending it near full scale,
+distorts the sound: dialogue over gunfire crackled. Instead the whole mix is turned down
 for as long as it would go over, both channels alike. The output is delayed
 LIMITER_LOOKAHEAD - 1 frames (1.3 ms), so that the gain comes down smoothly
 before each peak: the smallest gain the frames ahead need, averaged over the
@@ -2375,7 +2517,7 @@ static void limit(float *output, unsigned long frames)
 			limiter.delay[position][channel] = sample[channel];
 		}
 		limiter.limiting -= limiter.needed[position] < 1.0f;
-		limiter.needed[position] = peak > LIMITER_CEILING ? LIMITER_CEILING / peak : 1.0f;
+		limiter.needed[position] = peak > limiter_ceiling ? limiter_ceiling / peak : 1.0f;
 		limiter.limiting += limiter.needed[position] < 1.0f;
 		lowest = 1.0f;
 		if (limiter.limiting)
@@ -2817,14 +2959,18 @@ static void hrtf_fade(unsigned long frames)
 /* a mix of at most MIX_PASS_FRAMES (mix) */
 static void mix_chunk(float *output, unsigned long frames)
 {
+	unsigned long started;
 	struct sdl_stream *stream;
 	DSI3DL2LISTENER properties;
 	BOOL enabled, changed = FALSE;
 	BOOL capturing = capture.on;
 	unsigned long serial = 0;
 
+	pthread_mutex_lock(&mix_running);
+	started = mix_clock();
 	memset(output, 0, frames * output_channels * sizeof(float));
 	memset(reverb.send, 0, frames * sizeof(float));
+	mix_voices_now = mix_hrtf_voices_now = 0;
 	hrtf_fade(frames);
 	pthread_mutex_lock(&mixer_lock);
 	enabled = reverb_enabled;
@@ -2854,6 +3000,7 @@ static void mix_chunk(float *output, unsigned long frames)
 	pthread_mutex_unlock(&mixer_lock);
 	if (changed)
 		reverb_update(&properties, serial);
+	output_scale(output, reverb.send, frames, level);
 	if (capturing)
 		memcpy(capture.dry, output, frames * capture.channels * sizeof(float));
 	/* the reverb runs while something reverberates, and stops once it is
@@ -2912,6 +3059,8 @@ static void mix_chunk(float *output, unsigned long frames)
 	capture_clips.c) */
 	capture_clip_audio(output, frames, output_channels);
 #endif
+	mix_cost_add(started, frames);
+	pthread_mutex_unlock(&mix_running);
 }
 
 /* frames of output_channels floats of the mix into output (at most
@@ -3089,7 +3238,7 @@ static void audio_silent_clock_start(void)
 }
 
 /* whether the output's name says it is headphones (a headset, earbuds),
-for audio.hrtf = "auto": SDL does not say what is plugged in, but the
+for audio.spatial = "auto": SDL does not say what is plugged in, but the
 systems name a headphone output so (macOS "External Headphones", AirPods,
 PipeWire's and Windows' "Headphones", a USB or Bluetooth headset) */
 static BOOL audio_output_is_headphones(char *name, unsigned long name_size)
@@ -3129,7 +3278,7 @@ static BOOL hrtf_automatic = FALSE;
 static void hrtf_update(void)
 {
 	static int logged = -1;
-	const char *setting = config_string("audio.hrtf");
+	const char *setting = config_audio_hrtf();
 	char name[256] = "";
 	BOOL wanted, xbox;
 
@@ -3172,7 +3321,7 @@ of some other count is an interface's outputs more likely than speakers
 around the room, so it plays stereo. Android and the browser play stereo */
 static unsigned long choose_output_channels(SDL_AudioDeviceID device)
 {
-#if defined(HALO_ANDROID) || defined(HALO_WEB) || defined(HALO_ARM64_GUEST)
+#if defined(HALO_ANDROID) || defined(HALO_ARM64_GUEST)
 	(void)device;
 	return 2;
 #else
@@ -3268,8 +3417,12 @@ static void audio_start(void)
 			return;
 		}
 #endif
-		platform_log("cannot open an audio device (%s); sound is silent", SDL_GetError());
+		platform_log("cannot open an audio device (%s); sound is silent until one opens", SDL_GetError());
+		/* (the stream opened later, audio_device_watch, plays the stereo
+		the silent clock mixes until then) */
 		output_channels = 2;
+		audio_spec.channels = (int)output_channels;
+		audio_sdl_output = TRUE;
 	}
 	audio_silent_clock_start();
 }
@@ -3394,7 +3547,7 @@ static ULONG STDMETHODCALLTYPE stream_add_reference(IDirectSoundStream *object)
 	return count;
 }
 
-static HRESULT STDMETHODCALLTYPE stream_flush(IDirectSoundStream *object);
+static void stream_cut(struct sdl_stream *stream, BOOL fade);
 
 static ULONG STDMETHODCALLTYPE stream_release(IDirectSoundStream *object)
 {
@@ -3408,7 +3561,8 @@ static ULONG STDMETHODCALLTYPE stream_release(IDirectSoundStream *object)
 	if (count)
 		return count;
 
-	stream_flush(object);
+	/* (no fade: nothing would play it) */
+	stream_cut(stream, FALSE);
 	mixer_lock_take();
 	for (link = &streams; *link; link = &(*link)->next)
 	{
@@ -3422,6 +3576,7 @@ static ULONG STDMETHODCALLTYPE stream_release(IDirectSoundStream *object)
 		}
 	}
 	pthread_mutex_unlock(&mixer_lock);
+	free(stream->cut_tail);
 	free(stream);
 	return 0;
 }
@@ -3456,10 +3611,24 @@ static HRESULT STDMETHODCALLTYPE stream_process(IDirectSoundStream *object, LPCX
 	(void)output;
 	if (!input)
 		return E_INVALIDARG;
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+	/* (an ADPCM packet's samples are made by the mixer as it plays it:
+	voice_packet_decode. Its frames are counted from its size as the
+	decoder counts them. A PCM packet is copied here as before: a proximity
+	voice's (dsound_voice_submit) is the caller's, gone once it returns) */
+	if (stream->adpcm)
+	{
+		samples = NULL;
+		frames = input->dwMaxSize / (XBOX_ADPCM_BLOCK_BYTES * stream->channels) * XBOX_ADPCM_BLOCK_SAMPLES;
+	}
+	else
+		samples = decode_pcm(input->pvBuffer, input->dwMaxSize, stream->channels, &frames);
+#else
 	/* decode outside the lock */
 	samples = stream->adpcm ?
 		decode_adpcm(input->pvBuffer, input->dwMaxSize, stream->channels, &frames) :
 		decode_pcm(input->pvBuffer, input->dwMaxSize, stream->channels, &frames);
+#endif
 	mixer_lock_take();
 	if (stream->packet_count == MAXIMUM_STREAM_PACKETS)
 	{
@@ -3470,7 +3639,12 @@ static HRESULT STDMETHODCALLTYPE stream_process(IDirectSoundStream *object, LPCX
 	entry = &stream->packets[(stream->packet_head + stream->packet_count) % MAXIMUM_STREAM_PACKETS];
 	entry->packet = *input;
 	entry->samples = samples;
+#ifdef HALO_CONSOLE_DECODE_IN_MIXER
+	entry->frames = samples || stream->adpcm ? frames : 0;
+	entry->decoded_frames = samples ? entry->frames : 0;
+#else
 	entry->frames = samples ? frames : 0;
+#endif
 	entry->finished = FALSE;
 	if (input->pdwStatus)
 		*input->pdwStatus = XMEDIAPACKET_STATUS_PENDING;
@@ -3494,10 +3668,10 @@ static HRESULT STDMETHODCALLTYPE stream_discontinuity(IDirectSoundStream *object
 	return S_OK;
 }
 
-static HRESULT STDMETHODCALLTYPE stream_flush(IDirectSoundStream *object)
+/* the stream's packets given back to the game, flushed; faded out over
+its fade's frames first (voice_cut_tail) when fade is set */
+static void stream_cut(struct sdl_stream *stream, BOOL fade)
 {
-	struct sdl_stream *stream = stream_from_interface(object);
-
 	mixer_lock_take();
 	if (stream->flushing)
 	{
@@ -3523,6 +3697,11 @@ static HRESULT STDMETHODCALLTYPE stream_flush(IDirectSoundStream *object)
 	/* (the next sound on the channel says where it is) */
 	stream->stereo_positioned = FALSE;
 	pthread_mutex_unlock(&mixer_lock);
+}
+
+static HRESULT STDMETHODCALLTYPE stream_flush(IDirectSoundStream *object)
+{
+	stream_cut(stream_from_interface(object), TRUE);
 	return S_OK;
 }
 
@@ -3629,7 +3808,9 @@ VOID WINAPI DirectSoundDoWork(void)
 			hrtf_update();
 		}
 	}
+	audio_device_watch();
 	streams_complete_finished();
+	mix_cost_say();
 }
 
 VOID WINAPI DirectSoundUseFullHRTF(void)
@@ -3678,6 +3859,13 @@ HRESULT WINAPI IDirectSound_SetI3DL2Listener(LPDIRECTSOUND sound, LPCDSI3DL2LIST
 	(void)apply;
 	mixer_lock_take();
 	environment = *listener_properties;
+	/* (no shorter a decay, and no lower a high frequency ratio, than
+	I3DL2's least, 0.1: the reverb divides by both, dsound_xbox_reverb.inl.
+	A map's empty sound environment has 0 for each) */
+	if (!(environment.flDecayTime >= 0.1f))
+		environment.flDecayTime = 0.1f;
+	if (!(environment.flDecayHFRatio >= 0.1f))
+		environment.flDecayHFRatio = 0.1f;
 	environment_serial++;
 	pthread_mutex_unlock(&mixer_lock);
 	return DS_OK;
@@ -3786,6 +3974,9 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, LPCDSSTREAMDE
 	stream->surround_bins[stream->channels - 1][1] = 1.0f;
 	stream->has_3d = (description->dwFlags & DSSTREAMCAPS_CTRL3D) != 0;
 	stream->mode = DS3DMODE_NORMAL;
+#ifdef HALO_HALO2
+	stream->doppler_factor = 1.0f;
+#endif
 	stream->minimum_distance = DS3D_DEFAULTMINDISTANCE;
 	stream->maximum_distance = DS3D_DEFAULTMAXDISTANCE;
 	/* (port: DirectSound's defaults, no cone, facing +z) */
@@ -3914,6 +4105,57 @@ HRESULT WINAPI IDirectSoundStream_SetMaxDistance(LPDIRECTSOUNDSTREAM stream, FLO
 	STREAM_SETTER(record->maximum_distance = distance)
 }
 
+#ifdef HALO_HALO2
+/* (port, Halo 2 mode: the Doppler factor of the sound a voice is about to
+play, its Halo 2 sound class's - sound_dsound_xbox.c gives it when the sound
+starts; doppler_ratio) */
+void dsound_sdl_stream_doppler_factor(void *stream, float factor)
+{
+	struct sdl_stream *record = stream_from_interface(stream);
+
+	if (!record || record->doppler_factor == factor)
+		return;
+	mixer_lock_take();
+	record->doppler_factor = factor;
+	pthread_mutex_unlock(&mixer_lock);
+}
+#endif
+
+/* a voice's I3DL2 source properties as the levels the mixer plays them at,
+in millibels: the direct path's and its high frequency level, and the room
+send's and its high frequency level.
+
+The direct path: at low frequencies obstruction and occlusion take their LF
+ratio of their high frequency levels, which (with the source's own) muffle
+it above the HF reference.
+
+The room send: occlusion turns it down as it does the direct path, and
+obstruction's high frequency level muffles it too; only obstruction's LF
+ratio part is the direct path's alone. Measured on an Xbox by goatbutt and
+the OpenH1 team, a voice obstructed at -1200 (LF ratio 0) reverberated just
+as one occluded at -1200 did. Before, obstruction did not reach the send, and
+an obstructed voice (a sound around a corner) kept its whole reverb.
+
+The source's own Room HF does nothing: recorded on an Xbox by the OpenH1
+team, the cave's reverb of a voice at a Room HF of -1204 was as loud at 10
+kHz as at 250 Hz, and one at a Room and Room HF of -1204 (what the game sets
+for most of its 3D sounds) was 12 dB down at every frequency. Taken as the
+I3DL2 level it is, it muffled the reverberation of nearly every 3D sound by
+12 dB more at the HF reference than the Xbox's; the environment's Room HF,
+occlusion and obstruction still muffle the send (voice_gains). */
+static void i3dl2_source_levels(const DSI3DL2BUFFER *source, LONG *direct, LONG *direct_hf, LONG *room,
+	LONG *room_hf)
+{
+	*direct = source->lDirect +
+		(LONG)(source->Obstruction.lHFLevel * source->Obstruction.flLFRatio) +
+		(LONG)(source->Occlusion.lHFLevel * source->Occlusion.flLFRatio);
+	if (*direct > 0)
+		*direct = 0;
+	*direct_hf = source->lDirect + source->lDirectHF + source->Obstruction.lHFLevel + source->Occlusion.lHFLevel;
+	*room = source->lRoom + (LONG)(source->Occlusion.lHFLevel * source->Occlusion.flLFRatio);
+	*room_hf = source->lRoom + source->Occlusion.lHFLevel + source->Obstruction.lHFLevel;
+}
+
 HRESULT WINAPI IDirectSoundStream_SetI3DL2Source(LPDIRECTSOUNDSTREAM stream, LPCDSI3DL2BUFFER source, DWORD apply)
 {
 	LONG direct, direct_hf, room, room_hf;
@@ -3952,8 +4194,7 @@ HRESULT WINAPI IDirectSoundStream_SetI3DL2Source(LPDIRECTSOUNDSTREAM stream, LPC
 			record->direct = direct;
 			record->direct_hf = direct_hf;
 			record->room = room;
-			record->room_hf = room_hf;
-			record->room_rolloff_factor = source->flRoomRolloffFactor)
+			record->room_hf = room_hf)
 	}
 }
 
@@ -4205,7 +4446,7 @@ Each speaker heard in voice chat plays through a voice of its own here,
 beside the game's: mono 16-bit PCM at the output rate (no resampling), fed
 20 ms at a time as it is decoded. A voice heard from where its speaker is
 (a proximity voice) is a 3D voice placed at the speaker, so it takes the
-mixer's distance rolloff, its pan or Headphone 3D (audio.hrtf) and the
+mixer's distance rolloff, its pan or Headphone 3D (audio.spatial) and the
 reverb's send like the game's own sounds. Any other plays in the middle, at
 its gain. With audio.voice_positional off a proximity voice is panned and
 faded by distance alone (dsound_voice_place). Called on the game's thread,

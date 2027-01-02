@@ -705,7 +705,7 @@ void render_object_shadows(
 		port_shadow_limit_begin(); /* port: Faber shadow budget for this frame. */
 		rasterizer_environment_shadows_begin();
 
-		data.shadow = TRUE;
+		data.shadow = TRUE; HALO2({ /* port: a Halo 2 level's view casts four objects' shadows at most (h2_shadows.h) */ extern void h2_shadows_view_begin(long const *object_indices, short object_count, real (*object_pixels)(long object_index), boolean (*object_is_first_person)(long object_index)); h2_shadows_view_begin(render_object_globals.rendered_object_indices, render_object_globals.rendered_object_count, object_get_level_of_detail_pixels, object_is_first_person_camera); })
 		data.traced_shadow_receivers = traced_receivers;
 		process_rendered_objects(&data);
 
@@ -726,6 +726,7 @@ static boolean object_is_first_person_camera(
 		? NONE
 		: player_get(local_player_get_player_index(render.local_player_index))->unit_index;
 
+	HALO2(if (__extension__ ({ boolean halo3_mode_active(void); boolean halo3odst_mode_active(void); halo3_mode_active() || halo3odst_mode_active(); }) && __extension__ ({ boolean h3_theater_hides(long, short, long *); h3_theater_hides(object_index, render.local_player_index, &unit_index); })) return TRUE; /* port: a Halo 3 film's Theater: the eyes of the player its view is, not the local player's unless they are his (port/linux/game/halo3/h3_theater.c) */)
 	long eyes = director_spectator_eyes(render.local_player_index);
 
 	if (eyes != NONE && object_index != NONE)
@@ -1457,7 +1458,7 @@ static void render_object_list(
 					render_model(
 						drawn_model,
 						level_of_detail_pixels,
-						node_matrices,
+						HALO2_ELSE(__extension__ ({ real_matrix4x3 *h3_held_weapon_drawn(long, real_matrix4x3 *); h3_held_weapon_drawn(object_index, node_matrices); }), node_matrices),
 						form_regions ? form_regions : player_view_regions(object_index, object, definition->object.model.index),
 						form_regions ? object_get_change_colors(object_index) : player_view_colors(object_index, object, definition->object.model.index),
 						shown_functions,
@@ -1486,7 +1487,7 @@ static void render_object_list(
 					render_model(
 						drawn_model,
 						level_of_detail_pixels * 0.3f,
-						node_matrices,
+						HALO2_ELSE(__extension__ ({ real_matrix4x3 *h3_held_weapon_drawn(long, real_matrix4x3 *); h3_held_weapon_drawn(object_index, node_matrices); }), node_matrices),
 						form_regions ? form_regions : player_view_regions(object_index, object, definition->object.model.index),
 						object_get_change_colors(object_index),
 						object->object.outgoing_function_values,

@@ -6,10 +6,10 @@ may send a secret to: a token or key goes only to an https:// server, or
 to a plain http:// one on this computer (127.0.0.1, localhost or [::1],
 for tests), the host compared exactly, so that no other host whose name
 merely starts the same way gets it. And which redirects a download follows:
-one that started on https:// stays on https://.
+one that started on https:// stays on https://. And which are on this
+computer (allowed with internet play off).
 
-Header only, so that every build that has the requests has it; tested by
-port/linux/tests/http_url_rules_test.c (tools/test_http_url_rules.py).
+Header only, so that every build that has the requests has it.
 */
 
 #ifndef HTTP_URL_RULES_H

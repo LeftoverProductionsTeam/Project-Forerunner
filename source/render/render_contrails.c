@@ -118,12 +118,20 @@ real contrail_fade(
 	if (fade_mode)
 	{
 		real_vector3d to_camera;
+		real distance;
 
 		vector_from_points3d(world_point, &render.camera.position, &to_camera);
-		result = fabs(dot_product3d(world_normal, &to_camera) / magnitude3d(&to_camera));
+		distance = magnitude3d(&to_camera);
+		/* port: a point at the camera (a player's own projectile's first,
+		made at the eye) has no direction to it: not faded, where 0 over 0
+		made the alpha not a number */
+		if (distance > _real_epsilon)
+		{
+			result = fabs(dot_product3d(world_normal, &to_camera) / distance);
 
-		if (definition->flags & (1 << _contrail_fades_slowly_bit))
-			result = transition_function_evaluate(2, result);
+			if (definition->flags & (1 << _contrail_fades_slowly_bit))
+				result = transition_function_evaluate(2, result);
+		}
 		if (fade_mode == 2)
 			result = 1.f - result;
 	}
@@ -197,6 +205,8 @@ static void render_contrail(
 			{
 				struct contrail_point_datum *point;
 				struct contrail_point_state *state;
+				short point_state_index;
+				boolean point_transitioning;
 				real color_scale;
 				real width;
 				real_argb_color color;
@@ -219,7 +229,7 @@ static void render_contrail(
 				color.green = (state->color_upper_bound.green - state->color_lower_bound.green) * color_scale + state->color_lower_bound.green;
 				color.blue = (state->color_upper_bound.blue - state->color_lower_bound.blue) * color_scale + state->color_lower_bound.blue;
 
-				if (point->flags & (1 << _contrail_point_transitioning_bit))
+				if (point_transitioning)
 				{
 					struct contrail_point_state *next_state;
 					real transition;
@@ -229,7 +239,7 @@ static void render_contrail(
 
 					next_state = TAG_BLOCK_GET_ELEMENT(
 						&definition->states,
-						point->state_index + 1,
+						point_state_index + 1,
 						struct contrail_point_state);
 					transition = point->time;
 					next_color_scale = 1.f;

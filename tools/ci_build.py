@@ -174,6 +174,16 @@ def write_sums(folder: Path) -> int:
     return 0
 
 
+def ffmpeg_built(platform: str) -> bool:
+    """whether this build linked the movies' FFmpeg: its libraries are in its
+    build folder (build/<platform>/ffmpeg, or ffmpeg-<arch> for each of the
+    macOS application's architectures)"""
+    folder = ROOT / "build" / platform
+    return any(path.is_file() for pattern in ("ffmpeg/build/libavcodec/libavcodec.a",
+                                              "third_party/ffmpeg-*/build/libavcodec/libavcodec.a")
+               for path in folder.glob(pattern))
+
+
 def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "sums":
         return write_sums(Path(sys.argv[2]))
@@ -205,7 +215,7 @@ def main() -> int:
 
     configure = [sys.executable, "configure.py", "--portable"]
     if args.platform == "windows64":
-        configure.append("--with-openxr")
+        configure.extend(["--with-openxr", "--halo2"])
     if server:
         # (the profiles are the 32-bit game's, which the servers' clang may
         # not read; a server's work is light)
@@ -324,6 +334,10 @@ def game_dist(args, outputs, apk_names, dist=None, *, with_symbols=True):
     if with_symbols:
         keep_native_symbols(args.platform, args.config)
     features = [] if args.platform == "freebsd64" else ["sdl3"]
+    if ffmpeg_built(args.platform):
+        features.append("ffmpeg")
+        if (ROOT / "build" / args.platform / "ffmpeg" / "va" / "libva_loader.a").is_file():
+            features.append("libva")
     if args.platform == "android64":
         features.append("vulkan-android")
     if (ROOT / "build" / args.platform / "bgfx").is_dir():

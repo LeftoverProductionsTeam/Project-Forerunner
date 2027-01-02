@@ -21,6 +21,7 @@ reads a newer file. Every count is clamped to SERVICE_RECORD_MAXIMUM_COUNT.
 */
 
 #include "service_record.h"
+#include "posix.h"
 
 #include <errno.h>
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER)
@@ -190,6 +191,24 @@ void service_record_clear(struct service_record *record)
 	memset(record, 0, sizeof(*record));
 }
 
+void service_record_file_name(char const *title, char *name, int size)
+{
+	size_t index;
+
+	if (size <= 0)
+		return;
+	/* (a title's key as titles.h has it: letters and digits alone) */
+	for (index = 0; title && title[index]; index++)
+	{
+		if (!((title[index] >= 'a' && title[index] <= 'z') || (title[index] >= '0' && title[index] <= '9')))
+			break;
+	}
+	if (!title || !title[0] || title[index] || index > 16)
+		snprintf(name, (size_t)size, "%s", SERVICE_RECORD_FILE_NAME);
+	else
+		snprintf(name, (size_t)size, "service_record_%s.txt", title);
+}
+
 void service_record_add_game(struct service_record *record, struct service_record_game const *game)
 {
 	char key[SERVICE_RECORD_NAME_LENGTH];
@@ -299,7 +318,8 @@ int service_record_parse(struct service_record *record, char const *text)
 	return known;
 }
 
-int service_record_load(char const *path, struct service_record *record)
+/* 1 for a record read, 0 for a file that is not one, -1 for no file */
+static int service_record_load_file(char const *path, struct service_record *record)
 {
 	FILE *file;
 	char *text;
@@ -327,7 +347,12 @@ int service_record_load(char const *path, struct service_record *record)
 	text[length] = 0;
 	read = service_record_parse(record, text);
 	free(text);
-	return read;
+	return read ? 1 : 0;
+}
+
+int service_record_load(char const *path, struct service_record *record)
+{
+	return service_record_load_file(path, record) != 0;
 }
 
 int service_record_save(char const *path, struct service_record const *record)
@@ -356,7 +381,10 @@ int service_record_save(char const *path, struct service_record const *record)
 		free(text);
 		return 0;
 	}
+	/* (through to the disk before it takes the record's name, so a stop or
+	a power cut leaves the old record or the new one, never an empty file) */
 	written = fwrite(text, 1, (size_t)length, file) == (size_t)length;
+	written = written && fflush(file) == 0 && posix_sync(fileno(file)) == 0;
 	written = fclose(file) == 0 && written;
 	free(text);
 	if (!written)

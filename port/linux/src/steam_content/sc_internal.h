@@ -23,6 +23,10 @@ extern struct steam_content_host sc_host;
 long long sc_milliseconds(void);
 void sc_log(const char *format, ...);
 
+/* a password sign-in's password encrypted with Steam's key (its modulus
+and exponent in hex: RSA PKCS#1 v1.5), in base64: 1 done (steam_content.c) */
+int sc_password_encrypt(const char *modulus, const char *exponent, const char *password, char *out, size_t size);
+
 /* ---------- the CM (sc_cm.c) */
 
 enum
@@ -38,6 +42,10 @@ enum
 	SC_EMSG_DEPOT_KEY = 5438,
 	SC_EMSG_DEPOT_KEY_RESPONSE = 5439,
 	SC_EMSG_LOGON = 5514,
+	SC_EMSG_PICS_PRODUCT_INFO = 8903,
+	SC_EMSG_PICS_PRODUCT_INFO_RESPONSE = 8904,
+	SC_EMSG_PICS_ACCESS_TOKEN = 8905,
+	SC_EMSG_PICS_ACCESS_TOKEN_RESPONSE = 8906,
 	SC_EMSG_SERVICE_CALL_NOT_AUTHED = 9804,
 	SC_EMSG_HELLO = 9805,
 	SC_PROTOCOL_VERSION = 65580,
@@ -62,6 +70,9 @@ enum
 	SC_RESULT_ACCOUNT_LOGON_DENIED = 63,
 	SC_RESULT_TRY_ANOTHER_CM = 48,
 	SC_RESULT_NOT_LOGGED_ON = 21,
+	SC_RESULT_RATE_LIMIT = 84,
+	SC_RESULT_LOGON_THROTTLE = 87,
+	SC_RESULT_TWO_FACTOR_MISMATCH = 88,
 };
 
 struct sc_message
@@ -111,8 +122,36 @@ size_t sc_cm_logon_body(void *buffer, size_t capacity, const char *account, cons
 	uint32_t login_id);
 /* logged on with a refresh token: Steam's EResult (SC_RESULT_OK), or 0 no answer */
 int sc_cm_logon(struct sc_cm *cm, const char *account, const char *refresh_token, uint32_t login_id);
+/* logged on as an anonymous user (the hand-run check of an app's public info only, never a download):
+Steam's EResult, or 0 no answer */
+int sc_cm_logon_anonymous(struct sc_cm *cm);
 /* the depot's key: Steam's EResult, the 32-byte key when SC_RESULT_OK; 0 no answer */
 int sc_cm_depot_key(struct sc_cm *cm, uint32_t depot, uint32_t app, unsigned char key[32]);
+/* an app's depot's manifest id on a branch ("public"), from the app's product
+info (PICS: its access token asked for first; its text from Steam's HTTP
+host when too big for the answer): STEAM_CONTENT_OK with the id, else why */
+int sc_cm_depot_manifest(struct sc_cm *cm, uint32_t app, uint32_t depot, const char *branch, uint64_t *manifest,
+	char *why, size_t why_size);
+/* the same from the app info's text (KeyValues): depots/<depot>/manifests/
+<branch>/gid, or an older text's manifests/<branch> "<gid>". 1 with it, 2
+when only an encrypted one is there, 0 none */
+int sc_appinfo_manifest(const char *text, size_t length, uint32_t depot, const char *branch, uint64_t *manifest);
+
+/* the CM calls a download's logon makes, through this table: the real CM
+(sc_cm.c) unless a test has put a stand-in in its place */
+struct sc_cm_ops
+{
+	int (*connect)(struct sc_cm *cm, const volatile int *cancel);
+	int (*logon)(struct sc_cm *cm, const char *account, const char *refresh_token, uint32_t login_id);
+	int (*receive)(struct sc_cm *cm, struct sc_message *message, int timeout_ms);
+	int (*call)(struct sc_cm *cm, const char *method, const void *body, size_t length, int authed,
+		unsigned char **response, size_t *response_length, int *eresult);
+	int (*depot_key)(struct sc_cm *cm, uint32_t depot, uint32_t app, unsigned char key[32]);
+	int (*depot_manifest)(struct sc_cm *cm, uint32_t app, uint32_t depot, const char *branch, uint64_t *manifest,
+		char *why, size_t why_size);
+	void (*close)(struct sc_cm *cm);
+};
+extern struct sc_cm_ops sc_cm_ops;
 
 /* ---------- the system's secret store (sc_secret.c) */
 

@@ -1074,7 +1074,14 @@ static void object_damage_aftermath(
 		damage_effect_definition_get(damage->definition_index);
 
 	/* port: (a client's replay of the host's nonlethal damage too) */
-	damage_data_validate_owner(damage);
+	damage_data_validate_owner(damage); HALO2(/* port: a blow to a Halo 2 level's physics prop (ragdolls_props.c) */ ragdolls_props_note_damage(object_index, damage);)
+#ifdef HALO_PORT_RAGDOLLS
+	/* port: the blow, for the ragdoll of a death it brings or one it strikes
+	(port/common/modes/ragdolls/game/ragdolls.c; only the picture) */
+	ragdolls_note_damage(object_index, damage);
+#endif
+
+	HALO2(real_vector3d h3_op_acceleration = { 0.f, 0.f, 0.f }; boolean h3_op_owned = __extension__ ({ boolean h3_objphys_damage(long, struct damage_data const *, unsigned long, real_vector3d *); boolean h3_objphys_owns_push(long, unsigned long); /* port: a Halo 3 crate's, corpse's or ground item's push (h3_objphys.c) */ h3_objphys_damage(object_index, damage, being_damaged_flags, &h3_op_acceleration); h3_objphys_owns_push(object_index, damage->flags); });)
 #ifdef HALO_PORT_RAGDOLLS
 	ragdolls_note_damage(object_index, damage);
 #endif
@@ -1926,7 +1933,7 @@ void object_cause_damage(
 
 				if (damage_definition->side_effect ==
 						_damage_side_effect_lethal_to_the_unsuspecting &&
-					!hatch_blow && unit_unsuspecting(current_object_index, &damage->epicenter) &&
+					!hatch_blow && HALO2_ELSE((__extension__ ({ boolean h2_damage_rules(void); boolean h2_ai_object_cannot_die(long object_index); boolean unit_unsuspecting_h2(long unit_index, real_vector3d const *direction); h2_damage_rules() ? current_object->object.parent_object_index == NONE && !(h2_ai_object_cannot_die(current_object_index) || (cheat.deathless_player && TEST_FLAG(_object_mask_unit, current_object->object.type) && unit_get(current_object_index)->unit.player_index != NONE)) && unit_unsuspecting_h2(current_object_index, &damage->direction) && (!TEST_FLAG(_object_mask_unit, current_object->object.type) || damage->owner_team_index == NONE || current_object->object.owner_team_index == NONE || game_team_is_enemy(current_object->object.owner_team_index, damage->owner_team_index)) : __extension__ ({ boolean h3_level_direct_loaded(void); boolean h3_spec_unit_can_be_assassinated(long unit_index, real_point3d const *point, short owner_team_index); /* port: on a Halo 3 level Halo 3's assassination test (h2_spec_play.c) */ h3_level_direct_loaded() ? h3_spec_unit_can_be_assassinated(current_object_index, &damage->epicenter, damage->owner_team_index) : unit_unsuspecting(current_object_index, &damage->epicenter); }); })), unit_unsuspecting(current_object_index, &damage->epicenter)) &&
 					!TEST_FLAG(
 						current_object->object.damage_flags,
 						_object_cannot_take_damage_bit))
@@ -2075,6 +2082,9 @@ void object_cause_damage(
 			/* port: positive native damage interrupts medical treatment; clients
 			   cannot submit a heal or turn an actual death back into a down. */
 			if (shield_damage > 0.f || body_damage > 0.f) extraction_medical_damaged(current_object_index);
+			/* port (Halo 2 mode): a player killed by a shot to the head - the
+			carnage report's Head Shots (h2_medals.c) */
+			HALO2(if (TEST_FLAG(being_damaged_flags, _object_being_damaged_body_depleted_bit) && damage_material && TEST_FLAG(damage_material->flags, _damage_material_head_bit) && (TEST_FLAG(damage_definition->flags, _damage_can_cause_headshots_bit) || TEST_FLAG(damage_definition->flags, _damage_can_cause_multiplayer_headshots_bit)) && damage->owner_player_index != NONE && victim_player_index != NONE) { extern void h2_medals_head_shot(long killing_player_index, long dead_player_index); h2_medals_head_shot(damage->owner_player_index, victim_player_index); })
 			object_damage_aftermath(
 				current_object_index,
 				damage,
@@ -2579,7 +2589,7 @@ static void object_destroy_region(
 				object_deplete_body(object_index);
 
 			SET_FLAG(object->object.regions_destroyed_flags, region_index, TRUE);
-			object_type_handle_region_destroyed(object_index, region_index, region->flags);
+			object_type_handle_region_destroyed(object_index, region_index, region->flags); HALO2({ extern void h2_bipeds_children_region_destroyed(long object_index, char const *region_name); h2_bipeds_children_region_destroyed(object_index, region->name); })
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 			/* port: its stun (Stubbs mode only: port/linux/game/stubbs_horde.c) */
 			if (stubbs_mode_active())
@@ -2698,7 +2708,7 @@ static void area_of_effect_cause_damage_to_object(
 
 			collision_test_bsp_vector(
 				bsp,
-				_damage_area_of_effect_collision_flags,
+				_damage_area_of_effect_collision_flags HALO2(| (h2_damage_rules_fast() ? __extension__ ({ unsigned long h2_damage_aoe_flags(void); h2_damage_aoe_flags(); }) : 0)),
 				epicenter,
 				&collision_vector,
 				object_get_ultimate_parent(object_index),
@@ -2707,7 +2717,7 @@ static void area_of_effect_cause_damage_to_object(
 			ultimate_parent_index = object_get_ultimate_parent(object_index);
 			if (!collision_test_bsp_vector(
 				bsp,
-				_damage_area_of_effect_collision_flags,
+				_damage_area_of_effect_collision_flags HALO2(| (h2_damage_rules_fast() ? __extension__ ({ unsigned long h2_damage_aoe_flags(void); h2_damage_aoe_flags(); }) : 0)),
 				&offset_point,
 				vector_from_points3d(
 					&offset_point,
@@ -2728,7 +2738,7 @@ static void area_of_effect_cause_damage_to_object(
 		epicenter = &damage->epicenter;
 		collision_blocked = collision_test_bsp_vector(
 			bsp,
-			_damage_area_of_effect_collision_flags,
+			_damage_area_of_effect_collision_flags HALO2(| (h2_damage_rules_fast() ? __extension__ ({ unsigned long h2_damage_aoe_flags(void); h2_damage_aoe_flags(); }) : 0)),
 			epicenter,
 			vector_from_points3d(
 				epicenter,

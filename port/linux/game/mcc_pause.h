@@ -48,15 +48,17 @@ boolean mcc_pause_build(long first_index, short first_salt, struct mcc_pause_ass
 long mcc_pause_tag_count(void);
 struct mcc_pause_tag const *mcc_pause_tag_at(long ordinal);
 boolean mcc_pause_owns(long handle);
-/* Only these owned paragraph widgets need wrapping within their own bounds. */
+/* Only these owned paragraph widgets need wrapping within their own bounds,
+ * and on an MCC map, the objective's text box of the map's own pause screen. */
 boolean mcc_pause_text_wrap_needed(long handle);
 long mcc_pause_select(boolean campaign, boolean network, boolean host, boolean teams,
     short local_count, boolean first_player);
-/* Read-only layout adapters; callers gate the optional PC keyboard mode. */
-short mcc_pause_key_button(long parent, long child);
-short mcc_pause_key_offset(long parent, long child, short accept_width, short back_width);
 void mcc_pause_dispose(void);
 void mcc_pause_friendly_fire(boolean enabled);
+/* whether online co-op friendly fire is on (mcc_ui.c: network.coop_friendly_fire not "off") */
+boolean mcc_ui_coop_friendly_fire_on(void);
+/* whether it's offered: on the hosting machine only (mcc_ui.c) */
+boolean mcc_ui_coop_friendly_fire_shown(void);
 
 #if defined(HALO_MCC) && !HALO_MCC
 /* no MCC maps in this build (HALO_MCC, halo_port_features.h): the hooks

@@ -25,6 +25,9 @@ game's log, d:\debug.txt (and debug.old.txt), is in logs/.
 #include "save_folder.h"
 #include "server_mode.h"
 #include "steam_workshop.h"
+#ifdef HALO_HALO2
+#include "halo2_files.h"
+#endif
 #include "mcc_local_package.h"
 
 #include <ctype.h>
@@ -598,6 +601,118 @@ static int translate_workshop(const char *cursor, char *resolved, unsigned long 
 	return 1;
 }
 
+#ifdef HALO_HALO2
+/* maps_halo2\... where the data root has no such folder with Halo 2's maps: the found one, a set's own
+(maps_halo2_mcc, maps_halo2_xbox) or MCC's own folder of them in the player's Steam library (halo2_files.h),
+read in place. The rest of the path after the folder in rest. Halo 3
+mode's maps_halo3\... the same way */
+static void translate_game_folder(const char *cursor, char *resolved, unsigned long size, const char **rest,
+	const char *folder, int (*local)(void), int (*found_folder)(char *, unsigned long))
+{
+	char found[1024];
+	unsigned long length = (unsigned long)strlen(folder);
+
+	while (*cursor == '\\' || *cursor == '/')
+		cursor++;
+	if (strncasecmp(cursor, folder, length) || (cursor[length] && cursor[length] != '\\' && cursor[length] != '/'))
+		return;
+	if (local() || !found_folder(found, sizeof(found)) || strlen(found) >= size)
+		return;
+	snprintf(resolved, size, "%s", found);
+	*rest = cursor + length;
+}
+
+static void translate_halo2(const char *cursor, char *resolved, unsigned long size, const char **rest)
+{
+	translate_game_folder(cursor, resolved, size, rest, HALO2_FILES_FOLDER, halo2_files_in_place, halo2_files_folder);
+	if (*rest != cursor)
+		return;
+	translate_game_folder(cursor, resolved, size, rest, HALO3_FILES_FOLDER, halo3_files_in_place, halo3_files_folder);
+}
+
+/* maps_halo2_workshop\<item id>\... (or maps_halo3_workshop\...): an MCC Workshop item's own folder (a Halo 2 or
+Halo 3 item's maps and shared files), in the Steam library that has it, read in place (halo2/h2_map_storage.h,
+steam_workshop_item_folder). The rest of the path after the id in rest */
+static void translate_halo2_workshop(const char *cursor, char *resolved, unsigned long size, const char **rest)
+{
+	static const char halo2[] = "maps_halo2_workshop", halo3[] = "maps_halo3_workshop";
+	char id[STEAM_WORKSHOP_ID_SIZE], found[1024];
+	unsigned long length = (unsigned long)strlen(halo2), digits = 0;
+
+	while (*cursor == '\\' || *cursor == '/')
+		cursor++;
+	if ((strncasecmp(cursor, halo2, length) && strncasecmp(cursor, halo3, length)) ||
+		(cursor[length] != '\\' && cursor[length] != '/'))
+	{
+		return;
+	}
+	cursor += length + 1;
+	while (cursor[digits] >= '0' && cursor[digits] <= '9' && digits + 1 < sizeof(id))
+	{
+		id[digits] = cursor[digits];
+		digits++;
+	}
+	id[digits] = 0;
+	if (!digits || (cursor[digits] && cursor[digits] != '\\' && cursor[digits] != '/') ||
+		!steam_workshop_item_folder(id, found, sizeof(found)) || strlen(found) >= size)
+	{
+		return;
+	}
+	cursor += digits;
+	/* (a level's map, <file>@<item id>.map right below the item: its .map
+	file wherever it is in the item, h2_workshop_maps.h; its name may be cut
+	short to fit a level's 31 letters) */
+	{
+		const char *name = cursor + 1;
+		unsigned long name_length = (unsigned long)strlen(cursor[0] ? name : ""), stem_length;
+		char stem[64], map[1024];
+
+		if (cursor[0] && !strchr(name, '\\') && !strchr(name, '/') && name_length > digits + 5 &&
+			!strcasecmp(name + name_length - 4, ".map") && name[name_length - 5 - digits] == '@' &&
+			!strncmp(name + name_length - 4 - digits, id, digits))
+		{
+			stem_length = name_length - 5 - digits;
+			if (!stem_length || stem_length >= sizeof(stem))
+				return;
+			memcpy(stem, name, stem_length);
+			stem[stem_length] = 0;
+			/* (more than one, or none: no such file, the read fails) */
+			if (steam_workshop_item_map(id, stem, name_length - 4 >= 31, map, sizeof(map)) != 1 || strlen(map) >= size)
+				snprintf(map, sizeof(map), "%s/%s", found, name);
+			snprintf(resolved, size, "%s", map);
+			*rest = name + name_length;
+			return;
+		}
+	}
+	snprintf(resolved, size, "%s", found);
+	trim_separators(resolved);
+	*rest = cursor;
+}
+
+/* mcc\... (the Halo content folder Halo 2 and Halo 3 modes' kit looks in for
+MCC's own bloodgulch.map, h2_level.c) where the data root has no mcc folder:
+MCC's install in the player's Steam library, read in place. Those modes only */
+static void translate_mcc_install(const char *cursor, char *resolved, unsigned long size, const char **rest)
+{
+	const char *pack = config_string("game.pack_menus");
+	char found[1024], on_disk[256];
+
+	while (*cursor == '\\' || *cursor == '/')
+		cursor++;
+	if (!pack || !halo2_files_pick(pack, NULL))
+		return;
+	if (strncasecmp(cursor, "mcc", 3) || (cursor[3] && cursor[3] != '\\' && cursor[3] != '/'))
+		return;
+	if (posix_find_entry_case_insensitive(platform_data_root(), "mcc", on_disk, sizeof(on_disk)) ||
+		!halo2_files_mcc_install(found, sizeof(found)) || strlen(found) >= size)
+	{
+		return;
+	}
+	snprintf(resolved, size, "%s", found);
+	*rest = cursor + 3;
+}
+#endif
+
 /* the data root's files and folders kept elsewhere when the settings say
 (paths.logs, paths.custom_maps): a read-only data root, a dedicated
 server's maps mounted so. The rest of the path after them in rest */
@@ -610,6 +725,19 @@ static int translate_elsewhere(const char *cursor, char *resolved, unsigned long
 
 	while (*cursor == '\\' || *cursor == '/')
 		cursor++;
+#ifdef HALO_HALO2
+	{
+		const char *remaining = cursor;
+		translate_halo2_workshop(cursor, resolved, size, &remaining);
+		if (remaining == cursor) translate_halo2(cursor, resolved, size, &remaining);
+		if (remaining == cursor) translate_mcc_install(cursor, resolved, size, &remaining);
+		if (remaining != cursor)
+		{
+			*rest = remaining;
+			return 1;
+		}
+	}
+#endif
 	if (translate_workshop(cursor, resolved, size, rest))
 		return 1;
 	for (index = 0; logs_folder[0] && index < sizeof(logs) / sizeof(logs[0]); index++)

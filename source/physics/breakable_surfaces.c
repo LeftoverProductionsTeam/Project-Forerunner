@@ -237,7 +237,7 @@ void breakable_surface_damage_in_bsp(
 
 	match_assert("c:\\halo\\SOURCE\\physics\\breakable_surfaces.c", 163, globals);
 
-	if (globals->enabled && structure)
+	if (globals->enabled && structure HALO2(&& !__extension__ ({ boolean h2_glass_damage(short, struct damage_data *, long); /* port: Halo 2's one test a hit (h2_glass.c) */ h2_glass_damage(breakable_surface_index, damage_data, seed_surface_index); })))
 	{
 		/* port: and a breakable surface that fits the globals, of a material
 		type (from the map) that is one (it indexes the damage's modifiers) */

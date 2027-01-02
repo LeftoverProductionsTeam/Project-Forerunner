@@ -1,7 +1,7 @@
 /*
 VOICE_GAME.H
 
-Voice chat in the game (voice_game.c; docs/delta.md, Voice): the host's
+Voice chat in the game (voice_game.c; docs/delta/peer.md, Voice): the host's
 rules and its routing's view of the game, and this copy's player talking
 and hearing on their channel.
 */
@@ -70,23 +70,6 @@ char const *voice_game_channel_name(int channel);
 set by the party code; its members in a game hear each other on the party
 channel */
 void voice_game_set_party(unsigned char const *tag);
-
-/* the party's own path between its members' games (the party code's; NULL:
-none). Until there is one, the party channel reaches the members in this
-game alone, through its host. With one, a party frame also goes out over it,
-and frames its members say in other games come back in through
-voice_game_party_heard (member: the party's own number for them, 0 to 15;
-never this copy's own; name: theirs, for this copy's mutes, chat's
-chat_local_mute(NONE, name): a muted member is never played). These two
-are for the party path to come: nothing calls them yet */
-struct voice_party_path
-{
-	void *context;
-	int (*send)(void *context, unsigned short sequence, unsigned char const *packet, int length);
-};
-void voice_game_set_party_path(struct voice_party_path const *path);
-void voice_game_party_heard(int member, wchar_t const *name, unsigned short sequence, unsigned char const *packet,
-	int length);
 
 /* whether this copy's player talks now, and another machine's (a frame of
 it this player heard just now: never one a host only relays, nor a muted

@@ -69,6 +69,10 @@ enum
 /* port: MCC's menu actions name levels of its own catalog (mcc_maps.c) */
 boolean ui_widget_port_mcc_multiplayer_map_choose(char const *level_name);
 boolean ui_widget_port_mcc_cooperative_level_choose(char const *level_name, short difficulty);
+/* port: a text box shown in the port's words in place of its string list's
+(NULL: its own again); clear: its own again, if it was this box's */
+void ui_widget_port_text_override_set(struct widget_instance *box, wchar_t const *text);
+void ui_widget_port_text_override_clear(struct widget_instance *box);
 
 boolean event_controller_index_compatible_with_widget(
 	struct event_record const *event,
@@ -182,6 +186,12 @@ short ui_widget_spinner_extra_description(
 	struct widget_instance *spinner,
 	short item_index);
 boolean ui_widget_spinner_item_pictured(
+	struct widget_instance *spinner,
+	short item_index);
+/* port: and whether its list's picture shows the plain gamepad for it (as
+this frame: ui_widget.c draws it) */
+#define UI_WIDGET_PLAIN_GAMEPAD_FRAME 0x7E00
+boolean ui_widget_spinner_item_plain_gamepad(
 	struct widget_instance *spinner,
 	short item_index);
 void ui_widget_delete(

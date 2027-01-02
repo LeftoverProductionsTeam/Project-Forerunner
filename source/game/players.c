@@ -1679,6 +1679,7 @@ static long find_best_starting_location_index(long player_index, short spawn_bsp
 	short faction_profile = NONE, faction_variant = 0;
 	boolean checked_extraction_profile = FALSE;
 	struct game_engine_spawn_rules spawn_rules;
+	HALO2({ extern boolean h2_rules_spawn_location(long player_index, long *location_index); long h2_location; if (h2_rules_spawn_location(player_index, &h2_location)) return h2_location; })
 
 	scenario = global_scenario_get();
 	/* The caller selects the authoritative scene for this spawn. */
@@ -6374,7 +6375,7 @@ static void player_handle_powerup_equipment(
 		}
 		return;
 	}
-	if (powerup_type == _equipment_powerup_double_speed)
+	HALO2(extern boolean h3_gameplay_powerup_take(long, long, long); /* port: a Halo 3 level's custom powerup (h3_gameplay.c) */ if (h3_gameplay_powerup_take(player_index, player->unit_index, equipment->definition_index)) { } else) if (powerup_type == _equipment_powerup_double_speed)
 	{
 		players_globals->double_speed_ticks += duration;
 		game_set_players_are_double_speed(TRUE);
@@ -6508,6 +6509,7 @@ static void player_examine_nearby_objects(
 					player_action_target_in_region(player->unit_index, vehicle))
 					player_set_action_result(player_index, _player_action_result_hijack_vehicle, vehicle, seat);
 			}
+			HALO2({ extern long h3_gameplay_powerup_in_reach(long, short); long h3_item; short h3_n = 0; while ((h3_item = h3_gameplay_powerup_in_reach(player->unit_index, h3_n++)) != NONE) player_examine_nearby_item(player_index, h3_item); /* port: a Halo 3 level's powerups in Halo 3's reach of the player (h3_gameplay.c) */ })
 		}
 	}
 
@@ -6772,6 +6774,7 @@ void players_update_before_game(
 		(port/linux/game/bots.c), in place of what their queues held */
 		bots_update_actions(actions);
 		data_iterator_new(&iterator, player_data);
+		HALO2(if (__extension__ ({ boolean halo3_mode_active(void); boolean halo3odst_mode_active(void); halo3_mode_active() || halo3odst_mode_active(); })) { /* port: a Halo 3 film records the tick's actions, or puts its own in their place (port/linux/game/halo3/h3_film.c) */ void h3_film_actions(struct player_action *); h3_film_actions(actions); })
 		while (player = data_iterator_next(&iterator))
 		{
 			action_index = (short)iterator.datum_index;

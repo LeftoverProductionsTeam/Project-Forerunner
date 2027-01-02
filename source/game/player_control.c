@@ -846,6 +846,7 @@ static void handle_one_player_input(
 				vr_render_vehicle_look(&input.facing_delta);
 		}
 #endif
+		HALO2({ void h2_scripts_look_test_input(real *, real *); /* port: Halo 2's look test (01a): the stick's push noted, the view turned only up or down while it runs (h2_scripts.c; a Halo 2 level only) */ h2_scripts_look_test_input(&input.facing_delta.yaw, &input.facing_delta.pitch); })
 		if (!director_inhibited_facing(local_player_index))
 		{
 			player_control_angle_step_ticks = time_delta_sec * TICKS_PER_SECOND;
@@ -2354,6 +2355,7 @@ static void player_control_modify_desired_angles(
 		player->pitch_maximum);
 	/* port: the local camera and the passenger's weapon share the aiming bounds */
 	passenger_camera_clamp_facing(local_player_index, &player->desired_angles);
+	HALO2({ void h3_spec_player_seat_look_clamp(long, short, long, real_euler_angles2d *); /* port: a Halo 3 seat's range in the vehicle's frame (h3_spec_player.c) */ h3_spec_player_seat_look_clamp(camera_info.unit_index, camera_info.seat_index, player->unit_index, &player->desired_angles); })
 
 	return;
 }

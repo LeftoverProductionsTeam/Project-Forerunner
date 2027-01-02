@@ -4,7 +4,7 @@ CONTROLLER_LAYOUT.H
 The controller's buttons for the game's actions (controller_layout.c): the
 profile's button layouts (its button_preset, player_ui.c), and the custom
 layout a player makes on the Controls screen
-(port/linux/game/controls_screen.c), kept in config.toml as
+(port/common/ui/game/controls_screen.c), kept in config.toml as
 controls.controller_layout:
 
 	"jump=A, melee=B, action=X, switch_weapon=Y, switch_grenade=RB, ..."
@@ -20,8 +20,7 @@ The controller's own names for the buttons (an Xbox pad's RB is a
 DualSense's R1 and the Duke's black button) are by its kind, as SDL tells
 it (xinput_sdl.c's platform_gamepad_describe).
 
-No SDL or game types, so that the build machine can test it
-(port/linux/tests/controller_layout_test.c).
+No SDL or game types.
 */
 
 #ifndef CONTROLLER_LAYOUT_H
@@ -109,6 +108,11 @@ reads a preset it does not know); the custom preset's is custom_text's
 (controller_layout_parse), or the default's without one */
 void controller_layout_preset(int preset, const char *custom_text, unsigned char layout[CONTROLLER_ACTION_COUNT]);
 
+/* Stubbs mode's own layouts in place of Halo's (player_ui.c sets it with
+the mode): the presets and their titles are Stubbs the Zombie's six, and
+the default under a custom layout is his */
+void controller_layout_set_stubbs(int on);
+
 /* custom_text read onto the default layout: each "action=button" entry
 swapped in (an entry naming no action or button is skipped). Returns how
 many entries it took */
@@ -127,16 +131,12 @@ int controller_layout_assign(unsigned char layout[CONTROLLER_ACTION_COUNT], int 
 int controller_layout_movable_action(int action);
 int controller_layout_movable_button(int button);
 
-/* the names: an action's in config.toml ("switch_weapon") and as the
-screens show it ("SWITCH WEAPON"); a button's in config.toml ("RB") */
-const char *controller_layout_action_key(int action);
+/* an action's name as the screens show it ("SWITCH WEAPON") */
 const char *controller_layout_action_title(int action);
-const char *controller_layout_button_key(int button);
 /* a preset's name as the screens show it */
 const char *controller_layout_preset_title(int preset);
-/* a button as a kind of controller labels it: short ("RB", "R1", "Black")
-and long ("Right bumper", "R1", "Black button") */
-const char *controller_layout_button_glyph(int kind, int button);
+/* a button as a kind of controller labels it ("Right bumper", "R1",
+"Black button") */
 const char *controller_layout_button_name(int kind, int button);
 /* a kind's name ("Xbox 360 Controller"), for a pad that names itself
 nothing better */

@@ -87,6 +87,10 @@ long delta_compat_join_mark(void);
 long delta_compat_join_mark(void) { return 0; }
 long delta_compat_opence_server(void);
 long delta_compat_opence_server(void) { return 0; }
+long delta_compat_read_project(void);
+long delta_compat_read_project(void) { return 0; }
+long delta_compat_project_name(void);
+long delta_compat_project_name(void) { return 0; }
 long delta_legacy_maximum(void);
 long delta_legacy_maximum(void) { return 0; }
 long delta_legacy_minimum(void);
@@ -105,6 +109,8 @@ long delta_peer_game_host_number(void);
 long delta_peer_game_host_number(void) { return 0; }
 long delta_peer_game_stop(void);
 long delta_peer_game_stop(void) { return 0; }
+long delta_peer_game_under_floor(void);
+long delta_peer_game_under_floor(void) { return 0; }
 long delta_peer_host_player_limit(void);
 long delta_peer_host_player_limit(void) { return 0; }
 long delta_wire_compare(void);
@@ -115,6 +121,8 @@ long display_error(void);
 long display_error(void) { return 0; }
 long display_error_text_deferred(void);
 long display_error_text_deferred(void) { return 0; }
+long display_error_text_when_main_menu_loaded(void);
+long display_error_text_when_main_menu_loaded(void) { return 0; }
 long display_error_when_main_menu_loaded(void);
 long display_error_when_main_menu_loaded(void) { return 0; }
 long game_connection_set(void);
@@ -145,6 +153,13 @@ long game_set_game_variant(void);
 long game_set_game_variant(void) { return 0; }
 long game_set_game_variant_options(void);
 long game_set_game_variant_options(void) { return 0; }
+long game_set_game_mode_options(void);
+long game_set_game_mode_options(void) { return 0; }
+static unsigned char stub_mode_options[16];
+unsigned char const *network_game_mode_options(void);
+unsigned char const *network_game_mode_options(void) { return stub_mode_options; }
+long game_time_client_catch_up_ticks(void);
+long game_time_client_catch_up_ticks(void) { return 30; }
 long game_time_end(void);
 long game_time_end(void) { return 0; }
 long game_time_set_distributed(void);
@@ -157,6 +172,16 @@ long global_network_game_server_get(void);
 long global_network_game_server_get(void) { return 0; }
 long late_join_player_added(void);
 long late_join_player_added(void) { return 0; }
+/* (network co-op's campaign progress: port/linux/game/coop_progress.c) */
+/* (films of your last games: port/linux/game/films.c) */
+long film_record_game_start(void);
+long film_record_game_start(void) { return 0; }
+long coop_progress_client_level_started(void);
+long coop_progress_client_level_started(void) { return 0; }
+long coop_progress_client_round_ended(void);
+long coop_progress_client_round_ended(void) { return 0; }
+long coop_progress_client_lobby_map(void);
+long coop_progress_client_lobby_map(void) { return 0; }
 long local_player_get_next(void);
 long local_player_get_next(void) { return 0; }
 long local_player_set_player_index(void);
@@ -183,6 +208,10 @@ long mcc_identity_wire_record(void);
 long mcc_identity_wire_record(void) { return 0; }
 long mcc_main_network_load_failed(void);
 long mcc_main_network_load_failed(void) { return 0; }
+long net_monitor_game_message(void);
+long net_monitor_game_message(void) { return 0; }
+long net_monitor_player_name(void);
+long net_monitor_player_name(void) { return 0; }
 long network_connection_connect(void);
 long network_connection_connect(void) { return 0; }
 long network_connection_connected(void);
@@ -201,6 +230,8 @@ long network_connection_new(void);
 long network_connection_new(void) { return 0; }
 long network_connection_read(void);
 long network_connection_read(void) { return 0; }
+long network_connection_silent_milliseconds(void);
+long network_connection_silent_milliseconds(void) { return 0; }
 long network_game_abort(void);
 long network_game_abort(void) { return 0; }
 long network_game_client_all_local_players_have_quit(void);
@@ -225,6 +256,8 @@ long object_iterator_new(void);
 long object_iterator_new(void) { return 0; }
 long object_iterator_next(void);
 long object_iterator_next(void) { return 0; }
+long opensauce_maps_join_refusal(void);
+long opensauce_maps_join_refusal(void) { return 0; }
 long p2p_hardware_id(void);
 long p2p_hardware_id(void) { return 0; }
 long p2p_joining_host(void);
@@ -239,6 +272,8 @@ long player_ui_get_active_player_profile(void);
 long player_ui_get_active_player_profile(void) { return 0; }
 long player_ui_local_player_wants_to_play_multiplayer(void);
 long player_ui_local_player_wants_to_play_multiplayer(void) { return 0; }
+long player_ui_get_active_player_profile_index(void);
+long player_ui_get_active_player_profile_index(void) { return -1; }
 long profile_names_local_game_name(void);
 long profile_names_local_game_name(void) { return 0; }
 long transport_client_start(void);
@@ -257,3 +292,62 @@ long network_distributed_mcc_share_message(void);
 long network_distributed_mcc_share_message(void) { return 0; }
 long stubbs_multiplayer_join_refused(void);
 long stubbs_multiplayer_join_refused(void) { return 0; }
+long mcc_level_name(void);
+long mcc_level_name(void) { return 0; }
+long cache_files_map_loadable(void);
+long cache_files_map_loadable(void) { return 0; }
+long game_precache_new_map_refusable(void);
+long game_precache_new_map_refusable(void) { return 0; }
+long errors_clear(void);
+long errors_clear(void) { return 0; }
+long main_goto_main_menu(void);
+long main_goto_main_menu(void) { return 0; }
+/* the OpenCE compatibility wire's game side (opence_wire_game.c): no host
+of this harness reads join features, and the round's note is a log line */
+int opence_wire_host_reads_features(void);
+int opence_wire_host_reads_features(void) { return 1; }
+void opence_wire_note_round(void);
+void opence_wire_note_round(void) { }
+void opence_wire_client_joined(unsigned word);
+void opence_wire_client_joined(unsigned word) { (void)word; }
+int opence_wire_host_lobby_status(void);
+int opence_wire_host_lobby_status(void) { return 0; }
+/* (its roster previews: none asked for, and a page from a host taken as
+read, which the wire's own tests check) */
+struct network_game_client;
+struct opence_wire_preview_target;
+struct opence_wire_preview_roster;
+struct transport_address;
+int opence_wire_preview_update(struct network_game_client *client, struct opence_wire_preview_target const *target,
+	struct opence_wire_preview_roster *roster);
+int opence_wire_preview_update(struct network_game_client *client, struct opence_wire_preview_target const *target,
+	struct opence_wire_preview_roster *roster)
+{
+	(void)client;
+	(void)target;
+	(void)roster;
+	return 0;
+}
+void opence_wire_preview_receive(struct transport_address const *source, void const *message, int size);
+void opence_wire_preview_receive(struct transport_address const *source, void const *message, int size)
+{
+	(void)source;
+	(void)message;
+	(void)size;
+}
+/* (Shadowrun's console link, shadowrun_network.c: no console host here) */
+void shadowrun_network_console_link_client_frame(unsigned char joined, unsigned long host_address, long machine_index);
+void shadowrun_network_console_link_client_frame(unsigned char joined, unsigned long host_address, long machine_index)
+{
+	(void)joined;
+	(void)host_address;
+	(void)machine_index;
+}
+unsigned char shadowrun_network_console_host(void);
+unsigned char shadowrun_network_console_host(void) { return 0; }
+/* (Shadowrun mode, shadowrun_mode.c: off; the listing's log line is Shadowrun's) */
+unsigned char shadowrun_mode_active(void);
+unsigned char shadowrun_mode_active(void) { return 0; }
+/* (the Guide's: no Delta match here) */
+unsigned char guide_match_in_game(void);
+unsigned char guide_match_in_game(void) { return 0; }

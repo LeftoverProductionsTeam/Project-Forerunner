@@ -959,6 +959,56 @@ void structure_culling_render_debug(void)
 	rasterizer_draw_string(&bounds, NULL, NULL, 0, text);
 }
 
+#ifdef HALO_HALO2
+/* the points of every pairing kept for the walk (structure_culling_points):
+a Halo 2 or Halo 3 game's alone, once the structure's tables are built */
+static void structure_culling_points_build(struct structure_bsp *structure)
+{
+	boolean halo2_mode_active(void);
+	long count = structure_culling.pairing_count;
+	size_t points_size = (size_t)count * 3 * sizeof(real_point3d);
+	byte *allocation;
+	long p;
+
+	if (!halo2_mode_active() || count <= 0 || points_size + (size_t)count >= STRUCTURE_CULLING_BUILD_BUDGET)
+	{
+		return;
+	}
+	allocation = malloc(points_size + (size_t)count);
+	if (!allocation)
+	{
+		return;
+	}
+	structure_culling_points = (real_point3d *)allocation;
+	structure_culling_points_valid = allocation + points_size;
+	for (p = 0; p < count; ++p)
+	{
+		struct structure_culling_pairing const *pairing = &structure_culling.pairings[p];
+		real_point3d *points = structure_culling_points + 3 * p;
+		boolean valid = FALSE;
+
+		if (pairing->testable && (unsigned long)pairing->surface_index < (unsigned long)structure->surfaces.count)
+		{
+			struct structure_surface const *surface =
+				TAG_BLOCK_GET_ELEMENT(&structure->surfaces, pairing->surface_index, struct structure_surface);
+			struct structure_culling_material const *material = &structure_culling.materials[pairing->material_index];
+
+			valid = surface->vertex_indices[0] < material->vertex_count &&
+				surface->vertex_indices[1] < material->vertex_count &&
+				surface->vertex_indices[2] < material->vertex_count;
+		}
+		if (valid)
+		{
+			structure_culling_pairing_points(structure, pairing, points);
+		}
+		else
+		{
+			memset(points, 0, 3 * sizeof(*points));
+		}
+		structure_culling_points_valid[p] = (byte)valid;
+	}
+}
+#endif
 void structure_culling_initialize(void)
 {
 	/* display.structure_culling; the console's structure_culling changes it until the game quits */

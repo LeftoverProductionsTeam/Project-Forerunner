@@ -1,7 +1,7 @@
 /*
 HALO_KEYBOARD.H
 
-The keyboard and mouse's own controls (port/linux/src/xinput_sdl.c): in the
+The keyboard and mouse's own controls (port/common/input/host/xinput_sdl.c): in the
 game they do not drive the first controller, as they do in the menus, but
 the player's actions themselves, by the bindings in config.toml's
 [controls] (Settings > Controls Setup changes them). The game takes them
@@ -83,6 +83,27 @@ game and in the menus alike */
 int halo_push_to_talk_held(void);
 int halo_weapon_inspect_consume(short local);
 
+/* the number keys (1 to 9) down while the game has the keyboard, as the
+actions are, bit 0 for 1: whatever they are bound to (the Shadowrun
+mode's item slots read 1 and 2, shadowrun_buy_menu.c) */
+unsigned long halo_keyboard_number_keys(void);
+
+/* the keys an in-game menu of the port's reads while the game has the
+keyboard, whatever they are bound to (the Shadowrun mode's buy menu,
+shadowrun_buy_menu.c): B, its open and close key, and the menus' back keys,
+Escape and Backspace (Escape is also the pause key's) */
+#define HALO_KEYBOARD_GAME_MENU_B 0x1UL
+#define HALO_KEYBOARD_GAME_MENU_BACK 0x2UL
+unsigned long halo_keyboard_game_menu_keys(void);
+
+/* the letter keys (A to Z) down while the menus have the keyboard, bit 0
+for A to bit 25 for Z: none while the console, text chat, the Guide or a
+text box takes it (the main menu's Konami code, menu_functions.c) */
+unsigned long halo_keyboard_menu_letters(void);
+
+/* whether an action has a key or button bound to it */
+int halo_keyboard_action_bound(int action);
+
 /* the game's button prompts show the keyboard's keys, not the
 controller's buttons (the keyboard or mouse used last, unless
 input.keyboard_prompts is false: platform_prompt_scheme), and the key of an action as the menus name it ("E", "Space", "Mouse
@@ -93,6 +114,37 @@ int halo_keyboard_action_bound(int action);
 unsigned long long halo_keyboard_title_actions(short controller_index);
 #endif
 int halo_keyboard_action_shown(int action, char *shown, unsigned long size);
+
+/* Forge's monitor's keys (port/common/modes/forge/game/forge.c): config.toml's
+controls.forge_*, each up to two keys, mouse buttons or wheel turns named as
+the actions' are, read with them. Only Forge reads them, and only while its
+player is the monitor, so they may share keys with the actions (Space flies
+up and jumps). Held while the game has the keyboard, as the actions are;
+the monitor flies with the movement keys (controls.move_*) and looks with
+the mouse */
+enum halo_forge_key
+{
+	HALO_FORGE_KEY_UP,
+	HALO_FORGE_KEY_DOWN,
+	HALO_FORGE_KEY_FAST,
+	HALO_FORGE_KEY_GRAB,
+	HALO_FORGE_KEY_ROTATE,
+	HALO_FORGE_KEY_NEARER,
+	HALO_FORGE_KEY_FARTHER,
+	HALO_FORGE_KEY_COPY,
+	HALO_FORGE_KEY_DELETE,
+	HALO_FORGE_KEY_UPRIGHT,
+	HALO_FORGE_KEY_SPEED,
+	HALO_FORGE_KEY_NUDGE,
+	HALO_FORGE_KEY_MENU,
+	HALO_FORGE_KEY_MONITOR,
+	NUMBER_OF_HALO_FORGE_KEYS
+};
+
+/* the Forge keys held (a bit for each halo_forge_key), and a key's first
+binding as the prompts show it ("Mouse Left", "E"; 0 for none) */
+unsigned long halo_forge_keys(void);
+int halo_forge_key_shown(int key, char *shown, unsigned long size);
 
 /* text chat's line is being typed, or its log is open (chat.c): the
 keyboard's keys go to it alone, as with the console (none drives the

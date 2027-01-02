@@ -25,6 +25,10 @@ seconds (game.c), the menus' accept skips the rest of the wait
 #include "input/input.h"
 
 #include "loading_screen.h"
+#include "loading_picture.h"
+
+#include <math.h>
+#include <stdio.h>
 
 /* Keep the CPU fallback available on bgfx, which has no Xbox
 fixed-function vertex path. OpenGL can draw the original effect itself. */
@@ -144,7 +148,35 @@ boolean loading_screen_step_due(
 	return TRUE;
 }
 
+/* a step of the picture (loading_screen_draw's), into loading_screen.frame */
+static void loading_screen_compute(
+	float progress,
+	float brightness,
+	float fade_alpha,
+	unsigned int const *picture,
+	long picture_width,
+	long picture_height,
+	unsigned int const *mask,
+	long mask_width,
+	long mask_height);
+
 void loading_screen_draw(
+	float progress,
+	float brightness,
+	float fade_alpha,
+	unsigned int const *picture,
+	long picture_width,
+	long picture_height,
+	unsigned int const *mask,
+	long mask_width,
+	long mask_height)
+{
+	loading_screen_compute(progress, brightness, fade_alpha, picture, picture_width, picture_height, mask, mask_width,
+		mask_height);
+	halo_draw_picture(&loading_screen.frame[0][0][0], LOADING_SCREEN_WIDTH, LOADING_SCREEN_HEIGHT);
+}
+
+static void loading_screen_compute(
 	float progress,
 	float brightness,
 	float fade_alpha,

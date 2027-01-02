@@ -192,6 +192,7 @@ boolean rasterizer_transparent_geometry_initialize(
 
 	transparent_geometry_group_maximum = HALO_CONSOLE_MEMORY_EXTRAS(RASTERIZER_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS,
 		RASTERIZER_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS);
+	HALO2(/* port: made for the Halo 2 and Halo 3 modes' groups; each frame's maximum the mode's (rasterizer_transparent_geometry_begin, halo_port_capacity.h) */ transparent_geometry_group_maximum = RASTERIZER_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS;)
 	transparent_geometry_groups = debug_malloc(
 		transparent_geometry_group_maximum * sizeof(struct transparent_geometry_group),
 #ifdef HALO_64BIT
@@ -233,6 +234,7 @@ boolean rasterizer_transparent_geometry_initialize(
 void rasterizer_transparent_geometry_begin(
 	void)
 {
+	HALO2(/* port: a Halo 2 or Halo 3 level's frame has the made groups, any other game the desktop's (halo_port_capacity.h) */ if (transparent_geometry_groups) transparent_geometry_group_maximum = HALO2_MODE() && !__extension__ ({ boolean halo2_frame_limits_old(void); halo2_frame_limits_old(); }) ? RASTERIZER_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS : RASTERIZER_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS;)
 	transparent_geometry_group_count = 0;
 	transparent_geometry_next_group_sorted_index = 0;
 	memset(transparent_geometry_group_pending_flags, 0,
@@ -689,6 +691,69 @@ static void rasterizer_sort_external(
 	return;
 }
 
+/* port: the first-person weapon camouflaged (OpenH1 #875). Its model parts are
+drawn as active camouflage here, after the world, not first as an opaque
+weapon is, so their depth was tested against the world's and a wall near
+the player cut parts of the weapon and arms away, as on the Xbox, which
+stays the default (display.camo_weapon_fix turns the fix on). A run of
+first-person groups with a camouflaged one is drawn in the front of the depth
+range alone: never behind the world, still in order among its own parts. A
+run without one keeps the whole range, as the opaque weapon's depth (drawn in
+it) is what its glows are tested against. Based on work by goatbutt and the
+OpenH1 team */
+#define FIRST_PERSON_CAMOUFLAGE_DEPTH (1.0f / 256.0f)
+
+/* (rasterizer_xbox_transparent_geometry.c; rasterizer_xbox.c) */
+boolean rasterizer_transparent_geometry_group_camouflaged(struct transparent_geometry_group const *group);
+void rasterizer_set_depth_range(real minimum, real maximum);
+/* (the platform layer's: port/linux/src/port_config.c) */
+int config_boolean(const char *name);
+unsigned long config_changes(void);
+
+/* port: display.camo_weapon_fix, read once per change of the settings: off
+(the default) draws the camouflaged weapon as the Xbox did, cut by walls */
+static boolean rasterizer_camo_weapon_fix(
+	void)
+{
+	static unsigned long read_at = (unsigned long)-1;
+	static boolean fix;
+
+	if (read_at != config_changes())
+	{
+		read_at = config_changes();
+		fix = config_boolean("display.camo_weapon_fix") != 0;
+	}
+
+	return fix;
+}
+
+static boolean rasterizer_first_person_camouflaged(
+	long first_group_index)
+{
+	long group_index;
+
+	if (!rasterizer_camo_weapon_fix())
+	{
+		return FALSE;
+	}
+	for (group_index = first_group_index; group_index < transparent_geometry_group_count; group_index++)
+	{
+		struct transparent_geometry_group const *group =
+			transparent_geometry_groups + transparent_geometry_group_sorted_indices[group_index];
+
+		if (!TEST_FLAG(group->geometry_flags, _rasterizer_geometry_first_person_bit))
+		{
+			break;
+		}
+		if (rasterizer_transparent_geometry_group_camouflaged(group))
+		{
+			return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
 void rasterizer_transparent_geometry_draw(
 	boolean water)
 {
@@ -700,6 +765,8 @@ void rasterizer_transparent_geometry_draw(
 	if (transparent_geometry_group_count > 0)
 	{
 		boolean first_person_flag = FALSE;
+		/* port: (rasterizer_first_person_camouflaged) */
+		boolean first_person_camouflage_depth = FALSE;
 
 		if (water)
 		{
@@ -751,6 +818,12 @@ void rasterizer_transparent_geometry_draw(
 						rasterizer_globals.first_person_weapon_near_clip_distance,
 						rasterizer_globals.first_person_weapon_far_clip_distance);
 					first_person_flag = TRUE;
+					first_person_camouflage_depth =
+						rasterizer_first_person_camouflaged(transparent_geometry_group_index);
+					if (first_person_camouflage_depth)
+					{
+						rasterizer_set_depth_range(0.0f, FIRST_PERSON_CAMOUFLAGE_DEPTH);
+					}
 				}
 			}
 			else
@@ -781,6 +854,11 @@ void rasterizer_transparent_geometry_draw(
 		{
 			viewmodel_projection_end();	/* port: (view_fov.c) */
 			rasterizer_set_frustum_z(0.0f, 0.0f);
+			/* port: (rasterizer_first_person_camouflaged) */
+			if (first_person_camouflage_depth)
+			{
+				rasterizer_set_depth_range(0.0f, 1.0f);
+			}
 		}
 	}
 	rasterizer_profile_end((short)profile);

@@ -3,8 +3,9 @@ INVITE_PROMPT.C
 
 The question asked before joining the game of an invite link found on the
 clipboard (configure.py --game-browser; network.join_from_clipboard "ask",
-the default): when the game comes to the front with a halo://join/ link on
-the clipboard (port/linux/src/sdl_platform.c), a small dialog over the
+which is no longer the default: "never" has been since 0.8.0c): when the
+game comes to the front with a halo://join/ link on the clipboard
+(port/linux/src/sdl_platform.c), a small dialog over the
 menus asks "Join the game from your clipboard?", with the game's name and
 map when the game list knows them (browser_screen_invite_game), drawn and
 driven by code as Online Games is (browser_screen.c).
@@ -45,6 +46,11 @@ void crypto_blake2b(unsigned char *hash, size_t hash_size, unsigned char const *
 int platform_take_clipboard_invite(char *text, int size);
 void platform_text_field(int typing);
 int p2p_join_invite(char const *text);
+int p2p_join_listed_invite(char const *text);
+int p2p_take_link_join(char *text, int size, int *public);
+boolean browser_screen_join_link_listed(char const *link, char const *name, boolean open);
+boolean game_in_progress(void);
+boolean main_menu_is_active(void);
 char const *p2p_invite_link_digits(char const *text);
 int p2p_locked_invite_waiting(void);
 int p2p_locked_invite_unlock(char const *password);
@@ -145,6 +151,10 @@ static struct
 	char ask_title[24];
 	char ask_question[64];
 	char ask_detail[96];
+	/* (its buttons' words, "=YES" and "=NO" when none are given:
+	invite_prompt_ask_words) */
+	char ask_yes[32];
+	char ask_no[32];
 	void (*ask_answer)(boolean yes);
 } invite_prompt;
 
@@ -419,7 +429,7 @@ static void password_render(
 	float center = DIALOG_X + DIALOG_WIDTH / 2;
 	char stars[PASSWORD_LENGTH + 2];
 	char const *hint = invite_prompt.wrong ? "That password is wrong. Try again." :
-		"Type the game's password, then press Enter.";
+		"Type the game's password.";
 	unsigned int text_color = question_box ? XBOX_TEXT : COLOR_TEXT;
 	unsigned int dim = question_box ? XBOX_TEXT_DIM : COLOR_DIM;
 	float width, x;
@@ -484,6 +494,7 @@ void invite_prompt_ask(
 	snprintf(invite_prompt.ask_title, sizeof(invite_prompt.ask_title), "%s", title);
 	snprintf(invite_prompt.ask_question, sizeof(invite_prompt.ask_question), "%s", question);
 	snprintf(invite_prompt.ask_detail, sizeof(invite_prompt.ask_detail), "%s", detail ? detail : "");
+	invite_prompt.ask_yes[0] = invite_prompt.ask_no[0] = 0;
 	invite_prompt.ask_answer = answer_function;
 	/* (an invite's question waiting is never overwritten: this one waits) */
 	if (invite_prompt.pending && !invite_prompt.asking)
@@ -496,6 +507,21 @@ void invite_prompt_ask(
 	invite_prompt.password = FALSE;
 	invite_prompt.pending = TRUE;
 	invite_prompt.active = FALSE;
+}
+
+/* port: invite_prompt_ask with its buttons' own words ("YES", "STAY IN HALO 2"):
+shown as "=YES" and "=STAY IN HALO 2" */
+void invite_prompt_ask_words(
+	char const *title,
+	char const *question,
+	char const *detail,
+	char const *yes,
+	char const *no,
+	void (*answer_function)(boolean yes))
+{
+	invite_prompt_ask(title, question, detail, answer_function);
+	snprintf(invite_prompt.ask_yes, sizeof(invite_prompt.ask_yes), "=%s", yes ? yes : "YES");
+	snprintf(invite_prompt.ask_no, sizeof(invite_prompt.ask_no), "=%s", no ? no : "NO");
 }
 
 /* port: the question asked by invite_prompt_ask with this answer, taken back
@@ -523,10 +549,78 @@ boolean invite_prompt_active(
 
 /* each frame (ui_widget.c's process_ui_widgets), before the menus: an
 invite the platform found taken, and asked about once a menu is up */
+/* an invite link opened from outside the game (p2p_link_opened): once the
+main menu is up, Online Games opens and joins it, as a party's link does
+(the game started for the link waits for its menus); in a game, its host is
+listed under System Link, as before. A locked link (Online Games takes only
+an open one's digits) asks for its password here. */
+static void take_opened_link(
+	void)
+{
+	static boolean main_menu_seen = FALSE;
+	char link[INVITE_TEXT_SIZE];
+	char name[64] = { 0 };
+	char map[64];
+	int open = 0;
+
+	if (main_menu_is_active())
+		main_menu_seen = TRUE;
+	/* (a start that went into a game without the main menu, as init.txt's
+	map_name does, takes it there, as a link opened in a game) */
+	if (!main_menu_seen && !(game_in_progress() && !main_menu_is_active()))
+		return;
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: not under the intro, whose end brings the main menu
+	back and lets the join go) */
+	{
+		boolean halo2_mode_active(void);
+		boolean bink_playback_active(void);
+
+		if (halo2_mode_active() && bink_playback_active())
+			return;
+	}
+#endif
+	if (!p2p_take_link_join(link, sizeof(link), &open))
+		return;
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: joined from Halo 2's own main menu, no screen of this
+	engine's - halo2_mode.c -: its menu takes the join as its own; Halo 3
+	mode's front end likewise, halo3/h3_net.c) */
+	{
+		boolean halo2_mode_join_invite(char const *link, int open);
+
+		if (halo2_mode_join_invite(link, open))
+			return;
+	}
+#endif
+	/* (named as the game list names it, if it lists it) */
+	if (!browser_screen_invite_game(link, name, sizeof(name), map, sizeof(map)))
+		csstrncpy(name, "the game", sizeof(name) - 1);
+	if (browser_screen_join_link_listed(link, name, open))
+		platform_log("Internet play: joining the opened link through Online Games");
+	else if (open)
+		p2p_join_listed_invite(link);
+	else
+		p2p_join_invite(link);
+}
+
 void invite_prompt_update(
 	boolean menu_open)
 {
 	char text[INVITE_TEXT_SIZE];
+
+#ifdef HALO_HALO2
+	/* (Halo 2 mode: its own main menu, a level of its own with no menu of
+	this engine's up, is a menu the question opens over) */
+	{
+		boolean halo2_mode_active(void);
+		boolean h2_menu_scene(void);
+
+		if (!menu_open && halo2_mode_active() && h2_menu_scene())
+			menu_open = TRUE;
+	}
+#endif
+	take_opened_link();
 
 	/* (a question asked while an invite's waited, once that is answered) */
 	if (invite_prompt.ask_waiting && !invite_prompt.pending)
@@ -639,8 +733,8 @@ void invite_prompt_render(
 		ui_overlay_rect(150, 60, 340, 26, 6, COLOR_BANNER);
 		ui_overlay_outline(150, 60, 340, 26, 6, 1.0f, COLOR_BANNER_EDGE);
 		ui_overlay_text(UI_FONT_MENU_SMALL, 9.5f, 320, 67, UI_ALIGN_CENTER, COLOR_TEXT,
-			invite_prompt.asking ? "A question waits. Pause to answer." :
-			invite_prompt.password ? "Invite to a game with a password. Pause to type it." :
+			invite_prompt.asking ? "Pause to answer." :
+			invite_prompt.password ? "Invite needs a password. Pause to type it." :
 			"Invite on your clipboard. Pause to answer.");
 		return;
 	}
@@ -682,16 +776,60 @@ void invite_prompt_render(
 	}
 
 	/* B before A, as the Xbox's dialogs have them */
-	width = prompt_width(UI_BUTTON_B, "=NO") + PROMPT_GAP + prompt_width(UI_BUTTON_A, "=YES");
-	x = center - width / 2;
-	invite_prompt.no_x0 = x - 6;
-	x = prompt(UI_BUTTON_B, "=NO", x, PROMPT_Y, question_box);
-	invite_prompt.no_x1 = x + 6;
-	x += PROMPT_GAP;
-	invite_prompt.yes_x0 = x - 6;
-	x = prompt(UI_BUTTON_A, "=YES", x, PROMPT_Y, question_box);
+	{
+		char const *no = invite_prompt.asking && invite_prompt.ask_no[0] ? invite_prompt.ask_no : "=NO";
+		char const *yes = invite_prompt.asking && invite_prompt.ask_yes[0] ? invite_prompt.ask_yes : "=YES";
+
+		width = prompt_width(UI_BUTTON_B, no) + PROMPT_GAP + prompt_width(UI_BUTTON_A, yes);
+		x = center - width / 2;
+		invite_prompt.no_x0 = x - 6;
+		x = prompt(UI_BUTTON_B, no, x, PROMPT_Y, question_box);
+		invite_prompt.no_x1 = x + 6;
+		x += PROMPT_GAP;
+		invite_prompt.yes_x0 = x - 6;
+		x = prompt(UI_BUTTON_A, yes, x, PROMPT_Y, question_box);
+	}
 	invite_prompt.yes_x1 = x + 6;
 	ui_overlay_layer(0);
+}
+
+#else
+
+#include "cseries.h"
+
+/* (a build without the game browser has no overlay to ask on, and its host
+asks nothing (network_server_manager.c's mcc_would_drop): should anything
+ask, the answer is yes at once, and there is nothing to take back) */
+void invite_prompt_ask(
+	char const *title,
+	char const *question,
+	char const *detail,
+	void (*answer_function)(boolean yes))
+{
+	(void)title;
+	(void)question;
+	(void)detail;
+	if (answer_function)
+		answer_function(TRUE);
+}
+
+void invite_prompt_ask_words(
+	char const *title,
+	char const *question,
+	char const *detail,
+	char const *yes,
+	char const *no,
+	void (*answer_function)(boolean yes))
+{
+	(void)yes;
+	(void)no;
+	invite_prompt_ask(title, question, detail, answer_function);
+}
+
+void invite_prompt_ask_cancel(
+	void (*answer_function)(boolean yes))
+{
+	(void)answer_function;
 }
 
 #endif

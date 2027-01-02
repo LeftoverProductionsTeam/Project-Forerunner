@@ -418,6 +418,38 @@ typedef void (*hs_inspection_procedure)(
 	long value,
 	char *buffer);
 
+/* port: a PowerPC (and 32-bit ARM, whose VFP loads fault the same) takes
+an exception on a misaligned float. There a script's stack keeps its frames
+and allocations on 4 bytes (hs_stack_push, hs_stack_allocate), and its reals
+are read and written through copies; elsewhere they are read in place, as
+the Xbox read them. devkitPPC defines __PPC__ (not __powerpc__), so all the
+names are checked. */
+#if defined(__powerpc__) || defined(__ppc__) || defined(__PPC__) || defined(_ARCH_PPC) || defined(_M_PPC) || \
+	defined(__arm__)
+#define HS_ALIGNED_STACK 1
+static __inline real hs_real_get(
+	void const *address)
+{
+	real value;
+
+	memcpy(&value, address, sizeof(value));
+
+	return value;
+}
+
+static __inline void hs_real_set(
+	void *address,
+	real value)
+{
+	memcpy(address, &value, sizeof(value));
+
+	return;
+}
+#else
+#define hs_real_get(address) (*(real const *)(address))
+#define hs_real_set(address, value) (*(real *)(address) = (value))
+#endif
+
 /* ---------- structures */
 
 struct hs_runtime_globals
@@ -441,6 +473,11 @@ struct hs_global_datum
 	short unused;
 	long value;
 };
+
+#ifdef HALO_CONSOLE_SCRIPT_WAIT_LOG
+/* (2 minutes of game ticks) */
+#define HS_SCRIPT_WAIT_LOG_TICKS (2*60*30)
+#endif
 
 struct hs_thread_datum
 {
@@ -988,6 +1025,9 @@ static char const *expression_get_function_name(
 				struct hs_function_definition *mcc_function = mcc_script_function(syntax_node->index);
 				if (mcc_function)
 					return mcc_function->name;
+				mcc_function = lua_scripting_hs_function(syntax_node->index);
+				if (mcc_function)
+					return mcc_function->name;
 			}
 			if ((word)syntax_node->index>=hs_function_count())
 				return "(corrupt function)";
@@ -1475,6 +1515,66 @@ void hs_runtime_port_shift_sleep_times(
 	}
 }
 
+/* port: a saved game's script stacks hold addresses in the game state as it
+lay when it was saved: each thread's top frame, and each frame's previous
+frame and result. A game state loaded at another address (the Xbox 360's
+memory window can lie elsewhere in a later boot) moves them by as much, or
+the next step of every script fails valid_thread. An address outside the
+saved game state is left as it is (game_state.c, game_state_image_accept) */
+static void *hs_runtime_rebase_pointer(
+	void *pointer,
+	byte const *old_base,
+	byte const *new_base,
+	long size)
+{
+	__UINTPTR_TYPE__ address = POINTER_BITS(pointer);
+	__UINTPTR_TYPE__ old_first = POINTER_BITS(old_base);
+
+	if (!pointer || address < old_first || address - old_first >= (__UINTPTR_TYPE__)size)
+		return pointer;
+
+	return (void *)(new_base + (address - old_first));
+}
+
+void hs_runtime_port_rebase_stacks(
+	void const *old_base,
+	void const *new_base,
+	long size)
+{
+	struct data_iterator iterator;
+	struct hs_thread_datum *thread;
+	long moved = 0;
+
+	if (!hs_thread_data || old_base == new_base)
+		return;
+	data_iterator_new(&iterator, hs_thread_data);
+	while ((thread = data_iterator_next(&iterator)) != NULL)
+	{
+		struct hs_stack_frame *frame;
+		long frames = 0;
+
+		thread->stack = hs_runtime_rebase_pointer(thread->stack, old_base, new_base, size);
+		/* (a frame lies in the thread's own stack, below the one after it;
+		one that doesn't ends the walk, and valid_thread says so) */
+		for (frame = thread->stack;
+			frame && (byte *)frame >= thread->stack_data && (byte *)(frame + 1) <= mcc_hs_stack_end(thread) &&
+				frames < HS_THREAD_STACK_SIZE / (long)sizeof(*frame);
+			frame = frame->previous, frames++)
+		{
+			frame->previous = hs_runtime_rebase_pointer(frame->previous, old_base, new_base, size);
+			frame->result = hs_runtime_rebase_pointer(frame->result, old_base, new_base, size);
+		}
+		moved++;
+	}
+	error(_error_silent, "scripts: %ld threads' stacks moved with the game state (%ld KB)",
+		moved, (long)(((byte const *)new_base - (byte const *)old_base) / 1024));
+}
+
+#ifndef HALO_CONSOLE_NO_FORGE
+/* port/linux/game/forge.h's */
+boolean forge_mission_off(void);
+#endif
+
 void hs_runtime_update(
 	void)
 {
@@ -1496,6 +1596,12 @@ void hs_runtime_update(
 			/* port: a court's scripts, off in a Bomb game, which plays the
 			court's game itself (game_engine_bomb.c, bomb_courts) */
 			if (thread->type==_hs_thread_type_script && game_engine_bomb_scripts_off())
+				continue;
+#endif
+#ifndef HALO_CONSOLE_NO_FORGE
+			/* port: a campaign mission's scripts, off in a Forge game on it
+			(port/common/modes/forge/game/forge_ai.inc), which places its own AI */
+			if (thread->type==_hs_thread_type_script && forge_mission_off())
 				continue;
 #endif
 			if (thread->sleep_until>=0 && thread->sleep_until<=time)
@@ -1541,7 +1647,16 @@ long hs_runtime_evaluate(
 				return NONE;
 			}
 
-			return thread->result;
+			/* port: an expression that is done at once (a constant, a
+			global, or a call a map's scripts may not make, which
+			hs_scenario_functions_check skips) leaves no frame to run: its
+			thread is let go here. It was kept, and hs_runtime_update then
+			ran a console command with nothing on its stack (a halt in
+			hs_thread_main, as from SPV3's menu scripts) */
+			result = thread->result;
+			hs_thread_delete(thread_index);
+
+			return result;
 		}
 
 		error(_error_silent, "there are not enough threads to execute that command.");
@@ -1656,6 +1771,11 @@ static boolean hs_stack_push(
 	struct hs_stack_frame *new_frame = (struct hs_stack_frame *)
 		((byte *)thread->stack+thread->stack->size+sizeof(struct hs_stack_frame));
 
+#ifdef HS_ALIGNED_STACK
+	/* port: the frame on 4 bytes (HS_ALIGNED_STACK) */
+	new_frame = (struct hs_stack_frame *)(((size_t)new_frame+3) & ~(size_t)3);
+#endif
+
 	/* port: MCC uses its own bound; Xbox/CE keep the inline stack limit. */
 	match_hs_assert("c:\\halo\\SOURCE\\hs\\hs_runtime.c", 0x35e, thread_index,
 		(byte *) (new_frame+1)<mcc_hs_stack_end(thread),
@@ -1758,12 +1878,29 @@ static void hs_stack_pop(
 	return;
 }
 
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+static boolean hs_trace_script(
+	struct hs_script const *script);
+#endif
+
 static void hs_wake(
 	long thread_index)
 {
 	struct hs_thread_datum *thread;
 
 	thread = datum_get(hs_thread_data, thread_index);
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+	if (thread->type==_hs_thread_type_script && thread->script_index>=0 &&
+		thread->script_index<global_scenario_get()->hs_scripts.count)
+	{
+		struct hs_script *woken = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->hs_scripts,
+			thread->script_index, struct hs_script);
+
+		if (hs_trace_script(woken))
+			error(_error_silent, "script %.32s: woken at tick %ld (it slept until %ld)", woken->name,
+				(long)game_time_get(), thread->sleep_until);
+	}
+#endif
 	if (thread->sleep_until != NONE)
 	{
 		thread->sleep_until = 0;
@@ -1827,6 +1964,18 @@ static long hs_find_thread_by_name(
 	}
 
 	return NONE;
+}
+
+/* port: whether a map's script has started (H1A's script_started, hs.c): its
+thread there and, a dormant script's, woken (a dormant one's sleeps until
+NONE-1 until it is: hs_runtime_initialize_for_new_map); a finished one has
+started too */
+boolean hs_script_started(
+	short script_index)
+{
+	long thread_index = script_index != NONE ? hs_find_thread_by_script(script_index) : NONE;
+
+	return thread_index != NONE && hs_thread_get(thread_index)->sleep_until != NONE-1;
 }
 
 static long hs_find_thread_by_script(
@@ -2224,7 +2373,7 @@ long hs_cast(
 			demand (a10's spare zombies for the whistle lesson, placed
 			"not automatically" and handed straight to ai_attach): such a
 			unit is created as its name is first used (Stubbs mode only:
-			port/linux/game/stubbs_functions.c) */
+			port/common/modes/stubbs/game/stubbs_functions.c) */
 			if (object_index == NONE && desired_type == _hs_type_unit && stubbs_mode_active() &&
 				stubbs_functions_name_placed_on_demand((short)value))
 			{
@@ -2732,33 +2881,35 @@ void hs_evaluate_arithmetic(
 	}
 	else
 	{
-		real argument = *value;
+		real argument = hs_real_get(value);
 
 		if (*argument_index==0)
 		{
-			*result = argument;
+			hs_real_set(result, argument);
 		}
 		else
 		{
+			/* (the result read where each case reads it, so the Xbox's
+			and the desktop's code is as before) */
 			switch (function_index)
 			{
 			case _hs_function_plus:
-				*result = *result+argument;
+				hs_real_set(result, hs_real_get(result)+argument);
 				break;
 			case _hs_function_minus:
-				*result = *result-argument;
+				hs_real_set(result, hs_real_get(result)-argument);
 				break;
 			case _hs_function_times:
-				*result = *result*argument;
+				hs_real_set(result, hs_real_get(result)*argument);
 				break;
 			case _hs_function_divide:
-				*result = *result/argument;
+				hs_real_set(result, hs_real_get(result)/argument);
 				break;
 			case _hs_function_min:
-				*result = MIN(*result, argument);
+				hs_real_set(result, MIN(hs_real_get(result), argument));
 				break;
 			case _hs_function_max:
-				*result = MAX(*result, argument);
+				hs_real_set(result, MAX(hs_real_get(result), argument));
 				break;
 			default:
 				display_assert(NULL, "c:\\halo\\source\\hs\\hs_library_internal_runtime.h", 0x111, TRUE);
@@ -2777,7 +2928,7 @@ void hs_evaluate_arithmetic(
 	}
 	else
 	{
-		*(real *)&result_long = *result;
+		*(real *)&result_long = hs_real_get(result);
 
 		hs_return(thread_index, result_long);
 	}
@@ -3049,6 +3200,17 @@ void hs_evaluate_sleep_until(
 			{
 				thread->sleep_until = MIN(*timeout+*start_time, thread->sleep_until);
 			}
+#ifdef HALO_CONSOLE_SCRIPT_WAIT_LOG
+			/* port: a wait of 2 minutes or more, said at the first check
+			past it (halo_console_features.h) */
+			{
+				long waited = game_time_get() - *start_time;
+
+				if (waited >= HS_SCRIPT_WAIT_LOG_TICKS && waited - MAX(1, (short)*ticks) < HS_SCRIPT_WAIT_LOG_TICKS)
+					error(_error_silent, "script %s: waiting %ld s in one sleep_until (tick %ld)",
+						hs_thread_format(thread_index), waited / 30, (long)game_time_get());
+			}
+#endif
 		}
 	}
 
@@ -3137,12 +3299,76 @@ void hs_evaluate_sleep(
 	return;
 }
 
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+/* port: a test build's trace of one script into the log
+(--console-checkpoint-trace, warthog-xbox #84): each time its thread runs,
+the functions and scripts it calls, and when it sleeps until. A run that
+calls the same as the one before (a sleep_until testing its condition) is
+counted, not said again, so the lines show where the script moves on */
+#ifndef HALO_CONSOLE_SCRIPT_TRACE
+#define HALO_CONSOLE_SCRIPT_TRACE "mission_shoot"
+#endif
+
+static char hs_trace_run[480];
+static char hs_trace_last[480];
+static long hs_trace_repeats;
+static long hs_trace_lines;
+
+static boolean hs_trace_script(
+	struct hs_script const *script)
+{
+	return script && !strncmp(script->name, HALO_CONSOLE_SCRIPT_TRACE, sizeof(script->name));
+}
+
+static void hs_trace_call(
+	char const *name)
+{
+	size_t used = strlen(hs_trace_run);
+	size_t length;
+
+	if (!name)
+		name = "?";
+	length = strlen(name);
+	/* (what doesn't fit is left out) */
+	if (used + length + 2 < sizeof(hs_trace_run))
+	{
+		if (used)
+			hs_trace_run[used++] = ' ';
+		memcpy(hs_trace_run + used, name, length + 1);
+	}
+}
+
+static void hs_trace_end(
+	struct hs_script const *script,
+	long sleep_until)
+{
+	if (!strcmp(hs_trace_run, hs_trace_last))
+	{
+		hs_trace_repeats++;
+	}
+	else if (hs_trace_lines < 200)
+	{
+		hs_trace_lines++;
+		if (hs_trace_repeats)
+			error(_error_silent, "script %.32s: (the run before ran %ld more times)", script->name, hs_trace_repeats);
+		error(_error_silent, "script %.32s, tick %ld: %s; sleeps until %ld", script->name, (long)game_time_get(),
+			hs_trace_run[0] ? hs_trace_run : "(nothing called)", sleep_until);
+		strcpy(hs_trace_last, hs_trace_run);
+		hs_trace_repeats = 0;
+	}
+	hs_trace_run[0] = 0;
+}
+#endif
+
 static void hs_thread_main(
 	long thread_index)
 {
 	struct hs_thread_datum *thread = hs_thread_get(thread_index);
 	struct hs_script *script = NULL;
 	long *root_result;
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+	boolean traced;
+#endif
 
 	hs_runtime_globals.executing_thread_index = (short)thread_index;
 	if (thread->type==_hs_thread_type_script)
@@ -3185,10 +3411,30 @@ static void hs_thread_main(
 		}
 	}
 
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+	traced = hs_trace_script(script);
+	if (traced)
+		hs_trace_run[0] = 0;
+#endif
 	match_hs_assert("c:\\halo\\SOURCE\\hs\\hs_runtime.c", 0x2bd, thread_index,
 		valid_thread(thread), "corrupted stack.");
 
 	thread->sleep_until = 0;
+	/* port: a thread with nothing on its stack that is no script's has
+	nothing to run: it is let go, and logged, where the assert below stopped
+	the game (hs_runtime_evaluate no longer leaves one) */
+	if (thread->stack==(struct hs_stack_frame *)thread->stack_data && !script)
+	{
+		error(_error_silent, "hs thread %s #%08lX has nothing to run; dropping it",
+			hs_thread_format(thread_index), (unsigned long)thread_index);
+		if (thread->type==_hs_thread_type_console_command)
+			hs_thread_delete(thread_index);
+		else
+			thread->sleep_until = NONE;
+		hs_runtime_globals.executing_thread_index = NONE;
+
+		return;
+	}
 	if (thread->stack==(struct hs_stack_frame *)thread->stack_data)
 	{
 		match_assert("c:\\halo\\SOURCE\\hs\\hs_runtime.c", 0x2c3, script);
@@ -3231,6 +3477,10 @@ static void hs_thread_main(
 
 			match_assert("c:\\halo\\SOURCE\\hs\\hs_runtime.c", 0x2d8, function->evaluate);
 
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+			if (traced && initialize)
+				hs_trace_call(function->name);
+#endif
 			/* port: MCC may release a completed conditional frame before
 			entering its selected branch; legacy evaluation is unchanged. */
 			if (!mcc_hs_if_tail(expression->index, thread_index, initialize))
@@ -3241,6 +3491,11 @@ static void hs_thread_main(
 		}
 		else
 		{
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+			if (traced && initialize)
+				hs_trace_call(TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->hs_scripts, expression->index,
+					struct hs_script)->name);
+#endif
 			hs_script_evaluate(expression->index, thread_index, initialize);
 		}
 
@@ -3272,6 +3527,10 @@ static void hs_thread_main(
 		}
 	}
 
+#ifdef HALO_CONSOLE_CHECKPOINT_TRACE
+	if (traced)
+		hs_trace_end(script, thread->sleep_until);
+#endif
 	hs_runtime_globals.executing_thread_index = NONE;
 
 	return;
@@ -3396,16 +3655,15 @@ static void *hs_stack_allocate(
 		return NULL;
 	}
 
-#if defined(__powerpc__) || defined(__ppc__) || defined(_M_PPC) || defined(__arm__)
-	/* port: a PowerPC (and 32-bit ARM, whose VFP loads fault the same)
-	faults on a misaligned float (a script's arithmetic
-	put its reals after a short): allocations start on 4 bytes there; the
-	Xbox's layout is kept elsewhere */
+#ifdef HS_ALIGNED_STACK
+	/* port: allocations start on 4 bytes (HS_ALIGNED_STACK: a script's
+	arithmetic put its reals after a short); the Xbox's layout is kept
+	elsewhere */
 	{
 		long padding = (long)(-(long)(size_t)(frame->data+frame->size) & 3);
 
 		if (padding &&
-			size+padding>thread->stack_data+HS_THREAD_STACK_SIZE-(frame->data+frame->size))
+			size+padding>mcc_hs_stack_end(thread)-(frame->data+frame->size))
 		{
 			hs_stack_overflow(thread_index);
 
@@ -3519,7 +3777,7 @@ static void hs_global_reconcile_read(
 			break;
 		case _hs_type_real:
 			*(real *)&global->value = external->address
-				? *(real *)external->address
+				? hs_real_get(external->address)
 				: _hs_type_real_default;
 			break;
 		case _hs_type_short_integer:
@@ -3750,7 +4008,7 @@ static void hs_global_reconcile_write(
 		case _hs_type_real:
 			value = *(real *)&global->value;
 			if (external->address)
-				*(real *)external->address = value;
+				hs_real_set(external->address, value);
 			break;
 		case _hs_type_short_integer:
 			if (external->address)

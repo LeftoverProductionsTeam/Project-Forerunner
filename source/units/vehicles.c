@@ -173,7 +173,7 @@ int config_boolean(char const *name);
 #include "structures/structure_bsp_definitions.h"
 #include "units/unit_definitions.h"
 #include "units/vehicle_definitions.h"
-#include "mcc_objects.h" /* port: port/linux/game/mcc_objects.c */
+#include "mcc_objects.h" /* port: port/common/mcc/game/mcc_objects.c */
 
 
 /* ---------- constants */
@@ -440,7 +440,8 @@ void vehicle_hover(
 	long vehicle_index,
 	boolean hover)
 {
-	if (vehicle_index!=NONE)
+	/* port: a vehicle deleted since the script had it is none (#1861) */
+	if (object_try_and_get(vehicle_index))
 	{
 		struct vehicle_datum *vehicle = vehicle_datum_get(vehicle_index);
 
@@ -1010,6 +1011,33 @@ boolean vehicle_moving_near_any_player(
 
 done:
 	return !no_vehicles_moving;
+}
+
+/* port: vehicle_moving_near_any_player's test for one unit, any player's (it
+looks only at the machine's local players), for the network co-op checkpoint
+rule (players_coop_safe_to_save) */
+boolean vehicle_moving_near_unit(
+	long unit_index)
+{
+	struct object_iterator iterator;
+	struct object_datum *object;
+	real_point3d center;
+	real radius;
+
+	if (((struct unit_datum *)unit_get(unit_index))->object.parent_object_index != NONE)
+		return FALSE;
+	object_get_bounding_sphere(unit_index, &center, &radius);
+	object_iterator_new(&iterator, _object_mask_vehicle, 0);
+	while ((object = (struct object_datum *)object_iterator_next(&iterator)) != NULL)
+	{
+		if (distance_squared3d(&center, &object->object.bounding_sphere_center) < 100.0f &&
+			magnitude_squared3d(&object->object.translational_velocity) >= (real)((1.0/30.0)*(1.0/30.0)))
+		{
+			return TRUE;
+		}
+	}
+
+	return FALSE;
 }
 
 long vehicle_find_pathfinding_surface_index(
@@ -1729,6 +1757,15 @@ static void update_human_plane_physics(
 		throttle = throttle*throttle;
 
 		factor = !TEST_FLAG(vehicle->vehicle.flags, 2) ? (TEST_FLAG(vehicle->vehicle.flags, 3) ? 1.0f : 0.75f) : 0.25f;
+#ifndef HALO_CONSOLE_NO_FORGE
+		/* (port: a Pelican or dropship a player flies in Forge climbs,
+		holds and descends as a player's: port/common/modes/forge/game/forge_flyable.inc) */
+		{
+			real forge_flyable_lift(long vehicle_index, real factor);
+
+			factor = forge_flyable_lift(vehicle_index, factor);
+		}
+#endif
 		factor *= 1.0f-throttle;
 		interpolate_scalar(&vehicle->vehicle.hover, factor*pilot_power, 0.05f);
 
@@ -1823,6 +1860,15 @@ static void update_human_plane_physics(
 		scale_vector3d(&torque, pilot_power, &torque);
 
 		physics_update(vehicle_index, NULL, mass_points, &force, &torque);
+#ifndef HALO_CONSOLE_NO_FORGE
+		/* (port: a Pelican or dropship a player flies in Forge kept from
+		passing through the ground: port/common/modes/forge/game/forge_flyable.inc) */
+		{
+			void forge_flyable_sweep(long vehicle_index);
+
+			forge_flyable_sweep(vehicle_index);
+		}
+#endif
 	}
 
 	create_pelican_effect(vehicle_index);
@@ -2678,10 +2724,9 @@ static boolean vehicle_mass_points_fit(
 	return fit;
 }
 
-/* Full semantic reconstruction. January's vehicle_update is 2320 bytes; this
-body has the same padded size and 98 relocations. The remaining residual is
-instruction scheduling, branch layout, and relocation placement. Keep the
-file-static call topology intact while closing it. */
+/* The logic is checked against the retail Xbox game (0x00039450): the same,
+but for this port's own additions (the mass point check, the Halo 2 hooks)
+and the collision user stack, which only the debug statistics read. */
 
 /* A powered seat keeps its pilot aboard. It need not keep waking a plane
  * the collision solver has already settled on the ground. */

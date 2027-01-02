@@ -221,6 +221,7 @@ static void forget_all(struct delta_peer *peer)
 	peer->machine_index = DELTA_WIRE_NO_MACHINE;
 	memset(&peer->welcome, 0, sizeof(peer->welcome));
 	peer->agreed = 0;
+	peer->title_features_agreed = 0;
 	memset(&peer->host_rate, 0, sizeof(peer->host_rate));
 	memset(&peer->host_relay, 0, sizeof(peer->host_relay));
 	peer->table_in.active = 0;
@@ -631,6 +632,8 @@ static void host_send_welcome(struct delta_peer *peer, int machine_index)
 	welcome.match_ticket = peer->match_host && client->hello.match_ticket;
 	welcome.capabilities = offered(peer);
 	welcome.agreed = client->agreed & welcome.capabilities;
+	welcome.title_features = peer->local.title_features;
+	welcome.title_features_agreed = client->title_features_agreed & welcome.title_features;
 	if (welcome.agreed & CAPABILITY(_delta_capability_game_modes))
 		welcome.modes = peer->local.modes;
 	if ((welcome.agreed & CAPABILITY(_delta_capability_regional_bsp)) &&
@@ -2299,6 +2302,7 @@ static void host_hello(struct delta_peer *peer, delta_u32 now, delta_u32 ipv4, u
 	client->hello = hello;
 	client->hello.match_ticket = peer->match_host && hello.match_ticket;
 	client->agreed = hello.capabilities & offered(peer);
+	client->title_features_agreed = hello.title_features & peer->local.title_features;
 	relay_start(peer, &client->relay, now, hello.legacy_table_serial);
 	if (peer->table_in.active && peer->table_in.from == machine_index)
 		peer->table_in.active = 0;
@@ -2952,6 +2956,15 @@ int delta_peer_machine_legacy_version(const struct delta_peer *peer, int machine
 	return peer->peers[machine_index].hello.legacy_version;
 }
 
+delta_u32 delta_peer_title_features_agreed(const struct delta_peer *peer, int machine_index)
+{
+	if (peer->mode != _mode_host)
+		return peer->client_state == _delta_peer_client_delta ? peer->title_features_agreed : 0;
+	if (!valid_machine(machine_index) || !peer->peers[machine_index].used)
+		return 0;
+	return peer->peers[machine_index].title_features_agreed;
+}
+
 int delta_peer_machine_lacks(const struct delta_peer *peer, delta_u32 now, int machine_index, int capability)
 {
 	const struct delta_peer_game_machine *machine;
@@ -3228,6 +3241,7 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 	memset(&hello, 0, sizeof(hello));
 	hello.match_ticket = peer->has_match_ticket;
 	hello.capabilities = offered(peer);
+	hello.title_features = peer->local.title_features;
 	if (hello.capabilities & CAPABILITY(_delta_capability_game_modes))
 		hello.modes = peer->local.modes;
 	hello.local_players = peer->local.local_players;
@@ -3312,6 +3326,7 @@ static void client_legacy(struct delta_peer *peer, const char *why)
 	memset(&peer->client_chat, 0, sizeof(peer->client_chat));
 	memset(&peer->client_badge, 0, sizeof(peer->client_badge));
 	peer->agreed = 0;
+	peer->title_features_agreed = 0;
 	peer->room_capabilities = 0;
 	peer->room_regional_protocol = 0;
 	peer->room_players = DELTA_PEER_NO_LIMIT;
@@ -3699,6 +3714,8 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 		peer->welcome = welcome;
 		/* (never more than this machine offered, whatever the host says) */
 		peer->agreed = welcome.agreed & welcome.capabilities & offered(peer);
+		peer->title_features_agreed = welcome.title_features_agreed & welcome.title_features &
+			peer->local.title_features;
 		if (!(peer->agreed & CAPABILITY(_delta_capability_regional_bsp)) ||
 			peer->welcome.regional_protocol != peer->local.regional_protocol)
 			peer->welcome.regional_protocol = 0;

@@ -666,6 +666,7 @@ int halo_server_mode(void);
 unsigned long system_milliseconds(void);
 /* p2p_lobby.c: chosen visibility, independent of listing transport state */
 int p2p_hosting_listed(void);
+HALO2(boolean h2_glass_net_set_broken(short index);)
 
 /* ---------- private code */
 
@@ -2431,7 +2432,7 @@ static void client_apply_event(
 		{
 			real_point3d epicenter = { event->reals[0], event->reals[1], event->reals[2] };
 
-			breakable_surface_port_break((short)event->frame, event->value, &epicenter);
+			HALO2(if (!(event->type == 1 && h2_glass_net_set_broken(event->value)))) breakable_surface_port_break((short)event->frame, event->value, &epicenter);
 		}
 		break;
 	case _coop_event_script_facing:

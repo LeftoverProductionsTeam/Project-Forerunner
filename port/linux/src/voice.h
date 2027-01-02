@@ -3,7 +3,7 @@ VOICE.H
 
 Voice chat's audio (voice.c): the microphone, Opus, and the voices heard,
 played through the game's mixer (dsound_sdl.c). What goes over the network
-and who hears whom are Delta Peer's and the host's (docs/delta.md, Voice;
+and who hears whom are Delta Peer's and the host's (docs/delta/peer.md, Voice;
 port/linux/game/voice_game.c); this side only turns sound into frames and
 frames into sound.
 
@@ -83,8 +83,6 @@ int voice_microphone(void);
 VOICE_TALKING_TIME), and a speaker heard now */
 int voice_talking(unsigned long now);
 int voice_speaker_talking(unsigned long now, int speaker_machine);
-/* the channel a speaker was last heard on (0: none) */
-int voice_speaker_channel(int speaker_machine);
 /* the input's level now, 0 to 1 (for Settings' meter) */
 float voice_input_level(void);
 /* the channels this copy hears (DELTA_VOICE_*: those whose volume isn't 0,

@@ -14,6 +14,7 @@ void platform_log(const char *format, ...);
 /* (port, this fork: p2p.c's lasting invite is kept in the save folder) */
 const char *platform_save_root(void);
 
+#define WSAEACCES 10013
 #define WSAEWOULDBLOCK 10035
 #define WSAEINPROGRESS 10036
 #define WSAEMSGSIZE 10040

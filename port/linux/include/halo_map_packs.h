@@ -2,7 +2,7 @@
 HALO_MAP_PACKS.H
 
 Community packs of Xbox maps (Halo CE+ and the like), the map
-pack family of halo_map_families.h (port/linux/game/map_packs.c). A pack's
+pack family of halo_map_families.h (port/common/content/game/map_packs.c). A pack's
 maps are Xbox cache files, often saved under the Xbox's own maps' file
 names (CE+'s Abyss is its bloodgulch.map), each pack in a folder of its own
 beside maps: maps_<pack>, its maps played as <file>@<pack> (maps_cex's
@@ -91,10 +91,8 @@ whose file of that name is one the library knows as the pack's), else in the
 pack's own; FALSE if it does not fit */
 boolean map_pack_file_path(char const *pack, char const *file, char *path, long size);
 
-/* a pack's folder (maps_<pack>), its name (the library's, else "the
-maps_<pack> pack"), and its tag in the menus (the library's, else its name
-in capitals) */
-void map_pack_folder(char const *pack, char *folder, long size);
+/* a pack's name (the library's, else "the maps_<pack> pack"), and its tag
+in the menus (the library's, else its name in capitals) */
 void map_pack_title(char const *pack, char *title, long size);
 void map_pack_tag(char const *pack, char *tag, long size);
 
@@ -102,11 +100,6 @@ void map_pack_tag(char const *pack, char *tag, long size);
 none */
 struct xbox_mod_pack const *map_pack_library_pack(char const *pack);
 struct xbox_mod_map const *map_pack_library_find(unsigned long fingerprint);
-
-/* a file's name in a maplist.txt's text ("file - Name" a line; the first
-'-' splits them, spaces around each part dropped; any case): FALSE if it has
-none */
-boolean map_pack_maplist_find(char const *text, char const *file, char *name, long size);
 
 /* a pack's map's name and its pack's name: the library's, by the fingerprint
 (0: this machine's file's) when its map is that pack's and file; else the
@@ -126,6 +119,12 @@ files, version 5, of multiplayer maps; not a pack's ui.map, nor its campaign
 levels): each one's pack and file's name (without .map), passed to found */
 void map_pack_list(void (*found)(char const *pack, char const *file, void *context), void *context);
 
+/* every campaign map that isn't one of the Xbox's levels: the maps folder's
+own (pack NULL; not a10 to d40), then every pack's (each maps_<pack>
+folder's Xbox cache files, version 5, of campaign maps; not Stubbs mode's
+pack, whose levels are its own campaign's), passed to found */
+void map_pack_list_campaign(void (*found)(char const *pack, char const *file, void *context), void *context);
+
 /* the pack whose own menus are played (game.pack_menus names it, and its
 folder has a ui.map; read once, at the first ask), or NULL; whether that
 ui.map is the library's (its scripts may then switch levels) */
@@ -139,9 +138,10 @@ void map_pack_menus_map_name(char const *map_name, char *name, long size);
 
 /* a movie of the game's ("d:\\bink\\intro_de.bik") as the pack whose own
 menus are played has it: its bink folder, beside its ui.map
-(maps_cex\\bink\\intro_de.bik), else the movie without its language
-(intro.bik), into path. FALSE, path untouched, with no pack's menus or no
-such movie: the game's own then plays */
+(maps_cex\\bink\\intro_de.bik; maps_spv3\\bink\\ for SPV3, whose menus
+are a ui.yelo), else the movie without its language (intro.bik), into path.
+FALSE, path untouched, with no pack's menus or no such movie: the game's own
+then plays (a pack may use the game's movies so) */
 boolean map_pack_menus_movie_path(char const *movie, char *path, long size);
 
 /* a listed map's name, its pack's name and the pack's tag (map_name as the

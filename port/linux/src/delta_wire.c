@@ -333,6 +333,14 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 			length += 4;
 		}
 	}
+	/* The upstream title word follows modes and local-player count.
+	   A legacy FRBS trailer can start at exactly the same offset. */
+	if (length == DELTA_WIRE_HELLO_SIZE + payload[7] + 8 &&
+		size - length >= DELTA_WIRE_HELLO_WORDS_SIZE && read_u32(payload + length) == 0)
+	{
+		hello->title_features = read_u32(payload + length + 4);
+		length += DELTA_WIRE_HELLO_WORDS_SIZE;
+	}
 	hello->regional_protocol = read_regional_protocol(payload + length, size - length);
 	hello->regional_positions = hello->regional_protocol == 1 &&
 		size - length >= DELTA_REGIONAL_TRAILER_BYTES + 4 &&
@@ -368,12 +376,18 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	 * regional block and before VRP1. Keep their private offer intact.
 	 * Public guests can advertise regional receive support on every
 	 * map, so they need the upstream prefix before FRBS. */
-	if (!hello->vehicle_hijack && ((capabilities & DELTA_GAME_MODES_BIT) ||
-		(hello->local_players > 0 && hello->local_players <= 4)))
+	if (hello->title_features || (!hello->vehicle_hijack && ((capabilities & DELTA_GAME_MODES_BIT) ||
+		(hello->local_players > 0 && hello->local_players <= 4))))
 	{
 		write_u32(payload + length, (capabilities & DELTA_GAME_MODES_BIT) ? hello->modes : 0);
 		write_u32(payload + length + 4, hello->local_players <= 4 ? hello->local_players : 0);
 		length += 8;
+	}
+	if (hello->title_features)
+	{
+		write_u32(payload + length, 0); /* no second-word features offered */
+		write_u32(payload + length + 4, hello->title_features);
+		length += DELTA_WIRE_HELLO_WORDS_SIZE;
 	}
 	length += write_regional_protocol(payload + length, hello->regional_protocol);
 	if (hello->regional_protocol == 1 && hello->regional_positions)
@@ -428,6 +442,16 @@ int delta_wire_read_welcome(const unsigned char *payload, int size, struct delta
 	read_text(payload + DELTA_WIRE_WELCOME_SIZE, length, welcome->build);
 	length += DELTA_WIRE_WELCOME_SIZE;
 	length += read_modes(payload + length, size - length, welcome->capabilities, &welcome->modes);
+	if (length == DELTA_WIRE_WELCOME_SIZE + payload[11] && size - length >= 4 && !read_u32(payload + length))
+		length += 4;
+	if (length == DELTA_WIRE_WELCOME_SIZE + payload[11] + 4 &&
+		size - length >= DELTA_WIRE_WELCOME_WORDS_SIZE &&
+		!read_u32(payload + length) && !read_u32(payload + length + 4))
+	{
+		welcome->title_features = read_u32(payload + length + 8);
+		welcome->title_features_agreed = read_u32(payload + length + 12);
+		length += DELTA_WIRE_WELCOME_WORDS_SIZE;
+	}
 	welcome->regional_protocol = read_regional_protocol(payload + length, size - length);
 	return 1;
 }
@@ -447,10 +471,18 @@ int delta_wire_write_welcome(unsigned char *data, delta_u32 session, const struc
 	write_text(payload + DELTA_WIRE_WELCOME_SIZE, welcome->build, length);
 	length += DELTA_WIRE_WELCOME_SIZE;
 	/* A legacy Forerunner client expects FRBS directly after the build. */
-	if (welcome->agreed & welcome->capabilities & DELTA_GAME_MODES_BIT)
+	if (welcome->title_features || (welcome->agreed & welcome->capabilities & DELTA_GAME_MODES_BIT))
 	{
 		write_u32(payload + length, welcome->modes);
 		length += 4;
+	}
+	if (welcome->title_features)
+	{
+		write_u32(payload + length, 0);
+		write_u32(payload + length + 4, 0);
+		write_u32(payload + length + 8, welcome->title_features);
+		write_u32(payload + length + 12, welcome->title_features_agreed & welcome->title_features);
+		length += DELTA_WIRE_WELCOME_WORDS_SIZE;
 	}
 	length += write_regional_protocol(payload + length, welcome->regional_protocol);
 	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_welcome, length, session);

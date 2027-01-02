@@ -811,7 +811,7 @@ void render_particles(
 
 						build_sprites_begin(
 							&sprite_data,
-							batch_ends[part_index] - order_index,
+							HALO2_ELSE(__extension__ ({ short h2_particle_sprite_room(struct particle_definition const *, short); /* port: a Halo 2 particle model's triangles (h2_particle_draw.c) */ h2_particle_sprite_room(definition, (short)((batch_ends[part_index] - order_index))); }), batch_ends[part_index] - order_index),
 							definition->bitmap.index,
 							&definition->shader,
 							rendered_particle->sprite_flags);

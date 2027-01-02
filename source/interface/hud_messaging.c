@@ -153,11 +153,17 @@ symbols in this file:
 #ifdef HALO_MEDAL_ICONS
 #include "../../port/linux/game/medal_hud.h" /* port: display.medals */
 #endif
+#ifdef HALO_HD_BUTTONS
+#include "../../port/linux/game/hud_buttons.h" /* port: input.hud_buttons */
+#endif
 
 #include <stddef.h>
 #ifdef HALO_64BIT
 #include "memory/data.h"
 #endif
+
+/* port: port/linux/src/port_config.c */
+int config_boolean(char const *name);
 
 /* ---------- constants */
 
@@ -238,8 +244,8 @@ enum hud_icon_type
 	_icon_use_equipment,
 	_icon_rotate_weapons,
 	_icon_rotate_grenades,
-	_icon_crouch,
 	_icon_zoom,
+	_icon_crouch,
 	_icon_accept,
 	_icon_back,
 	_icon_move,
@@ -509,8 +515,8 @@ static char button_mappings[_icon_custom_1 - _icon_action] =
 	4,
 	3,
 	1,
+	11, /* port: zoom, then crouch, as retail's tags and table have them */
 	10,
-	11,
 	_icon_a_button,
 	_icon_b_button,
 	_icon_left_stick,
@@ -533,6 +539,9 @@ static short hud_message_icon_shift = 0;
 static boolean hud_message_text_ink_valid = FALSE;
 static real hud_message_text_ink_x1 = 0.0f;
 static boolean hud_message_after_icon = FALSE;
+/* port: the HUD globals' button icon render_state_bitmap draws, or NONE
+for another picture (input.hud_buttons: hud_buttons.c) */
+static short hud_message_button_index = NONE;
 static real hud_message_icon_x1 = 0.0f;
 #ifdef HALO_HALO2
 static real hud_message_icon_gap = 0.0f; HALO2(/* port: Halo 2's font (h2_font.c) gives back no pixels after a run of text - Halo CE's font's 3 ate its narrow spaces, "Press[E]to enterdriverseat ofGhost" (Ark 1.2.0's hud_message_run_tuck) -, its icons not tucked under the words about them; a Halo 2 vehicle's prompt in Halo 2's words (its seat's enter string after the button, h2_vehicle_seat_prompt), for its message alone */ boolean h2_font_is_halo2(long font_index); long hud_get_font_index(void); static wchar_t const *hud_h2_prompt_tail[MAXIMUM_LOCAL_PLAYERS]; static void const *hud_h2_prompt_message[MAXIMUM_LOCAL_PLAYERS]; void hud_h2_prompt_tail_set(short local_player_index, wchar_t const *tail) { if (local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS) { hud_h2_prompt_tail[local_player_index] = tail; hud_h2_prompt_message[local_player_index] = tail ? hud_messaging_globals->message_data[local_player_index].state_message.state_message : NULL; } })
@@ -588,6 +597,8 @@ static wchar_t const *hud_message_port_key_verb(
 
 HALO2(/* port (Halo 3 mode): the seat prompt's verb "Hold" where Halo 3 takes the seat with the button held (hud.c, h3_spec_rules.c's h3_spec_seat_held): the stand-in message's last word before the button, "Press ", made "Hold " */ boolean halo3_mode_active(void); static boolean hud_h3_prompt_hold[MAXIMUM_LOCAL_PLAYERS]; static wchar_t hud_h3_hold_text[128]; void hud_h3_prompt_hold_set(short local_player_index, boolean hold) { if (local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS && halo3_mode_active()) hud_h3_prompt_hold[local_player_index] = hold; } static wchar_t const *hud_message_h3_hold_verb(short local_player_index, wchar_t const *text) { wchar_t *buffer = hud_h3_hold_text; long count = NUMBEROF(hud_h3_hold_text); static wchar_t const press[] = L"Press "; static wchar_t const hold[] = L"Hold "; long press_length = NUMBEROF(press) - 1, hold_length = NUMBEROF(hold) - 1, length = 0, index; if (!halo3_mode_active() || local_player_index < 0 || local_player_index >= MAXIMUM_LOCAL_PLAYERS || !hud_h3_prompt_hold[local_player_index]) return text; while (text && text[length]) length++; if (length < press_length || length - press_length + hold_length >= count || csmemcmp(text + length - press_length, press, press_length * sizeof(wchar_t))) return text; for (index = 0; index < length - press_length; index++) buffer[index] = text[index]; for (index = 0; index <= hold_length; index++) buffer[length - press_length + index] = hold[index]; return buffer; })
 #endif
+
+HALO2(/* port (Halo 3 mode): the seat prompt's verb "Hold" where Halo 3 takes the seat with the button held (hud.c, h3_spec_rules.c's h3_spec_seat_held): the stand-in message's last word before the button, "Press ", made "Hold " */ boolean halo3_mode_active(void); static boolean hud_h3_prompt_hold[MAXIMUM_LOCAL_PLAYERS]; static wchar_t hud_h3_hold_text[128]; void hud_h3_prompt_hold_set(short local_player_index, boolean hold) { if (local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS && halo3_mode_active()) hud_h3_prompt_hold[local_player_index] = hold; } static wchar_t const *hud_message_h3_hold_verb(short local_player_index, wchar_t const *text) { wchar_t *buffer = hud_h3_hold_text; long count = NUMBEROF(hud_h3_hold_text); static wchar_t const press[] = L"Press "; static wchar_t const hold[] = L"Hold "; long press_length = NUMBEROF(press) - 1, hold_length = NUMBEROF(hold) - 1, length = 0, index; if (!halo3_mode_active() || local_player_index < 0 || local_player_index >= MAXIMUM_LOCAL_PLAYERS || !hud_h3_prompt_hold[local_player_index]) return text; while (text && text[length]) length++; if (length < press_length || length - press_length + hold_length >= count || csmemcmp(text + length - press_length, press, press_length * sizeof(wchar_t))) return text; for (index = 0; index < length - press_length; index++) buffer[index] = text[index]; for (index = 0; index <= hold_length; index++) buffer[length - press_length + index] = hold[index]; return buffer; })
 
 /* port: where a message's text breaks its line ("|n", as draw_string reads
 it, or a return): the first break's index, and the index just past the last
@@ -731,7 +742,7 @@ static void hud_message_text_place(
 
 #ifdef HALO_MEDAL_ICONS
 /* port: a kill's medals at the end of its line (display.medals,
-port/linux/game/medal_hud.c): after the ink of its last line drawn, with a
+port/common/ui/game/medal_hud.c): after the ink of its last line drawn, with a
 button icon's gap to it (the ink, not the font tag's advance, as above), as
 tall as the text and a little more, centered on it; the icons alone at the
 line's start. A line is drawn in one line's bounds: a text of more lines
@@ -876,6 +887,33 @@ static void render_state_bitmap(
 		point.x = (short)(icon->offset.x * scale + cursor_bounds->x0 + hud_message_icon_shift);
 #endif
 		point.y = (short)(cursor_bounds->y1 - icon->offset.y * scale);
+#ifdef HALO_HD_BUTTONS
+		/* port: a button in HD where the map's picture goes, at its size
+		(input.hud_buttons); the words after it keep their places */
+		{
+			real drawn_width = (clip ? (clip->x1 - clip->x0) : 1.0f) * bitmap->width * bitmap_scale * scale;
+			real drawn_height = (clip ? (clip->y1 - clip->y0) : 1.0f) * bitmap->height * bitmap_scale * scale;
+			/* (the message's fade, as a share of the messages' own color's
+			alpha: the map's pictures are drawn as bright as at full) */
+			real base_alpha = (real)((hud_globals->messaging.color.color >> 24) & 0xFF);
+			real fade = base_alpha > 0.0f ? (real)((color >> 24) & 0xFF) / base_alpha : 1.0f;
+
+			if (hud_message_button_index == NONE ||
+				!hud_buttons_draw(hud_message_button_index, (real)point.x, (real)point.y - drawn_height, drawn_width,
+					drawn_height, MIN(fade, 1.0f)))
+			{
+				hud_draw_bitmap_direct(
+					bitmap,
+					_hud_corner_bottom_left,
+					&point,
+					clip,
+					scale * bitmap_scale,
+					0.0f,
+					TEST_FLAG(icon->flags, _hud_icon_use_color_bit) ? icon->color : color,
+					FALSE);
+			}
+		}
+#else
 		hud_draw_bitmap_direct(
 			bitmap,
 			_hud_corner_bottom_left,
@@ -885,6 +923,7 @@ static void render_state_bitmap(
 			0.0f,
 			TEST_FLAG(icon->flags, _hud_icon_use_color_bit) ? icon->color : color,
 			FALSE);
+#endif
 		if (TEST_FLAG(icon->flags, _hud_icon_absolute_width_bit))
 			cursor_bounds->x0 = (short)(icon->width_offset * scale + point.x);
 		else if (clip)
@@ -1414,7 +1453,11 @@ void hud_render_timer(
 		}
 	}
 
-	if (time_code_time != NONE)
+	/* port: the time code is a tool of Bungie's: some of the campaign's
+	cutscene scripts turn it on (time_code_show), and the Xbox's game drew
+	no debug text, so the players never saw it. Drawn only with
+	debug.time_code */
+	if (time_code_time != NONE && config_boolean("debug.time_code"))
 	{
 		long stop_time = time_code_stop_time;
 
@@ -1784,6 +1827,16 @@ long hud_get_font_index(
 	return hud_msg_def->single_player_font.index;
 }
 
+/* port: the HUD's smaller font (its split screen's), for text set beside
+the Shadowrun prototype's slot boxes (port/common/modes/shadowrun/game/shadowrun_buy_menu.c) */
+long hud_get_small_font_index(
+	void)
+{
+	if (hud_msg_def->multi_player_font.index != NONE)
+		return hud_msg_def->multi_player_font.index;
+	return hud_msg_def->single_player_font.index;
+}
+
 real_argb_color *hud_get_text_color(
 	real_argb_color *result)
 {
@@ -2071,6 +2124,9 @@ void hud_messaging_update(
 			line_height = font->leading_height +
 				font->descending_height +
 				font->ascending_height;
+			/* port: Shadowrun mode's HUD has its top left where these start:
+			under it (port/common/modes/shadowrun/game/shadowrun_mode.c) */
+			line_top = shadowrun_mode_hud_messages_top(line_top);
 		}
 		first_line_height = line_height;
 #ifdef HALO_HALO2
@@ -2082,6 +2138,13 @@ void hud_messaging_update(
 			hud_messaging_globals->objective.uptime;
 		help_active = hud_scripted_globals->show_hud_help_text &&
 			hud_messaging_globals->help_message;
+		/* port: Stubbs mode only: its scripts show the help text to one
+		player of two (show_hud_help_text_for_player,
+		port/common/modes/stubbs/game/stubbs_functions.c) */
+		if (help_active && stubbs_mode_active() && stubbs_functions_help_text_hidden_from(render.local_player_index))
+		{
+			help_active = FALSE;
+		}
 		state_active = datum->state_message.valid &&
 			(datum->state_message.state_message || datum->state_message.message_buffer[0]);
 
@@ -2144,8 +2207,11 @@ void hud_messaging_update(
 				pixel_color = real_argb_color_to_pixel32(&state_color);
 			}
 
+			/* port: to display.hud_safe_zone's right edge ("xbox": the
+			window's) */
+			hud_safe_zone_bounds(&line_bounds);
 			line_bounds.x0 = screen_point.x;
-			line_bounds.x1 = render.camera.window_bounds.x1 -
+			line_bounds.x1 = line_bounds.x1 -
 				render.camera.viewport_bounds.x0;
 			line_bounds.y0 = line_top;
 			line_bounds.y1 = line_top + 5 * line_height;
@@ -2263,10 +2329,10 @@ void hud_messaging_update(
 								wchar_t key_text[48];
 
 								if (next->type == _hud_message_type_icon &&
-									next->data <= _icon_look &&
+									hud_message_icon_type(next->data) <= _icon_look &&
 									input_abstraction_port_icon_key(
 										local_player_index,
-										next->data,
+										hud_message_icon_type(next->data),
 										FALSE,
 										key_text,
 										NUMBEROF(key_text)))
@@ -2307,10 +2373,10 @@ void hud_messaging_update(
 							/* port: the keyboard's key, "[E]", in place of the
 							controller's button while the keyboard or mouse was
 							used last (input_abstraction_port_icon_key) */
-							if (element->data <= _icon_look &&
+							if (icon_type <= _icon_look &&
 								input_abstraction_port_icon_key(
 									local_player_index,
-									element->data,
+									icon_type,
 									FALSE,
 									key_text,
 									NUMBEROF(key_text)))
@@ -2319,11 +2385,11 @@ void hud_messaging_update(
 								break;
 							}
 
-							if (element->data > _icon_right_stick)
+							if (icon_type > _icon_right_stick)
 							{
-								if (element->data <= _icon_look)
+								if (icon_type <= _icon_look)
 								{
-									if (element->data <= _icon_accept)
+									if (icon_type <= _icon_accept)
 									{
 										icon_index = preferences.game_control_to_xbox_buttons[
 #ifdef HALO_HALO2
@@ -2334,12 +2400,12 @@ void hud_messaging_update(
 									}
 									else
 									{
-										icon_index = button_mappings[element->data - _icon_action];
+										icon_index = button_mappings[icon_type - _icon_action];
 									}
 								}
 								else if (!hud_scripted_globals->show_hud_help_text)
 								{
-									short custom_index = element->data - _icon_custom_1;
+									short custom_index = icon_type - _icon_custom_1;
 
 									match_vassert(
 										"c:\\halo\\SOURCE\\interface\\hud_messaging.c",
@@ -2368,7 +2434,15 @@ void hud_messaging_update(
 									{
 										short string_index = state_message->info[custom_index].text.string_index;
 
-										if (string_index != NONE)
+										if (string_index == HUD_STATE_TEXT_GENERIC_VEHICLE)
+										{
+											render_state_text(
+												&line_bounds,
+												&line_cursor,
+												L"vehicle",
+												FALSE);
+										}
+										else if (string_index != NONE)
 										{
 											if (state_message->info[custom_index].text.uses_scenario_names)
 											{
@@ -2447,7 +2521,7 @@ void hud_messaging_update(
 							}
 							else
 							{
-								icon_index = element->data;
+								icon_index = icon_type;
 							}
 
 							if (icon_index >= 0 && icon_index < hud_globals->messaging.button_icons.count)
@@ -2508,11 +2582,14 @@ void hud_messaging_update(
 								}
 								else
 								{
+									/* port: which button it is (input.hud_buttons) */
+									hud_message_button_index = icon_index;
 									render_state_bitmap(
 										&line_bounds,
 										&line_cursor,
 										pixel_color,
 										icon);
+									hud_message_button_index = NONE;
 								}
 							}
 							else
@@ -2606,9 +2683,11 @@ void hud_messaging_update(
 				text_color.alpha *= (real)pow((double)fade, 1.9f);
 			}
 
-			message_bounds = render.camera.window_bounds;
+			/* port: to display.hud_safe_zone's right edge ("xbox": the
+			window's) */
+			hud_safe_zone_bounds(&message_bounds);
 			message_bounds.x0 = screen_point.x;
-			message_bounds.x1 = render.camera.window_bounds.x1 -
+			message_bounds.x1 = message_bounds.x1 -
 				render.camera.viewport_bounds.x0;
 			message_bounds.y0 = line_top;
 			message_bounds.y1 = line_top + line_height;

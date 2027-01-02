@@ -470,9 +470,11 @@ symbols in this file:
 #include "scenario/scenario_definitions.h"
 #include "units/bipeds.h"
 #include "units/units.h"
-#include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
-#include "stubbs_horde.h" /* port: port/linux/game/stubbs_horde.c */
+#include "stubbs_mode.h" /* port: port/common/modes/stubbs/game/stubbs_mode.c */
+#include "stubbs_horde.h" /* port: port/common/modes/stubbs/game/stubbs_horde.c */
+#include "stubbs_functions.h" /* port: port/common/modes/stubbs/game/stubbs_functions.c */
 #include "units/unit_definitions.h"
+#include "opensauce_units.h" /* port: port/common/modes/opensauce/game/opensauce_units.c */
 
 /* ---------- constants */
 
@@ -1946,7 +1948,8 @@ void ai_scripting_detach_unit(
 			unit_index & UNSIGNED_SHORT_MAX);
 	}
 
-	if (unit_index != NONE)
+	/* port: a unit deleted since the script had it is none (#1861) */
+	if (object_try_and_get(unit_index))
 	{
 		long actor_index = unit_get(unit_index)->unit.actor_index;
 		if (actor_index != NONE)
@@ -2905,7 +2908,8 @@ void ai_scripting_stop_looking(
 			hs_runtime_get_executing_thread_name());
 	}
 
-	if (unit_index != NONE)
+	/* port: a unit deleted since the script had it is none (#1861) */
+	if (object_try_and_get(unit_index))
 	{
 		long actor_index = unit_get(unit_index)->unit.actor_index;
 		if (actor_index != NONE)
@@ -3091,7 +3095,8 @@ void ai_scripting_vehicle_encounter(
 			ai_name);
 	}
 
-	if (unit_index != NONE)
+	/* port: a unit deleted since the script had it is none (#1861) */
+	if (object_try_and_get(unit_index))
 	{
 		struct unit_datum *vehicle = unit_get(unit_index);
 		short target_encounter_index = NONE;
@@ -3265,13 +3270,16 @@ void ai_scripting_attach_unit(
 				/* port: a Stubbs squad with no variant of its own takes the
 				biped's spawned actor variant (a10's extra zombies join the
 				"zombies" squad that way; Stubbs mode only:
-				port/linux/game/stubbs_mode.c) */
-				if (actor_variant_index == NONE && stubbs_mode_active())
+				port/common/modes/stubbs/game/stubbs_mode.c) */
+				if (actor_variant_index == NONE && stubbs_mode_active() &&
+					/* (port: and a unit deleted since the script had it
+					has none: #1861) */
+					object_try_and_get(unit_index))
 				{
 					actor_variant_index = unit_definition_get(
 						unit_get(unit_index)->definition_index)->unit.spawned_actor_variant.index;
 					/* (none of its own either: the map's variant of its kind,
-					port/linux/game/stubbs_horde.c) */
+					port/common/modes/stubbs/game/stubbs_horde.c) */
 					if (actor_variant_index == NONE)
 						actor_variant_index = stubbs_horde_palette_variant_for_unit(unit_index);
 					error(_error_silent, "ai_attach: Stubbs mode: %s/%s takes actor variant %08lX for unit tag %08lX",
@@ -3522,7 +3530,8 @@ void ai_scripting_force_active_by_unit(
 			force ? "true" : "false");
 	}
 
-	if (unit_index != NONE)
+	/* port: a unit deleted since the script had it is none (#1861) */
+	if (object_try_and_get(unit_index))
 	{
 		long actor_index = unit_get(unit_index)->unit.actor_index;
 
@@ -3708,7 +3717,8 @@ void ai_scripting_magically_see_unit(
 			unit_index & UNSIGNED_SHORT_MAX);
 	}
 
-	if (ai_reference != NONE && unit_index != NONE)
+	/* port: a unit deleted since the script had it is none (#1861) */
+	if (ai_reference != NONE && object_try_and_get(unit_index))
 	{
 		struct ai_script_actor_reference_iterator iterator;
 		struct actor_datum *actor;
@@ -4081,6 +4091,9 @@ void ai_scripting_try_to_fight_player(
 		actor;
 		actor = ai_index_actor_iterator_next(&iterator))
 	{
+		/* port: (Stubbs mode) the actor learns the disguises of the players
+		it sees, as the retail Stubbs game's has it */
+		stubbs_functions_disguise_fight_player(iterator.actor_index);
 		actor->external_orders.desired_target_type = _desired_target_player;
 	}
 
@@ -4304,6 +4317,10 @@ void ai_scripting_place(
 			(ai_reference >> 16) & UNSIGNED_CHAR_MAX : NONE;
 
 		encounter_create(ai_reference & UNSIGNED_SHORT_MAX, platoon_index, squad_index);
+		/* port: Stubbs's zombies brought along to an encounter of his
+		horde (Stubbs mode only: port/common/modes/stubbs/game/stubbs_horde.c) */
+		if (stubbs_mode_active())
+			stubbs_horde_encounter_placed(ai_reference);
 	}
 
 	return;
@@ -4321,7 +4338,8 @@ void ai_scripting_look_at_object(
 			hs_runtime_get_executing_thread_name());
 	}
 
-	if (unit_index != NONE && object_index != NONE)
+	/* port: a unit deleted since the script had it is none (#1861) */
+	if (object_try_and_get(unit_index) && object_index != NONE)
 	{
 		long actor_index = unit_get(unit_index)->unit.actor_index;
 

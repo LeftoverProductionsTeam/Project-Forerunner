@@ -16,6 +16,7 @@ boolean mcc_cache_present(char const *name, unsigned long checksum,
 boolean mcc_cache_require(char const *name, unsigned long checksum);
 boolean mcc_cache_require_join(char const *name, unsigned long checksum);
 boolean mcc_cache_precache_ready(char const *name);
+boolean mcc_cache_precache_check(char const *name, char *message, long message_size);
 void mcc_cache_precache_clear(void);
 unsigned long mcc_cache_checksum(char const *name);
 struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header);
@@ -43,6 +44,9 @@ void mcc_cache_bsp_unload(struct scenario_structure_bsp_reference const *referen
 short mcc_cache_part_palette(void const *buffer, byte const **nodes);
 boolean mcc_cache_bitmap_valid(struct bitmap_data *bitmap);
 void const *mcc_cache_bitmap_pixels(struct bitmap_data const *bitmap, unsigned long *bytes, int *coverage);
+/* the CRC-32 of a HUD sheet's first mip level as the map stores it (the
+high-res HUD's: hud_hires_tags.c); FALSE for any other bitmap */
+boolean mcc_cache_bitmap_source_crc(struct bitmap_data const *bitmap, unsigned long *crc);
 
 #if defined(HALO_MCC) && !HALO_MCC
 /* no MCC maps in this build (HALO_MCC, halo_port_features.h): the hooks
@@ -62,6 +66,7 @@ the shared code calls do nothing, their arguments unevaluated */
 #define mcc_cache_bsp_discard_prepared(reference) ((void)sizeof(reference))
 #define mcc_cache_bsp_unload(reference) ((void)0)
 #define mcc_cache_checksum(a0) ((void)sizeof(a0), (unsigned long)0)
+#define mcc_cache_precache_check(a0, a1, a2) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (boolean)0)
 #define mcc_cache_precache_ready(a0) ((void)sizeof(a0), (boolean)0)
 #define mcc_cache_read(a0, a1, a2, a3) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (boolean)0)
 #define mcc_cache_require_join(a0, a1) mcc_cache_require(a0, a1)

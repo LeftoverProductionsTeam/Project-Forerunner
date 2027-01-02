@@ -1098,7 +1098,10 @@ boolean network_damage_deals(
 		tripmine's going off, dealt here whoever placed it, unless the
 		placer's machine still reports it: an older build's, such as
 		ChupathingyCE 0.8.0e's, whose HELLO says 32) */
-		if (owner && !owner->quit_out_of_game && owner_machine != NONE &&
+		boolean network_game_server_port_machine_is_virtual(long machine_index);
+		HALO2(boolean h3_film_machine_is_client(long machine_index);)
+		if (owner && !owner->quit_out_of_game && (HALO2(h3_film_machine_is_client(owner->network_player_data.machine_index) ||)
+				(owner_machine != NONE && !network_game_server_port_machine_is_virtual(owner->network_player_data.machine_index))) &&
 			!(static_target_damage(damage) && !network_game_server_machine_reports_static_damage(owner_machine)))
 		{
 			distributed_damage_material((struct damage_data *)damage, object_index, material_index);

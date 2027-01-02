@@ -319,6 +319,27 @@ extern long timeout_for_endgame_sound;
 
 static struct race_globals race_globals = { 0 };
 
+#if defined(HALO_SERVER) || defined(HALO_LUA)
+/* port: Race's state as Custom Edition's clients are told it
+(port/common/server/host/server_ce.c), and as mods' Lua scripts read Halo PC's
+(port/linux/game/lua_twiddlings.c): each player's first flag and laps' flags (by
+absolute player index), each team's laps, the flags of a whole lap and
+the rally flag */
+void game_engine_race_get_state(
+	long const **first_flags,
+	long const **lap_flags,
+	long const **team_laps,
+	unsigned long *lap_completed_value,
+	long *rally_flag)
+{
+	*first_flags = race_globals.first_flag;
+	*lap_flags = race_globals.lap_bit_vector;
+	*team_laps = race_globals.team_laps;
+	*lap_completed_value = race_globals.lap_completed_value;
+	*rally_flag = race_globals.rally_flag;
+}
+#endif
+
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
 
@@ -883,6 +904,8 @@ static boolean race_engine_display_score(
 	struct player_datum *other_player = NULL;
 	long string_list_index;
 	wchar_t *string;
+	/* port: (the name the scoreboard shows: game_engine_player_shown_name) */
+	wchar_t shown_name[GAME_ENGINE_SHOWN_NAME_LENGTH];
 
 	switch (message)
 	{
@@ -926,7 +949,8 @@ static boolean race_engine_display_score(
 			}
 			else
 				string = L"";
-			usnprintf(buffer, buffer_size, ustring_format_checked(string, "s"), other_player->name);
+			usnprintf(buffer, buffer_size, ustring_format_checked(string, "s"),
+				game_engine_player_shown_name(message_player_index, shown_name, NUMBEROF(shown_name)));
 		}
 		break;
 
@@ -941,7 +965,8 @@ static boolean race_engine_display_score(
 			}
 			else
 				string = L"";
-			usnprintf(buffer, buffer_size, ustring_format_checked(string, "s"), other_player->name);
+			usnprintf(buffer, buffer_size, ustring_format_checked(string, "s"),
+				game_engine_player_shown_name(message_player_index, shown_name, NUMBEROF(shown_name)));
 		}
 		break;
 
@@ -983,7 +1008,7 @@ static boolean race_engine_display_score(
 			buffer,
 			buffer_size,
 			ustring_format_checked(string, "sd"),
-			other_player->name,
+			game_engine_player_shown_name(message_player_index, shown_name, NUMBEROF(shown_name)),
 			other_player->statistics.multiplayer_statistics.race_statistics.laps + 1);
 		break;
 
@@ -1001,7 +1026,7 @@ static boolean race_engine_display_score(
 			buffer,
 			buffer_size,
 			ustring_format_checked(string, "sd"),
-			other_player->name,
+			game_engine_player_shown_name(message_player_index, shown_name, NUMBEROF(shown_name)),
 			other_player->statistics.multiplayer_statistics.race_statistics.laps);
 		break;
 
@@ -1741,5 +1766,37 @@ void game_engine_race_network_state_byte_swap(
 	GAME_ENGINE_NETWORK_STATE_SWAP(state, globals.lap_completed_value, globals.persistent_team_score, sizeof(long));
 	/* (the events are bytes) */
 	GAME_ENGINE_NETWORK_STATE_SWAP(state, last_lap_times, laps_completed, sizeof(short));
+}
+#endif
+
+#if defined(HALO_GAME_BROWSER) && defined(HALO_CUSTOM_EDITION) && !defined(HALO_CONSOLE) && !defined(HALO_SWITCH_CONSOLE)
+/* port: a Custom Edition server's Race state (port/linux/game/ce_game.c):
+laps by team, and by absolute player index the first flag and the flags
+touched this lap (NULL: as they are), count of each; the lap's value and
+the rally flag */
+void game_engine_race_set_state(
+	long const *team_laps,
+	long const *first_flags,
+	long const *lap_flags,
+	long count,
+	unsigned long lap_completed_value,
+	long rally_flag)
+{
+	long index;
+
+	for (index = 0; index < count && index < (long)NUMBEROF(race_globals.team_laps); index++)
+	{
+		if (team_laps)
+			race_globals.team_laps[index] = team_laps[index];
+		if (first_flags)
+			race_globals.first_flag[index] = first_flags[index];
+		if (lap_flags)
+			race_globals.lap_bit_vector[index] = lap_flags[index];
+	}
+	if (first_flags)
+	{
+		race_globals.lap_completed_value = lap_completed_value;
+		race_globals.rally_flag = rally_flag;
+	}
 }
 #endif

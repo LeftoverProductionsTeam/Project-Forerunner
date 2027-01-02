@@ -638,7 +638,7 @@ void interface_draw_screen(
 		struct weapon_hud_interface_definition *hud_definition =
 			weapon_hud_interface_definition_get(weapon_hud_index);
 
-		if (hud_definition->screen_effects.count > 0)
+		if (hud_definition->screen_effects.count > 0 HALO2(&& __extension__ ({ boolean hud1_zoom_scope_owned(short local_player_index); /* port: a Halo 2 / Halo 3 level's scope, where its own HUD draws one (h2_hud.c, h3_hud.c), is that HUD's - no stand-in weapon's mask, blur or night vision over it (measured: no blur, no tint) */ !hud1_zoom_scope_owned(render.local_player_index); })))
 		{
 			struct hud_screen_effect_definition *screen_effect = TAG_BLOCK_GET_ELEMENT(
 				&hud_definition->screen_effects,
@@ -1327,7 +1327,7 @@ static void interface_splitscreen_render(
 	if (game_engine_force_single_screen() || cinematic_in_progress())
 		return;
 
-	window_count = local_player_count();
+	window_count = local_player_count(); HALO2(boolean h3_film_theater_watching(void); /* port: a Halo 3 film in the Theater is one window: no dividers (main_get_window_count) */ if (halo2_mode_active() && h3_film_theater_watching()) return;)
 
 	if (window_count <= 1)
 		return;

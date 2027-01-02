@@ -44,6 +44,9 @@ void network_connection_get_address(
 	struct network_connection *connection,
 	struct transport_address *reliable_address,
 	struct transport_address *unreliable_address);
+/* port: the port on this computer its datagrams go out from (0: none) */
+word network_connection_get_datagram_port(
+	struct network_connection *connection);
 boolean network_connection_connect(
 	struct network_connection *connection,
 	struct transport_address const *remote_address,
@@ -81,6 +84,10 @@ void network_connection_set_connection_rejection_procedure(
 boolean network_connection_active(
 	struct network_connection *connection);
 boolean network_connection_going_stale(
+	struct network_connection *connection);
+/* port: milliseconds since the other end was last heard (the time
+network_connection_idle's going stale and timeout count from) */
+unsigned long network_connection_silent_milliseconds(
 	struct network_connection *connection);
 void network_connection_keep_alive(
 	struct network_connection *connection);

@@ -1,7 +1,9 @@
 """Runs the C tests of the Steam content client (port/linux/src/steam_content):
 its protobuf codec, a chunk's and a manifest's decode from the recorded
 fixtures, file names, the logon's LoginID and the player's error words
-(port/linux/tests/steam_content_test.c), under AddressSanitizer and
+(port/linux/tests/steam_content_test.c), the sign-in with a password on a
+stand-in Authentication service (steam_content_password_test.c), under
+AddressSanitizer and
 UndefinedBehaviorSanitizer where the compiler has them; and a short run of
 its fuzz target (steam_content_fuzz.c) where libFuzzer is available. No
 network.
@@ -135,8 +137,101 @@ def test_steam_content(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+PASSWORD_MODES = {
+    # mode: (end state, the player's word, the states and words on the way, codes sent, the code asked for)
+    "app": ("done", "none", None, "11111/3 ABCDE/3", "app-or-approve"),
+    "app-code": ("done", "none", None, "11111/3 ABCDE/3", "app"),
+    "app-approve": ("done", "none", "code", "none", "app-or-approve"),
+    "expire-again": ("done", "none", "failed:Expired", "none", "app-or-approve"),
+    "check-now": ("done", "none", "code", "none", "app-or-approve"),
+    "email": ("done", "none", None, "ZZZZZ/2 ABCDE/2", "email"),
+    "none": ("done", "none", None, "none", "none"),
+    "approve": ("done", "none", "approve", "none", "none"),
+    "wrong-password": ("failed", "Wrong password", None, "none", "none"),
+    "too-many": ("failed", "Too many tries", None, "none", "none"),
+    "code-too-many": ("failed", "Too many tries", None, "11111/3", "app-or-approve"),
+}
+
+
+def test_steam_content_password(tmp_path):
+    """the sign-in with a name and password, on a stand-in Authentication
+    service (port/linux/tests/steam_content_password_test.c): the password
+    reaches it only RSA-encrypted with its key, Steam Guard's code from the
+    app or by email (a wrong one asked again), a refused password and
+    "too many"; only the refresh token is kept, and the password is in no
+    log line and no file the client wrote"""
+    import pytest
+
+    cc = compiler()
+    if not cc or os.name == "nt":
+        pytest.skip("no POSIX C compiler")
+    binary = tmp_path / "steam_content_password_test"
+    build(cc, [TESTS / "steam_content_password_test.c"], binary, tmp_path / "objects", sanitizers(cc, tmp_path))
+    for mode, (state, error, step, codes, kind) in PASSWORD_MODES.items():
+        data = tmp_path / mode
+        data.mkdir()
+        result = subprocess.run([str(binary), str(data), mode], capture_output=True, text=True, timeout=120,
+                                env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0"))
+        assert result.returncode == 0, result.stdout + result.stderr
+        lines = dict(line.split(" ", 1) for line in result.stdout.splitlines() if " " in line)
+        assert lines["state"] == state, (mode, result.stdout)
+        assert lines["error"] == error, (mode, result.stdout)
+        assert lines["codes"] == codes, (mode, result.stdout)
+        assert lines["kind"] == kind, (mode, result.stdout)
+        # (a request that ran out: a new one with the kept password, which is gone once the sign-in ends)
+        assert lines["again"] == ("1" if mode == "expire-again" else "0"), (mode, result.stdout)
+        assert lines["sessions"] == ("2" if mode == "expire-again" else "1"), (mode, result.stdout)
+        assert lines["kept-after"] == "0", (mode, result.stdout)
+        if mode == "check-now":
+            assert int(lines["seconds"]) < 10, (mode, result.stdout)
+        if mode != "too-many":
+            assert lines["password"] == "ok" and lines["timestamp"] == "ok", (mode, result.stdout)
+        if step:
+            assert step in lines["seen"].split(), (mode, result.stdout)
+        if mode in ("app", "app-code", "email"):
+            assert "code:Wrong code" in lines["seen"], (mode, result.stdout)
+        assert lines["linked"] == ("1" if state == "done" else "0"), (mode, result.stdout)
+        assert lines["stored"] == ("refresh-from-password" if state == "done" else "none"), (mode, result.stdout)
+        # (the password, and Steam Guard's machine data, nowhere on disk; the log says what happened)
+        for path in data.rglob("*"):
+            if path.is_file():
+                content = path.read_bytes()
+                assert b"Made-Up-Pass-7731" not in content, (mode, path)
+                assert b"guard-data-never-kept" not in content, (mode, path)
+        log = (data / "log.txt").read_text()
+        assert "password sign-in" in log or "with a password" in log, (mode, log)
+        assert "Made-Up-Pass-7731" not in result.stdout + result.stderr
+
+
+def test_steam_content_keyring_child(tmp_path):
+    """the desktop keyring (libsecret) called in a child process: a stand-in
+    library that stores and looks up, then one that aborts like glib does on
+    some desktops (#2469): the test process keeps running and reads it as
+    not in the store"""
+    import pytest
+
+    cc = compiler()
+    if not cc or not sys.platform.startswith(("linux", "freebsd")):
+        pytest.skip("the keyring path is Linux and BSD only")
+    library_dir = tmp_path / "libs"
+    library_dir.mkdir()
+    fake = TESTS / "steam_content" / "fake_libsecret.c"
+    for name in ("libsecret-1.so.0", "libglib-2.0.so.0"):
+        result = subprocess.run([cc, "-shared", "-fPIC", "-O1", "-Wall", "-Werror", str(fake), "-o",
+                                 str(library_dir / name)], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+    binary = tmp_path / "steam_content_test"
+    build(cc, [TESTS / "steam_content_test.c"], binary, tmp_path / "objects", [])
+    for mode, abort_now, expected in (("works", "0", "fake keyring: works"),
+                                      ("aborts", "1", "fake keyring: aborts, still running")):
+        env = dict(os.environ, STEAM_CONTENT_TEST_FAKE_SECRET=mode, FAKE_SECRET_ABORT=abort_now,
+                   FAKE_SECRET_FILE=str(tmp_path / "stored"), LD_LIBRARY_PATH=str(library_dir))
+        result = subprocess.run([str(binary)], capture_output=True, text=True, cwd=TESTS, timeout=120, env=env)
+        assert result.returncode == 0 and expected in result.stdout, result.stdout + result.stderr
+
+
 def test_steam_content_fuzz(tmp_path):
-    """the fuzz target, from seeds of the fixtures, for a short while"""
+    """the fuzz target on seeds of the fixtures (and fuzzing from them, with HALO_FUZZ_SECONDS)"""
     cc = fuzz_support.libfuzzer_compiler()
     if not cc:
         fuzz_support.skip("no clang with libFuzzer")
@@ -151,14 +246,14 @@ def test_steam_content_fuzz(tmp_path):
     for name, size in (("chunk_lzma.bin", 6000), ("chunk_zstd.bin", 3000)):
         (seeds / name).write_bytes(b"\x03" + bytes([size & 255, size >> 8]) + (fixtures / name).read_bytes())
     (seeds / "proto").write_bytes(b"\x00\x0a\x04\x08\x96\x01\x10\x05")
-    result = fuzz_support.run_fuzzer(binary, tmp_path, int(os.environ.get("HALO_FUZZ_SECONDS", "20")), seeds=[seeds],
+    result = fuzz_support.run_fuzzer(binary, tmp_path, fuzz_support.fuzz_seconds(), seeds=[seeds],
                                      max_len=65536)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-4000:]
 
 
 def test_steam_net_fuzz(tmp_path):
     """the HTTP and WebSocket readers under libFuzzer, fed over a local
-    socket pair, for a short while"""
+    socket pair, on its seeds (and fuzzing from them, with HALO_FUZZ_SECONDS)"""
     cc = fuzz_support.libfuzzer_compiler()
     if not cc or os.name == "nt":
         fuzz_support.skip("no clang with libFuzzer")
@@ -173,7 +268,7 @@ def test_steam_net_fuzz(tmp_path):
     (seeds / "frames").write_bytes(b"\x02\x82\x05hello\x82\x7e\x00\x04abcd\x88\x00")
     (seeds / "upgrade").write_bytes(b"\x01HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
                                     b"Connection: Upgrade\r\nSec-WebSocket-Accept: x\r\n\r\n\x82\x01a")
-    result = fuzz_support.run_fuzzer(binary, tmp_path, int(os.environ.get("HALO_FUZZ_SECONDS", "20")), seeds=[seeds],
+    result = fuzz_support.run_fuzzer(binary, tmp_path, fuzz_support.fuzz_seconds(), seeds=[seeds],
                                      max_len=8192)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-4000:]
 
@@ -181,7 +276,11 @@ def test_steam_net_fuzz(tmp_path):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--live":
         out = Path(sys.argv[2])
-        build(compiler(), [TESTS / "steam_content_live.c"], out / "steam_content_live", out / "objects", [])
+        # (the QR drawn in the terminal; the Keychain's entry under the tool's
+        # own service, never the game's)
+        build(compiler(), [TESTS / "steam_content_live.c", THIRD / "qrcodegen" / "qrcodegen.c"],
+              out / "steam_content_live", out / "objects",
+              [f"-I{THIRD / 'qrcodegen'}", '-DSC_SECRET_SERVICE="Chupathingy Steam link (test tool)"'])
         print(out / "steam_content_live")
     else:
         print(__doc__)

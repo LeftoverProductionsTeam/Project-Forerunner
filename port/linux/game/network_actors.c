@@ -45,6 +45,7 @@ an AI unit the same way it kills a player's.
 #include "units/units.h"
 #include "units/unit_control_data.h"
 #include "network_coop.h"
+#include "net_monitor.h"
 #include "network_distributed.h"
 #include "vehicle_riding.h"
 
@@ -160,6 +161,12 @@ typedef char distributed_actor_state_tag_offsets[
 	offsetof(struct distributed_actor_state, user_animation) == H2_TAG_MAP_ACTOR_STATE_ANIMATION ? 1 : -1];
 #endif
 
+/* (its sound and graph go as their tags' keys in Halo 2 and Halo 3 modes, its animation by name: titles/h2_tag_map.c) */
+typedef char distributed_actor_state_tags_offset_assert[
+	offsetof(struct distributed_actor_state, speech_sound) == H2_TAG_MAP_ACTOR_STATE_SPEECH &&
+	offsetof(struct distributed_actor_state, user_animation_graph) == H2_TAG_MAP_ACTOR_STATE_GRAPH &&
+	offsetof(struct distributed_actor_state, user_animation) == H2_TAG_MAP_ACTOR_STATE_ANIMATION ? 1 : -1];
+
 /* the damage an AI unit is taking: its shield's flare and its body's wounds
 are drawn by it */
 struct distributed_actor_damage
@@ -247,7 +254,23 @@ struct client_actor
 
 /* ---------- globals */
 
+/* The tables of the actors (host_actors and the states it sends, and
+client_actors: about 86 KB on the original Xbox for every actor it can hold):
+held from the start, or on a console with HALO_CONSOLE_COOP_HEAP
+(halo_console_features.h) taken from the heap as a co-op game needs them,
+ACTOR_TABLE_STEP actors at a time as the level drives more at once (an AI
+unit's first control: host_actor_for, client_actor_for), and given back at
+the next game's start, so that a console's multiplayer, which has no AI,
+keeps the memory and a co-op level holds only as many as it uses */
+#ifdef HALO_CONSOLE_COOP_HEAP
+static struct host_actor *host_actors;
+/* (network_actors_host_tick's: each unit's state, and whether it goes to
+every client this tick) */
+static struct distributed_actor_state *host_actor_states;
+static boolean *host_actor_urgent;
+#else
 static struct host_actor host_actors[MAXIMUM_NETWORK_ACTORS];
+#endif
 static short host_actor_count;
 static boolean host_checkpoint_pending;
 /* host: the numbers of every unit's impulses, speech and animations, from
@@ -255,7 +278,11 @@ one counter, so a unit that drops out of the table and comes back can't
 repeat the number a client last played */
 static byte host_event_number;
 
+#ifdef HALO_CONSOLE_COOP_HEAP
+static struct client_actor *client_actors;
+#else
 static struct client_actor client_actors[MAXIMUM_NETWORK_ACTORS];
+#endif
 static short client_actor_count;
 
 /* Diagnostic readback keeps a bounded set of formerly driven units so a
@@ -1151,11 +1178,17 @@ control, and an idle seated actor still needs its seat sent to the clients. */
 void network_actors_host_tick(
 	void)
 {
+#ifdef HALO_CONSOLE_COOP_HEAP
+	/* (with the host's actors: none while there are none) */
+	struct distributed_actor_state *states = host_actor_states;
+	boolean *urgent = host_actor_urgent;
+#else
 	static struct distributed_actor_state states[MAXIMUM_NETWORK_ACTORS];
 	static short regions[MAXIMUM_NETWORK_ACTORS];
 	boolean independent = network_regional_independent_bsp_ready();
 	/* Sent this tick to eligible clients, without distance throttling. */
 	static boolean urgent[MAXIMUM_NETWORK_ACTORS];
+#endif
 	struct distributed_actor_state_message message;
 	long machine_indices[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 	short machine_count = distributed_client_machines(machine_indices, HALO_PORT_MAXIMUM_NETWORK_MACHINES);
@@ -1490,7 +1523,7 @@ boolean network_actors_wire_entries(
 }
 #endif
 
-#if defined(HALO_BIG_ENDIAN) || defined(HALO_NETWORK_WIRE_CAPTURE)
+#ifdef HALO_NETWORK_WIRE_SAMPLES
 /* (network_distributed.h) this module's sample entries */
 word network_actors_wire_sample(
 	byte type,

@@ -189,6 +189,8 @@ static boolean h3mvnet_wanted(void)
 	return halo2_mode_game() == 3 && !network_wire_crossplay() && network_game_get_game() != NULL;
 }
 
+boolean distributed_ark_forge_peer(long machine_index);
+
 static void h3mvnet_send(struct h3mvnet_message *message, short count, long machine_index)
 {
 	word size = (word)(sizeof(message->header) + (size_t)count * H3MVNET_ENTRY_SIZE);
@@ -196,13 +198,14 @@ static void h3mvnet_send(struct h3mvnet_message *message, short count, long mach
 	int wide_size;
 	word header = 0;
 
-	if (count <= 0)
+	if (count <= 0 || !distributed_ark_forge_peer(machine_index))
 		return;
 	build_message_header(&header, size, 2, 0);
 	memcpy(&message->header.header, &header, sizeof(header));
 	message->header.type = _distributed_message_h3_forge_edits;
 	message->header.count = (byte)count;
 	message->header.game_time = 0;
+	message->header.checkpoint_epoch = 0;
 	wide_size = network_distributed_share_widen(machine_index != NONE, message, (int)size, wide, (int)sizeof(wide));
 	if (!wide_size)
 		return;
@@ -546,7 +549,7 @@ boolean h3_map_variant_net_message(long machine_index, void const *message, long
 	int narrow_size;
 	short k;
 
-	if (halo2_mode_game() != 3 || size < (long)sizeof(struct distributed_message_header) || size > (long)sizeof(narrow))
+	if (!distributed_ark_forge_peer(machine_index) || size < (long)sizeof(struct distributed_message_header) || size > (long)sizeof(narrow))
 		return FALSE;
 	narrow_size = network_distributed_share_narrow(machine_index != NONE, message, (int)size, narrow, (int)sizeof(narrow));
 	if (narrow_size < (int)(sizeof(struct distributed_message_header) + H3MVNET_ENTRY_SIZE))
@@ -556,7 +559,7 @@ boolean h3_map_variant_net_message(long machine_index, void const *message, long
 	/* (the Forge edits' own entries go on to the game's netcode) */
 	if (header->type != _distributed_message_h3_forge_edits || entries[0] < H3MVNET_ASK || entries[0] > H3MVNET_END)
 		return FALSE;
-	if (header->count > H3MVNET_ENTRIES || narrow_size < (int)(sizeof(*header) + (size_t)header->count * H3MVNET_ENTRY_SIZE))
+	if (!header->count || header->count > H3MVNET_ENTRIES || narrow_size != (int)(sizeof(*header) + (size_t)header->count * H3MVNET_ENTRY_SIZE))
 		return TRUE;
 	for (k = 0; k < header->count; k++)
 	{

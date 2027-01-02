@@ -5,6 +5,13 @@ The bitmaps the high-res HUD's textures stand for (port/linux/src/hud_hires.c),
 found in each map's tags as it loads (scenario_tags_load): every map holds
 its own copy of the HUD's bitmap groups.
 
+An MCC map's bitmaps are its own converted copies, which the texture cache
+never sees (mcc_texture_bridge.c draws them): its stock HUD sheets are found
+as its tags load (hud_hires_mcc_tags_loaded), each by its tag's name, its
+size and the checksum of its first mip level as the map stores it, so that
+a map maker's own art keeps its look whatever its tag is named; and the MCC
+texture bridge asks hud_hires_mcc_asset which texture stands for one.
+
 A bitmap's pixels are loaded into the texture cache's memory at its
 base_address (xbox_texture_cache.c), which it keeps until its cache block is
 reused (when cache_block_index and base_address are cleared). The texture
@@ -26,7 +33,16 @@ When the texture cannot be drawn, the sprites are drawn from their bitmap.
 #include "bitmaps/bitmaps.h"
 #include "rasterizer/xbox/rasterizer_xbox_hardware_bitmaps.h"
 #include "tag_files/tag_groups.h"
+#include "tag_files/tag_files.h"
+#include "cache/cache_files.h"
+#include "interface/unit_hud_interface_definition.h"
 #include "scenario/scenario_definitions.h"
+#include "../src/hud_hires.h"
+#include "../src/mcc_texture_bridge.h"
+#include "mcc_cache.h"
+#include "content_bitmap_format.h"
+
+#include <string.h>
 
 /* hud_hires.c's */
 void hud_hires_register_placeholder(long asset, unsigned long const *texture);
@@ -265,6 +281,9 @@ void hud_hires_tags_loaded(
 		/* (a title of the cyborg set stands in for its classic one, which
 		the map's bitmap is found for: hud_hires.c) */
 		if (hud_hires_asset_alternate(asset))
+			continue;
+		/* (and an MCC sheet's is found for MCC maps alone: below) */
+		if (hud_hires_asset_mcc(asset))
 			continue;
 		group_index = tag_loaded(BITMAP_GROUP_TAG, hud_hires_asset_tag(asset));
 		bitmap = group_index == NONE ? NULL :

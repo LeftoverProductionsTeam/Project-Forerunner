@@ -552,6 +552,7 @@ static void effect_generate_part(
 // effect_generate_parts: effect is passed in ebx
 static void effect_generate_parts(struct effect_datum *effect, short bsp,
 	struct structure_bsp const *remote_structure);
+HALO2(boolean h2_effect_particle_in_distance(long const *mark, long const *distances, real_point3d const *point);)
 
 // effect_generate_particles: effect is passed in edi
 static void effect_generate_particles(
@@ -2270,7 +2271,7 @@ static void effect_generate_particles(
 				if (effect_allowed_by_environment(
 					particles->environment,
 					&effect->location,
-					&world_point, NULL))
+					&world_point, NULL) HALO2(&& h2_effect_particle_in_distance(particles->unused078, particles->unused0d0, &world_point, NULL)))
 				{
 					data.definition_index = particles->particle.index;
 

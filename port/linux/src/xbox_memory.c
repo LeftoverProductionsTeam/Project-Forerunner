@@ -228,6 +228,12 @@ static void xbox_address_space_reserve(void)
 	platform_log("Xbox window: Xbox addresses 0x%08x to 0x%08x at host 0x%08x (contiguous memory committed: %u MB)",
 		XBOX_WINDOW_LOW, XBOX_WINDOW_HIGH, (unsigned int)(uintptr_t)window,
 		(unsigned int)(PLATFORM_CONTIGUOUS_SIZE >> 20));
+#ifdef HALO_CONSOLE_WINDOW_LOW
+	/* (a console's smaller window: its heap's room, for the reports) */
+	platform_log("Xbox window: %u MB from 0x%08x (HALO_CONSOLE_WINDOW_LOW), the game's heap 0x%08x to 0x%08x (%u MB, "
+		"committed as it grows)", (unsigned int)(XBOX_WINDOW_SIZE >> 20), XBOX_WINDOW_LOW, XBOX_WINDOW_LOW,
+		(unsigned int)PLATFORM_CONTIGUOUS_BASE, (unsigned int)((PLATFORM_CONTIGUOUS_BASE - XBOX_WINDOW_LOW) >> 20));
+#endif
 	arena_reserved = TRUE;
 }
 
@@ -237,10 +243,6 @@ void xbox_address_out_of_range(void const *pointer)
 	abort();
 }
 
-void platform_xbox_window_ensure(void)
-{
-	xbox_address_space_reserve();
-}
 #else
 __attribute__((constructor(101)))
 #ifdef HALO_64BIT
@@ -256,15 +258,25 @@ static void contiguous_arena_reserve(void)
 #else
 #if defined(HALO_WINDOW_REBASE) && !defined(HALO_ANDROID)
 	/* the Linux build's test of a moved window: HALO_WINDOW_BASE, in hex,
-	on a whole number of the window's size; unset, the linked address */
+	on a whole number of the window's size; unset, the linked address (on
+	Windows, wherever it fits: window_reserve_anywhere; set, there and
+	nowhere else, to test a moved window on a 64-bit Windows) */
 	const char *setting = getenv("HALO_WINDOW_BASE");
+#ifdef _WIN32
+	BOOL window_base_forced = FALSE;
+#endif
 
 	if (setting && *setting)
 	{
 		unsigned long base = strtoul(setting, NULL, 16);
 
 		if (base && !(base % PLATFORM_CONTIGUOUS_SIZE) && base <= 0xffffffffUL - PLATFORM_CONTIGUOUS_SIZE + 1)
+		{
 			platform_contiguous_base = base;
+#ifdef _WIN32
+			window_base_forced = TRUE;
+#endif
+		}
 		else
 			platform_log("HALO_WINDOW_BASE=%s is not a multiple of %#lx: the window stays at %#lx", setting,
 				(unsigned long)PLATFORM_CONTIGUOUS_SIZE, platform_contiguous_base);
@@ -318,6 +330,36 @@ static void contiguous_arena_reserve(void)
 	void *wanted = (void *)PLATFORM_CONTIGUOUS_BASE;
 	void *result = mmap(wanted, PLATFORM_CONTIGUOUS_SIZE, PROT_NONE,
 		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+#if defined(_WIN32) && defined(HALO_WINDOW_REBASE)
+	if (result != wanted && !window_base_forced)
+	{
+		if (result != MAP_FAILED)
+			munmap(result, PLATFORM_CONTIGUOUS_SIZE);
+		platform_log("no room for the window at %08lx: looking for another place", platform_contiguous_base);
+		result = window_reserve_anywhere();
+		if (result != MAP_FAILED)
+		{
+			wanted = result;
+			platform_log("contiguous window at %08lx, %lu MB", platform_contiguous_base,
+				platform_contiguous_size >> 20);
+		}
+	}
+	/* The linked addresses, which xbox_pointer moves into the window
+	wherever it is (cseries/xbox_address.h): kept free where the system lets
+	a program have them (64-bit Windows; 32-bit Windows keeps them for
+	itself), so that no pointer of the host's is ever one of them */
+	if (result == wanted && platform_contiguous_base != XBOX_WINDOW_LINKED_BASE)
+	{
+		void *guard = mmap((void *)XBOX_WINDOW_LINKED_BASE, XBOX_WINDOW_LINKED_SIZE, PROT_NONE,
+			MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+
+		if (guard == (void *)XBOX_WINDOW_LINKED_BASE)
+			platform_log("the window's linked addresses (%08lx, %lu MB) kept free", XBOX_WINDOW_LINKED_BASE,
+				XBOX_WINDOW_LINKED_SIZE >> 20);
+		else if (guard != MAP_FAILED)
+			munmap(guard, XBOX_WINDOW_LINKED_SIZE);
+	}
+#endif
 #endif
 
 #ifdef HALO_64BIT
@@ -453,6 +495,7 @@ static void contiguous_arena_reserve(void)
 	}
 #endif
 #ifdef HALO_64BIT
+#ifndef _WIN32
 	/* (no swap reserved for these, as for the heap, xbox_heap.c: pages are
 	backed when touched, and a small machine refuses the whole window
 	otherwise) */
@@ -462,6 +505,15 @@ static void contiguous_arena_reserve(void)
 		platform_log("cannot commit the Xbox contiguous memory window (%s)", strerror(errno));
 		abort();
 	}
+#else
+	/* Windows has no MAP_NORESERVE: a read-write mapping is committed whole,
+	against memory and the page file. The window stays as the address
+	space's reservation left it, and a block's pages are committed as it is
+	allocated (clear_block's mapping: win32_posix.c's mmap commits inside a
+	reservation), so the commit charge follows the blocks the game has
+	taken, not the window's size. Nothing reads or writes the window
+	outside a block. */
+#endif
 	/* Custom Edition maps' tag cache, and the room above it (platform.h) */
 	if (mmap(xbox_pointer(PLATFORM_CE_TAG_CACHE_BASE), PLATFORM_CE_TAG_CACHE_SIZE + PLATFORM_CE_CONVERSION_ROOM_SIZE,
 		PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) !=
@@ -574,8 +626,10 @@ which zeroes them without touching them: the memory is taken only once the
 game writes there (a 128 MB texture cache that a map fills a fifth of, or a
 dedicated server's, which draws nothing). Those pages are free until the
 block takes them, so read-write, as a fresh mapping is. The host pages it
-shares with a neighbour are cleared. */
-static void clear_block(void *address, size_t size)
+shares with a neighbour are cleared. On Windows the mapping is what commits
+the block (the window is only reserved): if Windows refuses, nothing is
+touched, it is said, and the block is not made (FALSE). */
+static BOOL clear_block(void *address, size_t size)
 {
 	uintptr_t mask = platform_host_page_size - 1;
 	uintptr_t start = ((uintptr_t)address + mask) & ~mask;
@@ -595,11 +649,22 @@ static void clear_block(void *address, size_t size)
 	if (end <= start || mmap((void *)start, end - start, PROT_READ | PROT_WRITE,
 		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != (void *)start)
 	{
+#ifdef _WIN32
+		/* (Windows' own reason: errno has only a few of them) */
+		char reason[160];
+		unsigned long error = mmap_last_error(reason, sizeof(reason));
+
+		platform_log("not enough memory: Windows would not commit %lu KB for a block of the Xbox's memory "
+			"(error %lu: %s)", (unsigned long)(size >> 10), error, reason[0] ? reason : strerror(errno));
+		return FALSE;
+#else
 		memset(address, 0, size);
-		return;
+		return TRUE;
+#endif
 	}
 	memset(address, 0, start - (uintptr_t)address);
 	memset((void *)end, 0, (uintptr_t)address + size - end);
+	return TRUE;
 }
 
 static BOOL pages_free(unsigned int first, unsigned int count)
@@ -696,7 +761,12 @@ void *platform_contiguous_alloc(unsigned long size, unsigned long alignment,
 	/* a block starts out zeroed (its pages still free, so read-write), then
 	takes its protection */
 	reprotect_host_pages(address, count * PAGE_SIZE_BYTES);
-	clear_block(address, count * PAGE_SIZE_BYTES);
+	if (!clear_block(address, count * PAGE_SIZE_BYTES))
+	{
+		/* (its pages still free: none was marked) */
+		pthread_mutex_unlock(&arena_lock);
+		return NULL;
+	}
 #else
 	/* map fresh zeroed pages over the reservation */
 	if (mmap(address, count * PAGE_SIZE_BYTES, protection_to_host(protect),
@@ -769,6 +839,61 @@ void platform_contiguous_free(void *address)
 	}
 	pthread_mutex_unlock(&arena_lock);
 }
+
+#if defined(HALO_64BIT) && !defined(_WIN32)
+/* (the C library may declare madvise only for _GNU_SOURCE or _BSD_SOURCE;
+MADV_DONTNEED is 4 on Linux, the BSDs and macOS) */
+int madvise(void *address, size_t length, int advice);
+#ifndef MADV_DONTNEED
+#define MADV_DONTNEED 4
+#endif
+
+/* (a dedicated server, after a level loads: h2_map_source_headless) the free
+pages' memory given back to the system. A freed block's pages stay resident
+on the 64-bit builds until a block takes them again - which zeroes them
+(clear_block) -, so what a level's make freed, 100-200 MB of a Halo 3
+level's, stayed the server's for as long as it ran. Their contents are
+nobody's: given back, a page reads as zeros, as a new block's would. The KB
+given back */
+unsigned long platform_contiguous_trim(void)
+{
+	uintptr_t mask = platform_host_page_size - 1;
+	unsigned long page = 0, run, given = 0;
+
+	pthread_mutex_lock(&arena_lock);
+	if (!arena_reserved)
+	{
+		pthread_mutex_unlock(&arena_lock);
+		return 0;
+	}
+	while (page < CONTIGUOUS_PAGE_COUNT)
+	{
+		if (page_protection[page])
+		{
+			page++;
+			continue;
+		}
+		for (run = page; run < CONTIGUOUS_PAGE_COUNT && !page_protection[run]; run++)
+			;
+		{
+			uintptr_t from = (uintptr_t)xbox_pointer(PLATFORM_CONTIGUOUS_BASE + page * PAGE_SIZE_BYTES);
+			uintptr_t to = (uintptr_t)xbox_pointer(PLATFORM_CONTIGUOUS_BASE + run * PAGE_SIZE_BYTES);
+			uintptr_t start = (from + mask) & ~mask, end = to & ~mask;
+
+			if (end > start && madvise((void *)start, end - start, MADV_DONTNEED) == 0)
+				given += (unsigned long)((end - start) >> 10);
+		}
+		page = run;
+	}
+	pthread_mutex_unlock(&arena_lock);
+	return given;
+}
+#else
+unsigned long platform_contiguous_trim(void)
+{
+	return 0;
+}
+#endif
 
 /* Write into contiguous memory the way the Xbox's DVD and hard disk do:
 by DMA, regardless of the CPU's page protection (the game guards its read

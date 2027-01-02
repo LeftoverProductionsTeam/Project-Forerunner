@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Set
 
+from .modules import manifest, configure_inputs as module_inputs
 from .linux_build import (
     CUSTOM_EDITION_DEFINES,
     EXPAT_DIR,
@@ -198,7 +199,7 @@ def rewritten_inputs(extra_roots: Sequence[Path] = ()) -> List[Path]:
     inputs. Headers come along whole, so that includes relative to the
     including file find the rewritten copies."""
     roots = [Path("source"), LINUX_PORT_DIR / "game", LINUX_PORT_DIR / "src", LINUX_PORT_DIR / "include",
-             Path("port/include"), KCP_DIR, TOML_DIR, Path("server/src"), *extra_roots]
+             Path("port/include"), KCP_DIR, TOML_DIR, Path("port/common"), LINUX_PORT_DIR / "host", *extra_roots]
     files = []
     for root in roots:
         for path in sorted(root.rglob("*")):
@@ -295,7 +296,7 @@ class Lp64Build:
         game_cflags = " ".join([
             abi, " ".join(host.game_flags),
             f"-include {_quote(prefix_header)}", f"-include {_quote(self.semantics_header)}",
-            defines, f"-I{_quote(port_include)}",
+            defines, f"-I{_quote(port_include)}", f"-iquote {_quote(lp64(LINUX_PORT_DIR / 'host'))}",
             # the headers of the port's own game units (port/linux/game), for
             # the game sources that call them
             f"-iquote {_quote(lp64(Path(linux_config['game_sources'])))}",
@@ -305,19 +306,19 @@ class Lp64Build:
             if source.as_posix() not in excluded:
                 add(lp64(source), game_cflags)
         # the port's own units that see the game as its sources do (port/linux/game)
-        for source in sorted(Path(linux_config["game_sources"]).glob("*.c")):
+        for source in manifest().units("port-game"):
             if source.as_posix() not in excluded:
                 add(lp64(source), game_cflags)
         # the dedicated server's director, with the game browser (server/)
         if getattr(sln, "game_browser", False):
-            for source in sorted(Path("server/src").glob("*.c")):
+            for source in manifest().units("director"):
                 add(lp64(source), game_cflags)
 
         platform_dir = Path(linux_config["platform_sources"])
         platform_cflags = " ".join([
             abi, " ".join(LP64_PLATFORM_FLAGS), *([" ".join(host.platform_flags)] if host.platform_flags else []),
             f"-include {_quote(prefix_header)}", f"-include {_quote(self.platform_semantics_header)}",
-            f"-I{_quote(lp64(platform_dir))}", f"-I{_quote(port_include)}",
+            f"-I{_quote(lp64(platform_dir))}", f"-I{_quote(port_include)}", f"-iquote {_quote(lp64(LINUX_PORT_DIR / 'host'))}",
             f"-I{_quote(lp64(TOML_DIR))}", f"-I{_quote(lp64(KCP_DIR))}",
             # (the menus' XML parser's own headers, not rewritten: Expat is
             # built with the host's ABI, below)
@@ -338,7 +339,7 @@ class Lp64Build:
         posix_cflags = " ".join([*host.target_flags, *host.posix_flags, f"-I{platform_dir}", host.host_include,
                                  *game_browser_defines(sln)])
         mbedtls_include = " ".join([f"-I{MBEDTLS_DIR / 'include'}", *MBEDTLS_DEFINES])
-        for source in sorted(platform_dir.glob("*.c")):
+        for source in [unit for unit in manifest().units("platform") if unit.parent == platform_dir or "common" in unit.parts]:
             if str(source) in excluded:
                 continue
             if source.name in ("posix_update.c", "posix_browser.c", "posix_dtls.c"):

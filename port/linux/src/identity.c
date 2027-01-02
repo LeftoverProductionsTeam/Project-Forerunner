@@ -1,7 +1,7 @@
 /*
 IDENTITY.C
 
-Delta's device identity, stage A (identity.h; docs/delta.md, "Device
+Delta's device identity, stage A (identity.h; docs/delta/link.md, "Device
 identity"). No SDL and no game: the certificates, the signed messages, the
 requests' text and the schedule. browser.c's thread holds the files and
 does the asking.
@@ -13,11 +13,13 @@ does the asking.
 /* (consoles leave it out until their own endpoints come) */
 #ifndef HALO_CONSOLE_NO_DELTA_IDENTITY
 
+#include "../game/content_sha256.h"
 #include "monocypher.h"
 #include "monocypher-ed25519.h"
 
 #include <stdio.h>
 #include <string.h>
+#include "../game/content_bytes.h"
 
 static const char issuer_label[] = "chupathingy identity issuer v1\n";
 static const char device_label[] = "chupathingy device cert v1\n";
@@ -31,81 +33,16 @@ static const char start_label[] = "chupathingy device start v1\n";
 static const char confirm_label[] = "chupathingy device confirm v1\n";
 static const char signout_label[] = "chupathingy device signout v1\n";
 static const char code_label[] = "chupathingy device code v1\n";
+static const char nameplate_label[] = "chupathingy nameplate v1\n";
+static const char grant_label[] = "chupathingy grant v1\n";
 /* (a code's characters: no 0, 1, I, L or O, as a console's Link Profile code) */
 static const char code_alphabet[] = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
-/* ---------- SHA-256 (FIPS 180-4), for the IDs */
-
-static const unsigned long sha256_k[64] =
-{
-	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-	0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-};
-
-#define ROTATE(x, n) ((((x) >> (n)) | ((x) << (32 - (n)))) & 0xFFFFFFFFUL)
-
-static void sha256_block(unsigned long *state, const unsigned char *block)
-{
-	unsigned long w[64], a, b, c, d, e, f, g, h, t1, t2;
-	int index;
-
-	for (index = 0; index < 16; index++)
-	{
-		w[index] = (unsigned long)block[index * 4] << 24 | (unsigned long)block[index * 4 + 1] << 16 |
-			(unsigned long)block[index * 4 + 2] << 8 | block[index * 4 + 3];
-	}
-	for (; index < 64; index++)
-	{
-		unsigned long s0 = ROTATE(w[index - 15], 7) ^ ROTATE(w[index - 15], 18) ^ (w[index - 15] >> 3);
-		unsigned long s1 = ROTATE(w[index - 2], 17) ^ ROTATE(w[index - 2], 19) ^ (w[index - 2] >> 10);
-
-		w[index] = (w[index - 16] + s0 + w[index - 7] + s1) & 0xFFFFFFFFUL;
-	}
-	a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7];
-	for (index = 0; index < 64; index++)
-	{
-		t1 = (h + (ROTATE(e, 6) ^ ROTATE(e, 11) ^ ROTATE(e, 25)) + ((e & f) ^ (~e & g)) + sha256_k[index] +
-			w[index]) & 0xFFFFFFFFUL;
-		t2 = ((ROTATE(a, 2) ^ ROTATE(a, 13) ^ ROTATE(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) & 0xFFFFFFFFUL;
-		h = g, g = f, f = e, e = (d + t1) & 0xFFFFFFFFUL, d = c, c = b, b = a, a = (t1 + t2) & 0xFFFFFFFFUL;
-	}
-	state[0] = (state[0] + a) & 0xFFFFFFFFUL, state[1] = (state[1] + b) & 0xFFFFFFFFUL;
-	state[2] = (state[2] + c) & 0xFFFFFFFFUL, state[3] = (state[3] + d) & 0xFFFFFFFFUL;
-	state[4] = (state[4] + e) & 0xFFFFFFFFUL, state[5] = (state[5] + f) & 0xFFFFFFFFUL;
-	state[6] = (state[6] + g) & 0xFFFFFFFFUL, state[7] = (state[7] + h) & 0xFFFFFFFFUL;
-}
+/* ---------- SHA-256, for the IDs (the game's one: content_sha256.c) */
 
 void identity_sha256(const void *data, int size, unsigned char *digest)
 {
-	unsigned long state[8] =
-	{
-		0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-	};
-	const unsigned char *bytes = (const unsigned char *)data;
-	unsigned char last[128];
-	int done = 0, rest, padded, index;
-	unsigned long long bits = (unsigned long long)size * 8;
-
-	for (; size - done >= 64; done += 64)
-		sha256_block(state, bytes + done);
-	rest = size - done;
-	memset(last, 0, sizeof(last));
-	memcpy(last, bytes + done, (size_t)rest);
-	last[rest] = 0x80;
-	padded = rest < 56 ? 64 : 128;
-	for (index = 0; index < 8; index++)
-		last[padded - 1 - index] = (unsigned char)(bits >> (8 * index));
-	sha256_block(state, last);
-	if (padded == 128)
-		sha256_block(state, last + 64);
-	for (index = 0; index < 32; index++)
-		digest[index] = (unsigned char)(state[index / 4] >> (24 - 8 * (index % 4)));
+	content_sha256(data, size > 0 ? (size_t)size : 0, digest);
 }
 
 /* ---------- keys and signatures */
@@ -193,17 +130,6 @@ static int signed_by(const unsigned char *public_key, const char *label, const u
 
 /* ---------- the certificates and the list */
 
-static unsigned long read32(const unsigned char *bytes)
-{
-	return (unsigned long)bytes[0] | (unsigned long)bytes[1] << 8 | (unsigned long)bytes[2] << 16 |
-		(unsigned long)bytes[3] << 24;
-}
-
-static unsigned read16(const unsigned char *bytes)
-{
-	return (unsigned)bytes[0] | (unsigned)bytes[1] << 8;
-}
-
 static int all_zero(const unsigned char *bytes, int size)
 {
 	int index;
@@ -232,8 +158,8 @@ int identity_parse_issuer(const unsigned char *data, int size, struct identity_i
 	{
 		return 0;
 	}
-	issuer->valid_from = read32(data + 8);
-	issuer->valid_until = read32(data + 12);
+	issuer->valid_from = content_u32le(data + 8);
+	issuer->valid_until = content_u32le(data + 12);
 	if (issuer->valid_from >= issuer->valid_until)
 		return 0;
 	memcpy(issuer->public_key, data + 16, IDENTITY_KEY_SIZE);
@@ -260,6 +186,19 @@ int identity_check_issuer(const unsigned char *data, int size, const unsigned ch
 	return in_date(issuer->valid_from, issuer->valid_until, now);
 }
 
+int identity_issuer_signed_by(const unsigned char *data, int size, const unsigned char *root)
+{
+	struct identity_issuer issuer;
+
+	return identity_parse_issuer(data, size, &issuer) && !all_zero(root, IDENTITY_KEY_SIZE) &&
+		signed_by(root, issuer_label, data, 48, data + 48);
+}
+
+int identity_key_weak(const unsigned char *public_key)
+{
+	return small_order(public_key);
+}
+
 int identity_parse_device(const unsigned char *data, int size, struct identity_device *device)
 {
 	int length, index;
@@ -283,8 +222,8 @@ int identity_parse_device(const unsigned char *data, int size, struct identity_d
 	device->handle[length] = 0;
 	device->platform = data[5];
 	device->flags = data[7];
-	device->issued = read32(data + 8);
-	device->expires = read32(data + 12);
+	device->issued = content_u32le(data + 8);
+	device->expires = content_u32le(data + 12);
 	if (device->issued >= device->expires)
 		return 0;
 	memcpy(device->serial, data + 16, 8);
@@ -292,7 +231,7 @@ int identity_parse_device(const unsigned char *data, int size, struct identity_d
 	memcpy(device->account, data + 32, IDENTITY_ID_SIZE);
 	memcpy(device->public_key, data + 48, IDENTITY_KEY_SIZE);
 	identity_device_id(device->public_key, device->device_id);
-	device->capabilities = read32(data + 80);
+	device->capabilities = content_u32le(data + 80);
 	device->body_size = IDENTITY_DEVICE_HEADER + length;
 	return 1;
 }
@@ -313,6 +252,85 @@ int identity_check_device(const unsigned char *data, int size, const struct iden
 	return in_date(device->issued, device->expires, now);
 }
 
+int identity_parse_nameplate(const unsigned char *data, int size, struct identity_nameplate *nameplate)
+{
+	if (!data || size != IDENTITY_NAMEPLATE_SIZE || memcmp(data, "CPLT", 4) || data[4] != 1 || data[7])
+		return 0;
+	nameplate->title = data[5];
+	nameplate->plate = data[6];
+	nameplate->issued = content_u32le(data + 8);
+	nameplate->expires = content_u32le(data + 12);
+	if (nameplate->issued >= nameplate->expires)
+		return 0;
+	memcpy(nameplate->issuer, data + 16, IDENTITY_KEY_ID_SIZE);
+	memcpy(nameplate->account, data + 24, IDENTITY_ID_SIZE);
+	return 1;
+}
+
+int identity_check_nameplate(const unsigned char *data, int size, const struct identity_issuer *issuer,
+	unsigned long now, struct identity_nameplate *nameplate)
+{
+	if (!identity_parse_nameplate(data, size, nameplate))
+		return IDENTITY_MALFORMED;
+	if (!issuer || memcmp(nameplate->issuer, issuer->key_id, IDENTITY_KEY_ID_SIZE))
+		return IDENTITY_OTHER_ISSUER;
+	if (!signed_by(issuer->public_key, nameplate_label, data, IDENTITY_NAMEPLATE_HEADER, data + IDENTITY_NAMEPLATE_HEADER))
+		return IDENTITY_NOT_ISSUER_SIGNED;
+	if (nameplate->issued < issuer->valid_from || nameplate->issued > issuer->valid_until)
+		return IDENTITY_OUTSIDE_ISSUER;
+	return in_date(nameplate->issued, nameplate->expires, now);
+}
+
+int identity_parse_grant(const unsigned char *data, int size, struct identity_grant *grant)
+{
+	if (!data || size != IDENTITY_GRANT_SIZE || memcmp(data, "CGRT", 4) || data[4] != 1 || data[6] || data[7])
+		return 0;
+	grant->title = data[5];
+	grant->issued = content_u32le(data + 8);
+	grant->expires = content_u32le(data + 12);
+	if (grant->issued >= grant->expires)
+		return 0;
+	memcpy(grant->issuer, data + 16, IDENTITY_KEY_ID_SIZE);
+	memcpy(grant->account, data + 24, IDENTITY_ID_SIZE);
+	grant->unlocks = content_u32le(data + 40);
+	grant->roles = content_u32le(data + 44);
+	return 1;
+}
+
+int identity_check_grant(const unsigned char *data, int size, const struct identity_issuer *issuer,
+	unsigned long now, struct identity_grant *grant)
+{
+	if (!identity_parse_grant(data, size, grant))
+		return IDENTITY_MALFORMED;
+	if (!issuer || memcmp(grant->issuer, issuer->key_id, IDENTITY_KEY_ID_SIZE))
+		return IDENTITY_OTHER_ISSUER;
+	if (!signed_by(issuer->public_key, grant_label, data, IDENTITY_GRANT_HEADER, data + IDENTITY_GRANT_HEADER))
+		return IDENTITY_NOT_ISSUER_SIGNED;
+	if (grant->issued < issuer->valid_from || grant->issued > issuer->valid_until)
+		return IDENTITY_OUTSIDE_ISSUER;
+	return in_date(grant->issued, grant->expires, now);
+}
+
+int identity_check_account_grant(const unsigned char *grant_data, const unsigned char *issuer_data,
+	const unsigned char (*roots)[IDENTITY_KEY_SIZE], int root_count, unsigned long now, int title,
+	const unsigned char *account, struct identity_grant *grant)
+{
+	struct identity_issuer issuer;
+	int result;
+
+	if (!grant_data || !issuer_data || !account)
+		return IDENTITY_MALFORMED;
+	result = identity_check_issuer(issuer_data, IDENTITY_ISSUER_SIZE, roots, root_count, now, &issuer);
+	if (result != IDENTITY_OK)
+		return result;
+	result = identity_check_grant(grant_data, IDENTITY_GRANT_SIZE, &issuer, now, grant);
+	if (result != IDENTITY_OK)
+		return result;
+	if (grant->title != title || memcmp(grant->account, account, IDENTITY_ID_SIZE))
+		return IDENTITY_NOT_MINE;
+	return IDENTITY_OK;
+}
+
 int identity_parse_revoked(const unsigned char *data, int size, struct identity_revoked *revoked)
 {
 	int count, index;
@@ -322,7 +340,7 @@ int identity_parse_revoked(const unsigned char *data, int size, struct identity_
 	{
 		return 0;
 	}
-	count = (int)read16(data + 28);
+	count = (int)content_u16le(data + 28);
 	if (count > IDENTITY_REVOKED_MOST || size != IDENTITY_REVOKED_HEADER + 16 * count + IDENTITY_SIGNATURE_SIZE)
 		return 0;
 	/* (sorted, no repeats: what identity_is_revoked's search needs) */
@@ -334,9 +352,9 @@ int identity_parse_revoked(const unsigned char *data, int size, struct identity_
 			return 0;
 		}
 	}
-	revoked->serial = read32(data + 8);
-	revoked->issued = read32(data + 12);
-	revoked->next_update = read32(data + 16);
+	revoked->serial = content_u32le(data + 8);
+	revoked->issued = content_u32le(data + 12);
+	revoked->next_update = content_u32le(data + 16);
 	memcpy(revoked->issuer, data + 20, IDENTITY_KEY_ID_SIZE);
 	revoked->count = count;
 	revoked->ids = data + IDENTITY_REVOKED_HEADER;
@@ -537,29 +555,6 @@ void identity_device_code(const unsigned char *public_key, const unsigned char *
 		code[at++] = code_alphabet[digest[index] % (sizeof(code_alphabet) - 1)];
 	}
 	code[at] = 0;
-}
-
-int identity_clean_code(const char *typed, char *code)
-{
-	int count = 0, at = 0;
-
-	for (; typed && *typed; typed++)
-	{
-		char c = *typed;
-
-		if (c == '-' || c == ' ')
-			continue;
-		if (c >= 'a' && c <= 'z')
-			c = (char)(c - 'a' + 'A');
-		if (!strchr(code_alphabet, c) || !c || count == IDENTITY_CODE_LENGTH)
-			return code[0] = 0, 0;
-		if (count == IDENTITY_CODE_LENGTH / 2)
-			code[at++] = '-';
-		code[at++] = c;
-		count++;
-	}
-	code[at] = 0;
-	return count == IDENTITY_CODE_LENGTH || (code[0] = 0, 0);
 }
 
 int identity_approval_code(const char *typed, char *code)
@@ -940,6 +935,12 @@ void identity_have_certificate(struct identity_state *state, const struct identi
 	state->day_tries = 0;
 }
 
+void identity_saved_certificate_taken(struct identity_state *state, unsigned long now)
+{
+	if (state->has_certificate && now > state->issued + IDENTITY_LATER && now < state->refresh_at)
+		state->refresh_at = now;
+}
+
 /* a wait that doubles from first to IDENTITY_LATER with each count */
 static unsigned long growing(int first, int *count)
 {
@@ -1060,47 +1061,6 @@ int identity_token_sent(struct identity_state *state, int status, const char *re
 	}
 	/* (anything else the site answered stands, a 400 too) */
 	return IDENTITY_SENT_DONE;
-}
-
-int identity_account_slot(const char *text, const char *profile)
-{
-	size_t length = profile ? strlen(profile) : 0;
-
-	while (text && *text && length)
-	{
-		const char *end = strchr(text, '\n');
-		size_t line = end ? (size_t)(end - text) : strlen(text);
-
-		/* ("name n": the name up to the last space, n 1 to 15) */
-		if (line > length + 1 && !strncmp(text, profile, length) && text[length] == ' ')
-		{
-			int slot = 0;
-			size_t at;
-
-			for (at = length + 1; at < line && text[at] >= '0' && text[at] <= '9' && slot < 100; at++)
-				slot = slot * 10 + (text[at] - '0');
-			while (at < line && (text[at] == '\r' || text[at] == ' '))
-				at++;
-			if (at == line && slot >= 1 && slot <= 15)
-				return slot;
-		}
-		text = end ? end + 1 : NULL;
-	}
-	return 0;
-}
-
-void identity_slot_files(int slot, char *key_name, char *cert_name, int size)
-{
-	if (slot <= 0)
-	{
-		snprintf(key_name, (size_t)size, "delta_device.key");
-		snprintf(cert_name, (size_t)size, "delta_device.cert");
-	}
-	else
-	{
-		snprintf(key_name, (size_t)size, "delta_device_%d.key", slot);
-		snprintf(cert_name, (size_t)size, "delta_device_%d.cert", slot);
-	}
 }
 
 int identity_key_allowed(const struct identity_state *state, unsigned long now)
@@ -1258,6 +1218,11 @@ static char lookalike_letter(unsigned long c)
 		return digits[c - '0'];
 	if (c >= 0xC0 && c < 0x180)
 		return accents[c - 0xC0] == '_' ? 0 : accents[c - 0xC0];
+	/* (full-width digits and Latin letters as the plain ones) */
+	if (c >= 0xFF10 && c <= 0xFF19)
+		return digits[c - 0xFF10];
+	if ((c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A))
+		return (char)('a' + (c - 0xFF21) % 0x20);
 	for (index = 0; index < (int)(sizeof(others) / sizeof(others[0])); index++)
 	{
 		if (others[index].code == c)
@@ -1316,10 +1281,21 @@ int identity_lookalike_key(const char *name, char *out)
 	return used;
 }
 
-/* an @ or one of its forms (full-width, small) */
+/* an @ or one of its forms (full-width, small), and the signs that read as
+one: the copyright sign, the circled a (small and capital) and the
+combining enclosing circle, which rings the letter before it */
 static int at_sign(unsigned long c)
 {
-	return c == '@' || c == 0xFF20 || c == 0xFE6B;
+	return c == '@' || c == 0xFF20 || c == 0xFE6B || c == 0xA9 || c == 0x24D0 || c == 0x24B6 || c == 0x20DD;
+}
+
+/* what an unverified name never keeps, wherever it is: combining marks
+(which can draw a ring or a dot over the letter before them) and the
+Hangul fillers, which draw nothing */
+static int invisible_mark(unsigned long c)
+{
+	return (c >= 0x300 && c <= 0x36F) || (c >= 0x20D0 && c <= 0x20FF) || c == 0x3164 || c == 0xFFA0 ||
+		c == 0x115F || c == 0x1160;
 }
 
 /* what may not lead an unverified name: spaces, invisible marks and dots */
@@ -1347,7 +1323,8 @@ int identity_unverified_name(const unsigned short *name, int length, unsigned sh
 		return 0;
 	for (index = 0; name && index < length && name[index] && used < size - 1; index++)
 	{
-		if (at_sign(name[index]) || (!used && (leading_junk(name[index]) || delta_sign(name[index]))))
+		if (at_sign(name[index]) || invisible_mark(name[index]) ||
+			(!used && (leading_junk(name[index]) || delta_sign(name[index]))))
 			continue;
 		out[used++] = name[index];
 	}

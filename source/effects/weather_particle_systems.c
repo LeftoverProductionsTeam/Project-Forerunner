@@ -85,12 +85,23 @@ symbols in this file:
 #include "shaders/shader_definitions.h"
 #include "structures/structure_bsp_definitions.h"
 #include "tag_files/tag_groups.h"
+#ifdef HALO_HALO2
+boolean halo2_mode_active(void);
+#endif
 
 /* ---------- constants */
 
 enum
 {
+#ifdef HALO_HALO2
+	/* (port) Halo 2 mode: Halo 2's weather fills its box with up to 1024
+	(Lockout's snow: 1024 in a 5 unit box); the array holds that many, and
+	the other modes keep Halo's 512 (weather_particle_system_new_particle) */
+	MAXIMUM_NUMBER_OF_WEATHER_PARTICLES = 1024,
+	HALO_WEATHER_PARTICLES_HALO = 512,
+#else
 	MAXIMUM_NUMBER_OF_WEATHER_PARTICLES = 512,
+#endif
 	MAXIMUM_NUMBER_OF_WEATHER_PARTICLE_TYPES = 8,
 	MAXIMUM_NUMBER_OF_VISIBLE_WEATHER_POLYHEDRA = 8,
 	MAXIMUM_NUMBER_OF_VISIBLE_WEATHER_PARTICLE_BOXES = 26,
@@ -572,6 +583,11 @@ static void weather_particle_system_render(
 
 	weather_particle_system_update(local_player_index);
 
+	/* port: tuning.effects = "minimal" leaves the rain and snow out, outside
+	network games: their update above stays the same (render.c) */
+	if (!render_tuning_draws(_render_tuning_weather_bit))
+		return;
+
 	for (type_index = 0; type_index<weather_particle_system_type_count(definition); type_index++)
 	{
 		struct weather_particle_type *type = &system->types[type_index];
@@ -909,7 +925,12 @@ static long weather_particle_system_new_particle(
 	short local_player_index,
 	short type_index)
 {
+#ifdef HALO_HALO2
+	long particle_index = !halo2_mode_active() && weather_particle_data->actual_count>=HALO_WEATHER_PARTICLES_HALO ?
+		NONE : datum_new(weather_particle_data);
+#else
 	long particle_index = datum_new(weather_particle_data);
+#endif
 
 	if (particle_index!=NONE)
 	{

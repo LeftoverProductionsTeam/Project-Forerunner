@@ -413,7 +413,7 @@ enum
 	_unit_base_seat_stand,
 	_unit_base_seat_crouch,
 	_unit_base_seat_flee,
-	_unit_base_seat_flaming,
+	_unit_base_seat_flaming, HALO2(_unit_base_seat_berserk,)
 	NUMBER_OF_UNIT_BASE_SEATS,
 };
 
@@ -867,6 +867,17 @@ void unit_port_play_user_animation(
 	short animation_index,
 	boolean interpolate,
 	short frame_index);
+/* port: an OpenSauce map's actor variant transforms
+(port/common/modes/opensauce/game/opensauce_transforms.c): the unit readies its desired
+weapon at once, and goes back to standing idle */
+/* port: every weapon of the unit deleted, the one in hand too (the game
+modes layer's host-given weapons: source/game/game_modes.c) */
+void unit_port_delete_weapons(
+	long unit_index);
+void unit_port_ready_desired_weapon(
+	long unit_index);
+void unit_port_animation_set_idle(
+	long unit_index);
 void unit_stop_custom_animation(
 	long unit_index);
 boolean unit_melee_attack_begin(
@@ -957,6 +968,16 @@ short unit_get_animation_frames_remaining(
 	short *animation_state);
 boolean unit_overcharged(
 	long unit_index);
+/* port: (Halo 2's boarding: units.c) */
+short unit_seat_boarding_target(long vehicle_index, short seat_index);
+boolean unit_seat_boarding_beats(long vehicle_index, short seat_index);
+short unit_seat_boarding_seat(long vehicle_index, short seat_index);
+long unit_seat_occupant(long vehicle_index, short seat_index);
+boolean unit_enter_seat_ignoring_enemies(long unit_index, long target_unit_index, short seat_index);
+boolean unit_boarding_allowed(long unit_index, long occupant_index);
+void units_boarding_update(void);
+void unit_boarding_face_vehicle(long unit_index, long vehicle_index);
+
 short unit_find_nearby_seat(
 	long unit_index,
 	long target_unit_index,
@@ -1134,6 +1155,9 @@ void unit_handle_weapon_state_change(
 	short new_state);
 void unit_cause_player_melee_damage(
 	long unit_index);
+void unit_cause_player_melee_damage_lunge(
+	long unit_index,
+	boolean lunge);
 short unit_update_animation(
 	long unit_index,
 	struct unit_animation_update_data *data);

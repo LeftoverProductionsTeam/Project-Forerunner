@@ -280,6 +280,16 @@ and nothing of it reaches the wire, only how much waits on this console. */
 	HALO_CONSOLE_MEMORY_EXTRAS(HALO_PORT_MAXIMUM_NETWORK_PLAYERS*0x800, HALO_PORT_MAXIMUM_NETWORK_PLAYERS*0x2000)
 /* a host's queue for each machine joined: its messages are small */
 #define NETWORK_CONNECTION_CLIENT_QUEUE_SIZE HALO_CONSOLE_MEMORY_EXTRAS(0x4000, 0x8000)
+/* a console that hosts fewer players than it joins (HALO_CONSOLE_HOST_PLAYERS:
+the original Xbox hosts 16 and joins 32): its server's incoming queue, and
+its own client's queues while it hosts, are those of the players it hosts,
+which are all that game has */
+#if defined(HALO_CONSOLE_HOST_PLAYERS) && HALO_CONSOLE_HOST_PLAYERS < HALO_PORT_MAXIMUM_NETWORK_PLAYERS
+#define NETWORK_CONNECTION_HOST_RELIABLE_QUEUE_SIZE \
+	HALO_CONSOLE_MEMORY_EXTRAS(HALO_CONSOLE_HOST_PLAYERS*0x1000, HALO_CONSOLE_HOST_PLAYERS*0x4000)
+#define NETWORK_CONNECTION_HOST_UNRELIABLE_QUEUE_SIZE \
+	HALO_CONSOLE_MEMORY_EXTRAS(HALO_CONSOLE_HOST_PLAYERS*0x800, HALO_CONSOLE_HOST_PLAYERS*0x2000)
+#endif
 #else
 #define NETWORK_CONNECTION_RELIABLE_QUEUE_SIZE 0x40000
 #define NETWORK_CONNECTION_UNRELIABLE_QUEUE_SIZE 0x20000
@@ -314,7 +324,9 @@ struct network_connection
 	long stream_messages_received;
 	unsigned long flags;
 	word well_known_port;
-	word padding36;
+	/* port: the port its datagram endpoint was bound to (0: not known),
+	for when the computer can't say (network_connection_get_datagram_port) */
+	word bound_datagram_port;
 };
 
 struct network_server_connection
@@ -366,6 +378,8 @@ static boolean network_connection_write_reliable(
 	struct network_connection *connection,
 	void const *message,
 	word buffer_size);
+static boolean network_connection_make_outgoing_queue(
+	struct network_connection *connection);
 static boolean network_connection_flush_reliable(
 	struct network_connection *connection);
 static void network_connection_flush_reliable_last(
@@ -503,6 +517,20 @@ void network_connection_get_address(
 	}
 
 	return;
+}
+
+word network_connection_get_datagram_port(
+	struct network_connection *connection)
+{
+	word port;
+
+	if (!connection || !connection->unreliable_endpoint)
+		return 0;
+	/* (the computer's word for it, else the port it was bound to: a
+	host that can't read its own game's port can't tell that game's
+	datagrams from a second game's on the computer, #2521) */
+	port = get_endpoint_local_port(connection->unreliable_endpoint);
+	return port ? port : connection->bound_datagram_port;
 }
 
 boolean network_connection_connect(
@@ -659,6 +687,13 @@ boolean network_connection_going_stale(
 		connection);
 
 	return TEST_FLAG(connection->flags, _connection_going_stale_bit);
+}
+
+unsigned long network_connection_silent_milliseconds(
+	struct network_connection *connection)
+{
+	/* (a difference, which the millisecond clock's wrap leaves right) */
+	return system_milliseconds() - connection->last_keep_alive_time;
 }
 
 static boolean network_client_unreliable_connection_read(
@@ -1037,6 +1072,23 @@ static struct network_connection *network_connection_create_client_from_endpoint
 			network_connection_delete(connection);
 			return NULL;
 		}
+#ifdef HALO_CONSOLE_NETWORK_COOP
+		/* port: a console hosting co-op makes each machine's outgoing queue
+		as it joins, while the lobby has the memory: late in a level the
+		heap can be too full for it, and a send that had to wait then
+		dropped the game for everyone (The Pillar of Autumn's last
+		cutscene on a 64 MB Xbox). Without the room now, it is made when
+		first needed, as before */
+		{
+			extern boolean network_game_server_port_hosting_cooperative(void);
+
+			if (network_game_server_port_hosting_cooperative() &&
+				!network_connection_make_outgoing_queue(connection))
+			{
+				error(_error_silent, "no memory for a joining machine's outgoing queue yet");
+			}
+		}
+#endif
 		connection->reliable_address_valid =
 			get_endpoint_address(reliable_endpoint, &connection->reliable_address) == _transport_error_none;
 
@@ -1141,18 +1193,22 @@ static boolean network_connection_idle_client_reliable_endpoint(
 client's does not share the port: if another game on the computer holds it,
 the endpoint takes any free port instead (a second game on one computer),
 and the host answers it at the port its datagrams come from
-(network_server_message_handler.c). A server's must have the well-known one. */
+(network_server_message_handler.c). A server's must have the well-known one.
+The port bound goes in bound_port (0: not known). */
 static boolean network_connection_bind_datagram_endpoint(
 	struct transport_endpoint *endpoint,
 	struct transport_address *address,
-	boolean client)
+	boolean client,
+	word *bound_port)
 {
+	*bound_port = 0;
 	if (client)
 	{
 		set_endpoint_exclusive(endpoint);
 	}
 	if (bind_endpoint(endpoint, address) == _transport_error_none)
 	{
+		*bound_port = address->port ? address->port : get_endpoint_local_port(endpoint);
 		return TRUE;
 	}
 	if (client)
@@ -1161,6 +1217,7 @@ static boolean network_connection_bind_datagram_endpoint(
 		if (bind_endpoint(endpoint, address) == _transport_error_none)
 		{
 			error(_error_silent, "the client port is in use: this game's datagrams use another port");
+			*bound_port = get_endpoint_local_port(endpoint);
 			return TRUE;
 		}
 	}
@@ -1202,7 +1259,11 @@ struct network_connection *network_connection_new(
 				connection = &server->connection;
 				reliable_queue_size = 0;
 				/* room for every machine's input datagrams between two idles */
+#ifdef NETWORK_CONNECTION_HOST_UNRELIABLE_QUEUE_SIZE
+				unreliable_queue_size = NETWORK_CONNECTION_HOST_UNRELIABLE_QUEUE_SIZE;
+#else
 				unreliable_queue_size = NETWORK_CONNECTION_UNRELIABLE_QUEUE_SIZE;
+#endif
 			}
 			else
 			{
@@ -1226,6 +1287,14 @@ struct network_connection *network_connection_new(
 			game's 0x640 held one, and what the host sent waited in the
 			socket, later every frame */
 			unreliable_queue_size = NETWORK_CONNECTION_UNRELIABLE_QUEUE_SIZE;
+#ifdef NETWORK_CONNECTION_HOST_RELIABLE_QUEUE_SIZE
+			/* (this machine's own client of the game it hosts) */
+			if (global_network_game_server_get())
+			{
+				reliable_queue_size = NETWORK_CONNECTION_HOST_RELIABLE_QUEUE_SIZE;
+				unreliable_queue_size = NETWORK_CONNECTION_HOST_UNRELIABLE_QUEUE_SIZE;
+			}
+#endif
 		}
 	}
 
@@ -1280,7 +1349,8 @@ struct network_connection *network_connection_new(
 			if (!network_connection_bind_datagram_endpoint(
 					connection->unreliable_endpoint,
 					&address,
-					!TEST_FLAG(flags, _connection_create_server_bit)) ||
+					!TEST_FLAG(flags, _connection_create_server_bit),
+					&connection->bound_datagram_port) ||
 				set_endpoint_blocking(connection->unreliable_endpoint, FALSE))
 			{
 				success = FALSE;
@@ -1592,7 +1662,8 @@ boolean network_connection_disconnect(
 			network_connection_bind_datagram_endpoint(
 				connection->unreliable_endpoint,
 				&address,
-				!TEST_FLAG(connection->flags, _connection_create_server_bit)) &&
+				!TEST_FLAG(connection->flags, _connection_create_server_bit),
+				&connection->bound_datagram_port) &&
 			(set_endpoint_blocking(connection->unreliable_endpoint, FALSE) == _transport_error_none);
 	}
 
@@ -1734,6 +1805,10 @@ static boolean network_connection_idle_server_reliable_endpoint(
 	return success;
 }
 
+/* port: until when every connection's silence is timed from now, after a
+stall of this machine's own (network_connection_idle) */
+static unsigned long network_connection_stall_until;
+
 boolean network_connection_idle(
 	struct network_connection *connection,
 	long timeout,
@@ -1749,6 +1824,25 @@ boolean network_connection_idle(
 		connection);
 
 	SET_FLAG(connection->flags, _connection_going_stale_bit, FALSE);
+	/* port: no connection looked at for more than 5 seconds is this
+	machine's own stall (a long map load or copy as it joins), not the
+	other side's silence: what the other side sent meanwhile is waiting to
+	be read. For a second after such a stall every connection's silence is
+	timed from now, not from before it, so a joiner doesn't time its host
+	out the moment its load ends */
+	{
+		static unsigned long last_idle_time;
+
+		if (last_idle_time && current_time - last_idle_time > MILLISECONDS_PER_SECOND * 5)
+		{
+			error(_error_silent, "connections not looked at for %lu ms (a stall here): their silence is timed from now",
+				current_time - last_idle_time);
+			network_connection_stall_until = current_time + MILLISECONDS_PER_SECOND;
+		}
+		last_idle_time = current_time;
+		if ((long)(network_connection_stall_until - current_time) > 0)
+			connection->last_keep_alive_time = current_time;
+	}
 	if (timeout)
 	{
 		/* (differences, which the millisecond clock's wrap leaves right) */
@@ -1922,6 +2016,37 @@ boolean network_connection_idle(
 
 /* ---------- private code */
 
+/* the connection's outgoing queue, made if it has none: a few seconds of
+what a host sends a machine joining a game in progress. FALSE when there is
+no memory for it. On a console a heap too full for the whole queue (a 64 MB
+Xbox late in a co-op level) gives a smaller one, down to the size of a
+host's incoming queue for each machine: a game goes on with less room to
+wait in rather than dropping the machine at once */
+static boolean network_connection_make_outgoing_queue(
+	struct network_connection *connection)
+{
+	long size = NETWORK_CONNECTION_RELIABLE_QUEUE_SIZE;
+
+	if (connection->reliable_outgoing_queue)
+	{
+		return TRUE;
+	}
+	connection->reliable_outgoing_queue = circular_queue_new("outgoing-reliable", size);
+#ifdef HALO_PORT_CONSOLE_LIMITS
+	while (!connection->reliable_outgoing_queue && size > NETWORK_CONNECTION_CLIENT_QUEUE_SIZE)
+	{
+		size /= 2;
+		connection->reliable_outgoing_queue = circular_queue_new("outgoing-reliable", size);
+		if (connection->reliable_outgoing_queue)
+		{
+			error(_error_silent, "the reliable outgoing queue is %ld KB, all the memory had room for", size >> 10);
+		}
+	}
+#endif
+
+	return connection->reliable_outgoing_queue != NULL;
+}
+
 /* the message after what the stream has waiting; FALSE when the stream is
 lost (the caller closes the connection) */
 static boolean network_connection_write_reliable(
@@ -1963,17 +2088,9 @@ static boolean network_connection_write_reliable(
 
 	if (bytes_sent < buffer_size)
 	{
-		if (!connection->reliable_outgoing_queue)
+		if (!network_connection_make_outgoing_queue(connection))
 		{
-			/* a few seconds of what a host sends a machine joining a game in
-			progress */
-			connection->reliable_outgoing_queue = circular_queue_new(
-				"outgoing-reliable",
-				NETWORK_CONNECTION_RELIABLE_QUEUE_SIZE);
-			if (!connection->reliable_outgoing_queue)
-			{
-				return FALSE;
-			}
+			return FALSE;
 		}
 		if (!circular_queue_size(connection->reliable_outgoing_queue))
 		{

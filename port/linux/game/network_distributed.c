@@ -687,6 +687,23 @@ static boolean distributed_send_boundary(long machine_index);
 /* ChupathingyCE titles/h2_tag_map.c maps entry fields, leaving the
    native checkpoint header and its epoch intact. */
 boolean h2_net_kinds_on(void);
+boolean halo3_mode_active(void);
+word forge_network_entry_size(void);
+void forge_network_handle(void const *entries, short count, long machine_index);
+void forge_network_host_tick(void);
+
+/* Keep this fail-closed even for non-browser builds. No size-based guessing. */
+boolean distributed_ark_forge_peer(long machine_index)
+{
+#ifdef HALO_GAME_BROWSER
+	return halo3_mode_active() && (machine_index == NONE ||
+		(machine_index >= 0 && machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES)) &&
+		delta_peer_game_ark_forge_92((int)machine_index);
+#else
+	(void)machine_index;
+	return FALSE;
+#endif
+}
 boolean h2_net_kind(int type);
 boolean h2_net_kind_held_back(int type);
 unsigned short h2_net_stamp_entry_size(void);
@@ -1393,6 +1410,70 @@ static boolean distributed_wire_write(
 transport as the game's wire has it: with the header's further bytes (the
 epoch first) when the layout has them, else as it is. A reliable message
 of alike entries that the further bytes make too long goes as two */
+#ifdef HALO_HALO2
+/* Milenko, ChupathingyCE b1d6b69d94 (#1225), lobby framing. */
+static void distributed_share_layout(
+	boolean hosting,
+	struct network_rules_layout *layout)
+{
+	network_rules_layout(hosting ? (unsigned int)delta_legacy_announce() : network_game_client_host_network_version(),
+		layout);
+}
+
+int network_distributed_share_widen(
+	boolean hosting,
+	void const *message,
+	int size,
+	void *out,
+	int room)
+{
+	struct network_rules_layout layout;
+
+	distributed_share_layout(hosting, &layout);
+	if (!layout.header_extra)
+	{
+		if (size < 0 || size > room)
+			return 0;
+		csmemcpy(out, message, (size_t)size);
+		return size;
+	}
+	return network_rules_header_expand((uint8_t const *)message, size, (uint8_t *)out, room, layout.header_extra,
+		layout.epoch_kind != 0, distributed_epoch);
+}
+
+int network_distributed_share_extra(
+	boolean hosting)
+{
+	struct network_rules_layout layout;
+
+	distributed_share_layout(hosting, &layout);
+	return layout.header_extra;
+}
+
+int network_distributed_share_narrow(
+	boolean hosting,
+	void const *message,
+	int size,
+	void *out,
+	int room)
+{
+	struct network_rules_layout layout;
+	uint32_t epoch;
+
+	if (size < 0 || size > room)
+		return 0;
+	distributed_share_layout(hosting, &layout);
+	if (!layout.header_extra)
+	{
+		csmemcpy(out, message, (size_t)size);
+		return size;
+	}
+	return network_rules_header_strip((uint8_t const *)message, size, (uint8_t *)out, layout.header_extra,
+		layout.epoch_kind != 0, 0, 0, &epoch);
+}
+
+#endif
+
 static boolean distributed_wire_send(
 	short route,
 	long machine_index,
@@ -1647,6 +1728,22 @@ void distributed_send(
 	word size,
 	short destination)
 {
+#ifdef HALO_HALO2
+	if (type == _distributed_message_h3_forge_edits && halo3_mode_active())
+	{
+		if (destination == _distributed_to_clients_reliably)
+		{
+			long machines[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+			short n = distributed_client_machines(machines, HALO_PORT_MAXIMUM_NETWORK_MACHINES);
+			short i;
+			for (i = 0; i < n; ++i)
+				distributed_send_to_machine_reliably(machines[i], message, type, count, size);
+			return;
+		}
+		if (destination != _distributed_to_host_reliably || !distributed_ark_forge_peer(NONE))
+			return;
+	}
+#endif
 	if (distributed_held_back(type))
 		return;
 	if (!distributed_fill_header(message, type, count, size))
@@ -1700,6 +1797,11 @@ boolean distributed_send_to_machine_reliably(
 	short count,
 	word size)
 {
+#ifdef HALO_HALO2
+	if (type == _distributed_message_h3_forge_edits && halo3_mode_active() &&
+		!distributed_ark_forge_peer(machine_index))
+		return FALSE;
+#endif
 	if (!distributed_fill_header(message, type, count, size))
 		return FALSE;
 #ifdef HALO_HALO2
@@ -7279,6 +7381,7 @@ void network_distributed_tick(
 		distributed_statistics_due = FALSE;
 #ifdef HALO_HALO2
 		ragdolls_props_network_host_tick();
+		if (halo3_mode_active()) forge_network_host_tick();
 #endif
 		if (game_time_get() % PING_INTERVAL_TICKS == 0)
 			profile_scope(distributed_tick_send_pings_section, distributed_send_pings();)
@@ -7877,6 +7980,10 @@ void distributed_client_send_build(
 	char mods[DISTRIBUTED_CLIENT_BUILD_MODS_SIZE];
 	long number;
 
+#ifdef HALO_HALO2
+	if (halo3_mode_active())
+		return;
+#endif
 	if (distributed_build_sent)
 		return;
 	csmemset(&message, 0, sizeof(message));
@@ -9379,7 +9486,22 @@ static void distributed_handle_message(
 	case _distributed_message_notice:
 	case _distributed_message_client_ready: entry_size = 0; break;
 	case _distributed_message_client_identity: entry_size = sizeof(struct distributed_client_identity); break;
-	case _distributed_message_client_build: entry_size = sizeof(struct distributed_client_build); break;
+	case _distributed_message_client_build:
+#ifdef HALO_HALO2
+		if (halo3_mode_active())
+		{
+			if (!distributed_ark_forge_peer(machine_index) || distributed_handling_batch ||
+				!header.count || (machine_index == NONE ? network_connection_last_read_was_unreliable() :
+					!distributed_handling_stream_message))
+				return;
+			entry_size = forge_network_entry_size();
+			if (!entry_size || size != sizeof(header) + header.count * entry_size)
+				return;
+			break;
+		}
+#endif
+		entry_size = sizeof(struct distributed_client_build);
+		break;
 	case _distributed_message_damage_events:
 	case _distributed_message_hit_reports:
 	case _distributed_message_fire_origins: entry_size = network_damage_entry_size(header.type); break;
@@ -9427,7 +9549,7 @@ static void distributed_handle_message(
 	anyone can send as from it, they are not its) */
 	if ((header.type == _distributed_message_client_ready ||
 			header.type == _distributed_message_client_identity ||
-			header.type == _distributed_message_client_build ||
+			(header.type == _distributed_message_client_build && machine_index != NONE) ||
 			header.type == _distributed_message_hit_reports) &&
 		!distributed_handling_stream_message)
 	{
@@ -9449,10 +9571,15 @@ static void distributed_handle_message(
 			header.count != 1 || size != sizeof(struct distributed_structure_bsp_message))
 			return;
 		break;
+	case _distributed_message_client_build:
+#ifdef HALO_HALO2
+		if (machine_index == NONE && halo3_mode_active() && game_connection() == _game_connection_network_client)
+			break;
+#endif
+		/* fall through */
 	case _distributed_message_player_prediction:
 	case _distributed_message_client_ready:
 	case _distributed_message_client_identity:
-	case _distributed_message_client_build:
 	case _distributed_message_hit_reports:
 	case _distributed_message_vehicle_prediction:
 	case _distributed_message_player_inputs:
@@ -9745,6 +9872,13 @@ static void distributed_handle_message(
 		}
 		break;
 	case _distributed_message_client_build:
+#ifdef HALO_HALO2
+		if (halo3_mode_active())
+		{
+			forge_network_handle(entries, header.count, machine_index);
+			break;
+		}
+#endif
 		/* (a client's build, as it tells it: its text kept printable, and
 		said once in the log) */
 		if (header.count >= 1 && machine_index >= 0 && machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES)

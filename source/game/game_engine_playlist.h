@@ -65,6 +65,14 @@ struct game_variant *build_game_variant_team_rally(
 	struct game_variant *variant);
 struct game_variant *build_game_variant_team_oddball(
 	struct game_variant *variant);
+/* port: the Shadowrun prototype's game type (game_engine_shadowrun.c), its
+first default gametype in Shadowrun mode */
+struct game_variant *build_game_variant_shadowrun_reversed(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_shadowrun_assault(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_shadowrun(
+	struct game_variant *variant);
 #ifdef HALO_GAME_BROWSER
 /* port: Bomb and Grifball (game_engine_bomb.c) */
 struct game_variant *build_game_variant_bomb(
@@ -72,6 +80,30 @@ struct game_variant *build_game_variant_bomb(
 struct game_variant *build_game_variant_grifball(
 	struct game_variant *variant);
 struct game_variant *build_game_variant_grifball_open_pitch(
+	struct game_variant *variant);
+/* port: the game modes layer's built-ins (game_modes.c, docs/modes.md):
+SWAT, and Hardcore Slayer, CTF, Oddball and King */
+struct game_variant *build_game_variant_swat(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_hardcore(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_hc_ctf(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_hc_oddball(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_hc_king(
+	struct game_variant *variant);
+/* port: and Gun Game */
+struct game_variant *build_game_variant_gun_game(
+	struct game_variant *variant);
+/* port: and Infection */
+struct game_variant *build_game_variant_infection(
+	struct game_variant *variant);
+/* port: and Headhunter's (port/linux/game/headhunter.c), free for all and
+on teams */
+struct game_variant *build_game_variant_headhunter(
+	struct game_variant *variant);
+struct game_variant *build_game_variant_team_headhunter(
 	struct game_variant *variant);
 #endif
 struct game_variant *build_game_variant_team_king(

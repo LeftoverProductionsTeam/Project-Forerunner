@@ -714,6 +714,7 @@ boolean game_is_cooperative(
 	 * spawn count. Scripts must still choose their cooperative mission path. */
 	return player_spawn_count > 1 || network_coop_active();
 }
+HALO2(void game_loading_screen_end(void); boolean h2_loading_begin(void); void h2_loading_end(void); boolean h2_loading_reveal_begin(void); static boolean game_loading_screen_level_in; void h2_loading_prepare(char const *map_name); boolean game_loading_screen_h2_begin(char const *map_name); static void game_loading_screen_shaders_wait(void); void game_loading_screen_h2_hooks(boolean on); void game_loading_screen_h2_wait(void);)
 
 boolean game_load(
 	struct game_options *options)

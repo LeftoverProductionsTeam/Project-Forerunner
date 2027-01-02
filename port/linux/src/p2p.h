@@ -28,6 +28,15 @@ int p2p_join_invite(const char *text);
 /* p2p_join_invite for the invite of a public game without a password (a
 listing's), which a player in it shares on Discord too (discord.show_join) */
 int p2p_join_listed_invite(const char *text);
+/* an invite link opened from outside the game (a link clicked while it was
+closed or running, Discord's Join): joined from the main menu through Online
+Games once the menus are up, in a game as p2p_join_invite (p2p.c) */
+void p2p_link_opened(const char *text, int public);
+#ifdef HALO_GAME_BROWSER
+/* the link p2p_link_opened holds for the menus, taken (invite_prompt.c):
+nonzero if there was one; public as p2p_join_listed_invite's */
+int p2p_take_link_join(char *text, int size, int *public);
+#endif
 #ifdef HALO_GAME_BROWSER
 /* the invite of the game this machine hosts on the internet (its 44 digits,
 without halo://join/); 0 when it hosts none (browser.c) */
@@ -40,6 +49,16 @@ int p2p_hosting_listable_invite(char *text, int size);
 public now, so going private or setting a password makes a new one; one
 that is no longer public is replaced at once */
 void p2p_hosting_invite_announced(const char *invite);
+/* a new invite for the game hosted, at once (a matchmaking server's, for
+each match: port/linux/host/server_matchmaking.c); the last one joins no more */
+void p2p_new_invite(void);
+/* whether the game this machine hosts has a password (Server Setup's
+PASSWORD: p2p_set_hosting_password): its host then takes joins from the
+internet only through the locked invite (network_server_manager.c) */
+int p2p_hosting_has_password(void);
+/* whether a game this machine hosts may be joined from the internet
+(p2p_set_hosting_allowed): not one hosted for the LAN alone */
+int p2p_hosting_internet(void);
 #ifdef HALO_GAME_BROWSER
 unsigned long p2p_peer_public_address(unsigned long game_address);
 unsigned long p2p_public_address_number(void);
@@ -79,7 +98,7 @@ int p2p_peer_address(const unsigned char *identifier, unsigned long *address);
 is open, and network.ping_games), the hosts asked about may be probed; never
 when internet play is off */
 void p2p_probe_browse(int on);
-/* Delta's doorbell (browser.c; docs/delta.md, "The doorbell"): listened
+/* Delta's doorbell (browser.c; docs/delta/link.md, "The doorbell"): listened
 for over the signalling connections to our brokers, NULL or "" for none
 (0 while internet play is off: nothing taken); and the rings heard since
 the last call */
@@ -263,6 +282,9 @@ enum
 	P2P_LISTING_MAXIMUM_MASTERS = 4,
 	P2P_LISTING_MASTER_KEY_ID_SIZE = 8,
 };
+/* whether people and bots may be listed apart: both said, and together no
+more than the most players, which is 1 to P2P_LISTING_MAXIMUM_PLAYERS */
+int p2p_listing_population_fits(int people, int bots, int maximum);
 
 struct p2p_listing
 {
@@ -271,6 +293,10 @@ struct p2p_listing
 	/* the host's (its XNADDR's abEnet once reached) */
 	unsigned char identifier[6];
 	char name[P2P_LISTING_NAME_SIZE + 1];
+	/* the name as the host sent it (UTF-8; control bytes as spaces), for
+	the blocked-names check: name is printable ASCII for the menus' font,
+	where a letter outside ASCII is '?', which the check can't see past */
+	char name_utf8[P2P_LISTING_NAME_SIZE + 1];
 	char map[P2P_LISTING_MAP_SIZE + 1];
 	char gametype[P2P_LISTING_GAMETYPE_SIZE + 1];
 	unsigned char player_count, maximum_player_count, engine_type;

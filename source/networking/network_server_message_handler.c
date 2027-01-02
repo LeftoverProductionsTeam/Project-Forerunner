@@ -2082,6 +2082,20 @@ boolean network_game_server_handle_client_message(
 
 			case _message_type_data:
 				/* the distributed netcode's messages (port/linux/NETCODE.md) */
+#ifdef HALO_HALO2
+				if (!network_connection_last_read_was_unreliable())
+				{
+				HALO2(if (halo3_mode_active() && !network_game_server_client_machine_is_joined_to_game(server, machine)) { if (!h3_host_migration_rejoin_message(machine, message, message_buffer_size)) result = FALSE; break; }) /* port (Halo 3 mode's host migration: a machine of the game this machine took over, halo3/h3_host_migration.c; any other message from a connection that has not joined is unread, as before) */
+					if (halo2_mode_active() && network_game_server_client_machine_is_joined_to_game(server, machine))
+					{
+						long machine_index;
+						boolean h2_emblem_net_lobby_message(long, void const *, long);
+						if (network_game_server_get_client_machine(server, machine, &machine_index) &&
+							h2_emblem_net_lobby_message(machine_index, message, message_buffer_size))
+							break;
+					}
+				}
+#endif
 				/* (port: voice chat's from any machine that joined, in the
 				lobby too: network_voice.c) */
 				if (network_voice_handles_message(message, message_buffer_size))

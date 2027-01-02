@@ -684,8 +684,16 @@ struct delta_wire_header
 };
 
 /* Prefixes and build strings remain identical for legacy peers. */
+/* ChupathingyCE ecc3bbe5ed, Milenko. Title-specific bits in the
+   existing second-word trailer. These two assignments are Forerunner's.
+   Never infer a title from the network version or the packet length. */
+#define DELTA_TITLE_H3_FORGE_92 0x40000000u
+#define DELTA_TITLE_ODST_FORGE_92 0x20000000u
+#define DELTA_WIRE_HELLO_WORDS_SIZE 8
+#define DELTA_WIRE_WELCOME_WORDS_SIZE 16
 struct delta_wire_hello
 {
+	delta_u32 title_features;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
 	/* capability bits (1 << _delta_capability_...) */
 	delta_u32 capabilities;
@@ -709,6 +717,7 @@ struct delta_wire_hello
 
 struct delta_wire_welcome
 {
+	delta_u32 title_features, title_features_agreed;
 	int match_ticket; /* raw upstream bit 29, never a Forge flag */
 	delta_u32 capabilities;
 	/* the bits both have: what this client and the host use */

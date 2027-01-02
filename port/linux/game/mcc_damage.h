@@ -17,6 +17,7 @@ boolean mcc_damage_spares_player(struct damage_definition const *definition, lon
 /* no MCC maps in this build (HALO_MCC, halo_port_features.h): the hooks
 the shared code calls do nothing, their arguments unevaluated */
 #define mcc_damage_acceleration(a0, a1, a2, a3) ((void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (boolean)((a0)->instantaneous_acceleration > _real_epsilon))
+#define mcc_damage_spares_player(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (boolean)FALSE)
 #endif
 
 #endif

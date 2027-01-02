@@ -437,6 +437,16 @@ void update_server_next_update(
 	if (game_connection() == _game_connection_network_server)
 	{
 		update_server_take_local_actions();
+#ifdef HALO_SERVER
+		/* port: a dedicated server's Custom Edition players' actions, each
+		from its client, taken as a client machine's player's are
+		(update_server_handle_distributed_input: port/common/server/host/server_ce.c) */
+		{
+			void server_ce_take_actions(long update_number);
+
+			server_ce_take_actions(update_number);
+		}
+#endif
 	}
 	update = update_server_get_update(update_number);
 	match_assert(
@@ -1319,6 +1329,31 @@ struct player_action const *update_server_update_actions(
 	return update->update.actions;
 }
 
+/* port: a bot's action (port/common/modes/mpbots/game/mpbots.c) is made in its tick, after
+the update was built from its queue (which nothing fills: its machine has no
+connection), so the update holds an idle action. Put in its place, the
+action reaches the clients as any other player's input does
+(network_distributed.c's distributed_host_plan_players reads this update)
+and they drive their copy of the bot as the host does */
+void update_server_set_ticked_action(
+	long player_index,
+	struct player_action const *action)
+{
+	long update_number = update_server_ticked_update_number();
+	long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	struct update *update;
+
+	if (game_connection() != _game_connection_network_server || update_number == NONE || !action)
+		return;
+	update = update_server_get_update(update_number);
+	if (!update || update->update_number != update_number || absolute_index < 0 ||
+		absolute_index >= update->update.action_count || absolute_index >= MAXIMUM_NUMBER_OF_PLAYERS)
+	{
+		return;
+	}
+	update->update.actions[absolute_index] = *action;
+}
+
 void update_client_handle_relayed_action(
 	short player_index,
 	long update_number,
@@ -1412,3 +1447,59 @@ static struct update *update_client_get_update(
 
 	return NULL;
 }
+
+#ifdef HALO_HALO2
+/* port: a client of the game becomes its host (Halo 3 mode's host
+migration, port/linux/game/halo3/h3_host_migration.c; no other game calls
+it): every player has a host's queue, nothing of the old host's relayed
+input is pending, and the host's updates are counted on from the tick this
+machine has run to. The update number the host's next tick builds. */
+long update_server_port_take_over(
+	void)
+{
+	struct data_iterator iterator;
+
+	if (!update_server_globals.initialized || !update_client_globals.initialized)
+		return NONE;
+	data_make_valid(update_server_globals.queues);
+	data_iterator_new(&iterator, player_data);
+	while (data_iterator_next(&iterator))
+	{
+		long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
+
+		update_server_add_player(iterator.datum_index);
+		if (absolute_index >= 0 && absolute_index < MAXIMUM_NUMBER_OF_PLAYERS)
+		{
+			struct update_server_queue_datum *queue =
+				(struct update_server_queue_datum *)datum_try_and_get(update_server_globals.queues, iterator.datum_index);
+
+			update_server_distributed_inputs[absolute_index].valid = FALSE;
+			update_server_pending_control_flags[absolute_index] = 0;
+			if (queue)
+			{
+				csmemset(&queue->current_action, 0, sizeof(queue->current_action));
+				queue->current_action.desired_weapon_index = NONE;
+				queue->current_action.desired_grenade_index = NONE;
+				queue->current_action.desired_zoom_level = NONE;
+				if (absolute_index < MAXIMUM_NUMBER_OF_PLAYERS && update_client_relayed_actions[absolute_index].valid)
+					queue->current_action.desired_facing = update_client_relayed_actions[absolute_index].action.desired_facing;
+			}
+		}
+	}
+	/* (a host's updates are numbered as its ticks are - game_time.c runs a
+	tick once the update of its number is in - where a client's count of them
+	is its own: the next update built is the one of this machine's next tick,
+	the next one dequeued, with none missing before it) */
+	update_client_globals.next_update_number_to_dequeue = game_time_get();
+	update_server_globals.next_update_number_to_build = update_client_globals.next_update_number_to_dequeue;
+	update_client_globals.latest_update_number_received = update_client_globals.next_update_number_to_dequeue - 1;
+	{
+		struct update_server_queue_datum *queue;
+
+		data_iterator_new(&iterator, update_server_globals.queues);
+		while ((queue = data_iterator_next(&iterator)) != NULL)
+			queue->next_update_number = update_server_globals.next_update_number_to_build;
+	}
+	return update_server_globals.next_update_number_to_build;
+}
+#endif

@@ -29,8 +29,8 @@ without a display to wait for, and its exits.
 #include "server_rotation.h"
 #include "server_json.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
-#include "../../../server/src/server_config.h"
-#include "../../../server/src/server_gametype_variant.h"
+#include "server_config.h"
+#include "server_gametype_variant.h"
 #endif
 #include "build_identity.h"
 #include "delta.h"

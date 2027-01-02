@@ -74,67 +74,6 @@ int social_list_add(struct social_list *list, const struct social_row *row)
 	return list->count++;
 }
 
-int social_list_find(const struct social_list *list, int key)
-{
-	int index;
-
-	for (index = 0; index < list->count; index++)
-	{
-		if (list->rows[index].key == key)
-			return index;
-	}
-	return -1;
-}
-
-/* (in a game first, then online, away, offline) */
-static int state_rank(int state)
-{
-	switch (state)
-	{
-	case SOCIAL_STATE_IN_GAME: return 0;
-	case SOCIAL_STATE_ONLINE: return 1;
-	case SOCIAL_STATE_AWAY: return 2;
-	default: return 3;
-	}
-}
-
-static int compare_tags(const char *a, const char *b)
-{
-	for (;; a++, b++)
-	{
-		int x = (unsigned char)*a, y = (unsigned char)*b;
-
-		if (x >= 'A' && x <= 'Z')
-			x += 'a' - 'A';
-		if (y >= 'A' && y <= 'Z')
-			y += 'a' - 'A';
-		if (x != y || !x)
-			return x - y;
-	}
-}
-
-static int row_before(const struct social_row *a, const struct social_row *b)
-{
-	int rank = state_rank(a->state) - state_rank(b->state);
-
-	return rank ? rank < 0 : compare_tags(a->tag, b->tag) < 0;
-}
-
-void social_list_sort(struct social_list *list)
-{
-	int index, place;
-
-	/* (an insertion sort: a few dozen rows, and it keeps equal rows' order) */
-	for (index = 1; index < list->count; index++)
-	{
-		struct social_row row = list->rows[index];
-
-		for (place = index; place > 0 && row_before(&row, &list->rows[place - 1]); place--)
-			list->rows[place] = list->rows[place - 1];
-		list->rows[place] = row;
-	}
-}
-
 int social_list_commit(struct social_list *cache, const struct social_list *fresh)
 {
 	if (cache->count == fresh->count &&
@@ -153,15 +92,23 @@ int social_own_status(const struct discord_activity_game *game, char *text, int 
 	char doing[SOCIAL_STATUS_SIZE];
 	int length;
 
+	const char *where = "Online";
+
 	if (size <= 0)
 		return -1;
+	if (game && game->where == DISCORD_WHERE_SPLIT_SCREEN)
+		where = "Split screen";
+	else if (game && game->where == DISCORD_WHERE_SYSTEM_LINK)
+		where = "System Link";
+	else if (game && game->where == DISCORD_WHERE_OFFLINE)
+		where = "Offline";
 	if (!game || discord_activity_status_line(game, doing, sizeof(doing)) < 0)
-		length = snprintf(text, (size_t)size, "Online");
+		length = snprintf(text, (size_t)size, "%s", where);
 	else
-		length = snprintf(text, (size_t)size, "Online \xC2\xB7 %s", doing);
+		length = snprintf(text, (size_t)size, "%s \xC2\xB7 %s", where, doing);
 	if (length < 0 || length >= size)
 	{
-		social_copy_text(text, size, "Online");
+		social_copy_text(text, size, where);
 		return -1;
 	}
 	return length;
@@ -1012,11 +959,6 @@ int social_party_link(const char *code, char *link, int size)
 	return party_link(code, link, size, SOCIAL_PARTY_PAGE "%s");
 }
 
-int social_party_app_link(const char *code, char *link, int size)
-{
-	return party_link(code, link, size, "halo://party/%s");
-}
-
 int social_party_tag_bytes(const char *tag, unsigned char *bytes)
 {
 	int index;
@@ -1435,7 +1377,7 @@ void social_sent_line(char *text, int size, int kind, const char *name, int onli
 	if (kind == SOCIAL_SENT_REQUEST)
 		snprintf(text, (size_t)size, "Request sent to %s", name);
 	else if (!online)
-		snprintf(text, (size_t)size, "Invite sent to %s. It waits 5 minutes for them.", name);
+		snprintf(text, (size_t)size, "Invite sent to %s", name);
 	else
 		snprintf(text, (size_t)size, "Invite sent to %s", name);
 }
@@ -1525,12 +1467,6 @@ void social_follow_line(const struct social_party *party, char *text, int size)
 }
 
 /* ---------- presence */
-
-void social_presence_reset(struct social_presence *presence)
-{
-	memset(presence, 0, sizeof(*presence));
-	presence->choices = -1;
-}
 
 int social_presence_due(struct social_presence *presence, const struct social_presence_inputs *inputs,
 	unsigned long now)

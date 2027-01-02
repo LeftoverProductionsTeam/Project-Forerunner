@@ -127,6 +127,18 @@ host path below the data root. Components are matched case-insensitively
 against what exists on disk, as the Xbox file system is case-insensitive. */
 void platform_translate_path(const char *xbox_path, char *host_path, unsigned long host_path_size);
 const char *platform_data_root(void);
+/* the platform layer's files by Xbox path, for the port's own code (the
+Win32 calls the game makes, CreateDirectoryA and FindFirstFileA, are these):
+a folder made, 0, else -1 with errno; whether a file (not a folder) is
+there; a folder's entries whose names match a pattern (the path's last
+part, '*' and '?' as Win32's), the next one's name into name, 0 at the end.
+(A file by its host path, one platform_translate_path gave, is opened with
+platform_host_fopen, xbox_files.c) */
+int platform_make_folder(const char *xbox_path);
+int platform_file_exists(const char *xbox_path);
+void *platform_find_open(const char *xbox_pattern);
+int platform_find_next(void *find, char *name, unsigned long size);
+void platform_find_close(void *find);
 /* on the desktop, when the data root has no maps folder: offers to copy it
 out of an Xbox disc image into destination (sdl_platform.c; the launcher's
 Welcome, launcher.c), and quits if the player declines; nonzero once
@@ -150,7 +162,13 @@ struct platform_maps_folder
 	int state;
 	/* the data root, whole */
 	char root[1024];
+	/* its folder of the Xbox maps, whole, where it is: assets_halo/maps, or
+	maps where that stayed (game_assets.h) */
+	char maps_folder[1100];
+	/* its ui.map's version as its header has it (0: none), and its family
+	(content_map_header.h's content_map_family) */
 	long ui_version;
+	int ui_family;
 	/* Halo PC maps in maps/ itself (not named <name>@ce.map, <name>@md.map
 	or <name>@pc.map): how many, and the first PLATFORM_MAPS_FOLDER_NAMED's
 	names */
@@ -214,6 +232,20 @@ mode's profiles and saved games stay apart from Halo's (Stubbs mode:
 port/linux/game/stubbs_campaign.c). Empty or NULL (the start): the save root
 itself. Set before the game opens a file on those drives */
 void platform_save_drive_folder(const char *folder);
+
+/* the games whose content is in a folder of their own in the data root,
+assets_<game> (one folder per game, its maps in assets_<game>/maps), by
+the map pack id the game reads them as (maps_<pack>, still read where
+assets_<game>/maps is not): the game's name for the index'th, NULL past
+the last. xbox_files.c keeps the list, so every game's move shares it */
+const char *platform_game_assets_game(int index, const char **pack);
+
+/* whether the data root has assets_<game>/maps for a pack id (the game's
+name in game, its size game_size), else FALSE */
+int platform_game_assets_present(const char *pack, char *game, unsigned long game_size);
+/* whether Stubbs the Zombie's maps folder holds its PC release's maps,
+which the game can't play, rather than the Xbox's (xbox_files.c) */
+int platform_stubbs_pc_maps(void);
 /* one of the game's own folders (port_folders.h: data/ and logs/ in the
 data root, cache/ and private/ in the save root, or paths.logs and
 paths.cache), made if need be */
@@ -237,6 +269,14 @@ beside maps/. */
 /* a web page opened in the web browser (from any thread: the main thread
 opens it) */
 void platform_open_url(const char *url);
+/* text input from the system's keyboard on (secret 0: a name, 1: a
+password, hidden and never learned, 2: a code, in capitals; -1 off), and
+the text typed since
+(UTF-8), wiped once taken: its length */
+void platform_text_input(int secret);
+int platform_text_take(char *out, int size);
+/* the system's on-screen keyboard is up (a phone's, a handheld's): 1 */
+int platform_text_keyboard_shown(void);
 #endif
 
 /* ---------- contiguous ("physical") memory
@@ -310,8 +350,6 @@ port/windows/src/win32_memory_watch.c has the same */
 /* the console's: reserves size bytes of address space, uncommitted (the
 memory mapping calls commit them), and returns where; NULL if it cannot */
 void *platform_xbox_window_reserve(unsigned int size);
-/* reserves the window now if it is not yet (xbox_memory.c does at start-up) */
-void platform_xbox_window_ensure(void);
 /* a host pointer's Xbox address, unchecked */
 #define PLATFORM_XBOX_OFFSET(pointer) \
 	((unsigned long long)(unsigned int)((uintptr_t)(pointer) - xbox_address_space_base))
@@ -377,6 +415,9 @@ unsigned long platform_contiguous_block_size(const void *address);
 #endif
 /* write guest memory like DMA does, ignoring its page protection */
 void platform_contiguous_write(void *destination, const void *source, size_t size);
+/* whether a physical address is in a vertex buffer the game made as dynamic
+(D3DUSAGE_DYNAMIC: rewritten each frame; d3d8_resources.c) */
+BOOL d3d8_dynamic_vertex_data(unsigned long address);
 #ifdef HALO_WINDOW_REBASE
 /* A physical address is an offset into the window, but the game also hands
 these the window's addresses, as the data was linked or as they are where
@@ -404,7 +445,12 @@ leaves one already moved. */
 void *xbox_heap_allocate(size_t size, BOOL zero);
 void xbox_heap_free(void *pointer);
 size_t xbox_heap_capacity(void *pointer);
-BOOL xbox_heap_contains(const void *pointer);
+
+/* debug.fixed_step (xbox_kernel.c): whether the performance counter moves a
+thirtieth of a second at each frame presented, and the present that moves
+it (d3d8_gl.c) */
+int platform_fixed_step(void);
+void platform_fixed_step_frame(void);
 
 /* ---------- guest memory write tracking (memory_watch.c)
 
@@ -431,6 +477,13 @@ once a frame, so it sees a write in the next frame, not at once */
 void memory_watch_begin_frame(void);
 
 /* ---------- time */
+
+/* the platform layer's own, for the port's code (the Win32 calls the game
+makes, Sleep and QueryPerformanceCounter, are its imitation of the Xbox's):
+the calling thread waits milliseconds; a monotonic clock in microseconds,
+which debug.fixed_step doesn't hold (xbox_kernel.c) */
+void platform_sleep_ms(unsigned long milliseconds);
+unsigned long long platform_microseconds(void);
 
 /* sleep until a CLOCK_MONOTONIC deadline (clock_nanosleep with
 TIMER_ABSTIME, which macOS lacks) */

@@ -36,6 +36,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
+from .modules import manifest, configure_inputs as module_inputs
 from .embed_assets import hud_assets_build, hud_configure_inputs, ui_fonts_build
 from .embed_webui import webui_inputs
 from .linux64_build import LINUX64_GAME_FLAGS, LINUX64_POSIX_FLAGS
@@ -59,25 +60,25 @@ SERVER_DIR = Path("server")
 SERVER_PLATFORM_DIR = SERVER_DIR / "platform"
 # the server's own platform units, with the Xbox's ABI (they stand in for
 # the ones it leaves out)
-SERVER_PLATFORM_SOURCES = [SERVER_PLATFORM_DIR / "server_platform.c", SERVER_PLATFORM_DIR / "server_input.c"]
+SERVER_PLATFORM_SOURCES = [manifest().find("server_platform.c", "server-host"), manifest().find("server_input.c", "server-host")]
 # and with the host's ABI: SDL's few utility functions, glibc's backtrace,
 # and the console (and its line editing), control API and web admin page, and their HTTPS (server/docs/admin.md;
 # the page's files are embedded by tools/embed_webui.py), and the GameSpy-style
 # status queries and heartbeats (gamespy_listing.c) and Custom Edition's join
 # wire on the same port (ce_transport.c, ce_messages.c)
-SERVER_NATIVE_SOURCES = [SERVER_PLATFORM_DIR / "sdl_headless.c", SERVER_PLATFORM_DIR / "backtrace.c",
+SERVER_NATIVE_SOURCES = [manifest().find("sdl_headless.c", "server-host"), manifest().find("backtrace.c", "server-host"),
                          SERVER_PLATFORM_DIR / "control_protocol.c", SERVER_PLATFORM_DIR / "control_web.c",
                          SERVER_PLATFORM_DIR / "control_tls.c", SERVER_PLATFORM_DIR / "server_control.c",
                          SERVER_PLATFORM_DIR / "server_terminal.c",
                          SERVER_PLATFORM_DIR / "control_roles.c", SERVER_PLATFORM_DIR / "control_accounts.c",
                          SERVER_PLATFORM_DIR / "server_roles.c", SERVER_PLATFORM_DIR / "control_link_protocol.c",
                          SERVER_PLATFORM_DIR / "control_link.c", SERVER_PLATFORM_DIR / "server_events.c",
-                         SERVER_PLATFORM_DIR / "gamespy_listing.c", SERVER_PLATFORM_DIR / "ce_transport.c",
-                         SERVER_PLATFORM_DIR / "ce_messages.c", SERVER_PLATFORM_DIR / "server_bans.c",
+                         manifest().find("gamespy_listing.c", "server-host"), manifest().find("ce_transport.c", "server-host"),
+                         manifest().find("ce_messages.c", "server-host"), SERVER_PLATFORM_DIR / "server_bans.c",
                          SERVER_PLATFORM_DIR / "report_queue.c"]
 # the Windows server's own (tools/windows_build.py, ninja server-windows64):
 # Ctrl+C, and the Windows service
-SERVER_WINDOWS_SOURCES = [SERVER_PLATFORM_DIR / "server_windows.c"]
+SERVER_WINDOWS_SOURCES = [manifest().find("server_windows.c", "server-host")]
 SERVER_WEBUI_DIR = SERVER_DIR / "webui"
 # the window, input and self-updater the server has none of, and the mods
 # (a server plays none: server_platform.c)
@@ -210,7 +211,7 @@ def server_configure_inputs() -> List[Path]:
         return [Path(__file__)]
     # Windows, LP64 and ILP32 discover the director units by glob. Refresh
     # cached link inputs when a server source is added or removed.
-    return [Path(__file__), SERVER_DIR / "src", SERVER_PLATFORM_DIR, SERVER_WEBUI_DIR, Path("tools/embed_webui.py"),
+    return [Path(__file__), Path("port/common/server/host"), SERVER_PLATFORM_DIR, SERVER_WEBUI_DIR, Path("tools/embed_webui.py"),
             *lp64_configure_inputs(), *hud_configure_inputs()]
 
 

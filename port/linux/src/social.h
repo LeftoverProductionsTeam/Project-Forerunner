@@ -8,8 +8,7 @@ site's friends polling and what its answer holds (browser.c's thread asks,
 delta_profile.c reads it), and when this copy tells the site it is playing
 (presence: POST /v1/presence, browser.c's thread sends it).
 
-No SDL, no drawing and no game here, so its tests build anywhere
-(port/linux/tests/social_test.c, tools/test_social.py). Times are a
+No SDL, no drawing and no game here, so it builds anywhere. Times are a
 millisecond clock's (p2p_now, system_milliseconds), compared by difference
 so that they may wrap.
 */
@@ -103,11 +102,6 @@ void social_list_clear(struct social_list *list);
 /* a row added at the end: its index, or -1 when the list is full. The
 row's texts are cut to fit, never past a character */
 int social_list_add(struct social_list *list, const struct social_row *row);
-/* the row with a key, or -1 */
-int social_list_find(const struct social_list *list, int key);
-/* the rows sorted: in a game first, then online, then the rest, each by
-tag (ASCII letters' case ignored) */
-void social_list_sort(struct social_list *list);
 /* fresh's rows into the cache, its serial raised if they differ: 1 if they
 did */
 int social_list_commit(struct social_list *cache, const struct social_list *fresh);
@@ -115,8 +109,9 @@ int social_list_commit(struct social_list *cache, const struct social_list *fres
 /* text copied into a field of size bytes, cut at a whole UTF-8 character */
 void social_copy_text(char *destination, int size, const char *text);
 
-/* this player's own line on the card: "Online · " and what they're doing
-(discord_activity_status_line), or "Online" alone; its length, -1 if it
+/* this player's own line on the card: how they play ("Online", "Split
+screen", "System Link", "Offline": the game's where) and what they're doing
+(discord_activity_status_line), or that word alone; its length, -1 if it
 does not fit */
 int social_own_status(const struct discord_activity_game *game, char *text, int size);
 
@@ -661,12 +656,10 @@ and the party's QR code holds (the page opens halo://party/CODE in the game) */
 page's https://stats.chupathingy.org/party/ABCDEF) in its 6 capitals into
 code (SOCIAL_PARTY_CODE_SIZE): 1, or 0 if it can't be one */
 int social_party_code_clean(const char *text, char *code);
-/* a code as shown ("ABC-DEF"); its link to share, the party page
-(SOCIAL_PARTY_PAGE "ABCDEF"); and the game's own link ("halo://party/ABCDEF"),
-which the page opens */
+/* a code as shown ("ABC-DEF"); and its link to share, the party page
+(SOCIAL_PARTY_PAGE "ABCDEF") */
 void social_party_code_shown(const char *code, char *text, int size);
 int social_party_link(const char *code, char *link, int size);
-int social_party_app_link(const char *code, char *link, int size);
 /* whether a 16-digit tag (Delta Peer's party_teams) reads as 8 bytes */
 int social_party_tag_bytes(const char *tag, unsigned char *bytes);
 /* the party's leader (NULL: none) */
@@ -880,7 +873,6 @@ enum
 	SOCIAL_PRESENCE_NO_ANSWER,
 };
 
-void social_presence_reset(struct social_presence *presence);
 /* whether one is sent now; with 1, the request is counted as out (the
 answer comes to social_presence_answer). The wait the site's last answer
 asked for holds across gaps in the game (a map loading, the next game), so

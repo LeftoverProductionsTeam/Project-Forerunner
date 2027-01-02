@@ -181,6 +181,11 @@ without its widget */
 #define HALO_PORT_MAXIMUM_EFFECTS 2048 /* (256) */
 #define HALO_PORT_MAXIMUM_EFFECT_LOCATIONS 4096 /* (512) */
 #define HALO_PORT_MAXIMUM_PARTICLES 8192 /* (1024) */
+/* the frame's sprite, contrail and glow vertices (rasterizer.h: without
+this, eight a particle - 65536 here): a Halo 2 particle model is drawn a quad
+a triangle, up to 16384 vertices a run, and 03b's busiest frames filled four
+such runs and had no room for the contrails after them */
+#define HALO_PORT_MAXIMUM_DYNAMIC_UNLIT_VERTICES 262144 /* (4096) */
 #define HALO_PORT_MAXIMUM_PARTICLE_SYSTEMS 256 /* (64) */
 #define HALO_PORT_MAXIMUM_SYSTEM_PARTICLES 4096 /* (512) */
 #define HALO_PORT_MAXIMUM_CONTRAILS 1024 /* (256) */
@@ -203,13 +208,32 @@ ones, and community maps draw many large ones at once: Portent's busiest
 frames draw 23 MB, Foundation's 66 MB.
 
 The desktop builds (Linux, macOS and Windows, 32-bit and 64-bit) are not
-held to the Xbox's memory: their window is 512 MB (port/linux/src/platform.h) and
+held to the Xbox's memory. The 32-bit ones' window, and that of the 64-bit
+dedicated server, iOS and tvOS, is 512 MB (port/linux/src/platform.h) and
 their cache 256 MB, about four times Foundation's busiest frame and more
 than bigass_v3's (over 64 MB, DamnationCE's measurement, as OpenCE's
-build-145 has it); with it the window still has about 170 MB free. A block's
-pages are taken only as the game writes them (xbox_memory.c), so a map
-that fills a fraction of the cache takes no more. Nothing of the cache's
-size reaches the network or the game state.
+build-145 has it). SPV3's maps draw their art in 32 bits a pixel at 2048
+texels and more: from Silent Cartographer's beach a frame draws up to 228
+MB, the cache filled ("YOU GOT STABBED") and the bitmaps of one frame
+pushed out those of the next, loaded again frame after frame. The 64-bit
+desktop clients' window (and the native 64-bit Android build's) is 1 GB
+and their cache 448 MB, twice that frame, with the rest the window holds
+there (the tag cache, the game state, the sound cache and Direct3D's
+resources: about 120 MB on that map) and room to spare. With OpenSauce's
+tag window mapped (SPV3, and the other OpenSauce maps) it is 704 MB: the
+OpenSauce shader extensions' normal and specular maps, 5.5 MB each for
+SPV3's models, came on top of a frame of The Silent Cartographer's or Truth
+and Reconciliation's own art, and a frame's bitmaps filled the 448 MB.
+Those touched in a frame cannot be let go in it, so a bitmap with no room
+left was drawn as its default (the vector normalization cube map behind the
+cliffs' bump mapping, a HUD meter), cliffs red and green and the shield
+meter gone at random. A cache has at most 32767 blocks (they are counted
+in a short: data.c, lruv_cache.c), more than its bitmaps ever are.
+A block's pages are taken only as the game writes them (xbox_memory.c), so
+a map that fills a fraction of the cache takes no more; on Windows the
+window is only reserved and each block is committed as it is allocated,
+so the commit charge follows the blocks, not the window. Nothing of the
+cache's size reaches the network or the game state.
 
 Android's guest build keeps the development kit's 128 MB window (its
 guest image is linked just above it), 82 MB of it above the game state. Besides the
@@ -241,6 +265,24 @@ extern unsigned long platform_contiguous_size;
 #define HALO_PORT_TEXTURE_CACHE_SIZE_VARIES
 #elif (defined(HALO_ANDROID) && !defined(HALO_64BIT)) || defined(HALO_WEB)
 #define HALO_PORT_TEXTURE_CACHE_SIZE 0x2C00000 /* (0x1600000) */
+#elif defined(HALO_64BIT) && !defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE) && \
+	!defined(HALO_CONSOLE_GL_LAYER) && !defined(HALO_IOS) && !defined(HALO_TVOS) && \
+	!defined(HALO_CONSOLE_XBOX_RENDER_SIZES) && !defined(HALO_WINDOW_REBASE) && !defined(HALO_WINDOW_TRANSLATED)
+/* (the 64-bit desktop clients and Android's, with platform.h's 1 GB window:
+the same test) */
+#ifdef HALO_CUSTOM_EDITION
+/* (704 MB with OpenSauce's tag window mapped, for SPV3 and the other
+OpenSauce maps: decided once, as the cache is made, xbox_heap.c) */
+unsigned long xbox_heap_texture_cache_size(unsigned long standard, unsigned long opensauce);
+int xbox_heap_texture_cache_size_standard(void);
+#define HALO_PORT_TEXTURE_CACHE_STANDARD_IF_REFUSED xbox_heap_texture_cache_size_standard()
+#define HALO_PORT_TEXTURE_CACHE_SIZE \
+	xbox_heap_texture_cache_size(0x1C000000UL, 0x2C000000UL) /* (0x1600000) */
+#define HALO_PORT_TEXTURE_CACHE_MAXIMUM_SIZE 0x2C000000
+#define HALO_PORT_TEXTURE_CACHE_SIZE_VARIES
+#else
+#define HALO_PORT_TEXTURE_CACHE_SIZE 0x1C000000 /* (0x1600000) */
+#endif
 #elif !defined(HALO_XBOX_CONSOLE) && !defined(HALO_CONSOLE_XBOX_RENDER_SIZES)
 #define HALO_PORT_TEXTURE_CACHE_SIZE 0x10000000 /* (0x1600000) */
 #else
@@ -251,6 +293,48 @@ extern unsigned long platform_contiguous_size;
 above that baseline takes more (port/xbox/src/xbox_memory.c: 44 MB on a 128
 MB console), up to this */
 #define HALO_PORT_TEXTURE_CACHE_MAXIMUM_SIZE 0x4000000
+#endif
+
+/* ---------- sound cache
+
+The sound cache holds the samples of the sounds playing and recently
+played, in 4 KB pages (cache/xbox_sound_cache.c): the Xbox's 4 MB, 1024
+pages. A sound that finds no run of pages free of the ones playing isn't
+played (the log's "SOUND CACHE BLOWN"). Stock maps fit it; SPV3's levels
+don't: their decoded permutations reach 900 KB each and the ones playing
+filled the run, 9 of its 22 levels blowing it with 75 of the 512 sounds
+held. The desktop builds (and 64-bit Android) take 32 MB (8192 pages) and
+2048 sounds, its pages taken only as sounds are written (xbox_memory.c);
+Android's guest build, with less window (82 MB above the game state), 16 MB
+and 1024. Only which sounds stay loaded changes: nothing reaches the network
+or the game state. The dedicated server (no sound) and every console
+(the Xbox, the Xbox 360, the Wii U, the Switch's guest build, the Vita
+(HALO_VITA), the PSP (HALO_PSP, which also defines HALO_ANDROID) and any
+HALO_CONSOLE port: their own repositories size theirs, or their memory class,
+physical_memory_map.h) keep the Xbox's 4 MB and 512 sounds. A permutation's
+most samples stay the Xbox's 4 MB (tag_schema_effects.c, ce_resources.c's
+split): that decides which sounds are split, which is the content's. */
+
+/* the Xbox's cache, which every build that sizes none of its own keeps
+(physical_memory_map.h), and the most samples a permutation has on every
+build (tag_schema_effects.c, ce_resources.c's CE_SOUND_SPLIT_SIZE) */
+#define HALO_PORT_XBOX_SOUND_CACHE_SIZE 0x400000
+#define HALO_PORT_XBOX_SOUND_CACHE_SOUNDS 512
+/* a console above its memory baseline (HALO_CONSOLE_MEMORY_CLASS): at most
+twice the Xbox's, 8 MB, holding twice the sounds (xbox_sound_cache.c) */
+#define HALO_PORT_CONSOLE_SOUND_CACHE_MAXIMUM_SIZE 0x800000
+
+#if !defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE) && !defined(HALO_XBOX360_CONSOLE) && \
+	!defined(HALO_WIIU_CONSOLE) && !defined(HALO_SWITCH_CONSOLE) && !defined(HALO_CONSOLE_GL_LAYER) && \
+	!defined(HALO_CONSOLE_WINDOW_MAXIMUM) && !defined(HALO_CONSOLE_MEMORY_CLASS) && \
+	!defined(HALO_CONSOLE_XBOX_RENDER_SIZES) && !defined(HALO_SERVER) && !defined(HALO_VITA) && !defined(HALO_PSP)
+#if defined(HALO_ANDROID) && !defined(HALO_64BIT)
+#define HALO_PORT_SOUND_CACHE_SIZE 0x1000000 /* (0x400000) */
+#define HALO_PORT_SOUND_CACHE_SOUNDS 1024 /* (512) */
+#else
+#define HALO_PORT_SOUND_CACHE_SIZE 0x2000000 /* (0x400000) */
+#define HALO_PORT_SOUND_CACHE_SOUNDS 2048 /* (512) */
+#endif
 #endif
 
 /* ---------- structure rendering
@@ -270,12 +354,60 @@ HALO_CONSOLE_XBOX_RENDER_SIZES. */
 
 #if !(defined(HALO_ANDROID) && !defined(HALO_64BIT)) && !defined(HALO_WEB) && !defined(HALO_XBOX_CONSOLE) && \
 	!defined(HALO_CONSOLE_XBOX_RENDER_SIZES)
+#if defined(HALO_HALO2) && defined(HALO_64BIT) && !defined(HALO_ANDROID) && !defined(HALO_CONSOLE) && \
+	!defined(HALO_SWITCH_CONSOLE) && !defined(HALO_CONSOLE_GL_LAYER) && !defined(HALO_VITA) && !defined(HALO_PSP)
+#define HALO_PORT_MAXIMUM_RENDERED_ENVIRONMENT_SURFACES 131072 /* (16384) */
+#define HALO_PORT_MAXIMUM_DYNAMIC_TRIANGLES 262144 /* (32768) */
+#else
 #define HALO_PORT_MAXIMUM_RENDERED_ENVIRONMENT_SURFACES 32767 /* (16384) */
 #define HALO_PORT_MAXIMUM_DYNAMIC_TRIANGLES 65536 /* (32768) */
+#endif
 #else
 #define HALO_PORT_MAXIMUM_RENDERED_ENVIRONMENT_SURFACES 16384 /* (16384) */
 #define HALO_PORT_MAXIMUM_DYNAMIC_TRIANGLES 32768 /* (32768) */
 #endif
+/* ---------- a Halo 3 level's room
+
+Halo 3 mode makes a level from the player's map as it loads: its tags and
+its structure BSP go into the tag cache, and the BSP holds the level's
+instanced geometry as its own surfaces and vertices. Two sizes bound what
+a level can hold, both fixed when the game starts: the tag cache
+(cache/physical_memory_map.h, the game state right above it) and the
+surfaces a structure BSP may have (render/render.h, which sizes the
+per-surface flags).
+
+At 96 MB and 393216 surfaces three of the larger multiplayer levels did
+not fit with all of their instanced geometry, and pieces of them were
+missing. The 64-bit desktop clients and the 64-bit dedicated server, whose
+window is 1 GB of address space backed only where it is written
+(port/linux/src/platform.h), keep
+HALO_PORT_H3_TAG_CACHE_SIZE of it for the tag cache and hold
+HALO_PORT_H3_SURFACES_PER_STRUCTURE surfaces: room for every level's own
+count, with nothing left out. A level takes memory only for what it
+holds, so one that fit before uses what it did. The level maker has no
+budget of its own there (HALO_PORT_H3_WHOLE_LEVELS): what a level's data
+hold is what is made, and one that would still pass the room is made
+smaller as before.
+
+The dedicated server has the clients' sizes because a level's instanced
+geometry is its collision too: a server that made a level with less of it
+would stop players and shots at other places than its clients show.
+
+The other builds - 32-bit ones, the consoles and handhelds - keep the
+sizes they had. */
+
+#if defined(HALO_HALO2) && defined(HALO_64BIT) && !defined(HALO_ANDROID) && \
+	!defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE) && !defined(HALO_SWITCH_CONSOLE) && \
+	!defined(HALO_CONSOLE_GL_LAYER) && !defined(HALO_VITA) && !defined(HALO_PSP) && !defined(HALO_IOS) && \
+	!defined(HALO_TVOS) && !defined(HALO_WINDOW_REBASE) && !defined(HALO_WINDOW_TRANSLATED)
+#define HALO_PORT_H3_WHOLE_LEVELS
+#define HALO_PORT_H3_TAG_CACHE_SIZE 0x10000000UL
+#define HALO_PORT_H3_SURFACES_PER_STRUCTURE 0x100000
+#else
+#define HALO_PORT_H3_TAG_CACHE_SIZE 0x6000000UL
+#define HALO_PORT_H3_SURFACES_PER_STRUCTURE 0x60000
+#endif
+
 /* the dynamic triangles of a console above its memory baseline
 (halo_console_memory.h): the desktop builds' 65536, in its index buffer
 (192 KB more), made at the start; the baseline's stay the Xbox's */
@@ -332,6 +464,13 @@ drawing (160 bytes each on the heap, 100 KB more, made at the start); the
 baseline's stay the Xbox's */
 #ifdef HALO_XBOX_CONSOLE
 #define HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS 1024
+#elif defined(HALO_HALO2)
+/* the builds with the Halo 2 and Halo 3 modes: a Halo 2 campaign level's
+frame (03b's streets, 05a's and 08b's halls, 06b's swamp) spends more than
+2048 groups and the rest of its glass and effects stopped drawing; 8192 in
+those modes (1.3 MB on the heap), the 2048 above for every other game
+(rasterizer_transparent_geometry.c) */
+#define HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS 8192
 #else
 #define HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS_EXTRAS HALO_PORT_MAXIMUM_TRANSPARENT_GEOMETRY_GROUPS
 #endif

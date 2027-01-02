@@ -261,6 +261,14 @@
   "ce/port_cyborg/main_menu/multiplayer_type_select/server_settings/header_host_options.png",
   "chupathingy/forerunner.xml",
   "chupathingy/forerunner/emblem.png",
-  "chupathingy/forerunner/main_focus.png"
+  "chupathingy/forerunner/main_focus.png",
+  "ce/port/chupathingy/host/header_bots.png",
+  "ce/port/chupathingy/host/header_host_rules.png",
+  "ce/port_cyborg/chupathingy/host/header_bots.png",
+  "ce/port_cyborg/chupathingy/host/header_host_rules.png",
+  "svg/shell/main_menu/halo_logo.png",
+  "ce/shell/main_menu/halo_logo__0_3x.png",
+  "chupathingy/main_menu/duct_tape__0.png",
+  "chupathingy/settings/about__0.png"
  ]
 }

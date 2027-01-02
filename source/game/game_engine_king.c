@@ -500,7 +500,7 @@ static void king_engine_player_killed_player(
 	long killing_object_index,
 	long dead_player_index,
 	boolean friendly_fire)
-{
+{ HALO2(if (killing_player_index != NONE && dead_player_index != NONE) { extern void h2_medals_king_kill(long killing_player_index, long dead_player_index, boolean friendly_fire, boolean killer_on_hill, boolean dead_on_hill); h2_medals_king_kill(killing_player_index, dead_player_index, friendly_fire, king_globals.on_the_hill[DATUM_INDEX_TO_ABSOLUTE_INDEX(killing_player_index)], king_globals.on_the_hill[DATUM_INDEX_TO_ABSOLUTE_INDEX(dead_player_index)]); })
 	if (conquest_active && game_connection() != _game_connection_network_client &&
 		game_engine_can_score() && dead_player_index != NONE)
 	{

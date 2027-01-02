@@ -504,7 +504,7 @@ BirchWoodGod supplied in-memory level loading (08321af708caf55b790b96bf9842bca81
 and full desktop instanced geometry capacity (82b7e36d96c13070522ee775506506cf4f40f828).
 Milenko supplied title action translation (f7d1b7ae462f7ac2e08477ac323d99ed47b3539f, [#3242](https://github.com/ChupathingyCE/chupathingyce/pull/3242))
 and separate left reload (d59e3c83b47f24754617b2a246a644a99c888e38, [#3314](https://github.com/ChupathingyCE/chupathingyce/pull/3314)).
-The validator adapts BirchWoodGod’s Project Ark graph support (bee1feb096d27677f1d9e1ca91ce2f9a94acc3d4) and Milenko’s ODST collision limits (9c07f17998e4bb1c2043130e023fdb0a041540a6).
+The validator adapts BirchWoodGodâ€™s Project Ark graph support (bee1feb096d27677f1d9e1ca91ce2f9a94acc3d4) and Milenkoâ€™s ODST collision limits (9c07f17998e4bb1c2043130e023fdb0a041540a6).
 Forerunner keeps the extra keyboard actions outside its 32-bit gameplay mask.
 
 The native cache and multiplayer adapters use [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7), GPL-3.0-or-later.
@@ -655,3 +655,20 @@ messages, Assault, player names and waypoints (b48fe97d643b, 1256b824dea9,
 6a0468bebbb9, af08254fedbb PR #3203, cd79fa2db8a3 PR #3164, fa63bbaaa41d
 PR #3490). Navigation builds on Jonas Volman's renderer (0fab2931436f).
 Forerunner retains its own VR, Forge and operation message handling.
+
+### Unified engine merge at 245c9bff
+
+[ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7)
+nightly, including Project Ark. The second parent preserves the original authors and commit history.
+
+- Milenko contributed the module layout (75729871807eabee247d7621df3cdd30600f1321),
+  Delta title words (ecc3bbe5ed95cda51fb96bec1e0a1399711b287b), OpenCE map sharing
+  (b1d6b69d94ee3eee82b3d30939ff9e8cea0fbe7e, PR #1225), virtual machines
+  (1be46fe05fcc92df7625ad4366ad6d122f6f1b07), Halo 2 text (3ae6f5814f8e24b72f7a8baa2e54a2b85bdabdaf,
+  PR #3233), aim assist (1fd4f1f7591ffc3c949b171ae0bf112ede317882) and FFmpeg notice handling
+  (d5ce1d6e876223c31379d813f06da0e912c3acbc).
+- BirchWoodGod contributed Halo 3 Forge replication (5cc7c8583b3deb2537e86ee084549448f9ea47c3),
+  host migration (788ebd7801fbb6e9b088f13afc5f0f2bec84b54e) and powerup respawn behavior
+  (8078bce02674d13a09a933b3547c118ff970f1ec).
+- Forerunner adapts the build selection, title-specific message 92 negotiation and integration with
+  existing regional, matchmaking and OpenXR paths. The two Forge feature bits are local extensions.

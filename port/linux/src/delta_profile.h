@@ -1,8 +1,8 @@
 /*
 DELTA_PROFILE.H
 
-Delta Profile in the game (configure.py --game-browser; docs/delta.md,
-Delta Profile): the site's answers about this copy's own profile
+Delta Profile in the game (configure.py --game-browser; docs/delta-implementation.md,
+Delta Profile in the game): the site's answers about this copy's own profile
 (POST /v1/game/profile, /v1/game/unlink, /v1/game/privacy) and about the
 profiles other players share in a game (POST /v1/game/players), read from
 their JSON into plain structures. Only reading here: browser.c asks the
@@ -65,7 +65,7 @@ struct delta_profile_copy
 	int first;
 };
 
-/* a device of the account (docs/delta.md, Devices): signed in to it by
+/* a device of the account (docs/delta/link.md, Devices): signed in to it by
 code, or one of its copies' */
 struct delta_profile_device
 {
@@ -114,7 +114,7 @@ struct delta_profile_clan_member
 	struct social_game game;
 };
 
-/* a clan (docs/delta.md, Clans): the profile's own, or one that invited it */
+/* a clan (docs/delta/link.md, Clans): the profile's own, or one that invited it */
 struct delta_profile_clan
 {
 	int id;
@@ -260,6 +260,31 @@ int delta_profile_parse_social(const char *text, struct social_state *state);
 /* /v1/party's answer ({"party", "party_invites"}) into state's party and
 party invites (the rest left as it is): 1, or 0 if not that answer */
 int delta_profile_parse_party(const char *text, struct social_state *state);
+/* /v1/match's answer (a GET's playlists, or a POST's state too) into
+match: 1, or 0 when it is not one */
+int delta_profile_parse_match(const char *text, struct social_match *match);
+/* GET /v2/ratings/players/{account_id}'s answer read ({"items": [{"title",
+"playlist", "level", ...}], ...}): each of the title's playlists with a
+level (1 to 50 as shown), up to most; the count, or -1 when it isn't that
+shape (a hidden record's empty items: 0) */
+int delta_profile_parse_ratings(const char *text, const char *title, char playlists[][SOCIAL_MATCH_ID_SIZE], int *levels,
+	int most);
+/* POST /v1/social/seat's answer read ({"seat": "here" | "free" |
+"elsewhere", "busy", "platform"?}): 1 with *seat (SOCIAL_SEAT_*), *busy
+(the profile in a search, match or party) and, for elsewhere, the other
+machine's platform; 0 when it isn't that shape */
+int delta_profile_parse_seat(const char *text, int *seat, int *busy, char *platform, int size);
+
+/* (File Share, /v2/fileshare) GET /me's answer, or a player's files (GET
+/players/{account_id}/files: no usage there, slots alone) read: the slots
+and space into share and bytes_used (either may be NULL), and up to most
+files into files; the files count, or -1 when it isn't that shape (a
+hidden record's empty items: 0). A file of a title, kind or state this
+copy doesn't know is left out */
+struct delta_file_share;
+struct delta_file_slot;
+int delta_profile_parse_file_share(const char *text, struct delta_file_share *share, long long *bytes_used,
+	struct delta_file_slot *files, int most);
 /* a string member of an answer's top ({"error", "reason"}: "reason") into
 text ("" for none) */
 void delta_profile_parse_text(const char *answer, const char *name, char *text, int size);

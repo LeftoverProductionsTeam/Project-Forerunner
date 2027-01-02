@@ -4018,7 +4018,11 @@ static void distributed_client_create(
 		/* placed here when the map loaded, as on the host, or told of
 		before: the same object, where the host has it (unless carried, or
 		this machine's own) */
-		if (distributed_client_reuses_object(existing_index, existing, change, checkpoint_pending))
+		if (distributed_client_reuses_object(existing_index, existing, change, checkpoint_pending)
+			HALO2(&& network_rules_client_keeps_object(halo2_mode_active(),
+				TEST_FLAG(_object_mask_unit, existing->object.type) != 0,
+				TEST_FLAG(existing->object.damage_flags, _object_dead_bit) != 0,
+				TEST_FLAG(change->flags, _distributed_object_dead_bit) != 0)))
 		{
 			objects_client_has[absolute_index] = existing_index;
 			if (!TEST_FLAG(change->flags, _distributed_object_carried_bit) &&

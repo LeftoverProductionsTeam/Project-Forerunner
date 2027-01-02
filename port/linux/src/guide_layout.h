@@ -8,8 +8,7 @@ room it has. Steam's descriptions come with their own markup ([b], [url=],
 **, # headings), stripped here to plain text.
 
 No game or SDL types: text is measured through a function the caller
-gives, so that the build machine can test that nothing overlaps or runs
-past its box (port/linux/tests/guide_layout_test.c).
+gives.
 
 SPDX-FileCopyrightText: 2026 The Chupathingy contributors
 SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
@@ -26,11 +25,6 @@ struct guide_rect
 
 /* a text's width at a size (the caller's font) */
 typedef float (*guide_layout_measure)(void *context, float size, const char *text);
-
-/* whether two boxes share any area (touching edges don't count) */
-int guide_rect_overlap(struct guide_rect a, struct guide_rect b);
-/* whether inner lies wholly in outer */
-int guide_rect_inside(struct guide_rect inner, struct guide_rect outer);
 
 /* Steam's description as plain text: BBCode tags dropped ([b], [/b],
 [url=...] keeping its words, [img]...[/img] and [previewyoutube] whole),
@@ -79,9 +73,13 @@ void guide_layout_page(struct guide_rect pane, int note, int buttons, float line
 
 /* the Steam sign-in's window in the middle of area (the Guide's panel):
 its title, the QR (square: qr 0 leaves it out, for a question), one line
-under it, the status line, and its button; a question has two, side by
-side, the button (its yes) and cancel (empty with a QR). Nothing overlaps;
-all of it in the window, and the window in area */
+under it, the code's link as text (link: with the QR only), the status
+line, and its button; a question has two, side by side, the button (its
+yes) and cancel (empty with a QR). With the QR, left and right are its two
+buttons side by side where the one button is (an action and CANCEL,
+RETRY and BACK), and below one as wide as both under them (SIGN IN WITH
+PASSWORD). Nothing overlaps; all of it in the window, and the
+window in area */
 struct guide_modal_layout
 {
 #ifdef HALO_HALO2
@@ -114,6 +112,27 @@ the link without its "https://" (the text under the QR). 0 for anything
 else: nothing to open or show */
 int guide_layout_steam_link(const char *text, char *shown, int size);
 #endif
+
+/* the Steam sign-in's form in the middle of area: its title, a help of
+two lines (GUIDE_FORM_HELP_LINES) under it, fields (1 or 2, each a label
+over its box), a line under them, the status line, two buttons side by
+side (left the main one, right CANCEL) and one as wide as both under them
+(SIGN IN WITH A QR CODE INSTEAD, SEND A NEW REQUEST). Nothing overlaps;
+all of it in the window, and the window in area */
+enum { GUIDE_FORM_MAXIMUM_FIELDS = 2, GUIDE_FORM_HELP_LINES = 2, GUIDE_FORM_HELP_LINE_HEIGHT = 12 };
+struct guide_form_layout
+{
+	struct guide_rect window, title, help, labels[GUIDE_FORM_MAXIMUM_FIELDS], boxes[GUIDE_FORM_MAXIMUM_FIELDS], line,
+		status, left, right, below;
+	int field_count;
+};
+void guide_layout_form(struct guide_rect area, int fields, struct guide_form_layout *out);
+
+/* Steam's sign-in code, the link its QR holds ("https://s.team/q/<version>/<id>",
+digits only, which the Steam app opens): 1 when text is one, and shown
+the link without its "https://" (the text under the QR). 0 for anything
+else: nothing to open or show */
+int guide_layout_steam_link(const char *text, char *shown, int size);
 
 /* one line of text that doesn't fit, focused, read left to right (a
 marquee): elapsed milliseconds after it took the focus, it holds at its

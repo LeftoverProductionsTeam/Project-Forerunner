@@ -4933,6 +4933,11 @@ static void game_engine_rasterize_time_left(
 	return;
 }
 
+HALO2(int h2_hud_scores_open(long player_index); real h2_hud_scores_rate(void);
+/* (h2_hud.c) how open a local player's scoreboard is, 0 to 1: Halo 2 draws no HUD once it is open */
+real game_engine_scores_open_fraction(short local_player_index)
+{ return local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS ? game_engine_globals.hud_message_timers[local_player_index] : 0.0f; })
+
 /* Match the PC preference introduced by Milenko in ChupathingyCE
    4defe37b3c. Keep hidden HUD captures and pre-spawn views clean. */
 static boolean scoreboard_requested_by_profile(struct player_datum const *player)
@@ -4994,7 +4999,7 @@ static void game_engine_post_rasterize_in_game(
 	fade = game_engine_globals.hud_message_timers[local_player_index];
 	if ((!gamepad ||
 		!gamepad->buttons[_gamepad_binary_button_back]) &&
-		!scoreboard_requested_by_profile(player) &&
+		!scoreboard_requested_by_profile(player) HALO2(&& !h2_hud_scores_open(player_index)) &&
 		(!game_engine || game_engine_globals.postgame_state != game_engine_mode_postgame_delay))
 	{
 		/* a frame is no longer a tick (render_interpolation.c): fade in half
@@ -7743,7 +7748,7 @@ boolean game_engine_should_end_game(
 	/* Infection and admitted Extraction matches own their end conditions. */
 	if (infection_enabled() || extraction_owns_map())
 		return FALSE;
-	if (game_engine && !multiple_teams_alive())
+	if (game_engine && !multiple_teams_alive() HALO2(&& !__extension__ ({ extern boolean h3_gametypes_one_team_plays(void); h3_gametypes_one_team_plays(); })))
 		should_end_game = TRUE;
 	/* port: the gametype's time limit (game_variant_options) */
 	if (game_engine && game_variant_options_get()->time_limit > 0 &&
@@ -11991,7 +11996,7 @@ static void game_engine_update_item_spawn_in_bsp(
 				respawn_period = respawn_time * TICKS_PER_SECOND;
 			}
 
-			if (first_visit || now % respawn_period == 0 || (pooled_weapon && now % TICKS_PER_SECOND == 0))
+			if (HALO2_ELSE(__extension__ ({ extern int h3_gameplay_powerup_spawn_due(long, long, long); /* port: a Halo 3 level's powerup comes back its time after it is taken (h3_gameplay.c) */ int h3_due = h3_gameplay_powerup_spawn_due(equipment_index, equipment->item_collection.index, respawn_period); h3_due >= 0 ? h3_due != 0 : (first_visit || now % respawn_period == 0 || (pooled_weapon && now % TICKS_PER_SECOND == 0)); }), (first_visit || now % respawn_period == 0 || (pooled_weapon && now % TICKS_PER_SECOND == 0))))
 			{
 				struct object_placement_data placement_data;
 				long definition_index;
@@ -12006,6 +12011,7 @@ static void game_engine_update_item_spawn_in_bsp(
 					random_item(equipment->item_collection.index);
 				if (pool_match && definition_index == NONE)
 					continue;
+				HALO2({ long h3_gametypes_set_item(long); boolean h3_level_direct_loaded(void); /* port: on a Halo 3 level, a built-in variant's weapon set: the weapon placed replaced or taken off the map (h3_gametypes.c) */ if (h3_level_direct_loaded() && (definition_index = h3_gametypes_set_item(definition_index)) == -2) continue; })
 
 				/* port: the gametype's no weapons on the map */
 				if (definition_index != NONE && game_variant_options_get()->no_map_weapons &&
@@ -12053,6 +12059,7 @@ static void game_engine_update_item_spawn_in_bsp(
 					if (!structure)
 						item->item.last_owned_time +=
 							respawn_period - 30 * TICKS_PER_SECOND;
+					HALO2({ void h3_gameplay_item_spawned(long); /* port: the map's own item, not a dropped one (h3_gameplay.c) */ h3_gameplay_item_spawned(object_index); void h3_gameplay_powerup_spawned(long, long); h3_gameplay_powerup_spawned(equipment_index, object_index); })
 				}
 			}
 		}

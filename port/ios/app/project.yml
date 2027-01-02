@@ -28,7 +28,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: ChupathingyCE
+        CFBundleDisplayName: Chupathingy
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSRequiresIPhoneOS: true
@@ -70,9 +70,9 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: >-
-          ChupathingyCE finds and joins games on your local network.
+          Chupathingy finds and joins games on your local network.
         NSBluetoothAlwaysUsageDescription: >-
-          ChupathingyCE uses Bluetooth for game controllers.
+          Chupathingy uses Bluetooth for game controllers.
     settings:
       base:
         PRODUCT_NAME: ChupathingyCE
@@ -105,6 +105,8 @@ targets:
       - sdk: CoreHaptics.framework
       - sdk: CoreBluetooth.framework
       - sdk: UniformTypeIdentifiers.framework
+      - sdk: CoreMedia.framework
+      - sdk: VideoToolbox.framework
       - sdk: libiconv.tbd
       - sdk: libz.tbd
 
@@ -124,7 +126,7 @@ targets:
     info:
       path: Info-tvOS.plist
       properties:
-        CFBundleDisplayName: ChupathingyCE
+        CFBundleDisplayName: Chupathingy
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
@@ -149,10 +151,10 @@ targets:
         # the game's play over the local network, and the upload page
         # (UploadServer) a phone or computer sends the game's data to
         NSLocalNetworkUsageDescription: >-
-          ChupathingyCE takes the game's data from your phone or computer, and finds and joins games on your
+          Chupathingy takes the game's data from your phone or computer, and finds and joins games on your
           local network.
         NSBluetoothAlwaysUsageDescription: >-
-          ChupathingyCE uses Bluetooth for game controllers.
+          Chupathingy uses Bluetooth for game controllers.
     settings:
       base:
         PRODUCT_NAME: ChupathingyCE
@@ -183,6 +185,8 @@ targets:
       - sdk: CoreHaptics.framework
       - sdk: CoreBluetooth.framework
       - sdk: UniformTypeIdentifiers.framework
+      - sdk: CoreMedia.framework
+      - sdk: VideoToolbox.framework
       - sdk: Network.framework
       - sdk: libiconv.tbd
       - sdk: libz.tbd

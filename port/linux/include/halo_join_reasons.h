@@ -2,7 +2,7 @@
 HALO_JOIN_REASONS.H
 
 Why a game can't be joined, in the player's words: one short sentence for
-each reason, the same in every place that says it (docs/delta-compatibility.md
+each reason, the same in every place that says it (docs/delta/versioning.md
 section 6). The Xbox-style Online Games list (port/linux/game/browser_screen.c),
 the PC Server Browser (port/linux/game/menu_functions.c, server_browser.c), a
 failed join (source/networking/network_client_manager.c) all use these
@@ -15,6 +15,8 @@ Plain C89.
 
 #ifndef HALO_JOIN_REASONS_H
 #define HALO_JOIN_REASONS_H
+
+#include "../game/game_assets.h"
 
 enum join_reason
 {
@@ -60,7 +62,7 @@ enum join_reason
 #define JOIN_REASON_MAP_MISSING "Map not installed: %s."
 #define JOIN_REASON_MAP_DOWNLOAD "Map not installed: %s. Join to check for a download."
 /* %s: one of Halo PC's own maps ("bloodgulch.map"), never downloaded */
-#define JOIN_REASON_MAP_FROM_HALO_PC "Map not installed: %s. Copy it from Halo PC into maps_pc or maps_ce."
+#define JOIN_REASON_MAP_FROM_HALO_PC "Map not installed: %s. Copy it from Halo PC into " GAME_ASSETS_SHOWN_PC " or " GAME_ASSETS_SHOWN_CE "."
 /* %s: the family, "Halo PC" or "HaloMD" */
 #define JOIN_REASON_MAPS_UNSUPPORTED "%s maps don't work on this build."
 /* %s: the game type's name */
@@ -69,6 +71,9 @@ enum join_reason
 #define JOIN_REASON_NOT_OPEN "Not taking players right now."
 #define JOIN_REASON_FULL "Game is full."
 #define JOIN_REASON_PASSWORD "Password needed."
+/* a game with a password joined by its address (Direct IP), which has no
+password to give: what the player can do */
+#define JOIN_REASON_PASSWORD_INVITE "This game has a password. Join it from its invite."
 #define JOIN_REASON_NO_ANSWER "The host didn't answer."
 #define JOIN_REASON_NO_CONNECTION "Couldn't connect to the host."
 #define JOIN_REASON_CONSOLE_FULL "This game has more players than this console can hold."
@@ -125,6 +130,12 @@ p2p_take_failed_joins): a count of them, then the same hint */
 /* a failed connection's reason and hint, as one line */
 #define JOIN_REASON_NO_CONNECTION_LINE JOIN_REASON_NO_CONNECTION " " JOIN_HINT_NO_CONNECTION
 
+/* the host's toast when players' joins failed that way (guide.c, from
+p2p_take_failed_joins): a count of them, then the same hint */
+#define JOIN_HOST_FAILED_ONE "Someone couldn't join your game."
+/* %d: how many, 2 or more */
+#define JOIN_HOST_FAILED_SOME "%d players couldn't join your game."
+
 /* the title of a failed join's message */
 #define JOIN_FAILED_TITLE "Forerunner - Unable to join"
 
@@ -135,7 +146,7 @@ game list does (an OpenCE master lists it: browser.c, field 24). The same
 words in Online Games, the Server Browser and the site's game list (puma,
 web/site.js HOST_LABEL_OPENCE_SERVER); a description, never a badge or a
 judgment, and it grants nothing */
-#define HOST_LABEL_OPENCE_SERVER "OpenCE dedicated"
+#define HOST_LABEL_OPENCE_SERVER "Legacy server"
 
 /* a reason as a wide string (menu_functions.c's text): JOIN_WIDE(JOIN_REASON_FULL) */
 #define JOIN_WIDE_TEXT(text) L##text

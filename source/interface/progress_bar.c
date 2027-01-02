@@ -1517,6 +1517,12 @@ void tgaLoadHeader(
 	fread(&image->height, 2, 1, file);
 	fread(&image->pixel_depth, 1, 1, file);
 	fread(&ignored_byte, 1, 1, file);
+#ifdef HALO_BIG_ENDIAN
+	/* port: a TGA's sizes are little-endian (320 read as 16385 here left
+	every picture unread on the Xbox 360 and the Wii U) */
+	image->width= (short)((((unsigned short)image->width & 0xff)<<8) | ((unsigned short)image->width>>8));
+	image->height= (short)((((unsigned short)image->height & 0xff)<<8) | ((unsigned short)image->height>>8));
+#endif
 
 	return;
 }
@@ -2490,6 +2496,7 @@ static void progress_bar_load_loading_texture(
 	/* port: whether a picture was read (else the clouds, below) */
 	boolean loaded= FALSE;
 	FILE *file;
+	boolean picture_read= FALSE;
 
 	/* port: a console short of memory may not get it: no loading picture,
 	and the loading screen drawn plainly (progress_bar_make_stuff_ready) */
@@ -2512,6 +2519,15 @@ static void progress_bar_load_loading_texture(
 	sprintf(source_path, "z%sloading.tga", map_directory + 1);
 #endif
 	file= fopen(source_path, "rb");
+#ifdef HALO_CONSOLE_NO_LOADING_PICTURE
+	/* port: the disc's own when the utility drive has no copy of it
+	(progress_bar_initialize copies it there) */
+	if (!file)
+	{
+		sprintf(source_path, "d%sloading.tga", map_directory + 1);
+		file= fopen(source_path, "rb");
+	}
+#endif
 	if (file)
 	{
 		image.width= 0;

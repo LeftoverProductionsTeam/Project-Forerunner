@@ -1,7 +1,7 @@
 /*
 STUBBS_LOOKS.H
 
-Stubbs mode's looks (port/linux/game/stubbs_looks.c): what its maps' tags
+Stubbs mode's looks (port/common/modes/stubbs/game/stubbs_looks.c): what its maps' tags
 need, beyond their layouts, to be drawn as the retail game drew them. Called
 only in Stubbs mode.
 
@@ -74,6 +74,13 @@ static __inline void stubbs_vegetation_reset(void) { }
 static __inline void stubbs_vegetation_render(void) { }
 static __inline boolean stubbs_looks_object_lit_at_body(long object_index) { (void)object_index; return FALSE; }
 static __inline void stubbs_looks_object_body_point(long object_index, union real_point3d *point) { (void)object_index; (void)point; }
+static __inline void stubbs_looks_model_detail_level(short detail_level) { (void)detail_level; }
+static __inline void stubbs_looks_model_shader_begin(struct shader const *shader, short shader_permutation_index)
+{
+	(void)shader;
+	(void)shader_permutation_index;
+}
+static __inline void stubbs_looks_model_shader_end(void) { }
 #endif
 
 #endif

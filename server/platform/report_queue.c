@@ -9,11 +9,11 @@ report about an OpenCE player stays here: it never goes to the site. Never
 an address.
 */
 
-#include "../src/server_reports.h"
+#include "../../port/linux/host/server_reports.h"
 #include "control_protocol.h"
 
 /* (the files and random bytes, on Linux and Windows) */
-#include "server_host.h"
+#include "../../port/linux/host/server_host.h"
 
 #include <pthread.h>
 #include <stdint.h>
@@ -37,8 +37,9 @@ static pthread_mutex_t queue_mutex = PTHREAD_MUTEX_INITIALIZER;
 static struct
 {
 	struct server_report reports[SERVER_REPORTS_KEPT];
-	/* whether the site still has to take each */
+	/* whether the site still has to take each, and whether it took it */
 	int for_site[SERVER_REPORTS_KEPT];
+	int site_took[SERVER_REPORTS_KEPT];
 	int count;
 	unsigned int next_id;
 } queue;
@@ -114,8 +115,9 @@ int server_report_json(const struct server_report *report, int site, char *out, 
 	if (!site && length < (size_t)size)
 	{
 		length += (size_t)snprintf(out + length, (size_t)size - length, ", \"id\": %u, \"reason_name\": \"%s\", "
-			"\"player\": %ld, \"closed\": %s, \"closed_by\": %s", report->id, server_report_reason_name(report->reason),
-			report->target_number, report->closed ? "true" : "false", closed_by);
+			"\"player\": %ld, \"closed\": %s, \"dismissed\": %s, \"closed_by\": %s", report->id,
+			server_report_reason_name(report->reason), report->target_number, report->closed ? "true" : "false",
+			report->closed && report->dismissed ? "true" : "false", closed_by);
 	}
 	if (length < (size_t)size)
 		length += (size_t)snprintf(out + length, (size_t)size - length, "}");
@@ -148,11 +150,17 @@ unsigned int server_reports_add(struct server_report *report)
 	pthread_mutex_lock(&queue_mutex);
 	if (queue.count == SERVER_REPORTS_KEPT)
 	{
-		/* (room: the oldest closed one. None closed: the new one is refused,
-		never an open one let go, which a flood of reports would otherwise
-		push out before the moderators or the site saw it) */
+		/* (room: the oldest closed one, else the oldest the site took, which
+		its moderators have there and reports.log keeps. Neither: the new one
+		is refused, never another open one let go, which a flood of reports
+		would otherwise push out before the moderators or the site saw it) */
 		for (index = 0; index < queue.count && !queue.reports[index].closed; index++)
 			;
+		if (index == queue.count)
+		{
+			for (index = 0; index < queue.count && !queue.site_took[index]; index++)
+				;
+		}
 		if (index == queue.count)
 		{
 			pthread_mutex_unlock(&queue_mutex);
@@ -162,6 +170,8 @@ unsigned int server_reports_add(struct server_report *report)
 			sizeof(queue.reports[0]));
 		memmove(&queue.for_site[index], &queue.for_site[index + 1], (size_t)(queue.count - index - 1) *
 			sizeof(queue.for_site[0]));
+		memmove(&queue.site_took[index], &queue.site_took[index + 1], (size_t)(queue.count - index - 1) *
+			sizeof(queue.site_took[0]));
 		queue.count--;
 	}
 	report->id = ++queue.next_id;
@@ -175,10 +185,12 @@ unsigned int server_reports_add(struct server_report *report)
 	if (!report->time)
 		report->time = (long long)time(NULL);
 	report->closed = 0;
+	report->dismissed = 0;
 	report->closed_by[0] = 0;
 	queue.reports[queue.count] = *report;
 	/* (OpenCE players' reports stay here) */
 	queue.for_site[queue.count] = report->target.delta;
+	queue.site_took[queue.count] = 0;
 	queue.count++;
 	log_line(report, "report");
 	pthread_mutex_unlock(&queue_mutex);
@@ -230,7 +242,8 @@ void server_reports_text(int json, int all, char *out, int size)
 				report->target.name, report->target.handle[0] ? " @" : "", report->target.handle,
 				report->target.delta ? "" : " (OpenCE)", server_report_reason_name(report->reason), report->map,
 				report->evidence[0], report->evidence[1], report->evidence[2], report->evidence[3],
-				report->clip[0] ? ", clip on the site" : "", report->closed ? ", closed by " : "",
+				report->clip[0] ? ", clip on the site" : "",
+				!report->closed ? "" : report->dismissed ? ", dismissed by " : ", closed by ",
 				report->closed ? report->closed_by : "");
 		}
 		shown++;
@@ -242,7 +255,9 @@ void server_reports_text(int json, int all, char *out, int size)
 	pthread_mutex_unlock(&queue_mutex);
 }
 
-int server_reports_close(unsigned int id, const char *by)
+/* a report closed (dismissed or not) or opened again: 1, else 0 (no such
+report in the other state) */
+static int set_closed(unsigned int id, int close, int dismiss, const char *by)
 {
 	int index, found = 0;
 
@@ -251,16 +266,35 @@ int server_reports_close(unsigned int id, const char *by)
 	{
 		struct server_report *report = &queue.reports[index];
 
-		if (report->id != id || report->closed)
+		if (report->id != id || !report->closed == !close)
 			continue;
-		report->closed = 1;
-		snprintf(report->closed_by, sizeof(report->closed_by), "%s", by && by[0] ? by : "-");
-		log_line(report, "closed");
+		report->closed = close;
+		report->dismissed = close && dismiss;
+		if (close)
+			snprintf(report->closed_by, sizeof(report->closed_by), "%s", by && by[0] ? by : "-");
+		else
+			report->closed_by[0] = 0;
+		log_line(report, !close ? "reopened" : dismiss ? "dismissed" : "closed");
 		found = 1;
 		break;
 	}
 	pthread_mutex_unlock(&queue_mutex);
 	return found;
+}
+
+int server_reports_close(unsigned int id, const char *by)
+{
+	return set_closed(id, 1, 0, by);
+}
+
+int server_reports_dismiss(unsigned int id, const char *by)
+{
+	return set_closed(id, 1, 1, by);
+}
+
+int server_reports_reopen(unsigned int id, const char *by)
+{
+	return set_closed(id, 0, 0, by);
 }
 
 int server_reports_open(void)
@@ -329,7 +363,12 @@ void server_reports_site_taken(const char refs[][SERVER_REPORT_ID_SIZE], int cou
 		for (index = 0; index < queue.count; index++)
 		{
 			if (!strcmp(queue.reports[index].ref, refs[ref]))
+			{
+				/* (only one it sent: an OpenCE player's never goes there) */
+				if (queue.for_site[index])
+					queue.site_took[index] = 1;
 				queue.for_site[index] = 0;
+			}
 		}
 	}
 	pthread_mutex_unlock(&queue_mutex);
@@ -356,6 +395,15 @@ static struct
 		int count;
 	} targets[SERVER_REPORTS_TARGETS_KEPT];
 	int target_count;
+	/* unverified reporters' addresses: when their last reports were taken
+	and their count this game (in memory, never logged or sent) */
+	struct
+	{
+		unsigned long address;
+		long long times[SERVER_REPORTS_PER_MINUTE];
+		int count;
+	} addresses[SERVER_REPORTS_ADDRESSES_KEPT];
+	int address_count;
 } limits;
 
 static int same_who(const struct server_report_who *a, const struct server_report_who *b)
@@ -372,6 +420,22 @@ static int reporter_slot(const struct server_report_who *who)
 	for (index = 0; index < limits.reporter_count; index++)
 	{
 		if (same_who(&limits.reporters[index].who, who))
+			return index;
+	}
+	return -1;
+}
+
+/* an unverified reporter's address's place in the limits, -1 none (or a
+verified reporter, or no address known) */
+static int address_slot(const struct server_report_who *who)
+{
+	int index;
+
+	if (who->has_account || !who->address)
+		return -1;
+	for (index = 0; index < limits.address_count; index++)
+	{
+		if (limits.addresses[index].address == who->address)
 			return index;
 	}
 	return -1;
@@ -408,6 +472,18 @@ int server_reports_limit_check(const struct server_report_who *reporter, const s
 		{
 			return SERVER_REPORT_LIMIT_TOO_SOON;
 		}
+	}
+	if (!reporter->has_account && reporter->address)
+	{
+		int address = address_slot(reporter);
+
+		if (address >= 0 && (limits.addresses[address].count >= SERVER_REPORTS_PER_GAME ||
+			(limits.addresses[address].times[0] && now - limits.addresses[address].times[0] < 60)))
+		{
+			return SERVER_REPORT_LIMIT_TOO_SOON;
+		}
+		if (address < 0 && limits.address_count >= SERVER_REPORTS_ADDRESSES_KEPT)
+			return SERVER_REPORT_LIMIT_TOO_SOON;
 	}
 	if (target_index >= 0 && limits.targets[target_index].count >= SERVER_REPORTS_PER_TARGET)
 		return SERVER_REPORT_LIMIT_ALREADY;
@@ -448,10 +524,30 @@ void server_reports_limit_count(const struct server_report_who *reporter, const 
 		limits.reporters[slot].reported[limits.reporters[slot].reported_count++] = *target;
 	if (target_index >= 0)
 		limits.targets[target_index].count++;
+	if (!reporter->has_account && reporter->address)
+	{
+		int address = address_slot(reporter);
+
+		if (address < 0 && limits.address_count < SERVER_REPORTS_ADDRESSES_KEPT)
+		{
+			address = limits.address_count++;
+			memset(&limits.addresses[address], 0, sizeof(limits.addresses[address]));
+			limits.addresses[address].address = reporter->address;
+		}
+		if (address >= 0)
+		{
+			for (index = 0; index < SERVER_REPORTS_PER_MINUTE - 1; index++)
+				limits.addresses[address].times[index] = limits.addresses[address].times[index + 1];
+			limits.addresses[address].times[SERVER_REPORTS_PER_MINUTE - 1] = now;
+			limits.addresses[address].count++;
+		}
+	}
 }
 
 void server_reports_limit_reset(void)
 {
 	limits.reporter_count = 0;
 	limits.target_count = 0;
+	limits.address_count = 0;
+	memset(limits.addresses, 0, sizeof(limits.addresses));
 }

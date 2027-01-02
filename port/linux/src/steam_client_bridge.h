@@ -25,8 +25,12 @@ Two backends, behind the same calls, one or both in a session:
   reads item states and progress (the list itself is Steam's public
   Workshop page, the same everywhere: workshop_browser.c). Windows, and
   Linux with MCC from Steam (under Proton, Steam downloads its items
-  itself), and macOS when a library loads there (Steam.app subscribes to
-  MCC's items but doesn't download them: steamcmd does). Each call's own
+  itself), and unsigned macOS builds when a library loads there (Steam.app
+  subscribes to MCC's items but doesn't download them: steamcmd does).
+  Never in a Mac build signed with the hardened runtime
+  (steam_bridge_platform_client_blocked): another team's library won't
+  load there, so none is looked for, and subscribing opens the item's
+  page. Each call's own
   answer is waited on (manual dispatch, or ISteamUtils' call results), and
   a Steam that isn't signed on is "Steam offline".
 - STEAM_BRIDGE_BACKEND_STEAMCMD, the downloader (macOS, and Linux without
@@ -37,14 +41,13 @@ Two backends, behind the same calls, one or both in a session:
   sign-in only (steam_bridge_cmd.c), as the download step. The game never
   asks for, keeps or passes a password: without a saved sign-in,
   steam_bridge_sign_in_needed, and steam_bridge_sign_in opens a terminal
-  running steamcmd for the player to sign in. steamcmd also installs the
-  Halo CE parts of MCC (steam_bridge_install_mcc). The Steam client still
+  running steamcmd for the player to sign in. steamcmd also installs a
+  game's files from MCC (steam_bridge_install_title). The Steam client still
   subscribes, through the item's page (workshop_browser.c).
 
 The core (steam_client_bridge.c), the client backend and steamcmd's text
 reading need only the steam_bridge_platform_* functions below
-(posix_steam_bridge.c, port/windows/src/win32_steam_bridge.c), so their
-tests run with a fake library (port/linux/tests/steam_bridge_test.c).
+(posix_steam_bridge.c, port/windows/src/win32_steam_bridge.c).
 
 SPDX-FileCopyrightText: Milenko x Horrible Dev
 SPDX-License-Identifier: MIT
@@ -84,7 +87,9 @@ enum
 
 enum
 {
-	STEAM_BRIDGE_MAXIMUM_ITEMS = 72,
+	/* (more than the Workshop tab holds, WORKSHOP_BROWSER_MAXIMUM_ITEMS, so
+	its look at every item each second doesn't make them push each other out) */
+	STEAM_BRIDGE_MAXIMUM_ITEMS = 160,
 	STEAM_BRIDGE_ID_SIZE = 24,
 	STEAM_BRIDGE_PATH_SIZE = 512,
 	/* SteamAPI_Init (or finding steamcmd) given this long, then the tab falls back */
@@ -122,6 +127,9 @@ use_steamcmd, steamcmd does the downloads (macOS: Steam.app subscribes to
 MCC items but never downloads them; Linux without MCC from Steam) */
 void steam_bridge_open(int use_steamcmd);
 /* the tab closed: the worker told to stop (it shuts Steam down) */
+/* the bridge's session ended and begun again (a sign-in it waited on made
+since: the game's own download, linked, connects only as it opens) */
+void steam_bridge_restart(int use_steamcmd);
 void steam_bridge_close(void);
 /* STEAM_BRIDGE_*: READY when either backend is; FAILED once a connect has
 taken too long or neither connected */
@@ -160,10 +168,68 @@ own Steam library; "" steamcmd's own */
 void steam_bridge_set_download_folder(const char *path);
 /* steamcmd: a terminal opened running steamcmd's sign-in */
 int steam_bridge_sign_in(void);
-/* steamcmd: the Halo CE depots of MCC fetched and placed as MCC's install
-in steamcmd's library; its state as STEAM_BRIDGE_ITEM_* */
-int steam_bridge_install_mcc(void);
-int steam_bridge_mcc_state(void);
+/* steamcmd: a title's depot of MCC (steam_bridge_title) fetched and placed
+in MCC's install in the game's own library; its state as STEAM_BRIDGE_ITEM_* */
+int steam_bridge_install_title(int title);
+int steam_bridge_title_state(int title);
+
+/* ---------- MCC's games, one table (steam_client_bridge.c)
+
+What each game's files are on Steam: Halo: The Master Chief Collection
+(app 976730) keeps each game's multiplayer files in a depot of its own, and
+its campaign's in another (Steam's public app info names them; Steam gives
+a depot only to an account that owns MCC). A download takes only the
+folders the game's loaders read from each of its depots (never a program
+or library) and puts them where MCC's own install has them, in the game's own
+library: <library>/steamapps/common/Halo The Master Chief Collection/, so
+each mode's finder reads them in place (steam_workshop_mcc_folder). We
+never host these files. */
+
+enum
+{
+	STEAM_TITLE_HALO1 = 0,
+	STEAM_TITLE_HALO2,
+	STEAM_TITLE_HALO3,
+	STEAM_TITLE_ODST,
+	STEAM_TITLE_REACH,
+	STEAM_TITLE_COUNT,
+	STEAM_TITLE_MAXIMUM_PARTS = 6,
+	STEAM_TITLE_MAXIMUM_DEPOTS = 2,
+};
+
+/* MCC's install folder in a Steam library's steamapps/common */
+#define STEAM_BRIDGE_MCC_INSTALL "Halo The Master Chief Collection"
+
+struct steam_bridge_title
+{
+	/* the game's mode id (game.pack_menus) and its name for players */
+	const char *id;
+	const char *name;
+	/* MCC's depots with the game's files, its multiplayer's first, each
+	with the folders read from it ('/' between, each ending in '/') */
+	struct
+	{
+		unsigned depot;
+		const char *parts[STEAM_TITLE_MAXIMUM_PARTS];
+		int part_count;
+	} depots[STEAM_TITLE_MAXIMUM_DEPOTS];
+	int depot_count;
+	/* a file in MCC's install that is there once the files are */
+	const char *check;
+	/* about how much is downloaded, in the player's words (the folders'
+	sizes in the depots' manifests) */
+	const char *size;
+	/* offered to players in this build */
+	int shown;
+	/* a mode of this build plays it; 0: its files can be got, but nothing
+	plays them yet (its row says so) */
+	int playable;
+};
+
+/* the which-th (STEAM_TITLE_*), NULL past the last */
+const struct steam_bridge_title *steam_bridge_title(int title);
+/* a title by its mode id: STEAM_TITLE_*, or -1 */
+int steam_bridge_title_find(const char *id);
 
 /* ---------- the backends (steam_bridge_api.c, steam_bridge_cmd.c) */
 
@@ -181,9 +247,9 @@ struct steam_bridge_backend
 	void (*tick)(void);
 	/* steamcmd: a sign-in is needed now (a download said so) */
 	int (*needs_sign_in)(void);
-	/* steamcmd: MCC's Halo CE depots fetched and placed; its STEAM_BRIDGE_ITEM_* */
-	int (*install_mcc)(void);
-	int (*mcc_state)(void);
+	/* steamcmd: a title's depot of MCC fetched and placed; its STEAM_BRIDGE_ITEM_* */
+	int (*install_title)(int title);
+	int (*title_state)(int title);
 	/* an installed item: removed (the client: unsubscribed; a downloader:
 	its own copy deleted) and fetched again; whether this backend holds it */
 	int (*remove)(unsigned long long id);
@@ -268,17 +334,42 @@ enum
 	STEAM_LINK_SCANNED,
 	STEAM_LINK_DONE,
 	STEAM_LINK_FAILED,
+	/* a password sign-in waits for Steam Guard's code (steam_link_code_kind) */
+	STEAM_LINK_CODE,
+};
+
+/* the code STEAM_LINK_CODE asks for */
+enum
+{
+	STEAM_LINK_CODE_NONE = 0,
+	/* the Steam app's Steam Guard code */
+	STEAM_LINK_CODE_APP,
+	/* the code Steam emailed */
+	STEAM_LINK_CODE_EMAIL,
+	/* the Steam app's code, or the sign-in approved in the Steam app */
+	STEAM_LINK_CODE_APP_OR_APPROVE,
 };
 
 int steam_link_available(void);
 /* a link is stored: 1, with the Steam name to show ("" until the first logon) */
 int steam_link_linked(char *persona, int size);
 void steam_link_start(void);
-/* STEAM_LINK_*, the QR's text while WAITING or SCANNED, the error's word when FAILED */
+/* STEAM_LINK_*, the QR's text while WAITING or SCANNED, the error's word
+when FAILED (or CODE, after a wrong code: "Wrong code") */
 int steam_link_poll(char *qr_text, int size, char *error, int error_size);
 void steam_link_cancel(void);
-/* where the link's token is kept, in words ("the macOS Keychain", "a private file in the data folder") */
-const char *steam_link_store(void);
+/* a sign-in with the account's name and password in the QR's place (for a
+phone that can't scan), polled as the QR's; the password goes only to
+Steam, encrypted with its key, and the caller wipes its own copy at once */
+void steam_link_start_password(const char *account, const char *password);
+/* while CODE: which code (STEAM_LINK_CODE_*), and the one typed sent */
+int steam_link_code_kind(void);
+void steam_link_send_code(const char *code);
+/* FAILED with "Expired": a new request with the name and password already
+given (kept in memory only): 1 sent, 0 the player types them again */
+int steam_link_start_password_again(void);
+/* the sign-in asked of Steam at once (the player is back from the Steam app) */
+void steam_link_check_now(void);
 /* 0 when the link's token is only in the private file (not encrypted) */
 int steam_link_store_secure(void);
 /* a dedicated server's (sv_workshop_get): an item downloaded into the
@@ -287,6 +378,38 @@ bytes and the error's word */
 int steam_link_get(const char *id_text);
 int steam_link_progress(const char *id_text, unsigned long long *done, unsigned long long *total, char *error,
 	int error_size);
+/* MCC's files for a title (steam_bridge_title): its depot downloaded by the
+game's own client into MCC's install in the game's own library
+(steam_content_get_depot). 0 when not linked or the title has no depot;
+its STEAM_BRIDGE_ITEM_* with bytes and the error's word ("Not owned"); STOP
+keeps what it put together for the next GET */
+int steam_link_get_title(int title);
+int steam_link_title_progress(int title, unsigned long long *done, unsigned long long *total, char *error,
+	int error_size);
+void steam_link_title_stop(int title);
+/* the Android app: a title's files go where the app's own import puts
+them, beside assets_halo (maps_halo2_mcc and h2_fonts, maps_halo3_mcc,
+mcc/halo1), only the files the game reads; and before anything is
+downloaded, Steam is asked whether the account owns them and how much is
+to come (steam_content_check_depot). steam_link_title_check starts that
+(once a run, again after a failure); steam_link_title_checked says where it
+stands: STEAM_LINK_CHECK_*, with the bytes still to download when OWNED
+(a file two depots share counted twice: at most) and the error's word.
+Elsewhere CHECK_OWNED at once, with no bytes */
+enum
+{
+	STEAM_LINK_CHECK_NONE = 0,
+	STEAM_LINK_CHECK_CHECKING,
+	STEAM_LINK_CHECK_OWNED,
+	STEAM_LINK_CHECK_NOT_OWNED,
+	STEAM_LINK_CHECK_FAILED,
+};
+void steam_link_title_check(int title);
+int steam_link_title_checked(int title, unsigned long long *bytes, char *error, int error_size);
+/* whether a stopped (or failed) title download left its part, with none
+running; DELETE: that part deleted (steam_link_discard_follow, each frame) */
+int steam_link_title_part_kept(int title);
+void steam_link_title_discard(int title);
 /* a QR code as text for a terminal (UTF-8 half blocks, two rows a line): 1 and the lines in out */
 int steam_link_qr_text(const char *text, char *out, int size);
 /* UNLINK pressed once (SETTINGS' STEAM ACCOUNT): the next press unlinks */
@@ -313,6 +436,11 @@ no Steam link, the game's calls doing nothing, their arguments unevaluated */
 #define steam_link_start() ((void)0)
 #define steam_link_poll(a0, a1, a2, a3) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), STEAM_LINK_IDLE)
 #define steam_link_cancel() ((void)0)
+#define steam_link_start_password(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (void)0)
+#define steam_link_code_kind() STEAM_LINK_CODE_NONE
+#define steam_link_send_code(a0) ((void)sizeof(a0), (void)0)
+#define steam_link_start_password_again() 0
+#define steam_link_check_now() ((void)0)
 #define steam_link_set_armed(a0) ((void)sizeof(a0), (void)0)
 #define steam_link_armed() 0
 #define steam_link_store_secure() 1
@@ -321,6 +449,13 @@ no Steam link, the game's calls doing nothing, their arguments unevaluated */
 #define steam_link_remove(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), 0)
 #define steam_link_discard_follow() ((void)0)
 #define steam_link_unlink() ((void)0)
+#define steam_link_get_title(a0) ((void)sizeof(a0), 0)
+#define steam_link_title_progress(a0, a1, a2, a3, a4) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (void)sizeof(a4), STEAM_BRIDGE_ITEM_UNKNOWN)
+#define steam_link_title_stop(a0) ((void)sizeof(a0), (void)0)
+#define steam_link_title_check(a0) ((void)sizeof(a0), (void)0)
+#define steam_link_title_checked(a0, a1, a2, a3) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), STEAM_LINK_CHECK_OWNED)
+#define steam_link_title_part_kept(a0) ((void)sizeof(a0), 0)
+#define steam_link_title_discard(a0) ((void)sizeof(a0), (void)0)
 #endif
 
 /* ---------- the platform (posix_steam_bridge.c, win32_steam_bridge.c) */
@@ -330,6 +465,10 @@ void *steam_bridge_platform_library_symbol(void *library, const char *name);
 /* SteamAppId (and SteamGameId) in this process's environment */
 void steam_bridge_platform_set_app_id(const char *app_id);
 void steam_bridge_platform_sleep(int milliseconds);
+/* the client backend can't be used here, so it is never looked for or
+loaded: a Mac build signed with the hardened runtime, where another team's
+steam_api library won't load (library validation). 0 elsewhere */
+int steam_bridge_platform_client_blocked(void);
 #ifndef _WIN32
 /* steamcmd: its path (paths.steamcmd, PATH, the usual places); 0 if none */
 int steam_bridge_platform_find_steamcmd(char *path, int size);

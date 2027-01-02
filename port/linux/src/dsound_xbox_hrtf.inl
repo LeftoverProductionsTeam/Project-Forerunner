@@ -48,8 +48,11 @@ Each ear sums the low passes' outputs and the voice, weighted (the band's
 gain less the next's), into its own line, and reads it its delay later
 (Catmull-Rom), whole frames for a still sound, as the Xbox's.
 
-A sound close to the head (within HRTF_NEAR) fades to the middle, the ears
-alike and at once, as the pan centres one within its minimum distance. The
+A sound close to the head fades to the middle, the ears alike and at once,
+as the pan centres one within its minimum distance: hrtf_place's center, the
+voice's minimum distance (at least HRTF_NEAR). The player's own weapon, a
+little to the right of the eye, and footsteps stay in the middle, as with the
+pan; with HRTF_NEAR alone they played up to 5 dB louder on one side. The
 parameters ramp over PARAMETER_RAMP_FRAMES, as the gains do: a turn of the
 head moves the sound smoothly from ear to ear, with no step. Recorded on an
 Xbox, a step of the position went from 10% to 90% within 1 ms; ramped over
@@ -337,31 +340,6 @@ static void hrtf_initialize(void)
 	}
 }
 
-/* DirectSound's azimuth (degrees, -180 to 180, the right positive) and
-elevation (-90 to 90) of a direction right, up and ahead: in each octant
-45 degrees times the lesser side over the greater, and 90 less the
-greater's turn past 45 (surround_split's) */
-static void hrtf_angles(float right, float up, float ahead, float *azimuth, float *elevation)
-{
-	float horizontal = sqrtf(right * right + ahead * ahead), height = fabsf(up);
-	float front = fabsf(ahead), side = fabsf(right);
-
-	if (height < horizontal)
-		*elevation = height / horizontal * 45.0f;
-	else
-		*elevation = height > 0.0f ? 90.0f - horizontal / height * 45.0f : 0.0f;
-	if (up < 0.0f)
-		*elevation = -*elevation;
-	if (front > side)
-		*azimuth = side / front * 45.0f;
-	else
-		*azimuth = side > 0.0f ? 90.0f - front / side * 45.0f : 0.0f;
-	if (ahead < 0.0f)
-		*azimuth = 180.0f - *azimuth;
-	if (right < 0.0f)
-		*azimuth = -*azimuth;
-}
-
 /* out blended from a to b by t (0 to 1) */
 static void hrtf_blend(const struct hrtf_direction *a, const struct hrtf_direction *b, float t,
 	struct hrtf_direction *out)
@@ -409,15 +387,19 @@ static void hrtf_lookup(float azimuth, float elevation, struct hrtf_direction *o
 }
 
 /* the HRTF's parameters for a sound right, up and ahead of the head, as
-far away (world units); behind: on 5.1, a sound behind mirrored ahead, as
-the back pair plays it (hrtf_behind) */
-static void hrtf_place(float right, float up, float ahead, float distance, BOOL behind,
+far away (world units), faded to the middle inside center (world units, at
+least HRTF_NEAR); behind: on 5.1, a sound behind mirrored ahead, as the back
+pair plays it (hrtf_behind) */
+static void hrtf_place(float right, float up, float ahead, float distance, float center, BOOL behind,
 	struct hrtf_parameters *parameters)
 {
-	float strength = distance < HRTF_NEAR ? distance / HRTF_NEAR : 1.0f, azimuth = 0.0f, elevation = 0.0f;
+	float strength, azimuth = 0.0f, elevation = 0.0f;
 	struct hrtf_direction direction;
 	int mirrored = 0, ear, band;
 
+	if (center < HRTF_NEAR)
+		center = HRTF_NEAR;
+	strength = distance < center ? distance / center : 1.0f;
 	if (distance > 1.0e-4f)
 	{
 		azimuth = atan2f(fabsf(right), ahead) * (180.0f / 3.14159265f);
@@ -501,6 +483,67 @@ static float hrtf_mix_step(float mix, float ramp_mix, float end)
 	return (ramp_mix > 0.0f && mix > end) || (ramp_mix < 0.0f && mix < end) ? end : mix;
 }
 
+/* the frames of a run with the parameters held (past a ramp's end, or with
+none, and no crossfade going): each ear's line, then the output, each band
+at the same level and each ear's delay the same all through. The same sums
+as hrtf_process's, in the same order (no FMA: -ffp-contract=off), so the
+same samples; the bands' low passes side by side and the ears' sums side by
+side, which the compiler puts in vector registers, and nothing stepped */
+static void hrtf_run_held(const float *direct, float *output, unsigned long first, unsigned long last,
+	float line[2][HRTF_FRAMES + MIX_CHUNK_FRAMES], const struct hrtf_parameters *now, float mix,
+	float b0[HRTF_BANDS - 1], float b1[HRTF_BANDS - 1], float a1[HRTF_BANDS - 1], float a2[HRTF_BANDS - 1],
+	float s0[HRTF_BANDS - 1], float s1[HRTF_BANDS - 1])
+{
+	float weights[HRTF_BANDS][2];
+	unsigned long frame;
+	int ear, band;
+
+	for (band = 0; band < HRTF_BANDS; band++)
+	{
+		weights[band][0] = now->weights[0][band];
+		weights[band][1] = now->weights[1][band];
+	}
+	for (frame = first; frame < last; frame++)
+	{
+		float x = direct[frame], low[HRTF_BANDS - 1], heard[2];
+
+		for (band = 0; band < HRTF_BANDS - 1; band++)
+		{
+			float y = b0[band] * x + s0[band];
+
+			s0[band] = flush_denormal(b1[band] * x - a1[band] * y + s1[band]);
+			s1[band] = flush_denormal(b0[band] * x - a2[band] * y);
+			low[band] = y;
+		}
+		for (ear = 0; ear < 2; ear++)
+			heard[ear] = weights[HRTF_BANDS - 1][ear] * x;
+		for (band = 0; band < HRTF_BANDS - 1; band++)
+		{
+			for (ear = 0; ear < 2; ear++)
+				heard[ear] += weights[band][ear] * low[band];
+		}
+		line[0][HRTF_FRAMES + frame] = heard[0];
+		line[1][HRTF_FRAMES + frame] = heard[1];
+	}
+	for (ear = 0; ear < 2; ear++)
+	{
+		float delay = 1.0f + now->delay[ear], gain = now->gain;
+
+		for (frame = first; frame < last; frame++)
+		{
+			float heard = hrtf_read(line[ear] + HRTF_FRAMES + frame, delay) * gain * mix;
+
+			if (output_channels == 6)
+			{
+				output[frame * 6 + ear] += heard * now->pair[0];
+				output[frame * 6 + 4 + ear] += heard * now->pair[1];
+			}
+			else
+				output[frame * 2 + ear] += heard;
+		}
+	}
+}
+
 /* frames of a mono voice's direct path (direct) through the HRTF to each
 ear, added to output (frames of output_channels: on 5.1 to the front pair
 and the back pair, at their gains) at mix of the voice (the crossfade with
@@ -508,13 +551,17 @@ the pan, which the voice's mix added: hrtf_mix_step to mix_end), from the
 voice's parameters (stream->hrtf_current) to target, ramped over the
 ramp_frames left (more than frames: on in the next mix); a pass of its own
 over the mix, each ear's line one run of frames (the voice's last and
-these), so that it keeps to registers */
+these), so that it keeps to registers. The frames after a ramp's end (most
+of a mix: a ramp is PARAMETER_RAMP_FRAMES, and only when the voice moves)
+take hrtf_run_held, which steps nothing */
 static void hrtf_process(struct sdl_stream *stream, const float *direct, float *output, unsigned long frames,
 	unsigned long ramp_frames, const struct hrtf_parameters *target, float mix, float ramp_mix, float mix_end)
 {
 	float line[2][HRTF_FRAMES + MIX_CHUNK_FRAMES];
 	struct hrtf_parameters now = stream->hrtf_current, ramp;
-	float state[HRTF_BANDS - 1][2];
+	/* the low passes' coefficients and state, a band to an element */
+	float b0[HRTF_BANDS - 1], b1[HRTF_BANDS - 1], a1[HRTF_BANDS - 1], a2[HRTF_BANDS - 1];
+	float s0[HRTF_BANDS - 1], s1[HRTF_BANDS - 1];
 	float share = ramp_frames ? 1.0f / (float)ramp_frames : 0.0f;
 	unsigned long frame;
 	int ear, band;
@@ -529,35 +576,53 @@ static void hrtf_process(struct sdl_stream *stream, const float *direct, float *
 	ramp.gain = (target->gain - now.gain) * share;
 	ramp.pair[0] = (target->pair[0] - now.pair[0]) * share;
 	ramp.pair[1] = (target->pair[1] - now.pair[1]) * share;
-	memcpy(state, stream->hrtf_bands, sizeof(state));
+	for (band = 0; band < HRTF_BANDS - 1; band++)
+	{
+		b0[band] = hrtf.lowpass[band][0];
+		b1[band] = hrtf.lowpass[band][1];
+		a1[band] = hrtf.lowpass[band][2];
+		a2[band] = hrtf.lowpass[band][3];
+		s0[band] = stream->hrtf_bands[band][0];
+		s1[band] = stream->hrtf_bands[band][1];
+	}
 	for (frame = 0; frame < frames; frame++)
 	{
-		/* the low passes (transposed direct form II), then each ear its
-		bands' levels and its delay */
-		float x = direct[frame], low[HRTF_BANDS - 1];
-
-		for (band = 0; band < HRTF_BANDS - 1; band++)
+		/* (past the ramp's end, or with none, and no crossfade going: the
+		rest held) */
+		if (frame >= ramp_frames && (ramp_mix == 0.0f || mix == mix_end))
 		{
-			const float *c = hrtf.lowpass[band];
-			float y = c[0] * x + state[band][0];
-
-			state[band][0] = flush_denormal(c[1] * x - c[2] * y + state[band][1]);
-			state[band][1] = flush_denormal(c[0] * x - c[3] * y);
-			low[band] = y;
+			hrtf_run_held(direct, output, frame, frames, line, &now, mix, b0, b1, a1, a2, s0, s1);
+			break;
 		}
-		for (ear = 0; ear < 2; ear++)
 		{
-			const float *weights = now.weights[ear];
-			float heard = weights[HRTF_BANDS - 1] * x;
+			/* the low passes (transposed direct form II), then each ear its
+			bands' levels and its delay */
+			float x = direct[frame], low[HRTF_BANDS - 1];
 
 			for (band = 0; band < HRTF_BANDS - 1; band++)
-				heard += weights[band] * low[band];
-			line[ear][HRTF_FRAMES + frame] = heard;
-			heard = hrtf_read(line[ear] + HRTF_FRAMES + frame, 1.0f + now.delay[ear]) * now.gain * mix;
-			if (output_channels == 6)
 			{
-				output[frame * 6 + ear] += heard * now.pair[0];
-				output[frame * 6 + 4 + ear] += heard * now.pair[1];
+				float y = b0[band] * x + s0[band];
+
+				s0[band] = flush_denormal(b1[band] * x - a1[band] * y + s1[band]);
+				s1[band] = flush_denormal(b0[band] * x - a2[band] * y);
+				low[band] = y;
+			}
+			for (ear = 0; ear < 2; ear++)
+			{
+				const float *weights = now.weights[ear];
+				float heard = weights[HRTF_BANDS - 1] * x;
+
+				for (band = 0; band < HRTF_BANDS - 1; band++)
+					heard += weights[band] * low[band];
+				line[ear][HRTF_FRAMES + frame] = heard;
+				heard = hrtf_read(line[ear] + HRTF_FRAMES + frame, 1.0f + now.delay[ear]) * now.gain * mix;
+				if (output_channels == 6)
+				{
+					output[frame * 6 + ear] += heard * now.pair[0];
+					output[frame * 6 + 4 + ear] += heard * now.pair[1];
+				}
+				else
+					output[frame * 2 + ear] += heard;
 			}
 			else if (output_channels == 8)
 			{
@@ -588,5 +653,9 @@ static void hrtf_process(struct sdl_stream *stream, const float *direct, float *
 		memcpy(stream->hrtf_frames[ear], line[ear] + frames, sizeof(stream->hrtf_frames[ear]));
 	memcpy(now.decibels, target->decibels, sizeof(now.decibels));
 	stream->hrtf_current = now;
-	memcpy(stream->hrtf_bands, state, sizeof(state));
+	for (band = 0; band < HRTF_BANDS - 1; band++)
+	{
+		stream->hrtf_bands[band][0] = s0[band];
+		stream->hrtf_bands[band][1] = s1[band];
+	}
 }

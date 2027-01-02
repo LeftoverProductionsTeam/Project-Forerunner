@@ -90,6 +90,8 @@ void const *cache_file_loaded_header(
 	void);
 char const *cache_files_build_region(
 	char const *build);
+unsigned long cache_files_build_tag_cache_size(
+	char const *build);
 char const *cache_files_multiplayer_region(
 	char build[0x20]);
 boolean cache_files_map_plays_multiplayer(
@@ -114,6 +116,9 @@ build without them */
 boolean cache_files_ce_checkpoint_matches(char const *map_name, unsigned long checksum);
 boolean cache_file_tags_are_ce(void);
 #define CACHE_FILE_TAGS_ARE_CE() cache_file_tags_are_ce()
+/* port: the loaded Custom Edition map's own tags, as its file has them
+(the game adds its menus' after them): 0 for another map */
+long cache_file_ce_own_tag_count(void);
 #else
 #define CACHE_FILE_TAGS_ARE_CE() FALSE
 #endif
@@ -269,6 +274,20 @@ short cache_file_read(
 	void *buffer,
 	boolean *completion_flag_reference,
 	boolean blocking);
+
+/* port: a read's completion flag is set on the cache thread and read on the
+game's. On a CPU that orders memory loosely (the PowerPC consoles, ARM) the
+flag could be seen set before the data the read put in the buffer: the
+thread that sets it makes its data visible first (CACHE_FILE_READ_PUBLISH),
+and one that sees it set reads the data after (CACHE_FILE_READ_SEEN). On
+x86 both are only the compiler's barriers. */
+#if defined(__GNUC__) || defined(__clang__)
+#define CACHE_FILE_READ_PUBLISH() __atomic_thread_fence(__ATOMIC_RELEASE)
+#define CACHE_FILE_READ_SEEN() __atomic_thread_fence(__ATOMIC_ACQUIRE)
+#else
+#define CACHE_FILE_READ_PUBLISH() ((void)0)
+#define CACHE_FILE_READ_SEEN() ((void)0)
+#endif
 
 unsigned long tag_get_group_tag(long tag_index);
 

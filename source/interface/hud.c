@@ -118,8 +118,9 @@ symbols in this file:
 #include "tag_files/tag_files.h"
 #include "text/draw_string.h"
 #include "coop_spectate.h" /* port: port/linux/game/coop_spectate.c */
-#include "follow_camera.h" /* port: port/linux/game/follow_camera.c */
-#include "powerup_timers.h" /* port: port/linux/game/powerup_timers.c */
+#include "headhunter.h" /* port: port/linux/game/headhunter.c */
+#include "follow_camera.h" /* port: port/common/ui/game/follow_camera.c */
+#include "powerup_timers.h" /* port: port/common/ui/game/powerup_timers.c */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 /* (port: text chat, HALO_PORT_CHAT: halo_port_features.h; the browser build's
 too) */
@@ -136,6 +137,7 @@ too) */
 #include "units/unit_definitions.h"
 #include "units/units.h"
 #include "mcc_skulls.h" /* port: MCC's skulls on MCC maps */
+#include "lua_scripting.h" /* port: mods' Lua scripts (port/linux/game/lua_scripting.c) */
 
 /* ---------- constants */
 
@@ -317,6 +319,12 @@ boolean scripted_show_hud_help_text(
 	boolean show)
 {
 	hud_scripted_globals->show_hud_help_text = show;
+	/* port: Stubbs mode only: for every player, as the retail Stubbs game
+	keeps it (port/common/modes/stubbs/game/stubbs_functions.c) */
+	if (stubbs_mode_active())
+	{
+		stubbs_functions_help_text_shown_to_all(show);
+	}
 	return hud_scripted_globals->show_hud_help_text;
 }
 
@@ -435,6 +443,20 @@ static void hud_show_action_response(
 	short item_name_index;
 #endif
 
+#ifndef HALO_CONSOLE_NO_FORGE
+	/* port: Forge's monitor (port/common/modes/forge/game/forge.c): its hidden unit's
+	prompt is not its to act on, and one shown as the monitor started (a
+	weapon at the player's feet) is taken off the screen */
+	{
+		extern boolean forge_monitor_hides_prompt(short local_player_index);
+
+		if (forge_monitor_hides_prompt(render.local_player_index))
+		{
+			hud_enable_custom_state_message(render.local_player_index, FALSE);
+			return;
+		}
+	}
+#endif
 	if (respawn_failure != _player_respawn_failure_none &&
 		player->unit_index == NONE)
 	{
@@ -463,6 +485,19 @@ static void hud_show_action_response(
 				render.local_player_index,
 				_hud_message_respawn_failed_vehicle);
 			return;
+
+		case 5:
+			/* port: Stubbs mode only: the level's script has turned co-op
+			respawns off (player_enable_respawn; players_respawn_coop gives
+			this reason). Which message the retail Stubbs game shows for it
+			is not worked out, so none is shown. Halo never has this
+			reason and still falls to its assert. */
+			if (stubbs_mode_active())
+			{
+				hud_enable_custom_state_message(render.local_player_index, FALSE);
+				return;
+			}
+			/* fallthrough */
 
 		default:
 			match_assert(
@@ -1141,7 +1176,10 @@ static void hud_draw_friendly_indicator(
 			interface_get_tag_index(_interface_bitmap_multiplayer_hud),
 			0,
 			0);
-		if (_texture_cache_bitmap_get_hardware_format(bitmap, FALSE, TRUE))
+		/* port: a map whose multiplayer HUD bitmap has none (a Halo PC
+		campaign map's, SPV3's) draws no indicator: the original read the
+		missing bitmap and crashed the moment a co-op teammate was in view */
+		if (bitmap && _texture_cache_bitmap_get_hardware_format(bitmap, FALSE, TRUE))
 		{
 			position.x =
 				(short)fast_ftol(screen_position.x) - render.camera.viewport_bounds.x0;
@@ -1403,6 +1441,8 @@ static boolean hud_player_name_in_sight_this_tick(
 	return hud_player_name_sight[view][slot].in_sight;
 }
 
+HALO2(static real hud_h2_name_opacity = 1.0f; /* port: the aimed player's name's fade on a Halo 2 level (h2_hud.c), 1 otherwise */)
+
 static void hud_draw_player_name(
 	long player_index,
 	boolean ally,
@@ -1608,6 +1648,19 @@ HALO2(return FALSE;)
 HALO2(})
 HALO2(boolean hud_h2_draw_aimed_player_name_faded(long player_index, real opacity) { boolean drawn; hud_h2_name_opacity = opacity; drawn = hud_h2_draw_aimed_player_name(player_index); hud_h2_name_opacity = 1.0f; return drawn; })
 #endif
+
+/* port: on a Halo 2 level the player under the reticle has his name over his
+head, as Halo 2 draws it (red for an enemy), not in the Halo CE spot a sixth
+of the way down the screen (game_engine.c). FALSE: not a Halo 2 level, or no
+names drawn in this build (the engine's line then) */
+HALO2(boolean hud_h2_draw_aimed_player_name(long player_index) { extern unsigned char h2_rules_level(void); extern int halo2_mode_menu_over_hud(void); long viewer_index = local_player_get_player_index(render.local_player_index); if (!h2_rules_level() || viewer_index == NONE || player_index == NONE || player_get(player_index)->unit_index == NONE) return FALSE; if (halo2_mode_menu_over_hud()) return TRUE; /* (none over Halo 2's pause menu, drawn in the HUD's place before it) */)
+#ifndef HALO_CONSOLE_NO_PLAYER_NAMES
+HALO2(hud_draw_player_name(player_index, player_get(player_index)->team_index == player_get(viewer_index)->team_index, FALSE, 25.0f); return TRUE;)
+#else
+HALO2(return FALSE;)
+#endif
+HALO2(})
+HALO2(boolean hud_h2_draw_aimed_player_name_faded(long player_index, real opacity) { boolean drawn; hud_h2_name_opacity = opacity; drawn = hud_h2_draw_aimed_player_name(player_index); hud_h2_name_opacity = 1.0f; return drawn; })
 
 static void temporary_hud_draw(
 	void)
@@ -1977,6 +2030,15 @@ void hud_draw_screen(
 		if (!cinematic_in_progress())
 			chat_draw(render.local_player_index);
 #endif
+#ifndef HALO_CONSOLE_NO_FORGE
+		/* port: Forge's monitor's HUD (port/common/modes/forge/game/forge.c) */
+		if (!cinematic_in_progress())
+		{
+			extern void forge_draw(short local_player_index);
+
+			forge_draw(render.local_player_index);
+		}
+#endif
 
 #ifdef HALO_OPENXR
 		vr_render_hud_end();
@@ -2037,7 +2099,7 @@ void hud_draw_screen(
 		{
 			hud_play_unit_sounds(player, FALSE);
 		}
-		/* port: Stubbs mode's HUD (port/linux/game/stubbs_player.c) */
+		/* port: Stubbs mode's HUD (port/common/modes/stubbs/game/stubbs_player.c) */
 		if (stubbs_mode_active() && hud_scripted_globals->show_hud && player->unit_index != NONE &&
 			!cinematic_in_progress())
 		{

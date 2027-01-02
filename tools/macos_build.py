@@ -31,6 +31,7 @@ from .lp64_build import (
     lp64_excluded,
     lp64_game_flags,
 )
+from .modules import manifest
 from .ninja_syntax import Writer
 from .version import version
 
@@ -166,20 +167,25 @@ def generate_macos_build(n: Writer, sln: Any) -> None:
         host = Lp64Host(
             name="macos",
             compressed_maps=True,
+            lua=True,
+            jolt=getattr(sln, "with_ragdolls", True),
+            # (Halo 2 mode's units: configure.py --halo2)
+            halo2=getattr(sln, "halo2", False),
             target_flags=[target],
             game_flags=MACOS_GAME_FLAGS,
             posix_flags=MACOS_POSIX_FLAGS,
             host_include=f"{sdl_include}-idirafter {HOMEBREW / 'include'}",
             excluded=excluded,
-            # macOS-only platform units, with the host's ABI (port/macos/src)
-            host_sources=sorted((PORT_DIR / "src").glob("*.c")),
+            # macOS-only platform units, with the host's ABI (the manifest's macos set)
+            host_sources=manifest().units("macos"),
             ffmpeg_cflags=ffmpeg_cflags,
         )
         objects = lp64.objects(host, generated_sources, arch_obj_dir, implicit_inputs=ffmpeg_inputs)
 
         libraries = config.get("libraries", [])
         frameworks = config.get("frameworks", [])
-        bgfx_libs = []
+        # (Jolt's C++, and bgfx's: the system's libc++)
+        bgfx_libs = ["-lc++"]
         if use_bgfx:
             frameworks = [*frameworks, "Metal", "QuartzCore", "Cocoa", "IOKit"]
             bgfx_libs = [*(str(library) for library in bgfx_libraries), "-lc++", "-lobjc"]

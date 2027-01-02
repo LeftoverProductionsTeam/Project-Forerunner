@@ -2,13 +2,15 @@
 GUIDE_WORKSHOP.C
 
 The Guide's WORKSHOP section (guide_workshop.h): Halo: MCC's Steam Workshop
-items for Halo CE, as Steam lists them (workshop_browser.h), and where each
-stands here. The player flow it follows: workshop-flow.md.
+items for Halo CE, Halo 2 and Halo 3, one game's at a time, as Steam lists
+them (workshop_browser.h), and where each stands here. The player flow it
+follows: workshop-flow.md.
 
 - The left list, top to bottom: RETRY (while the list can't load), STEAM
-  (while Steam isn't linked: it opens the sign-in window), SEARCH, SHOW and
-  SORT (rows that are their own value: left and right, or a click on an
-  arrow, step it; A steps it on), the items, and PAGE (Steam's list a page
+  (while Steam isn't linked: it opens the sign-in window), GAME (the game
+  being played to start with; only in a build with more than one), SEARCH,
+  SHOW and SORT (rows that are their own value: left and right, or a click
+  on an arrow, step it; A steps it on), the items, and PAGE (Steam's list a page
   at a time; LT and RT, Page Up and Page Down, from anywhere). The focus
   starts on the first item; one click on an item opens its page.
 - The right pane is the chosen item's page: its title, kind, size, author,
@@ -28,7 +30,7 @@ stands here. The player flow it follows: workshop-flow.md.
 - PLAY hands the item to the menus' own Create Game or level select
   (menu_functions.c); when that can't open, the page says so.
 
-No Steamworks SDK, no Steam password, nothing written to Steam's own
+No Steamworks SDK, no Steam password kept, nothing written to Steam's own
 folders.
 
 SPDX-FileCopyrightText: 2026 The Chupathingy contributors
@@ -49,6 +51,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/ui_overlay.h"
 #include "../src/workshop_browser.h"
 #include "../src/workshop_decisions.h"
+#include "../src/workshop_games.h"
 #include "../src/steam_workshop.h"
 #include "../src/steam_client_bridge.h"
 #include "../src/browser.h"
@@ -58,6 +61,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #include "halo_ui_pointer.h"
 #endif
 #include "guide_workshop.h"
+#include "halo_ui_pointer.h"
 #include "mcc_maps.h"
 
 /* menu_functions.c's: PLAY handed to the menus' own flows */
@@ -85,12 +89,20 @@ int platform_clipboard_get(char *text, int size);
 int config_write_boolean(char const *name, int value);
 void platform_log(char const *format, ...);
 void platform_open_url(char const *url);
+void platform_clipboard_set(char const *text);
+void platform_text_input(int secret);
+int platform_text_take(char *out, int size);
+int platform_text_keyboard_shown(void);
 
 #define MCC_STORE_PAGE "https://store.steampowered.com/app/976730"
 
+/* the list's width beside the item's page: its share of the Guide's body
+(guide_layout_columns), set as it is drawn */
+static float list_width_now = 262;
+#define LIST_WIDTH list_width_now
+
 enum
 {
-	LIST_WIDTH = 262,
 	ROW_HEIGHT = 30,
 	/* SEARCH, SHOW, SORT, STEAM, RETRY and PAGE: one line */
 	CONTROL_HEIGHT = 22,
@@ -103,7 +115,12 @@ enum
 	/* Steam's sign-in: "Linked" shown this long before its window closes,
 	and an expired code made again at most this many times */
 	LINK_DONE_TIME = 1500,
+	/* (the sign-in window's "Link copied", this long) */
+	LINK_COPIED_TIME = 2000,
 	LINK_REFRESHES = 3,
+	/* a frame this long after the last: the game was away (the phone in
+	the Steam app), the sign-in asked of Steam at once */
+	LINK_AWAY_TIME = 2000,
 	/* PLAY that couldn't open its screen: said this long on the page */
 	PLAY_FAILED_TIME = 8000,
 };
@@ -123,6 +140,12 @@ enum
 {
 	_row_retry,
 	_row_steam,
+	/* a game's files from the player's own MCC (its row_view: STEAM_TITLE_*) */
+	_row_title,
+	/* DELETE for a title's stopped or failed download (its row_view: STEAM_TITLE_*) */
+	_row_title_discard,
+	/* the game whose items show (workshop_browser_game) */
+	_row_game,
 	_row_search,
 	_row_show,
 	_row_sort,
@@ -130,7 +153,7 @@ enum
 	_row_page,
 };
 
-#define MAXIMUM_ROWS (WORKSHOP_BROWSER_MAXIMUM_ITEMS + 8)
+#define MAXIMUM_ROWS (WORKSHOP_BROWSER_MAXIMUM_ITEMS + 8 + 2 * STEAM_TITLE_COUNT)
 
 /* where an item stands, for its page's buttons and its row's word */
 enum
@@ -233,9 +256,11 @@ static struct
 	/* PLAY couldn't open its screen: the item and when */
 	char play_failed_id[WORKSHOP_BROWSER_ID_SIZE];
 	unsigned long play_failed_time;
-	/* the chosen item's description as plain text, and whose it is */
+	/* the chosen item's description as plain text, whose it is, and
+	whether it is the whole of it (workshop_browser_description's) */
 	char plain_id[WORKSHOP_BROWSER_ID_SIZE];
-	char plain[WORKSHOP_BROWSER_DESCRIPTION_SIZE];
+	char plain[WORKSHOP_BROWSER_FULL_DESCRIPTION_SIZE];
+	boolean plain_whole;
 	/* SEARCH's text box: typing into it (enter keeps, escape drops) */
 	boolean searching;
 	char search[64];
@@ -288,6 +313,35 @@ static void rows_build(void)
 	if (link_needed())
 	{
 		workshop_view.row_kind[rows] = _row_steam;
+		workshop_view.row_view[rows++] = -1;
+	}
+	/* (each game the build offers, its files here or not; without the
+	Halo 2 mode, Halo CE's alone, when a map needed them or while they come) */
+	for (index = 0; index < STEAM_TITLE_COUNT; index++)
+	{
+		int state = workshop_browser_title(index, NULL, 0);
+
+		if (state == WORKSHOP_TITLE_OFF)
+			continue;
+#ifndef HALO_HALO2
+		if (state == WORKSHOP_TITLE_READY ||
+			(index == STEAM_TITLE_HALO1 && state != WORKSHOP_TITLE_GETTING && !steam_workshop_shared_missing()))
+		{
+			continue;
+		}
+#endif
+		workshop_view.row_kind[rows] = _row_title;
+		workshop_view.row_view[rows++] = index;
+		if (workshop_browser_title_part_kept(index))
+		{
+			workshop_view.row_kind[rows] = _row_title_discard;
+			workshop_view.row_view[rows++] = index;
+		}
+	}
+	/* (only where there is more than one game to pick) */
+	if (workshop_browser_games() & (workshop_browser_games() - 1))
+	{
+		workshop_view.row_kind[rows] = _row_game;
 		workshop_view.row_view[rows++] = -1;
 	}
 	workshop_view.row_kind[rows] = _row_search;
@@ -530,8 +584,11 @@ static short options_of(struct workshop_browser_item const *item, short view, sh
 		boolean partial = own && state == _page_update && workshop_browser_part_kept(view);
 
 		/* (its maps not in the lists: the row that turns them on in PLAY's
-		place, the state its own control) */
-		if (!item_listed(view))
+		place, the state its own control. PLAY is Halo CE's: Halo 2's and
+		Halo 3's items are played from their own menus) */
+		if (item->games && !(item->games & WORKSHOP_GAME_HALO1))
+			;
+		else if (!item_listed(view))
 			options[count++] = _option_steam_maps;
 		else
 			options[count++] = _option_play;
@@ -686,14 +743,29 @@ static void link_begin(char const *get, boolean update)
 	workshop_view.link_done_time = 0;
 	workshop_view.link_shown_code = workshop_view.link_scanned = workshop_view.link_refreshing = FALSE;
 	workshop_view.link_refreshes = 0;
+	workshop_view.link_opened[0] = 0;
+	workshop_view.link_copied_time = 0;
 	workshop_view.modal_option = 0;
+#ifdef HALO_PORT_ANDROID_STEAM
+	/* (a phone with no Steam app to approve in: the password first) */
+	workshop_view.link_steam_app = android64_steam_app_here() != 0;
+#else
+	workshop_view.link_steam_app = FALSE;
+#endif
+	workshop_view.modal_option = link_first_option();
+	if (link_password_first())
+	{
+		form_open();
+		return;
+	}
 	if (link != STEAM_LINK_STARTING && link != STEAM_LINK_WAITING && link != STEAM_LINK_SCANNED)
 		steam_link_start();
 }
 
 static boolean link_busy(int link)
 {
-	return link == STEAM_LINK_STARTING || link == STEAM_LINK_WAITING || link == STEAM_LINK_SCANNED;
+	return link == STEAM_LINK_STARTING || link == STEAM_LINK_WAITING || link == STEAM_LINK_SCANNED ||
+		link == STEAM_LINK_CODE;
 }
 
 /* UNLINK's question: STEAM ACCOUNT pressed while linked */
@@ -772,7 +844,13 @@ static void link_follow(void)
 		if (!workshop_view.link_done_time)
 		{
 			workshop_view.link_done_time = now ? now : 1;
-			if (workshop_view.get_after_link[0])
+			/* (a game's files from MCC, LINK pressed on its row: "title:<n>") */
+			if (!strncmp(workshop_view.get_after_link, "title:", 6))
+			{
+				workshop_browser_title_press(atoi(workshop_view.get_after_link + 6));
+				workshop_view.get_after_link[0] = 0;
+			}
+			else if (workshop_view.get_after_link[0])
 			{
 				short view = view_of(workshop_view.get_after_link);
 
@@ -783,6 +861,7 @@ static void link_follow(void)
 		}
 		else if (now - workshop_view.link_done_time >= LINK_DONE_TIME)
 		{
+			form_close();
 			workshop_view.link_modal = FALSE;
 			workshop_view.link_done_time = 0;
 		}
@@ -813,8 +892,388 @@ boolean guide_workshop_link_modal(void)
 		link_busy(steam_link_poll(NULL, 0, NULL, 0));
 }
 
+/* the code's link on the clipboard ("Link copied" a moment) */
+static void link_copy(void)
+{
+	char code[256];
+	int link = steam_link_poll(code, sizeof(code), NULL, 0);
+
+	if ((link == STEAM_LINK_WAITING || link == STEAM_LINK_SCANNED) && guide_layout_steam_link(code, NULL, 0))
+	{
+		platform_clipboard_set(code);
+		workshop_view.link_copied_time = system_milliseconds() | 1;
+	}
+}
+
+/* ---------- SIGN IN WITH PASSWORD */
+
+enum
+{
+	FORM_NONE = 0,
+	/* the account's name and password */
+	FORM_PASSWORD,
+	/* Steam Guard's code */
+	FORM_CODE,
+	/* the window's targets: a field (FORM_TARGET_FIELD + its index), its buttons */
+	FORM_TARGET_FIELD = 10,
+	FORM_TARGET_LEFT = 20,
+	FORM_TARGET_RIGHT = 21,
+	FORM_TARGET_BELOW = 22,
+	/* the QR window's SIGN IN WITH PASSWORD, and its link */
+	LINK_TARGET_LINK = 2,
+	LINK_TARGET_PASSWORD = 3,
+};
+
+static void wipe(void *memory, size_t size)
+{
+	volatile unsigned char *at = (volatile unsigned char *)memory;
+
+	while (size--)
+		*at++ = 0;
+}
+
+static short form_fields(void)
+{
+	return workshop_view.form == FORM_PASSWORD ? 2 : 1;
+}
+
+/* the form's field typed into: field (-1 none), the system's keyboard
+asked for as a name, a password (hidden, never learned) or a code */
+static void form_type_into(short field)
+{
+	if (field == workshop_view.form_typing)
+		return;
+	workshop_view.form_typing = field;
+	platform_text_input(field < 0 ? -1 : workshop_view.form == FORM_CODE ? 2 :
+		workshop_view.form == FORM_PASSWORD && field == 1 ? 1 : 0);
+}
+
+/* the code form's: Steam's request ran out before the approval or code */
+static boolean form_expired(void)
+{
+	char error[24];
+
+	return workshop_view.form == FORM_CODE && steam_link_poll(NULL, 0, error, sizeof(error)) == STEAM_LINK_FAILED &&
+		!strcmp(error, "Expired");
+}
+
+/* the form's third button, as wide as the two over it: the QR's way in
+(the name and password's form), or a new request once one ran out (the
+code's); NULL: none */
+static char const *form_below(void)
+{
+	if (workshop_view.form == FORM_PASSWORD)
+		return "SIGN IN WITH A QR CODE INSTEAD";
+	return form_expired() ? "SEND A NEW REQUEST" : NULL;
+}
+
+/* a Steam Guard code on the clipboard (five of the letters and digits its
+codes use, as the Steam app copies one) put in the code's empty field, for
+the player back from the Steam app; never sent by itself */
+static void form_code_from_clipboard(void)
+{
+	static char const alphabet[] = "23456789BCDFGHJKMNPQRTVWXY";
+	char text[64], code[8];
+	size_t length = 0, index;
+	boolean fits = TRUE;
+
+	if (workshop_view.form != FORM_CODE || workshop_view.form_code[0] || workshop_view.form_sent ||
+		!platform_clipboard_get(text, sizeof(text)))
+	{
+		return;
+	}
+	for (index = 0; text[index] && fits; index++)
+	{
+		if (text[index] == ' ' || text[index] == '\n' || text[index] == '\r' || text[index] == '\t')
+			continue;
+		fits = length < 5 && strchr(alphabet, text[index]) != NULL;
+		if (fits)
+			code[length++] = text[index];
+	}
+	code[length] = 0;
+	if (fits && length == 5)
+	{
+		snprintf(workshop_view.form_code, sizeof(workshop_view.form_code), "%s", code);
+		platform_log("Steam: a Steam Guard code put in from the clipboard");
+	}
+	wipe(text, sizeof(text));
+	wipe(code, sizeof(code));
+}
+
+static void form_focus(short focus)
+{
+	workshop_view.form_focus = focus;
+	form_type_into(focus < form_fields() ? focus : -1);
+}
+
+static void form_wipe(void)
+{
+	wipe(workshop_view.form_password, sizeof(workshop_view.form_password));
+	wipe(workshop_view.form_code, sizeof(workshop_view.form_code));
+}
+
+/* SIGN IN WITH PASSWORD pressed: the QR's sign-in ended, the form up with
+the focus on the name */
+static void form_open(void)
+{
+	if (link_busy(steam_link_poll(NULL, 0, NULL, 0)))
+		steam_link_cancel();
+	form_wipe();
+	workshop_view.form = FORM_PASSWORD;
+	workshop_view.form_sent = FALSE;
+	workshop_view.form_typing = -1;
+	workshop_view.form_code_kind = STEAM_LINK_CODE_NONE;
+	workshop_view.form_expired_shown = FALSE;
+	workshop_view.form_frame_time = 0;
+	workshop_view.link_shown_code = workshop_view.link_scanned = workshop_view.link_refreshing = FALSE;
+	workshop_view.link_refreshes = 0;
+	platform_text_field(TRUE);
+	form_focus(workshop_view.form_account[0] ? 1 : 0);
+}
+
+static void form_close(void)
+{
+	if (workshop_view.form == FORM_NONE)
+		return;
+	form_wipe();
+	workshop_view.form = FORM_NONE;
+	workshop_view.form_sent = FALSE;
+	form_type_into(-1);
+	platform_text_field(FALSE);
+	{
+		char rest[256];
+
+		platform_text_take(rest, sizeof(rest));
+		wipe(rest, sizeof(rest));
+	}
+}
+
+/* the form's left button (or Enter in its last field): the name and
+password sent to Steam (the password wiped here at once), or the code */
+static void form_submit(void)
+{
+	if (workshop_view.form == FORM_PASSWORD)
+	{
+		if (!workshop_view.form_account[0])
+		{
+			form_focus(0);
+			return;
+		}
+		if (!workshop_view.form_password[0])
+		{
+			form_focus(1);
+			return;
+		}
+		platform_log("Steam: signing in with a password");
+		steam_link_start_password(workshop_view.form_account, workshop_view.form_password);
+		wipe(workshop_view.form_password, sizeof(workshop_view.form_password));
+		workshop_view.form_sent = TRUE;
+		return;
+	}
+	if (workshop_view.form == FORM_CODE && workshop_view.form_code[0])
+	{
+		steam_link_send_code(workshop_view.form_code);
+		wipe(workshop_view.form_code, sizeof(workshop_view.form_code));
+		workshop_view.form_sent = TRUE;
+	}
+}
+
+/* the form's field with the focus: its text and room */
+static char *form_field_text(short field, size_t *size)
+{
+	if (workshop_view.form == FORM_CODE)
+	{
+		*size = sizeof(workshop_view.form_code);
+		return workshop_view.form_code;
+	}
+	*size = field ? sizeof(workshop_view.form_password) : sizeof(workshop_view.form_account);
+	return field ? workshop_view.form_password : workshop_view.form_account;
+}
+
+/* each frame while the form is up: Steam Guard's question taken up (the
+code's form) or put away, the text typed since (the system's keyboard),
+Backspace, Tab and Enter */
+static void form_follow(void)
+{
+	struct key_stroke key;
+	char typed[256];
+	int link = steam_link_poll(NULL, 0, NULL, 0), length, index;
+
+	if (workshop_view.form == FORM_NONE)
+		return;
+	/* (back from the Steam app, or any time away: Steam asked at once, the
+	keyboard asked for again, a copied code put in) */
+	{
+		unsigned long now = system_milliseconds();
+
+		if (workshop_view.form_frame_time && now - workshop_view.form_frame_time >= LINK_AWAY_TIME)
+		{
+			platform_log("Steam: back in the game, the sign-in asked of Steam at once");
+			if (link_busy(link))
+				steam_link_check_now();
+			workshop_view.form_typing = -2;
+			form_focus(workshop_view.form_focus);
+			form_code_from_clipboard();
+		}
+		workshop_view.form_frame_time = now ? now : 1;
+	}
+	if (link == STEAM_LINK_CODE)
+	{
+		int kind = steam_link_code_kind();
+
+		if (kind != STEAM_LINK_CODE_NONE)
+			workshop_view.form_code_kind = kind;
+	}
+	if (link == STEAM_LINK_CODE && workshop_view.form != FORM_CODE)
+	{
+		form_type_into(-1);
+		workshop_view.form = FORM_CODE;
+		workshop_view.form_sent = FALSE;
+		workshop_view.form_expired_shown = FALSE;
+		form_wipe();
+		form_focus(0);
+		form_code_from_clipboard();
+	}
+	if (workshop_view.form_sent && link != STEAM_LINK_STARTING && link != STEAM_LINK_CODE)
+	{
+		workshop_view.form_sent = FALSE;
+		if (link == STEAM_LINK_FAILED)
+			form_focus(1);
+	}
+	/* (a wrong code: asked again, the field empty) */
+	if (workshop_view.form == FORM_CODE && workshop_view.form_sent && link == STEAM_LINK_CODE)
+	{
+		char error[24];
+
+		steam_link_poll(NULL, 0, error, sizeof(error));
+		if (error[0])
+		{
+			workshop_view.form_sent = FALSE;
+			form_focus(0);
+		}
+	}
+	/* (the request ran out: said, the focus on SEND A NEW REQUEST) */
+	if (form_expired())
+	{
+		if (!workshop_view.form_expired_shown)
+		{
+			workshop_view.form_expired_shown = TRUE;
+			form_focus((short)(form_fields() + 2));
+		}
+	}
+	/* (failed: back to the name and password, from the start) */
+	else if (link == STEAM_LINK_FAILED && workshop_view.form == FORM_CODE)
+	{
+		form_type_into(-1);
+		workshop_view.form = FORM_PASSWORD;
+		form_wipe();
+		form_focus(1);
+	}
+	length = platform_text_take(typed, sizeof(typed));
+	if (workshop_view.form_focus < form_fields() && !workshop_view.form_sent)
+	{
+		size_t size;
+		char *text = form_field_text(workshop_view.form_focus, &size);
+		size_t used = strlen(text);
+
+		for (index = 0; index < length; index++)
+		{
+			char typed_one = typed[index];
+
+			/* (a code: its letters and digits, in capitals, as Steam Guard
+			shows it; spaces from a paste dropped) */
+			if (workshop_view.form == FORM_CODE)
+			{
+				if (typed_one >= 'a' && typed_one <= 'z')
+					typed_one = (char)(typed_one - 32);
+				if (!((typed_one >= '0' && typed_one <= '9') || (typed_one >= 'A' && typed_one <= 'Z')))
+					continue;
+			}
+			/* (Steam's names, passwords and codes: printable ASCII) */
+			if ((unsigned char)typed_one >= ' ' && (unsigned char)typed_one <= '~' && used + 1 < size)
+			{
+				text[used++] = typed_one;
+				text[used] = 0;
+			}
+		}
+	}
+	wipe(typed, sizeof(typed));
+	while (input_get_key(&key))
+	{
+		if (key.key_code == _key_backspace && workshop_view.form_focus < form_fields() && !workshop_view.form_sent)
+		{
+			size_t size;
+			char *text = form_field_text(workshop_view.form_focus, &size);
+			size_t used = strlen(text);
+
+			if (used)
+				text[used - 1] = 0;
+		}
+		else if (key.key_code == _key_tab)
+			form_focus((short)((workshop_view.form_focus + 1) % (form_fields() + (form_below() ? 3 : 2))));
+		else if (key.key_code == _key_return && workshop_view.form_focus < form_fields())
+		{
+			if (workshop_view.form_focus + 1 < form_fields())
+				form_focus((short)(workshop_view.form_focus + 1));
+			else
+				form_submit();
+		}
+		key.ascii_code = 0;
+	}
+}
+
+void guide_workshop_debug_type(char const *text)
+{
+#ifndef HALO_RELEASE
+	void platform_text_debug_type(char const *typed);
+
+	platform_text_debug_type(text);
+#else
+	(void)text;
+#endif
+}
+
+/* SIGN IN WITH A QR CODE INSTEAD: the form put away, a QR asked for */
+static void link_qr_instead(void)
+{
+	form_close();
+	workshop_view.link_shown_code = workshop_view.link_scanned = workshop_view.link_refreshing = FALSE;
+	workshop_view.link_refreshes = 0;
+	workshop_view.link_opened[0] = 0;
+	workshop_view.modal_option = link_first_option();
+	platform_log("Steam: a QR code asked for in place of the password");
+	steam_link_start();
+}
+
+/* the form's third button: the QR, or a new request with the name and
+password given (typed again only when they're no longer kept) */
+static void form_below_press(void)
+{
+	if (workshop_view.form == FORM_PASSWORD)
+	{
+		link_qr_instead();
+		return;
+	}
+	if (!form_expired())
+		return;
+	wipe(workshop_view.form_code, sizeof(workshop_view.form_code));
+	workshop_view.form_expired_shown = FALSE;
+	workshop_view.form_sent = FALSE;
+	if (steam_link_start_password_again())
+	{
+		platform_log("Steam: a new sign-in request sent");
+		form_focus(0);
+		return;
+	}
+	form_type_into(-1);
+	workshop_view.form = FORM_PASSWORD;
+	form_wipe();
+	form_focus(1);
+}
+
 static void link_modal_close(void)
 {
+	form_close();
 	if (link_busy(steam_link_poll(NULL, 0, NULL, 0)))
 		steam_link_cancel();
 	workshop_view.link_modal = FALSE;
@@ -870,7 +1329,26 @@ void guide_workshop_link_modal_press(void)
 	/* (the sign-in window: failed, RETRY on the left and BACK; else its one
 	button, CANCEL while it waits, DONE once linked) */
 	link = steam_link_poll(NULL, 0, NULL, 0);
-	if (link_failed(link) && !workshop_view.modal_option)
+	/* (SIGN IN WITH PASSWORD's form: a field takes the typing, the left
+	button sends, CANCEL closes; DONE once linked) */
+	if (workshop_view.form != FORM_NONE)
+	{
+		if (link == STEAM_LINK_DONE)
+			link_modal_close();
+		else if (workshop_view.form_focus < form_fields())
+		{
+			workshop_view.form_typing = -2;
+			form_focus(workshop_view.form_focus);
+		}
+		else if (workshop_view.form_focus == form_fields() && !form_expired())
+			form_submit();
+		else if (workshop_view.form_focus == form_fields() + 2 && form_below())
+			form_below_press();
+		else if (workshop_view.form_focus != form_fields())
+			link_modal_close();
+		return;
+	}
+	if (link_failed(link) && workshop_view.modal_option != 1)
 	{
 		char get[WORKSHOP_BROWSER_ID_SIZE];
 
@@ -878,16 +1356,113 @@ void guide_workshop_link_modal_press(void)
 		link_begin(get[0] ? get : NULL, workshop_view.update_after_link);
 		return;
 	}
+	/* (under the QR: SIGN IN WITH PASSWORD) */
+	if (link == STEAM_LINK_WAITING && workshop_view.modal_option == 2)
+	{
+		form_open();
+		return;
+	}
+	/* (a code to scan: the left button OPEN STEAM APP on a phone with the
+	Steam app, COPY LINK elsewhere, the window left up for the approval;
+	CANCEL on the right) */
+	if (link == STEAM_LINK_WAITING && !workshop_view.modal_option)
+	{
+		char code[256];
+
+		if (steam_link_poll(code, sizeof(code), NULL, 0) == STEAM_LINK_WAITING &&
+			guide_layout_steam_link(code, NULL, 0))
+		{
+#ifdef HALO_PORT_ANDROID_STEAM
+			if (workshop_view.link_steam_app)
+			{
+				if (android64_steam_app_open(code))
+				{
+					platform_log("Steam: the sign-in code opened in the Steam app");
+					snprintf(workshop_view.link_opened, sizeof(workshop_view.link_opened), "%s", code);
+					return;
+				}
+				/* (the app gone, or it wouldn't take the link: the password) */
+				platform_log("Steam: the Steam app didn't take the sign-in code");
+				workshop_view.link_steam_app = FALSE;
+				workshop_view.modal_option = 2;
+				return;
+			}
+#endif
+			link_copy();
+			return;
+		}
+	}
 	link_modal_close();
 }
 
 void guide_workshop_link_modal_move(short step)
 {
+	/* (the form: up and down through its fields and buttons, left and
+	right between the buttons) */
+	if (workshop_view.form != FORM_NONE)
+	{
+		short fields = form_fields(), focus = workshop_view.form_focus;
+
+		/* (down: the fields, the two buttons, the one under them) */
+		if (step == 2)
+			focus = focus < fields ? (short)(focus + 1) : focus < fields + 2 && form_below() ? (short)(fields + 2) :
+				focus;
+		else if (step == -2)
+			focus = focus == fields + 2 ? fields : focus >= fields ? (short)(fields - 1) : focus > 0 ?
+				(short)(focus - 1) : focus;
+		else if (focus >= fields && focus < fields + 2)
+			focus = (short)(step < 0 ? fields : fields + 1);
+		form_focus(focus);
+		return;
+	}
+	/* (the QR's window: down to SIGN IN WITH PASSWORD, up from it) */
+	if (step == 2 || step == -2)
+	{
+		char code[256];
+
+		if (step == 2 && steam_link_poll(code, sizeof(code), NULL, 0) == STEAM_LINK_WAITING &&
+			guide_layout_steam_link(code, NULL, 0) && workshop_view.confirm == _confirm_none && !unlink_asked())
+		{
+			workshop_view.modal_option = 2;
+		}
+		else if (step == -2 && workshop_view.modal_option == 2)
+			workshop_view.modal_option = 0;
+		return;
+	}
 	workshop_view.modal_option = (short)(step < 0 ? 0 : 1);
 }
 
 void guide_workshop_link_modal_click(short index)
 {
+	/* (the form's fields and buttons) */
+	if (workshop_view.form != FORM_NONE)
+	{
+		/* (a field tapped: the keyboard asked for again, the player may
+		have put it away) */
+		if (index >= FORM_TARGET_FIELD && index < FORM_TARGET_FIELD + form_fields())
+		{
+			workshop_view.form_typing = -2;
+			form_focus((short)(index - FORM_TARGET_FIELD));
+		}
+		else if (index == FORM_TARGET_LEFT || index == FORM_TARGET_RIGHT || index == FORM_TARGET_BELOW)
+		{
+			form_focus((short)(form_fields() + index - FORM_TARGET_LEFT));
+			guide_workshop_link_modal_press();
+		}
+		return;
+	}
+	/* (the sign-in's link under the QR: copied) */
+	if (index == LINK_TARGET_LINK)
+	{
+		link_copy();
+		return;
+	}
+	if (index == LINK_TARGET_PASSWORD)
+	{
+		workshop_view.modal_option = 2;
+		guide_workshop_link_modal_press();
+		return;
+	}
 	workshop_view.modal_option = index ? 1 : 0;
 	guide_workshop_link_modal_press();
 }
@@ -906,7 +1481,7 @@ char const *guide_workshop_link_note(void)
 {
 	/* (linked, with no keyring or Keychain to take the sign-in: said) */
 	if (steam_link_linked(NULL, 0) && !steam_link_store_secure())
-		return "Your Steam sign-in is kept in a private file, not encrypted";
+		return "Steam sign-in saved on this device";
 	return NULL;
 }
 
@@ -948,6 +1523,22 @@ static void text_line(int kind, float x, float y, float width, int align, char c
 	}
 #endif
 	ui_style_text(kind, x, y, align, shown);
+}
+
+/* an item's line of facts and its author's name, as much as fits with the
+name whole: "Kind - 48 MB - by Name", else without the size, else the name
+alone (cut only when even that is too wide) */
+static void facts_line(int kind, float x, float y, float width, char const *what, char const *size,
+	char const *author)
+{
+	char line[160];
+
+	snprintf(line, sizeof(line), "%s%s%s%s%s", what, size[0] ? " - " : "", size, author[0] ? " - by " : "", author);
+	if (author[0] && kind_width(kind, line) > width + 0.5f && size[0])
+		snprintf(line, sizeof(line), "%s - by %s", what, author);
+	if (author[0] && kind_width(kind, line) > width + 0.5f)
+		snprintf(line, sizeof(line), "by %s", author);
+	text_line(kind, x, y, width, UI_ALIGN_LEFT, line);
 }
 
 /* (a focused line not drawn for this long lost the focus in between) */
@@ -1020,6 +1611,153 @@ static void modal_button(struct guide_rect box, char const *word, boolean on, sh
 		target(box.x, box.y, box.x + box.width, box.y + box.height, GUIDE_WORKSHOP_TARGET_MODAL, index);
 }
 
+/* SIGN IN WITH PASSWORD's window: a help of two lines, the name and
+password (the password shown as stars), or Steam Guard's code; a line
+under them, the status, the left button with CANCEL, and the one under
+them (SIGN IN WITH A QR CODE INSTEAD, SEND A NEW REQUEST) */
+static void form_render(struct guide_rect area,
+	void (*target)(float x0, float y0, float x1, float y1, short kind, short index))
+{
+	char error[24], status[64], help_lines[GUIDE_FORM_HELP_LINES][GUIDE_LAYOUT_LINE_SIZE];
+	int link = steam_link_poll(NULL, 0, error, sizeof(error));
+	struct guide_form_layout layout;
+	short fields = form_fields(), field;
+	unsigned int status_color = ui_style_color(UI_COLOR_LABEL);
+	float center;
+	int kind = workshop_view.form_code_kind, count, index;
+	boolean done = link == STEAM_LINK_DONE, expired = form_expired();
+	char const *help, *below = done ? NULL : form_below();
+
+	/* (the phone's keyboard up over the bottom of the screen: the window
+	at the top, its fields in sight; Enter on the keyboard sends) */
+	if (platform_text_keyboard_shown())
+	{
+		struct guide_form_layout measure;
+
+		guide_layout_form(area, fields, &measure);
+		area.y = 4;
+		area.height = measure.window.height;
+	}
+	guide_layout_form(area, fields, &layout);
+	center = layout.window.x + layout.window.width * 0.5f;
+	ui_overlay_rect(-200, 0, 1040, 480, 0, 0x000000E6);
+	ui_overlay_rect(layout.window.x, layout.window.y, layout.window.width, layout.window.height, 10,
+		ui_style_color(UI_COLOR_WINDOW));
+	ui_style_panel(layout.window.x, layout.window.y, layout.window.width, layout.window.height, 1.0f);
+	workshop_view.modal_x0 = layout.window.x;
+	workshop_view.modal_y0 = layout.window.y;
+	workshop_view.modal_x1 = layout.window.x + layout.window.width;
+	workshop_view.modal_y1 = layout.window.y + layout.window.height;
+	text_line(UI_TEXT_TITLE, center, layout.title.y, layout.title.width, UI_ALIGN_CENTER,
+		workshop_view.form == FORM_CODE ? "STEAM GUARD" : "SIGN IN TO STEAM");
+	/* (what to do, before the fields) */
+	if (workshop_view.form != FORM_CODE)
+		help = "No second device needed. Approve in the Steam app, or copy the Steam Guard code from it.";
+	else if (kind == STEAM_LINK_CODE_EMAIL)
+		help = "Steam emailed you a code. Check your inbox.";
+	else if (kind == STEAM_LINK_CODE_APP_OR_APPROVE)
+#ifdef HALO_PORT_ANDROID_STEAM
+		help = "Open the Steam app on this phone and tap Approve. The game waits for it.";
+#else
+		help = "Open the Steam app on your phone and tap Approve. The game waits for it.";
+#endif
+	else
+		help = "Open Steam Guard in the Steam app and copy its code.";
+	count = guide_layout_wrap(help, layout.help.width, ui_style_text_size(UI_TEXT_LINE), measure_font,
+		(void *)(intptr_t)ui_style_text_font(UI_TEXT_LINE), GUIDE_FORM_HELP_LINES, help_lines, NULL);
+	for (index = 0; index < count; index++)
+		ui_style_text(UI_TEXT_LINE, center, layout.help.y + index * GUIDE_FORM_HELP_LINE_HEIGHT, UI_ALIGN_CENTER,
+			help_lines[index]);
+	for (field = 0; field < fields; field++)
+	{
+		struct guide_rect box = layout.boxes[field];
+		char shown[GUIDE_LAYOUT_LINE_SIZE], text[160];
+		char const *label;
+		boolean on = workshop_view.form_focus == field;
+
+		if (workshop_view.form == FORM_CODE)
+			label = kind == STEAM_LINK_CODE_EMAIL ? "ENTER THE CODE FROM THE EMAIL" :
+				kind == STEAM_LINK_CODE_APP_OR_APPROVE ? "OR ENTER THE 5-CHARACTER STEAM GUARD CODE" :
+				"ENTER THE 5-CHARACTER STEAM GUARD CODE";
+		else
+			label = field ? "PASSWORD" : "ACCOUNT NAME";
+		text_line(UI_TEXT_LABEL, layout.labels[field].x, layout.labels[field].y, layout.labels[field].width,
+			UI_ALIGN_LEFT, label);
+		ui_overlay_rect(box.x, box.y, box.width, box.height, 4, 0x0000008C);
+		ui_style_row(box.x, box.y, box.width, box.height, on);
+		if (workshop_view.form == FORM_PASSWORD && field == 1)
+		{
+			size_t length = strlen(workshop_view.form_password), at;
+
+			for (at = 0; at < length && at < sizeof(text) - 2; at++)
+				text[at] = '*';
+			text[at] = 0;
+		}
+		else
+			snprintf(text, sizeof(text), "%s", workshop_view.form == FORM_CODE ? workshop_view.form_code :
+				workshop_view.form_account);
+		if (on && !workshop_view.form_sent && (system_milliseconds() / 500) % 2 == 0)
+			snprintf(text + strlen(text), sizeof(text) - strlen(text), "_");
+		/* (the end of a long one shows, as it is typed) */
+		guide_layout_fit(text, box.width - 12, ui_style_text_size(UI_TEXT_LINE), measure_font,
+			(void *)(intptr_t)ui_style_text_font(UI_TEXT_LINE), 1, shown, sizeof(shown));
+		ui_style_text(UI_TEXT_LINE, box.x + 6, box.y + (box.height - ui_style_text_size(UI_TEXT_LINE)) * 0.5f,
+			UI_ALIGN_LEFT, shown);
+		wipe(text, sizeof(text));
+		wipe(shown, sizeof(shown));
+		if (target)
+			target(box.x, box.y, box.x + box.width, box.y + box.height, GUIDE_WORKSHOP_TARGET_MODAL,
+				(short)(FORM_TARGET_FIELD + field));
+	}
+	text_line(UI_TEXT_LINE, center, layout.line.y, layout.line.width, UI_ALIGN_CENTER,
+		workshop_view.form == FORM_CODE ? "Paste it or type it, then SUBMIT." :
+		"Your password goes only to Steam and is never saved.");
+	status[0] = 0;
+	if (done)
+	{
+		snprintf(status, sizeof(status), "Linked");
+		status_color = COLOR_INSTALLED;
+	}
+	else if (expired)
+		snprintf(status, sizeof(status), "The request ran out. Send a new one.");
+	else if (workshop_view.form == FORM_CODE && link == STEAM_LINK_STARTING)
+		snprintf(status, sizeof(status), "Sending a new request");
+	else if (link == STEAM_LINK_SCANNED)
+		snprintf(status, sizeof(status), "Approve in the Steam app");
+	else if (workshop_view.form_sent)
+		snprintf(status, sizeof(status), "Signing in");
+	else if (link == STEAM_LINK_CODE && !strcmp(error, "Wrong code"))
+		snprintf(status, sizeof(status), "Wrong code. Try again.");
+	else if (link == STEAM_LINK_CODE && kind == STEAM_LINK_CODE_APP_OR_APPROVE)
+		snprintf(status, sizeof(status), "Waiting for your approval");
+	else if (link == STEAM_LINK_FAILED && !strcmp(error, "Wrong password"))
+		snprintf(status, sizeof(status), "Wrong name or password");
+	else if (link == STEAM_LINK_FAILED && !strcmp(error, "Too many tries"))
+		snprintf(status, sizeof(status), "Too many tries. Wait a while, then try again");
+	else if (link == STEAM_LINK_FAILED)
+		snprintf(status, sizeof(status), "%s", !strcmp(error, "Offline") ? "Offline" : "Failed");
+	if (link == STEAM_LINK_FAILED || (link == STEAM_LINK_CODE && error[0]))
+		status_color = COLOR_WAITING;
+	if (status[0])
+	{
+		char shown[GUIDE_LAYOUT_LINE_SIZE];
+
+		text_fit(UI_TEXT_LABEL, status, layout.status.width, shown, sizeof(shown));
+		ui_overlay_text(ui_style_text_font(UI_TEXT_LABEL), ui_style_text_size(UI_TEXT_LABEL), center,
+			layout.status.y, UI_ALIGN_CENTER, status_color, shown);
+	}
+	if (done)
+	{
+		modal_button(layout.left, "DONE", TRUE, FORM_TARGET_RIGHT, target);
+		return;
+	}
+	modal_button(layout.left, workshop_view.form == FORM_CODE ? "SUBMIT" : "SIGN IN",
+		workshop_view.form_focus == fields, FORM_TARGET_LEFT, target);
+	modal_button(layout.right, "CANCEL", workshop_view.form_focus == fields + 1, FORM_TARGET_RIGHT, target);
+	if (below)
+		modal_button(layout.below, below, workshop_view.form_focus == fields + 2, FORM_TARGET_BELOW, target);
+}
+
 void guide_workshop_link_modal_render(float left, float top, float right, float bottom,
 	void (*target)(float x0, float y0, float x1, float y1, short kind, short index))
 {
@@ -1031,6 +1769,11 @@ void guide_workshop_link_modal_render(float left, float top, float right, float 
 	unsigned int status_color = ui_style_color(UI_COLOR_LABEL);
 	float center;
 
+	if (!asking && workshop_view.form != FORM_NONE)
+	{
+		form_render(area, target);
+		return;
+	}
 	guide_layout_modal(area, !asking, &layout);
 	center = layout.window.x + layout.window.width * 0.5f;
 	/* (the Guide under it dimmed past reading, the window solid) */
@@ -1099,9 +1842,33 @@ void guide_workshop_link_modal_render(float left, float top, float right, float 
 			steam_link_linked(NULL, 0));
 		boolean failed = !done && link_failed(link);
 
+		char shown_link[256];
+		boolean code = (link == STEAM_LINK_WAITING || link == STEAM_LINK_SCANNED) &&
+			guide_layout_steam_link(text, shown_link, sizeof(shown_link));
+		unsigned long now = system_milliseconds();
+		boolean copied = workshop_view.link_copied_time && now - workshop_view.link_copied_time < LINK_COPIED_TIME;
+
 		text_line(UI_TEXT_TITLE, center, layout.title.y, layout.title.width, UI_ALIGN_CENTER, "LINK STEAM");
 		link_qr_draw(layout.qr, link == STEAM_LINK_WAITING || link == STEAM_LINK_SCANNED ? text : NULL);
+#ifdef HALO_PORT_ANDROID_STEAM
+		text_line(UI_TEXT_LINE, center, layout.line.y, layout.line.width, UI_ALIGN_CENTER,
+			workshop_view.link_steam_app ? "Open the Steam app, or scan from another phone" :
+			"Sign in with your password, or scan from another phone");
+#else
 		text_line(UI_TEXT_LINE, center, layout.line.y, layout.line.width, UI_ALIGN_CENTER, "Scan with the Steam app");
+#endif
+		/* (the QR's link as text, dim: a tap or click copies it) */
+		if (code)
+		{
+			char shown[GUIDE_LAYOUT_LINE_SIZE];
+
+			text_fit(UI_TEXT_LABEL, shown_link, layout.link.width, shown, sizeof(shown));
+			ui_overlay_text(ui_style_text_font(UI_TEXT_LABEL), ui_style_text_size(UI_TEXT_LABEL), center,
+				layout.link.y, UI_ALIGN_CENTER, ui_style_color(UI_COLOR_LABEL) & 0xFFFFFFA0u, shown);
+			if (target)
+				target(layout.link.x, layout.link.y - 2, layout.link.x + layout.link.width,
+					layout.link.y + layout.link.height + 2, GUIDE_WORKSHOP_TARGET_MODAL, 2);
+		}
 		if (done)
 		{
 			snprintf(status, sizeof(status), "Linked");
@@ -1109,8 +1876,19 @@ void guide_workshop_link_modal_render(float left, float top, float right, float 
 		}
 		else if (workshop_view.link_refreshing && link != STEAM_LINK_WAITING)
 			snprintf(status, sizeof(status), "Expired, new code");
+		else if (copied && code)
+			snprintf(status, sizeof(status), "Link copied");
+#ifdef HALO_PORT_ANDROID_STEAM
+		/* (the phone: back from the Steam app, or on its way there) */
+		else if (link == STEAM_LINK_SCANNED || (link == STEAM_LINK_WAITING && workshop_view.link_opened[0] &&
+			!strcmp(workshop_view.link_opened, text)))
+		{
+			snprintf(status, sizeof(status), "Approve in the Steam app, then come back");
+		}
+#else
 		else if (link == STEAM_LINK_SCANNED)
 			snprintf(status, sizeof(status), "Approve on your phone");
+#endif
 		else if (link == STEAM_LINK_WAITING)
 			snprintf(status, sizeof(status), "Waiting");
 		else if (failed && workshop_view.link_shown_code && !workshop_view.link_scanned)
@@ -1132,14 +1910,19 @@ void guide_workshop_link_modal_render(float left, float top, float right, float 
 		one button is) */
 		if (failed)
 		{
-			struct guide_rect retry = layout.button, back = layout.button;
-			float each = 100, gap = 8;
-
-			retry.width = back.width = each;
-			retry.x = center - gap * 0.5f - each;
-			back.x = center + gap * 0.5f;
-			modal_button(retry, "RETRY", !workshop_view.modal_option, 0, target);
-			modal_button(back, "BACK", workshop_view.modal_option != 0, 1, target);
+			modal_button(layout.left, "RETRY", !workshop_view.modal_option, 0, target);
+			modal_button(layout.right, "BACK", workshop_view.modal_option != 0, 1, target);
+			return;
+		}
+		/* (a code to scan: on a phone with the Steam app, which can't scan
+		its own screen, OPEN STEAM APP; elsewhere COPY LINK. CANCEL beside it) */
+		if (link == STEAM_LINK_WAITING && code)
+		{
+			modal_button(layout.left, workshop_view.link_steam_app ? "OPEN STEAM APP" : "COPY LINK",
+				workshop_view.modal_option == 0, 0, target);
+			modal_button(layout.right, "CANCEL", workshop_view.modal_option == 1, 1, target);
+			modal_button(layout.below, "SIGN IN WITH PASSWORD", workshop_view.modal_option == 2, LINK_TARGET_PASSWORD,
+				target);
 			return;
 		}
 		modal_button(layout.button, done ? "DONE" : "CANCEL", TRUE, 0, target);
@@ -1473,8 +2256,10 @@ void guide_workshop_update(boolean showing)
 #endif
 	{
 		void browser_screen_debug_workshop_offer(void);
+		void browser_screen_debug_join_screen(void);
 
 		browser_screen_debug_workshop_offer();
+		browser_screen_debug_join_screen();
 	}
 	if (workshop_view.searching && workshop_view.debug_search_time &&
 		system_milliseconds() - workshop_view.debug_search_time > 10000)
@@ -1563,10 +2348,37 @@ void guide_workshop_move(short step)
 	focus_remember();
 }
 
-/* SHOW's and SORT's values, stepped (the value after the last the first) */
+/* GAME's, SHOW's and SORT's values, stepped (the value after the last the first) */
+static void game_step(short step)
+{
+	short which, at = 0, count = 0;
+	int games[WORKSHOP_GAME_COUNT];
+
+	for (which = 0; which < WORKSHOP_GAME_COUNT; which++)
+	{
+		int game = workshop_game_adapter(which)->game;
+
+		if (!(workshop_browser_games() & game))
+			continue;
+		if (game == workshop_browser_game())
+			at = count;
+		games[count++] = game;
+	}
+	if (count < 2)
+		return;
+	workshop_browser_set_game(games[(at + step + count * 2) % count]);
+	workshop_view.first = 0;
+}
+
 static void show_step(short step)
 {
-	workshop_browser_set_filter((workshop_browser_filter() + step + WORKSHOP_FILTER_COUNT) % WORKSHOP_FILTER_COUNT);
+	int filter = workshop_browser_filter();
+
+	/* (no CAMPAIGN for a game whose items are all multiplayer) */
+	do
+		filter = (filter + step + WORKSHOP_FILTER_COUNT) % WORKSHOP_FILTER_COUNT;
+	while (filter == WORKSHOP_FILTER_CAMPAIGN && workshop_game_of(workshop_browser_game())->multiplayer_only);
+	workshop_browser_set_filter(filter);
 	workshop_view.first = 0;
 }
 
@@ -1576,64 +2388,40 @@ static void sort_step(short step)
 	workshop_view.first = 0;
 }
 
-#ifdef HALO_HALO2
 boolean guide_workshop_side_offered(void)
 {
 	if (workshop_view.searching || workshop_view.page)
 		return TRUE;
 	rows_sync();
-	return workshop_view.row_kind[workshop_view.row] == _row_show || workshop_view.row_kind[workshop_view.row] == _row_sort ||
+	return workshop_view.row_kind[workshop_view.row] == _row_game ||
+		workshop_view.row_kind[workshop_view.row] == _row_show || workshop_view.row_kind[workshop_view.row] == _row_sort ||
 		workshop_view.row_kind[workshop_view.row] == _row_page;
 }
 
-boolean guide_workshop_scroll_pointer(struct halo_ui_pointer const *pointer)
+boolean guide_workshop_side(short step)
 {
-	int taken_list = 0, taken_description = 0, scroll;
-	boolean pressed = pointer->left_clicks > 0;
-
-	/* (the list: its rows move, the focus where it was, as the wheel) */
-	scroll = guide_layout_scroll_bar_pointer(&workshop_view.list_bar, workshop_view.first, pointer->x, pointer->y,
-		pointer->left_down, pressed, pointer->click_x, pointer->click_y, &taken_list);
-	if (scroll >= 0)
-	{
-		workshop_view.first = (short)scroll;
-		workshop_view.follow = FALSE;
-	}
-	scroll = guide_layout_scroll_bar_pointer(&workshop_view.description_bar, workshop_view.description_scroll,
-		pointer->x, pointer->y, pointer->left_down, pressed && !taken_list, pointer->click_x, pointer->click_y,
-		&taken_description);
-	if (scroll >= 0)
-		workshop_view.description_scroll = (short)scroll;
-	return taken_list || taken_description;
-}
-
-void guide_workshop_scroll_release(void)
-{
-	workshop_view.list_bar.hover = workshop_view.list_bar.dragging = 0;
-	workshop_view.description_bar.hover = workshop_view.description_bar.dragging = 0;
-}
-
-#endif
-void guide_workshop_side(short step)
-{
+	/* (searching, or an item's page: the d-pad's left and right are its own) */
 	if (workshop_view.searching || workshop_view.page)
-		return;
+		return TRUE;
 	rows_sync();
 	switch (workshop_view.row_kind[workshop_view.row])
 	{
+	case _row_game:
+		game_step(step);
+		return TRUE;
 	case _row_show:
 		show_step(step);
-		break;
+		return TRUE;
 	case _row_sort:
 		sort_step(step);
-		break;
+		return TRUE;
 	case _row_page:
 		guide_workshop_page_step(step);
 		/* (the focus stays on PAGE for another turn) */
 		workshop_view.focus_first_item = FALSE;
-		break;
+		return TRUE;
 	default:
-		break;
+		return FALSE;
 	}
 }
 
@@ -1650,8 +2438,40 @@ static void row_press(void)
 	case _row_steam:
 		link_begin(NULL, FALSE);
 		return;
+	case _row_title:
+	{
+		short title = workshop_view.row_view[workshop_view.row];
+
+		if (workshop_browser_title(title, NULL, 0) == WORKSHOP_TITLE_LINK)
+		{
+			char get[WORKSHOP_BROWSER_ID_SIZE];
+
+			snprintf(get, sizeof(get), "title:%d", title);
+			link_begin(get);
+		}
+		else
+			workshop_browser_title_press(title);
+		return;
+	}
+	case _row_title_discard:
+	{
+		struct steam_bridge_title const *title = steam_bridge_title(workshop_view.row_view[workshop_view.row]);
+
+		/* (asked first, the focus on CANCEL) */
+		if (!title)
+			return;
+		workshop_view.confirm = _confirm_discard;
+		workshop_view.modal_option = 0;
+		snprintf(workshop_view.confirm_id, sizeof(workshop_view.confirm_id), "title:%d",
+			workshop_view.row_view[workshop_view.row]);
+		snprintf(workshop_view.confirm_title, sizeof(workshop_view.confirm_title), "%s", title->name);
+		return;
+	}
 	case _row_search:
 		search_start();
+		return;
+	case _row_game:
+		game_step(1);
 		return;
 	case _row_show:
 		show_step(1);
@@ -1750,6 +2570,33 @@ boolean guide_workshop_wheel(short x, short y, short steps)
 	return FALSE;
 }
 
+boolean guide_workshop_scroll_pointer(struct halo_ui_pointer const *pointer)
+{
+	int taken_list = 0, taken_description = 0, scroll;
+	boolean pressed = pointer->left_clicks > 0;
+
+	/* (the list: its rows move, the focus where it was, as the wheel) */
+	scroll = guide_layout_scroll_bar_pointer(&workshop_view.list_bar, workshop_view.first, pointer->x, pointer->y,
+		pointer->left_down, pressed, pointer->click_x, pointer->click_y, &taken_list);
+	if (scroll >= 0)
+	{
+		workshop_view.first = (short)scroll;
+		workshop_view.follow = FALSE;
+	}
+	scroll = guide_layout_scroll_bar_pointer(&workshop_view.description_bar, workshop_view.description_scroll,
+		pointer->x, pointer->y, pointer->left_down, pressed && !taken_list, pointer->click_x, pointer->click_y,
+		&taken_description);
+	if (scroll >= 0)
+		workshop_view.description_scroll = (short)scroll;
+	return taken_list || taken_description;
+}
+
+void guide_workshop_scroll_release(void)
+{
+	workshop_view.list_bar.hover = workshop_view.list_bar.dragging = 0;
+	workshop_view.description_bar.hover = workshop_view.description_bar.dragging = 0;
+}
+
 boolean guide_workshop_click(short x, short y)
 {
 	if (!over_description(x, y) || workshop_view.description_count <= workshop_view.description_shown)
@@ -1815,14 +2662,39 @@ char const *guide_workshop_prompt(void)
 	if (workshop_view.searching)
 		return "SEARCH";
 	if (workshop_view.page)
-		return workshop_view.description_on ? "BUTTONS" : "SELECT";
+	{
+		short options[MAXIMUM_OPTIONS], count;
+		short option;
+
+		if (workshop_view.description_on)
+			return "BUTTONS";
+		/* (the button chosen: its own word, GET, PLAY, REMOVE) */
+		rows_sync();
+		count = options_of(chosen(), workshop_view.row_view[workshop_view.row], options);
+		if (workshop_view.option < 0 || workshop_view.option >= count)
+			return NULL;
+		option = options[workshop_view.option];
+		if (option == _option_open_steam)
+			return "OPEN";
+		if (option == _option_steam_maps)
+			return "CHANGE";
+		return option_label(workshop_view.row_view[workshop_view.row], option);
+	}
 	switch (workshop_view.row_kind[workshop_view.row])
 	{
+	case _row_game:
 	case _row_show:
 	case _row_sort: return "CHANGE";
-	case _row_page: return "NEXT PAGE";
+	case _row_page: return workshop_browser_page_offered(1) ? "NEXT PAGE" : "PREVIOUS";
 	case _row_search: return "SEARCH";
 	case _row_steam: return "LINK";
+	case _row_title:
+	{
+		char const *word = workshop_browser_title_button(workshop_view.row_view[workshop_view.row]);
+
+		return word ? word : "";
+	}
+	case _row_title_discard: return "DELETE";
 	case _row_retry: return "RETRY";
 	default: return "OPEN";
 	}
@@ -1835,15 +2707,27 @@ boolean guide_workshop_in_page(void)
 
 /* ---------- drawing */
 
-/* the chosen item's description as plain text (Steam's markup stripped),
-made once an item */
+/* the chosen item's description as plain text (Steam's markup stripped):
+the whole of it from Steam's details, else the item's own start of it;
+made once an item, again once the whole of it comes */
 static char const *plain_description(struct workshop_browser_item const *item)
 {
-	if (strcmp(workshop_view.plain_id, item->id) || !workshop_view.plain[0])
+	static char whole[WORKSHOP_BROWSER_FULL_DESCRIPTION_SIZE];
+	boolean same = !strcmp(workshop_view.plain_id, item->id) && workshop_view.plain[0];
+
+	if (same && workshop_view.plain_whole)
+		return workshop_view.plain;
+	if (!item->setup && workshop_browser_description(item->id, whole, (int)sizeof(whole)))
 	{
-		snprintf(workshop_view.plain_id, sizeof(workshop_view.plain_id), "%s", item->id);
+		workshop_view.plain_whole = TRUE;
+		guide_layout_plain(whole, workshop_view.plain, sizeof(workshop_view.plain));
+	}
+	else if (!same)
+	{
+		workshop_view.plain_whole = FALSE;
 		guide_layout_plain(item->description, workshop_view.plain, sizeof(workshop_view.plain));
 	}
+	snprintf(workshop_view.plain_id, sizeof(workshop_view.plain_id), "%s", item->id);
 	return workshop_view.plain;
 }
 
@@ -1896,7 +2780,7 @@ their place), then, for a pack, the maps in it (the installed item's, from
 the map catalog: mcc_maps\<id>\...) */
 static char const *page_text(struct workshop_browser_item const *item)
 {
-	static char text[WORKSHOP_BROWSER_DESCRIPTION_SIZE + 1024];
+	static char text[WORKSHOP_BROWSER_FULL_DESCRIPTION_SIZE + 1024];
 	char prefix[WORKSHOP_BROWSER_ID_SIZE + 16];
 	short index, count, maps = 0;
 	size_t length;
@@ -1940,16 +2824,24 @@ static char const *page_text(struct workshop_browser_item const *item)
 /* the description's box: its lines from the first scrolled to, a bar at its
 right when they don't all show (the words kept clear of it), its edge lit
 while it has the focus */
-#define DESCRIPTION_MAXIMUM_LINES 160
+#define DESCRIPTION_MAXIMUM_LINES 640
 #define DESCRIPTION_BAR 3.0f
 #define DESCRIPTION_BAR_ROOM 10.0f
 
 static void description_render(struct workshop_browser_item const *item, struct guide_rect box, short lines)
 {
 	static char wrapped[DESCRIPTION_MAXIMUM_LINES][GUIDE_LAYOUT_LINE_SIZE];
+	/* (wrapped again only when the words, the width or the font's measure
+	change: a whole description is thousands of measures) */
+	static unsigned long wrapped_hash;
+	static float wrapped_width = -1.0f, wrapped_probe = -1.0f;
+	static int wrapped_count;
 	struct guide_rect track, thumb;
 	int count, index;
 	float y = box.y, width = box.width - DESCRIPTION_BAR_ROOM;
+	char const *text;
+	unsigned long hash = 5381;
+	float probe = measure_font((void *)(intptr_t)UI_FONT_MENU, DESCRIPTION_SIZE, "Halo");
 
 	if (strcmp(workshop_view.description_id, item->id))
 	{
@@ -1957,8 +2849,18 @@ static void description_render(struct workshop_browser_item const *item, struct 
 		workshop_view.description_scroll = 0;
 		workshop_view.description_on = FALSE;
 	}
-	count = guide_layout_wrap(page_text(item), width, DESCRIPTION_SIZE, measure_font, (void *)(intptr_t)UI_FONT_MENU,
-		DESCRIPTION_MAXIMUM_LINES, wrapped, NULL);
+	text = page_text(item);
+	for (index = 0; text[index]; index++)
+		hash = hash * 33 + (unsigned char)text[index];
+	if (hash != wrapped_hash || width != wrapped_width || probe != wrapped_probe)
+	{
+		wrapped_count = guide_layout_wrap(text, width, DESCRIPTION_SIZE, measure_font, (void *)(intptr_t)UI_FONT_MENU,
+			DESCRIPTION_MAXIMUM_LINES, wrapped, NULL);
+		wrapped_hash = hash;
+		wrapped_width = width;
+		wrapped_probe = probe;
+	}
+	count = wrapped_count;
 	workshop_view.description_count = (short)count;
 	workshop_view.description_shown = lines;
 	workshop_view.description_scroll = (short)guide_layout_scroll_clamp(workshop_view.description_scroll, count, lines);
@@ -1990,8 +2892,12 @@ static void description_render(struct workshop_browser_item const *item, struct 
 		bar->shown = lines;
 #endif
 		ui_overlay_rect(track.x, track.y, track.width, track.height, 1.5f, 0xFFFFFF1F);
-		ui_overlay_rect(thumb.x, thumb.y, thumb.width, thumb.height, 1.5f,
-			workshop_view.description_on && workshop_view.page ? COLOR_VALUE : 0xFFFFFF80);
+		/* (under the pointer or dragged: wider and brighter) */
+		if (bar->hover)
+			ui_overlay_rect(thumb.x - 1, thumb.y, thumb.width + 2, thumb.height, 2.0f, COLOR_VALUE);
+		else
+			ui_overlay_rect(thumb.x, thumb.y, thumb.width, thumb.height, 1.5f,
+				workshop_view.description_on && workshop_view.page ? COLOR_VALUE : 0xFFFFFF80);
 	}
 }
 
@@ -2054,17 +2960,21 @@ static void heading_render(float left, float top, short status)
 	float right = left + LIST_WIDTH;
 	int busy = workshop_browser_busy_seconds();
 
-	if (workshop_browser_filter() != WORKSHOP_FILTER_INSTALLED)
-		snprintf(heading, sizeof(heading), "MCC WORKSHOP - PAGE %d", workshop_browser_page());
-	else
+	if (workshop_browser_filter() == WORKSHOP_FILTER_INSTALLED)
 		snprintf(heading, sizeof(heading), "MCC WORKSHOP");
+	else if (workshop_browser_page_count() > 0)
+		snprintf(heading, sizeof(heading), "MCC WORKSHOP - PAGE %d OF %d", workshop_browser_page(),
+			workshop_browser_page_count());
+	else
+		snprintf(heading, sizeof(heading), "MCC WORKSHOP - PAGE %d", workshop_browser_page());
 	ui_style_text(UI_TEXT_HEADING, left, top, UI_ALIGN_LEFT, heading);
 	word[0] = 0;
+	/* (also when the page asked for failed and the list kept the one before) */
 	if (status == WORKSHOP_LIST_LOADING)
 		snprintf(word, sizeof(word), "Loading");
-	else if (status == WORKSHOP_LIST_FAILED && busy)
+	else if (workshop_browser_list_why()[0] && busy)
 		snprintf(word, sizeof(word), "Steam busy, %ds", busy);
-	else if (status == WORKSHOP_LIST_FAILED)
+	else
 		snprintf(word, sizeof(word), "%s", workshop_browser_list_why());
 	if (word[0])
 		ui_style_text(UI_TEXT_LABEL, right, top + 1, UI_ALIGN_RIGHT, word);
@@ -2122,6 +3032,41 @@ static void control_render(short row, float left, float y, boolean on,
 		ui_style_setting_plain();
 		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, "STEAM", NULL, "NOT LINKED", on);
 		return;
+	case _row_title:
+	{
+		struct steam_bridge_title const *title = steam_bridge_title(workshop_view.row_view[row]);
+		char label[64], state[32];
+
+		if (!title)
+			return;
+		snprintf(label, sizeof(label), "%s FROM YOUR MCC", title->name);
+		upper(label, label, sizeof(label));
+		switch (workshop_browser_title(workshop_view.row_view[row], state, sizeof(state)))
+		{
+		/* (the phone's: the size Steam gave, else the table's) */
+		case WORKSHOP_TITLE_GET: upper(state[0] ? state : title->size, value, sizeof(value)); break;
+		case WORKSHOP_TITLE_LINK: snprintf(value, sizeof(value), "LINK STEAM"); break;
+		case WORKSHOP_TITLE_NOT_OWNED: snprintf(value, sizeof(value), "NOT OWNED"); break;
+		case WORKSHOP_TITLE_STEAM: snprintf(value, sizeof(value), "IN STEAM"); break;
+		default: snprintf(value, sizeof(value), "%s", state); break;
+		}
+		ui_style_setting_plain();
+		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, label, NULL, value, on);
+		return;
+	}
+	case _row_title_discard:
+	{
+		struct steam_bridge_title const *title = steam_bridge_title(workshop_view.row_view[row]);
+		char label[64];
+
+		if (!title)
+			return;
+		snprintf(label, sizeof(label), "%s DOWNLOAD", title->name);
+		upper(label, label, sizeof(label));
+		ui_style_setting_plain();
+		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, label, NULL, "DELETE", on);
+		return;
+	}
 	case _row_search:
 		if (workshop_view.searching)
 		{
@@ -2140,6 +3085,11 @@ static void control_render(short row, float left, float y, boolean on,
 		ui_style_setting_plain();
 		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, "SEARCH", NULL, workshop_browser_search(), on);
 		return;
+	case _row_game:
+		snprintf(value, sizeof(value), "%s", workshop_game_of(workshop_browser_game())->name);
+		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, "GAME", NULL, value, on);
+		row_arrows(row, left, y, LIST_WIDTH, CONTROL_HEIGHT, value, target);
+		return;
 	case _row_show:
 		upper(workshop_browser_filter_name(workshop_browser_filter()), value, sizeof(value));
 		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, "SHOW", NULL, value, on);
@@ -2151,7 +3101,10 @@ static void control_render(short row, float left, float y, boolean on,
 		row_arrows(row, left, y, LIST_WIDTH, CONTROL_HEIGHT, value, target);
 		return;
 	case _row_page:
-		snprintf(value, sizeof(value), "%d", workshop_browser_page());
+		if (workshop_browser_page_count() > 0)
+			snprintf(value, sizeof(value), "%d OF %d", workshop_browser_page(), workshop_browser_page_count());
+		else
+			snprintf(value, sizeof(value), "%d", workshop_browser_page());
 		ui_style_setting(left, y, LIST_WIDTH, CONTROL_HEIGHT, 0.9f, "PAGE", NULL, value, on);
 		row_arrows(row, left, y, LIST_WIDTH, CONTROL_HEIGHT, value, target);
 		return;
@@ -2160,11 +3113,13 @@ static void control_render(short row, float left, float y, boolean on,
 	}
 }
 
-static void item_row_render(short row, float left, float y, boolean on)
+/* on: the row with the focus; chosen: the item whose page is open beside
+the list, the focus on its page */
+static void item_row_render(short row, float left, float y, boolean on, boolean chosen)
 {
 	struct workshop_browser_item const *item = row_item(row);
 	short view = workshop_view.row_view[row];
-	char line[160], shown[GUIDE_LAYOUT_LINE_SIZE];
+	char shown[GUIDE_LAYOUT_LINE_SIZE];
 	char const *state;
 	float state_width;
 
@@ -2172,20 +3127,18 @@ static void item_row_render(short row, float left, float y, boolean on)
 		return;
 	state = item_word(item, view);
 	state_width = state[0] ? ui_overlay_text_width(UI_FONT_MENU, 8.0f, state) + 8 : 0;
-	ui_style_row(left, y, LIST_WIDTH, ROW_HEIGHT, on);
+	if (chosen && !on)
+		ui_style_row_chosen(left, y, LIST_WIDTH, ROW_HEIGHT);
+	else
+		ui_style_row(left, y, LIST_WIDTH, ROW_HEIGHT, on);
 	if (on)
 		text_line_focused(UI_TEXT_NAME, left + 10, y + 3, LIST_WIDTH - 20, UI_ALIGN_LEFT, shown_title(item), 1 + row);
 	else
 		text_line(UI_TEXT_NAME, left + 10, y + 3, LIST_WIDTH - 20, UI_ALIGN_LEFT, shown_title(item));
 	/* (an author's name of letters the font lacks: left out, as a title's) */
 	ui_overlay_text_shown(UI_FONT_MENU, item->author, shown, sizeof(shown));
-	if (item->setup)
-		snprintf(line, sizeof(line), "%s", "Setup");
-	else if (shown[0])
-		snprintf(line, sizeof(line), "%s - %s", workshop_browser_kind_name(item->kind), shown);
-	else
-		snprintf(line, sizeof(line), "%s", workshop_browser_kind_name(item->kind));
-	text_line(UI_TEXT_STATUS, left + 10, y + 17, LIST_WIDTH - 20 - state_width, UI_ALIGN_LEFT, line);
+	facts_line(UI_TEXT_STATUS, left + 10, y + 17, LIST_WIDTH - 20 - state_width,
+		item->setup ? "Setup" : workshop_browser_kind_name(item->kind), "", shown);
 	ui_overlay_text(UI_FONT_MENU, 8.0f, left + LIST_WIDTH - 10, y + 17, UI_ALIGN_RIGHT, item_color(item, view), state);
 }
 
@@ -2225,7 +3178,7 @@ static void list_render(float left, float top, float bottom,
 		boolean on = row == workshop_view.row && !workshop_view.page;
 
 		if (workshop_view.row_kind[row] == _row_item)
-			item_row_render(row, left, y, on);
+			item_row_render(row, left, y, on, workshop_view.page && row == page_row());
 		else
 			control_render(row, left, y, on, target);
 		if (target)
@@ -2274,7 +3227,11 @@ static void list_render(float left, float top, float bottom,
 			bar->shown = workshop_view.shown_rows;
 #endif
 			ui_overlay_rect(track.x, track.y, track.width, track.height, 1.5f, 0xFFFFFF1A);
-			ui_overlay_rect(thumb.x, thumb.y, thumb.width, thumb.height, 1.5f, 0xFFFFFF80);
+			/* (under the pointer or dragged: wider and brighter) */
+			if (bar->hover)
+				ui_overlay_rect(thumb.x - 1, thumb.y, thumb.width + 2, thumb.height, 2.0f, COLOR_VALUE);
+			else
+				ui_overlay_rect(thumb.x, thumb.y, thumb.width, thumb.height, 1.5f, 0xFFFFFF80);
 		}
 	}
 }
@@ -2287,7 +3244,7 @@ static void page_render(short row, float x, float top, float width, float bottom
 	struct guide_rect pane = { x, top, width, bottom - top };
 	struct guide_page_layout layout;
 	short options[MAXIMUM_OPTIONS], option_count, index;
-	char note_text[96], line[160], size[24], shown[GUIDE_LAYOUT_LINE_SIZE];
+	char note_text[96], size[24], shown[GUIDE_LAYOUT_LINE_SIZE];
 	float bar, state_width;
 	char const *note, *state;
 	boolean live = row == workshop_view.row;
@@ -2305,15 +3262,14 @@ static void page_render(short row, float x, float top, float width, float bottom
 		text_line(UI_TEXT_TITLE, layout.title.x, layout.title.y, layout.title.width, UI_ALIGN_LEFT, shown_title(item));
 	/* (its kind and size, its author, and where it stands) */
 	workshop_browser_size_text(item->size, size, sizeof(size));
+	state_width = state[0] ? ui_overlay_text_width(UI_FONT_MENU, 9.0f, state) + 8 : 0;
 	{
 		char author[WORKSHOP_BROWSER_AUTHOR_SIZE];
 
 		ui_overlay_text_shown(UI_FONT_MENU, item->author, author, sizeof(author));
-		snprintf(line, sizeof(line), "%s%s%s%s%s", item->setup ? "Setup" : workshop_browser_kind_name(item->kind),
-			size[0] ? " - " : "", size, author[0] ? " - by " : "", author);
+		facts_line(UI_TEXT_LINE, layout.status.x, layout.status.y, layout.status.width - state_width,
+			item->setup ? "Setup" : workshop_browser_kind_name(item->kind), size, author);
 	}
-	state_width = state[0] ? ui_overlay_text_width(UI_FONT_MENU, 9.0f, state) + 8 : 0;
-	text_line(UI_TEXT_LINE, layout.status.x, layout.status.y, layout.status.width - state_width, UI_ALIGN_LEFT, line);
 	ui_overlay_text(UI_FONT_MENU, 9.0f, layout.status.x + layout.status.width, layout.status.y + 1, UI_ALIGN_RIGHT,
 		item_color(item, view), state);
 	/* (its picture in its box, the item's own or Steam's; until it comes, or
@@ -2403,8 +3359,17 @@ static void page_render(short row, float x, float top, float width, float bottom
 void guide_workshop_render(float left, float top, float right, float bottom,
 	void (*target)(float x0, float y0, float x1, float y1, short kind, short index))
 {
-	float x = left + LIST_WIDTH + 12, width = right - x;
+	float x, width;
 	short shown_page;
+
+	{
+		struct guide_rect body = { left, top, right - left, bottom - top }, list, page;
+
+		guide_layout_columns(body, 12.0f, 0.53f, 190.0f, &list, &page);
+		list_width_now = list.width;
+	}
+	x = left + LIST_WIDTH + 12;
+	width = right - x;
 
 	rows_sync();
 	workshop_view.description_x0 = workshop_view.description_x1 = 0;

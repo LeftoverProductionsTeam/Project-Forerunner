@@ -28,7 +28,9 @@ was known ("sources").
 The host's report goes with the game's listing (game_engine_report_game). A
 client that joined through an invite sends its own report a few seconds
 after the game ends (browser_client_report), whoever hosted it, so that a
-game whose host does not report is recorded too. A console sends only that
+game whose host does not report is recorded too; so does one that joined a
+Legacy host (no Delta session) at its internet address, the game named by
+that address's hash. A console sends only that
 one (console_reports_joined_game): it keeps fewer players who left
 (MAXIMUM_DEPARTED_PLAYERS), whose lines in a client's report are the
 scoreboard's numbers anyway.
@@ -53,6 +55,10 @@ Called each frame from the main loop (main.c).
 #include "../src/game_report.h"
 #include "../src/medal_rules.h"
 #include "medal_hud.h"
+#include "titles.h"
+#ifdef HALO_HALO2
+#include "titles/title_report.h"
+#endif
 #ifdef HALO_MEDAL_ICONS
 #include "../src/ui_overlay.h"
 #endif
@@ -382,6 +388,8 @@ static void stats_medal_popup(
 
 	if (!player || player->local_player_index == NONE || !config_boolean("display.medals"))
 		return;
+	/* (a Halo 2 level's medals are Halo 2's, h2_hud.c: not these too) */
+	HALO2({ boolean h2_rules_level(void); boolean h3_medals_level(void); if (h2_rules_level() || h3_medals_level()) return; })
 #ifdef HALO_MEDAL_ICONS
 	if (ui_overlay_medals_available())
 	{
@@ -676,7 +684,8 @@ static void stats_client_report(
 		delta_legacy_announce());
 	game_stats_game_extra(FALSE, extra + used, (long)sizeof(extra) - used);
 	/* (told only when one is sent: none without a list server, with
-	reports of joined games off, or for a game not joined by its invite) */
+	reports of joined games off, or for a game not joined by its invite
+	that is not a Legacy host's at an internet address) */
 	if (stats_send_client_report(
 		teams,
 		teams ? game_engine_get_team_score(0) : 0,
@@ -774,7 +783,11 @@ static void stats_service_record(
 		char folder[512], path[1024];
 		long profile, index;
 		short medal;
+		/* (each title its own record: Halo 1's file as ever, a Halo 2 or
+		Halo 3 game's beside it, service_record.h) */
+		char file[64];
 
+		service_record_file_name(titles_report_key(title_current()), file, (int)sizeof(file));
 		if (player->local_player_index == NONE || !tracked || !tracked->used)
 			continue;
 		for (index = 0; index < count; index++)
@@ -789,11 +802,11 @@ static void stats_service_record(
 		if (index >= count || profile == NONE || !player_profile_get_enclosing_directory_path(profile, folder))
 			continue;
 		platform_translate_path(folder, path, sizeof(path));
-		if (strlen(path) + 1 + strlen(SERVICE_RECORD_FILE_NAME) >= sizeof(path))
+		if (strlen(path) + 1 + sizeof(file) >= sizeof(path))
 			continue;
 		if (path[0] && path[strlen(path) - 1] != '/' && path[strlen(path) - 1] != '\\')
 			strcat(path, "/");
-		strcat(path, SERVICE_RECORD_FILE_NAME);
+		strcat(path, file);
 		csmemset(&game, 0, sizeof(game));
 		game.map = network->map.name;
 		if (teams)
@@ -816,11 +829,19 @@ static void stats_service_record(
 		}
 		game.weapons = weapons;
 		game.weapon_count = tracked->weapon_count;
-		/* (a record that would not read is left alone, not written over) */
-		if (!service_record_load(path, &record))
+		/* (a record that would not read is moved aside, not written over,
+		and a new one started: service_record.h) */
+		switch (service_record_load_or_start_over(path, &record))
 		{
+		case 0:
 			platform_log("Service record: a profile's record could not be read; this game is not added");
 			continue;
+		case 2:
+			platform_log("Service record: a profile's record could not be read; kept as %s.bad, a new one started",
+				file);
+			break;
+		default:
+			break;
 		}
 		service_record_add_game(&record, &game);
 		if (service_record_save(path, &record))
@@ -886,6 +907,18 @@ void game_stats_player_extra(
 	if (stats_feed_complete(player))
 		*multikills = player->multikills;
 	stats_player_members(player, text, size, 0);
+#ifdef HALO_HALO2
+	/* (a Halo 2 or Halo 3 game's own carnage report: its medals, as the
+	title counts them, titles/title_report.h; left out when it does not fit) */
+	{
+		char carnage[BROWSER_REPORT_EXTRA_SIZE];
+		long used = (long)strlen(text);
+		long length = title_report_line(player_index, carnage, (long)sizeof(carnage));
+
+		if (length > 0 && used + 2 + length < size)
+			snprintf(text + used, (size_t)(size - used), "%s%s", used ? ", " : "", carnage);
+	}
+#endif
 }
 
 /* whether a report line goes in full (else only the scoreboard's numbers:
@@ -936,9 +969,26 @@ void game_stats_game_extra(
 		if (host)
 			used = stats_append(text, size, used, "\"engine\": %d, ", (int)game_engine_get_variant()->game_engine_index);
 		used = stats_append(text, size, used, "\"gametype\": %s, ", name);
+		/* (Project Ark's games say their title, "halo2" or "halo3", for
+		the site's statistics of that title; Halo 1's say none, as before:
+		titles.h) */
+		if (titles_report_key(title_current()))
+			used = stats_append(text, size, used, "\"title\": \"%s\", ", titles_report_key(title_current()));
 #ifdef HALO_GAME_BROWSER
 		if (game_engine_bomb_report_game(bomb, sizeof(bomb)))
 			used = stats_append(text, size, used, "%s, ", bomb);
+		/* (the game modes layer's: new members only, docs/modes.md) */
+		{
+			long game_mode_active(void);
+			boolean game_mode_hardcore(void);
+			static char const *const mode_names[] = { NULL, "swat", "infection", "gun_game" };
+			long mode = game_mode_active();
+
+			if (mode > 0 && mode < 4)
+				used = stats_append(text, size, used, "\"mode\": \"%s\", ", mode_names[mode]);
+			if (game_mode_hardcore())
+				used = stats_append(text, size, used, "\"hardcore\": true, ");
+		}
 #endif
 	}
 	used = stats_append(text, size, used,

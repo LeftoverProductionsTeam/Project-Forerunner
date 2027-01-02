@@ -45,7 +45,7 @@ OPENREMIX_0014_DOCUMENTS = {
     "OpenRemix-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "OpenRemix-ThirdPartyLicenses.txt": "33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59",
 }
-FEATURES = ("sdl3", "bgfx", "vulkan", "spirv-cross", "appimage", "vulkan-android", "openremix-win64")
+FEATURES = ("sdl3", "ffmpeg", "libva", "bgfx", "vulkan", "spirv-cross", "appimage", "vulkan-android", "openremix-win64")
 PACKAGES = ("game", "server")
 RULE = "=" * 78
 
@@ -64,7 +64,7 @@ def components(package: str, features: Iterable[str]) -> List[Dict]:
 def inputs() -> List[Path]:
     """every file the notices are made from (for the builds' rules)"""
     data = manifest()
-    files = {MANIFEST, Path(__file__).resolve()}
+    files = {MANIFEST, Path(__file__).resolve(), ROOT / "tools/ffmpeg_build.py"}
     files.update(ROOT / name for name in COMMUNITY_FILES)
     files.update(ROOT / text["file"] for text in data["shared_texts"].values())
     for entry in data["components"]:
@@ -90,6 +90,17 @@ def source_line() -> str:
     if release_build():
         return f"{REPOSITORY}/tree/v{version()}"
     return f"{REPOSITORY}/tree/{commit()}"
+
+
+def fill(text: str, revision=None) -> str:
+    # Adapted from ChupathingyCE. Local builds do not promise release attachments.
+    if "{ffmpeg_source}" in text:
+        from tools.ffmpeg_build import FFMPEG_SHA256, FFMPEG_VERSION
+        url = f"https://ffmpeg.org/releases/ffmpeg-{FFMPEG_VERSION}.tar.xz"
+        text = text.replace("{ffmpeg_source}", f"Source archive {url} (SHA-256 {FFMPEG_SHA256}).")
+    if "{game_source}" in text:
+        text = text.replace("{game_source}", f"{REPOSITORY}/tree/{revision}" if revision else source_line())
+    return text
 
 
 def header(package: str, revision=None) -> str:
@@ -132,8 +143,8 @@ def render(package: str, features: Iterable[str], *, revision=None) -> str:
     for index, entry in enumerate(entries, 1):
         out += [RULE, f"{index}. {entry['name']}", RULE, ""]
         out += wrap(f"Used for: {entry['use']}")
-        out += wrap(f"Source: {entry['source']}")
-        out += wrap(f"License: {entry['license']}")
+        out += wrap(f"Source: {fill(entry['source'], revision)}")
+        out += wrap(f"License: {fill(entry['license'], revision)}")
         out.append("")
         for line in entry["copyright"]:
             out += wrap(line)

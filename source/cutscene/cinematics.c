@@ -55,9 +55,11 @@ symbols in this file:
 #include "cseries.h"
 #include "cseries/errors.h"
 #include "cinematics.h"
+#include "map_kind.h" /* port: port/linux/include/map_kind.h */
 #include "ai/ai.h"
 #include "bitmaps/bitmaps.h"
 #include "bitmaps/bitmap_group.h"
+#include "cache/cache_files.h"
 #include "editor/editor_stubs.h"
 #include "game/game.h"
 #include "game/game_globals.h"
@@ -73,8 +75,9 @@ symbols in this file:
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
 #include "text/draw_string.h"
+#include "text/font_group.h"
 #include "text/text_group.h"
-#include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.c */
+#include "mcc_hud_draw.h" /* port: port/common/mcc/game/mcc_hud_draw.c */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 
@@ -163,6 +166,17 @@ void cinematic_initialize_for_new_map(
 
 	return;
 }
+
+/* port: whether the checkpoint a skip goes back to exists. A skip reverts to
+the checkpoint cinematic_skip_start's script takes; any game_save during the
+cutscene replaced it (a level's "save whenever safe" loop, a50's and b40's
+general_save, c20's, d20's and d40's), and a skip then came back past the
+script's game_reverted test, partway into the cutscene, and the rest of it
+played again (OpenCE #684: Mercury Rising's intro). Once that checkpoint
+exists, other saves are held until the cutscene ends (main_save_map_private).
+Not kept in the game state: a revert or a load while the cutscene can be
+skipped is its checkpoint coming back */
+static boolean cinematic_skip_checkpoint_taken = FALSE;
 
 void cinematic_skip_start(
 	void)
@@ -342,6 +356,40 @@ static short cinematic_title_edge_shift(
 	return x < 320 ? 0 : x > 320 ? extra : (short)(extra / 2);
 }
 
+/* port: draw_string cuts the text at its box's bottom, and a title's box can
+end above the font's descenders: the chapter titles' box on b40 is 19 rows,
+and the HUD's title font has 17 above the baseline and 4 below, so the tail
+of a g, y or p was cut off (the "g" of "Rolling Thunder"). The bottom moves
+down to the descenders of the last line that starts in the box, never far
+enough to let another line in, so the text stays where it was and no line is
+added or lost */
+static void cinematic_title_fit_descenders(
+	rectangle2d *bounds,
+	long font_index,
+	short style)
+{
+	struct font_header *font;
+	long styled_font_index = font_index;
+	short line_height;
+	short first_baseline;
+	short last_baseline;
+
+	if (style != _text_style_plain && style >= 0 && style < NUMBER_OF_TEXT_STYLES &&
+		font_definition_get(font_index)->style_fonts[style].index != NONE)
+	{
+		styled_font_index = font_definition_get(font_index)->style_fonts[style].index;
+	}
+	font = font_definition_get(styled_font_index);
+
+	line_height = (short)(font->leading_height + font->descending_height + font->ascending_height);
+	first_baseline = (short)(bounds->y0 + font->ascending_height);
+	if (font->descending_height <= 0 || line_height <= font->descending_height || first_baseline >= bounds->y1)
+		return;
+
+	last_baseline = (short)(first_baseline + (bounds->y1 - 1 - first_baseline) / line_height * line_height);
+	bounds->y1 = MAX(bounds->y1, (short)(last_baseline + font->descending_height));
+}
+
 void cinematic_render(
 	void)
 {
@@ -416,6 +464,7 @@ void cinematic_render(
 			rectangle2d const *title_bounds;
 			long font_index;
 			long help_text_tag_index;
+			long picture_index;
 			real fade_amount;
 
 			active_title =
@@ -432,6 +481,25 @@ void cinematic_render(
 				&global_scenario_get()->cutscene_chapter_titles,
 				active_title->title_index,
 				struct scenario_cutscene_title);
+
+			/* port: (Stubbs) a picture instead of text, then its time as a
+			text title's */
+			picture_index = cinematic_title_picture(title);
+			if (picture_index != NONE)
+			{
+				if (!ui_widgets_active() && active_title->time >= 0)
+				{
+					real title_time = (real)active_title->time;
+
+					fade_amount = 1.0f;
+					if (title_time < title->fade_in_time)
+						fade_amount = title_time / title->fade_in_time;
+					else if (title_time > cinematic_title_fade_out_start(title) && title->fade_out_time > 0.0f)
+						fade_amount = 1.0f - (title_time - cinematic_title_fade_out_start(title)) / title->fade_out_time;
+					cinematic_title_picture_draw(picture_index, PIN(fade_amount, 0.0f, 1.0f));
+				}
+				goto picture_done;
+			}
 
 			help_text_tag_index =
 				global_scenario_get()->ingame_help_text.index;
@@ -526,19 +594,22 @@ void cinematic_render(
 					wide_bounds.x1 += cinematic_title_edge_shift(title_bounds->x1, extra);
 					/* port: MCC title layout uses the final screen anchor. */
 					mcc_hud_title_bounds(&wide_bounds, title->justification, title->text_flags);
+					cinematic_title_fit_descenders(&wide_bounds, font_index, (short)(title->style - 1));
 					/* port: an MCC title past the bottom moves up to fit */
-					mcc_hud_title_fit(&wide_bounds, unicode_string_list_get_string(
-						help_text_tag_index, title->text_index));
+					mcc_hud_title_fit(&wide_bounds, mcc_hud_title_text(unicode_string_list_get_string(
+						help_text_tag_index, title->text_index)));
 					title_bounds = &wide_bounds;
 				}
+				/* port: an MCC title's line breaks as MCC counts them
+				(mcc_hud_title_text) */
 				rasterizer_draw_unicode_string(
 					title_bounds,
 					NULL,
 					NULL,
 					0,
-					unicode_string_list_get_string(
+					mcc_hud_title_text(unicode_string_list_get_string(
 						help_text_tag_index,
-						title->text_index));
+						title->text_index)));
 
 				rasterizer_text_set_shadow_color(0);
 			}

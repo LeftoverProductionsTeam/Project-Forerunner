@@ -169,8 +169,8 @@ unsigned long cache_files_map_version(char const *map_name);
 #include "mcc_maps.h"
 #ifdef HALO_GAME_BROWSER
 /* (game type files: the dedicated server's, gametype_files.c) */
-#include "../../../server/src/server_config.h"
-#include "../../../server/src/server_gametype_variant.h"
+#include "server_config.h"
+#include "server_gametype_variant.h"
 #include "../src/gametype_folder.h"
 #include "gametype_files.h"
 #endif

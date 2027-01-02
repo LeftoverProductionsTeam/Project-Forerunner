@@ -26,12 +26,17 @@ many of their shaders and programs as PREP_LOADING_BUDGET allows:
   shader cache (xgpu_shader_cache.c) as a draw's would.
 - bgfx: each shader handed to the compiler threads (bg_shader_get), and each
   pair made a program once both are made (bg_program_get); what they make is
-  kept in bgfx's cache folder as before.
+  kept in bgfx's cache folder as before. A shader a draw in play waits for
+  goes ahead of those still queued (bg_shader_hurry).
 
 bgfx's backends make a pipeline (the pair with a draw's blend, depth and
 target) only at a draw: the map's first frame is drawn first, unseen, through
 every shader its tags hold (port/linux/game/render_enumerate.c,
-halo_gpu_warm_draws), so that those are made before it is shown.
+halo_gpu_warm_draws), so that those are made before it is shown. The lists
+also hold the pipelines play drew with ("s" lines: the stock maps' with the
+game, and each map's own as it is played), and once the keys are made the
+loading screen draws each of those too, unseen (prep_pipelines_frame,
+d3d8_bgfx.inl's bg_pipeline_warm).
 
 The loading screen waits for them (d3d8_gl_map_waiting, its progress
 d3d8_gl_map_progress) for PREP_WAIT_SECONDS at most from the start of the load.
@@ -50,6 +55,9 @@ measure of what is left to compile in play.
 
 #include <ctype.h>
 
+/* (hud_hires.c) */
+long hud_hires_asset_count(void);
+
 /* a frame's time for the shaders while the loading screen is up, and during
 play (on a renderer that does not wait for them: bgfx, a parallel GL driver) */
 #define PREP_LOADING_BUDGET 0.025
@@ -58,6 +66,24 @@ play (on a renderer that does not wait for them: bgfx, a parallel GL driver) */
 and the most a load without one does */
 #define PREP_WAIT_SECONDS 5.0
 #define PREP_LOAD_SECONDS 0.5
+#ifdef HALO_CONSOLE_SHADER_PREP
+/* a console that compiles each shader as it is asked, on the thread that
+asks (the Wii U's CafeGLSL), takes a minute or more to bring a map in
+from its file: the keys are made a frame's budget at a time all through
+that, and the loading screen's wait is counted from when the game first
+asks for it (d3d8_gl_map_waiting: the map's file read, only the shaders
+left), for as long as the port says (HALO_CONSOLE_SHADER_PREP_WAIT_SECONDS).
+What is left then is made at its draws. A map's second load reads what the
+first made from the console's own shader cache. */
+#ifndef HALO_CONSOLE_SHADER_PREP_WAIT_SECONDS
+#define HALO_CONSOLE_SHADER_PREP_WAIT_SECONDS 15.0
+#endif
+/* (a frame's time for them once only they are left: the loading screen
+drawn a few times a second meanwhile) */
+#ifndef HALO_CONSOLE_SHADER_PREP_WAIT_BUDGET
+#define HALO_CONSOLE_SHADER_PREP_WAIT_BUDGET 0.2
+#endif
+#endif
 /* the most programs waiting on the driver or bgfx's threads at once, and
 the longest bgfx's threads are waited for one (it failed) */
 #define PREP_PENDING_MAXIMUM 4096
@@ -84,6 +110,9 @@ static struct
 	BOOL initialized, enabled;
 	/* the map being prepared (its name as its file's, lower case), its keys, the next to start */
 	char map[64];
+	/* a Halo 2 or 3 level, begun as its loading screen went up
+	(prep_level_loading), and whether it had pipelines listed */
+	BOOL level, level_listed;
 	struct xgpu_shader_key_list keys;
 	unsigned long next;
 	/* where the keys are made before play: "at the loading screen", or
@@ -92,6 +121,11 @@ static struct
 	/* started at the loading screen, which waits; the time it started */
 	BOOL loading;
 	double started;
+#ifdef HALO_CONSOLE_SHADER_PREP
+	/* the time the loading screen first waited for the keys
+	(d3d8_gl_map_waiting), -1 before */
+	double waiting;
+#endif
 	/* keys made, failed or found made already; of the keys */
 	unsigned long done, total;
 	/* made, and how long it took (logged once the map's keys are all done) */
@@ -313,6 +347,7 @@ static struct vertex_shader_object *prep_vertex_program(const struct xgpu_progra
 			return prep.objects[index];
 		}
 	}
+	/* (none of this machine's: its draws make it) */
 	return NULL;
 }
 
@@ -461,23 +496,66 @@ static void prep_gl_take(struct prep_pending *pending, BOOL linked)
 }
 
 /* a key's shaders and program started; FALSE if it has none to make */
-static BOOL prep_start(const struct xgpu_program_key *recorded)
+/* a recorded key as this machine draws it: its game program, pixel key and
+forms (its multisampling, its lighting, its room above white); NULL if the
+game has no such program here */
+static struct vertex_shader_object *prep_key_here(const struct xgpu_program_key *recorded,
+	struct nv2a_pixel_shader_key *key, BOOL *lit_out, BOOL *plasma_out)
 {
 	struct vertex_shader_object *object = prep_vertex_program(recorded);
 	struct nv2a_pixel_shader_key key = recorded->pixel;
 	BOOL immediate = (recorded->flags & _xgpu_key_immediate_bit) != 0;
 	BOOL lit = (recorded->flags & _xgpu_key_lit_bit) != 0;
 	BOOL plasma = (recorded->flags & _xgpu_key_plasma_bit) != 0;
-	struct prep_pending pending;
 
 	if (!object || !object->instructions)
-		return FALSE;
-	/* (as this machine draws it: its multisampling, its lighting) */
-	if (key.alpha_test_samples)
-		key.alpha_test_samples = prep_screen_samples();
+		return NULL;
+	*key = recorded->pixel;
+	if (key->alpha_test_samples)
+		key->alpha_test_samples = prep_screen_samples();
+	if (!hdr_active())
+		key->hdr = 0;
 #ifndef HALO_GL_ES
-	key.count_samples = 0;
+	key->count_samples = 0;
 #endif
+	/* (an OpenSauce model shader's extensions: their own forms, made as
+	they are drawn, never ahead) */
+	key->opensauce_model = 0;
+	key->opensauce_lightmap = 0;
+	/* (a high-res meter's exact thresholds only where the high-res HUD's
+	art is: a build without it, the Xbox 360's, never draws that form, and
+	its shader compiler has no texture size lookup for it) */
+	if (key->point_threshold && hud_hires_asset_count() <= 0)
+		return NULL;
+	/* (as prepare_draw draws it here: the Light effects' form only of a
+	program they light while one of their settings is on, per-pixel
+	lighting only where it is on) */
+	if (plasma && (!object->plasma_model || object->plasma_lighting_failed || !plasma_model_lighting_on()))
+	{
+		plasma = FALSE;
+		key->plasma_model = 0;
+	}
+	if (lit && (!object->lighting.lights || object->lighting_failed || !per_pixel_lighting()))
+	{
+		lit = FALSE;
+		key->per_pixel_lighting = 0;
+		key->plasma_model = 0;
+	}
+	*lit_out = lit;
+	*plasma_out = plasma;
+	return object;
+}
+
+static BOOL prep_start(const struct xgpu_program_key *recorded)
+{
+	struct nv2a_pixel_shader_key key;
+	BOOL immediate = (recorded->flags & _xgpu_key_immediate_bit) != 0;
+	BOOL lit, plasma;
+	struct vertex_shader_object *object = prep_key_here(recorded, &key, &lit, &plasma);
+	struct prep_pending pending;
+
+	if (!object)
+		return FALSE;
 	memset(&pending, 0, sizeof(pending));
 	/* The saved key may come from a different effects preset. Use the
 	 * ordinary model variant if no enabled light can request this one. */
@@ -714,7 +792,7 @@ static void prep_frame(void)
 	if (!prep.total || prep.reported || !prep_renderer_up())
 		return;
 	start = prep_seconds();
-	if (prep.loading && start - prep.started > PREP_WAIT_SECONDS)
+	if (prep.loading && prep_wait_over(start))
 		prep.loading = FALSE;
 	if (!prep.loading && !prep_in_parallel())
 	{
@@ -727,6 +805,10 @@ static void prep_frame(void)
 		return;
 	}
 	deadline = start + (prep.loading ? PREP_LOADING_BUDGET : PREP_PLAY_BUDGET);
+#ifdef HALO_CONSOLE_SHADER_PREP
+	if (prep.loading && prep.waiting >= 0.0)
+		deadline = start + HALO_CONSOLE_SHADER_PREP_WAIT_BUDGET;
+#endif
 	prep_collect(deadline, FALSE);
 	while (prep.next < prep.keys.count && prep.pending_count < PREP_PENDING_MAXIMUM && prep_seconds() < deadline)
 		prep_start(&prep.keys.keys[prep.next++]);
@@ -766,11 +848,15 @@ static void prep_begin(const char *map, BOOL loading)
 	prep_pipelines_finish();
 #endif
 	snprintf(prep.map, sizeof(prep.map), "%s", map);
+	prep.level = prep.level_listed = FALSE;
 	prep.next = prep.done = prep.total = prep.made = prep.failed = 0;
 	prep.reported = FALSE;
 	prep.loading = loading;
 	prep.where = "at the loading screen";
 	prep.started = prep_seconds();
+#ifdef HALO_CONSOLE_SHADER_PREP
+	prep.waiting = -1.0;
+#endif
 	if (!*map)
 		return;
 	if ((stock = xgpu_shader_keys_stock(&stock_size)) != NULL)
@@ -906,7 +992,16 @@ int d3d8_gl_map_waiting(void)
 #endif
 	if (!prep.loading || !prep.total || !prep_enabled())
 		return FALSE;
-	if (prep.reported || prep_seconds() - prep.started > PREP_WAIT_SECONDS)
+#ifdef HALO_CONSOLE_SHADER_PREP
+	/* (the wait counted from here: prep_wait_over) */
+	if (prep.waiting < 0.0)
+		prep.waiting = prep_seconds();
+#endif
+	if ((prep.reported
+#ifdef HALO_BGFX
+		&& !prep_pipelines_left()
+#endif
+		) || prep_wait_over(prep_seconds()))
 	{
 		prep.loading = FALSE;
 		return FALSE;

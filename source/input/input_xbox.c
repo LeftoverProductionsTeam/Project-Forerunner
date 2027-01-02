@@ -998,10 +998,10 @@ static void input_get_device_states(
 				game's GAMEPAD_STICK_DEAD_RANGE by default */
 				gamepad_state->sticks[_gamepad_stick_left].x = fix_dead_zone(
 					input_state.Gamepad.sThumbLX,
-					halo_stick_dead_range(_gamepad_stick_left));
+					HALO2_ELSE(__extension__ ({ short h2_spec_left_stick_dead_range(short); short h3_phys_left_stick_dead_range(short); /* port: the dead range as measured: Halo 2's (h2_spec_play.c); Halo 3's (h3_spec_physics.c) */ h3_phys_left_stick_dead_range(h2_spec_left_stick_dead_range(halo_stick_dead_range(_gamepad_stick_left))); }), halo_stick_dead_range(_gamepad_stick_left)));
 				gamepad_state->sticks[_gamepad_stick_left].y = fix_dead_zone(
 					input_state.Gamepad.sThumbLY,
-					halo_stick_dead_range(_gamepad_stick_left));
+					HALO2_ELSE(__extension__ ({ short h2_spec_left_stick_dead_range(short); short h3_phys_left_stick_dead_range(short); h3_phys_left_stick_dead_range(h2_spec_left_stick_dead_range(halo_stick_dead_range(_gamepad_stick_left))); }), halo_stick_dead_range(_gamepad_stick_left)));
 				gamepad_state->sticks[_gamepad_stick_right].x = fix_dead_zone(
 					input_state.Gamepad.sThumbRX,
 					halo_stick_dead_range(_gamepad_stick_right));

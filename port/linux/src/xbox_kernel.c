@@ -10,6 +10,9 @@ threads, asynchronous procedure calls, time, memory and debug output.
 #include "thread_stop.h"
 #include "log_paths.h"
 #include "port_config.h"
+#ifdef HALO_SERVER
+#include "server_log_quiet.h"
+#endif
 
 #include <errno.h>
 #include <sched.h>
@@ -70,9 +73,16 @@ void platform_log(const char *format, ...)
 	/* (a console whose standard error is its debug channel gets the line
 	from console_debug_print below: HALO_CONSOLE_DEBUG_CHANNEL) */
 #ifndef HALO_CONSOLE_DEBUG_CHANNEL
-	fputs(PLATFORM_LOG_PREFIX, stderr);
-	fputs(buffer, stderr);
-	fputc('\n', stderr);
+#ifdef HALO_SERVER
+	/* (the client's screen, audio, menu and HUD lines: the log file and the
+	control panel only, server_log_quiet.h) */
+	if (!server_log_quiet(buffer))
+#endif
+	{
+		fputs(PLATFORM_LOG_PREFIX, stderr);
+		fputs(buffer, stderr);
+		fputc('\n', stderr);
+	}
 #endif
 #ifdef HALO_CONSOLE_DEBUG_CHANNEL
 	{
@@ -122,7 +132,7 @@ void platform_log(const char *format, ...)
 		const char *saves = !PLATFORM_LOGS_FOLLOW_SAVES ? NULL :
 			loaded ? config_string("paths.saves") : getenv("HALO_SAVE_ROOT");
 
-		handle = platform_log_path[0] ? fopen(platform_log_path, "a") : NULL;
+		handle = platform_log_path[0] ? platform_log_open(platform_log_path) : NULL;
 		if (!platform_log_path[0] && port_folder_logs_override(logs, saves, folder, sizeof(folder)))
 		{
 			char *separator;
@@ -138,7 +148,7 @@ void platform_log(const char *format, ...)
 			}
 			posix_make_directory(folder);
 			snprintf(path, sizeof(path), "%s/debug.txt", folder);
-			handle = fopen(path, "a");
+			handle = platform_log_open(path);
 		}
 		/* (else the logs folder in the application's folder, when it has
 		one: the macOS application's, or an AppImage's, port_config.c) */
@@ -147,19 +157,19 @@ void platform_log(const char *format, ...)
 			snprintf(path, sizeof(path), "%s/logs", folder);
 			posix_make_directory(path);
 			snprintf(path, sizeof(path), "%s/logs/debug.txt", folder);
-			handle = fopen(path, "a");
+			handle = platform_log_open(path);
 		}
 	}
 	/* (else a logs folder there already, else where the log was before
 	there were logs folders) */
 	if (!handle)
-		handle = fopen("assets/logs/debug.txt", "a");
+		handle = platform_log_open("assets/logs/debug.txt");
 	if (!handle)
-		handle = fopen("logs/debug.txt", "a");
+		handle = platform_log_open("logs/debug.txt");
 	if (!handle)
-		handle = fopen("assets/debug.txt", "a");
+		handle = platform_log_open("assets/debug.txt");
 	if (!handle)
-		handle = fopen("debug.txt", "a");
+		handle = platform_log_open("debug.txt");
 	if (handle)
 	{
 		fprintf(handle, PLATFORM_LOG_PREFIX "%s\n", buffer);
@@ -691,6 +701,7 @@ static void *thread_main(void *context)
 	it starts: the game's threads do not see thread_stop.h's signal) */
 	snprintf(name, sizeof(name), "game thread at %p", (void *)thread->start);
 	stop_slot = thread_stop_enter(name, 0);
+	thread_stop_started();
 	exit_code = thread->start(thread->parameter);
 	thread_stop_leave(stop_slot);
 
@@ -879,6 +890,16 @@ static unsigned long long platform_clock_nanoseconds(void)
 	return value - __atomic_load_n(&start, __ATOMIC_RELAXED);
 }
 
+void platform_sleep_ms(unsigned long milliseconds)
+{
+	SleepEx(milliseconds, FALSE);
+}
+
+unsigned long long platform_microseconds(void)
+{
+	return platform_clock_nanoseconds() / 1000ULL;
+}
+
 DWORD WINAPI GetTickCount(void)
 {
 	return (DWORD)(platform_clock_nanoseconds() / 1000000ULL);
@@ -889,8 +910,53 @@ microsecond counter instead: coarse enough that 32-bit intermediate
 arithmetic in the game stays in range, fine enough for frame timing. */
 #define PLATFORM_PERFORMANCE_FREQUENCY 1000000ULL
 
+/* debug.fixed_step (HALO_FIXED_STEP): a repeatable run, for the draw hash
+(debug.draw_hash, tools/draw_hash.py). The performance counter, which the
+game times its frames by (main.c's main_update_time_unthrottled, with
+display.interpolation on), stands still between frames and moves a
+thirtieth of a second at each one presented (platform_fixed_step_frame,
+d3d8_gl.c): every frame is one tick of game time however long it took to
+draw, so frame n of two runs is the same moment, and what the renderer
+keeps from frame to frame (an object's lighting eased toward its new one)
+is the same too (each game also starts from the same random numbers:
+determinism_check.c). The counter is otherwise used only for the game's
+profiling. From Lord BirchWood's Vita port (its HALO_FIXED_DT). A console
+has it with its developer tools only (HALO_CONSOLE_NO_DRAW_HASH) */
+#ifndef HALO_CONSOLE_NO_DRAW_HASH
+static int fixed_step = -1;
+/* (a count of frames in a word every build has atomics for: the 32-bit
+consoles have none of 64 bits, and the count wraps after 4 years) */
+static unsigned long fixed_step_frames;
+
+int platform_fixed_step(void)
+{
+	if (fixed_step < 0)
+		fixed_step = config_boolean("debug.fixed_step") ? 1 : 0;
+	return fixed_step;
+}
+
+void platform_fixed_step_frame(void)
+{
+	if (platform_fixed_step())
+		__atomic_add_fetch(&fixed_step_frames, 1, __ATOMIC_RELAXED);
+}
+#endif
+
 BOOL WINAPI QueryPerformanceCounter(LARGE_INTEGER *count)
 {
+#ifndef HALO_CONSOLE_NO_DRAW_HASH
+	if (platform_fixed_step())
+	{
+		/* (33334 microseconds a frame, every frame: a thirtieth rounded
+		down to whole microseconds came as 33333 or 33334, and the game's
+		ticks then fell one, none or two to a frame, in a pattern that
+		depended on the frames before the map. A frame a hair longer than
+		a tick is one tick, until the extra adds up to a whole one, every
+		50,000 frames) */
+		count->QuadPart = (LONGLONG)((unsigned long long)__atomic_load_n(&fixed_step_frames, __ATOMIC_RELAXED) * 33334ULL);
+		return TRUE;
+	}
+#endif
 	count->QuadPart = (LONGLONG)(platform_clock_nanoseconds() / (1000000000ULL / PLATFORM_PERFORMANCE_FREQUENCY));
 	return TRUE;
 }

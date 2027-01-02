@@ -179,7 +179,7 @@ boolean network_coop_presentation_pending(void);
 network_coop_vote_skip returns FALSE outside network co-op, where the
 cinematic is skipped as usual. */
 boolean network_coop_skip_offered(void);
-boolean network_coop_vote_skip(void);
+boolean network_coop_vote_skip(short local_player_index);
 /* main.c: after a co-op host reverts to its last saved state (to skip a
 cinematic, or because the mission failed); now is the game time before the
 revert */

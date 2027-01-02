@@ -62,6 +62,11 @@ or the setting's path is refused (logged) */
 int text_hires_font_file(int large, char *path, unsigned long size);
 /* whether display.high_res_text is on, as it is now */
 int text_hires_enabled(void);
+/* a font's measures, as its glyphs are drawn: its scale (units of the 480
+lines a font unit), how wide (1: as the font has them), and whether it is
+the large role's (the overlay's menu face, else its small one: ui_overlay.c
+draws the same text with them); 0 if it has none */
+int text_hires_font_measures(long font, float *scale, float *width, int *large);
 /* whether the font has a glyph for the character (it draws a string only
 if it has all of its characters) */
 int text_hires_covers(long font, unsigned long code);
@@ -73,8 +78,12 @@ and its size; NULL forgets it */
 void text_hires_register_atlas(const unsigned long *texture, unsigned long width, unsigned long height);
 
 /* the GL texture of the atlas when data (a D3D texture's Data) is its
-placeholder's, its rasterized glyphs uploaded; 0 otherwise */
+placeholder's, its new glyphs uploaded; 0 otherwise */
 unsigned int text_hires_atlas_texture(unsigned long data);
+/* whether the atlas's texels are the glyphs' distance fields now
+(display.high_res_text_fields), which the pixel shader decodes
+(nv2a_pixel_shader_key's text_fields), rather than rasterized glyphs */
+int text_hires_atlas_fields(void);
 
 /* a function called before the atlas is emptied, which draws what has been
 batched from it (rasterizer_xbox_text.c's rasterizer_text_flush) */

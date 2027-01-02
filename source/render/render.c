@@ -218,6 +218,7 @@ struct render_camera_leaf
 };
 
 static struct render_camera_leaf render_camera_leaves[MAXIMUM_WINDOWS];
+HALO2(boolean h2_loading_active(void); void h2_loading_draw(real progress);)
 
 static boolean render_invalid_fog_warning_displayed;
 

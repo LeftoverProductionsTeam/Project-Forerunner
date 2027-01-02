@@ -780,6 +780,12 @@ boolean network_game_client_handle_message(
 				address */
 				if (network_game_client_address_matches_server(client, source_address))
 				{
+#ifdef HALO_HALO2
+					if (halo2_mode_active() && !network_connection_last_read_was_unreliable())
+					{
+						if (__extension__ ({ boolean h2_emblem_net_lobby_message(long, void const *, long); h2_emblem_net_lobby_message(NONE, message, message_size); })) break; if (__extension__ ({ boolean h2_lobby_info_message(void const *, long); h2_lobby_info_message(message, message_size); })) break;
+					}
+#endif
 #ifdef HALO_GAME_BROWSER
 					/* port: map sharing's (83 to 86), to a map fetch alone
 					(port/linux/game/map_share_client.c); anything else's

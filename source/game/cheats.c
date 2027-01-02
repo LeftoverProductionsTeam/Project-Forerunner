@@ -74,6 +74,7 @@ symbols in this file:
 #include "physics/physics.h"
 #include "rasterizer/rasterizer_console_vars.h"
 #include "scenario/scenario.h"
+#include "scenario/scenario_definitions.h" /* port: cheats_refused_on_map */
 #include "tag_files/tag_groups.h"
 #include "units/units.h"
 
@@ -2973,11 +2974,28 @@ void cheats_network_client_enforce(
 	return;
 }
 
+/* port: SPV3's maps take no cheats (Masterz1337, SPV3's lead: they break
+its scripts and the game's state). SPV3 mode, or an OpenSauce campaign level
+played outside it; never a stock map. The map's own scripts keep theirs:
+only what a player types, binds or set before is refused */
+boolean cheats_refused_on_map(
+	void)
+{
+	struct scenario *scenario;
+
+	if (spv3_mode_active() || map_kind_is(MAP_KIND_SPV3))
+		return TRUE;
+	if (!map_kind_is(MAP_KIND_OPENSAUCE))
+		return FALSE;
+	scenario = global_scenario_try_and_get();
+	return scenario && scenario->type == _scenario_type_solo;
+}
+
 void cheats_update(
 	void)
 {
 	cheats_network_client_enforce();
-	if (cheat.controller_enabled)
+	if (cheat.controller_enabled && !cheats_refused_on_map())
 	{
 		short local_player_index;
 
@@ -2999,7 +3017,7 @@ void cheats_update(
 
 						if (gamepad->buttons[button_index]==1)
 						{
-							console_printf(FALSE, cheat_strings[button_index]);
+							console_printf(FALSE, "%s", cheat_strings[button_index]); /* port: never a format */
 							if (!hs_compile_and_evaluate(cheat_strings[button_index]))
 								cheat_strings[button_index][0] = 0;
 						}
@@ -3220,6 +3238,28 @@ static void cheat_objects_from_block(
 	return;
 }
 
+/* port: SPV3's maps list no weapons in their globals, so the cheat takes their
+first weapon tags, and SPV3 puts a trap for it among them: a weapon that blows
+up as it is made, with an explosion 900 units across that kills the player and
+throws the body out of the world. The console refuses the cheat on SPV3's
+maps now (cheats_refused_on_map); should it run anyway, it is handed out as
+on Halo PC (the dead camera copes: dead_camera.c), and SPV3 mode logs it. */
+static boolean cheat_weapon_is_spv3_trap(
+	long tag_index)
+{
+	struct item_definition const *definition;
+	char const *effect_name;
+
+	if (!spv3_mode_active())
+		return FALSE;
+	definition = item_definition_get(tag_index);
+	if (definition->item.detonation_effect.index == NONE)
+		return FALSE;
+	effect_name = tag_get_name(definition->item.detonation_effect.index);
+
+	return effect_name && !csstrcmp(effect_name, "cmt\\globals\\spv3\\cheat_all_weapons\\crash");
+}
+
 void cheat_all_weapons(
 	void)
 {
@@ -3241,6 +3281,8 @@ void cheat_all_weapons(
 			tag_index!=NONE && reference_count<NUMBEROF(references);
 			tag_index = tag_iterator_next(&iterator))
 		{
+			if (cheat_weapon_is_spv3_trap(tag_index))
+				spv3_mode_log("cheat_all_weapons: SPV3's trap for the cheat fires (%s explodes as it is made)", tag_get_name(tag_index));
 			references[reference_count].index = tag_index;
 			reference_count++;
 		}
@@ -3276,3 +3318,37 @@ void cheat_all_vehicles(
 
 	return;
 }
+
+#ifdef HALO_CUSTOM_EDITION
+/* port: Halo PC's cheat_spawn_warthog (haloce.exe 1.0.10): the first of the
+vehicles cheat_all_vehicles drops (the globals' multiplayer information's)
+whose tag's name has "warthog" in it, dropped by the player; none when the
+list has none */
+void cheat_spawn_warthog(
+	void)
+{
+	struct game_globals *globals = scenario_get_game_globals();
+	struct tag_block const *vehicles;
+	long index;
+
+	if (globals->multiplayer_information.count <= 0 || !globals->multiplayer_information.address)
+		return;
+	vehicles = &TAG_BLOCK_GET_ELEMENT(&globals->multiplayer_information, 0,
+		struct game_globals_multiplayer_information)->vehicles;
+	if (vehicles->count <= 0 || !vehicles->address)
+		return;
+	for (index = 0; index < vehicles->count; index++)
+	{
+		struct tag_reference *reference = XBOX_POINTER(struct tag_reference, vehicles->address) + index;
+		char const *name = reference->index != NONE ? tag_get_name(reference->index) : NULL;
+
+		if (name && strstr(name, "warthog"))
+		{
+			cheat_objects(reference, 1);
+			break;
+		}
+	}
+
+	return;
+}
+#endif

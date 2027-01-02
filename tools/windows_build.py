@@ -45,6 +45,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Sequence
 
+from .modules import manifest, configure_inputs as module_inputs
 from .version import VERSION_SOURCES, identity_defines, release_build, resource_version, version
 from .linux_build import (LZMA_DIR, OPUS_DIR, VOICE_SOURCE, COMPRESSED_MAP_DEFINES, CUSTOM_EDITION_DEFINES, ZSTD_DEFINES, ZSTD_DIR, ZSTD_SOURCES, LINUX_PROFILE, MBEDTLS_DIR, MINIUPNPC_DIR, OPTIMISATION, STB_DIR, WINDOWS_PROFILE,
                           XDK_INCLUDE, build_info_defines, configuration_defines, ffmpeg_build, game_browser_defines, lto_mode,
@@ -366,7 +367,7 @@ def windows_configure_inputs() -> List[Path]:
         Path("tools/server_build.py"),
         Path("tools/embed_webui.py"),
         Path("server/platform"),
-        Path("server/webui"),
+        Path("server/webui"), *module_inputs(),
     ]
 
 
@@ -776,7 +777,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             # the port's headers the game's units include (halo_keyboard.h,
             # halo_menus.h), but not the Linux build's C runtime wrappers
             # next to them, which no game unit includes in quotes
-            f"-iquote {LINUX_DIR / 'include'}",
+            f"-iquote {LINUX_DIR / 'include'}", "-iquote port/linux/host", "-iquote port/common/server/host",
             # the headers of the port's own game units (port/linux/game), for
             # the game sources that call them
             f"-iquote {Path(linux_config['game_sources'])}",
@@ -790,7 +791,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             "source/game/game.c", "source/game/game_time.c", "source/hs/hs.c", "source/objects/damage.c",
             "source/render/render_objects.c", "source/saved games/game_state.c",
             "source/units/bipeds.c", "source/units/units.c",
-            "port/linux/game/biped_ragdoll.c", "port/linux/game/ragdolls.c",
+            "port/common/modes/ragdolls/game/ragdolls.c", "port/linux/game/biped_ragdoll.c", "port/linux/game/ragdolls.c",
             "port/linux/game/render_interpolation.c",
         }
 
@@ -825,7 +826,11 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                         raise SystemExit(f"OpenRemix SDK is missing {header}")
                 tracing_menu_flag = "-DHALO_OPENREMIX_SDK"
                 provider_flags += [*bgfx_include_flags(), tracing_menu_flag, f"-I{_quote(sdk_include)}"]
-        for source in sorted(Path(linux_config["game_sources"]).glob("*.c")):
+        for source in manifest().units("port-game"):
+            if not use_halo2 and source.name == "ragdolls.c":
+                source = game_root / source.name
+            if use_halo2 and source.name == "guide_switch.c":
+                continue
             if use_halo2 and source.name == "guide.c":
                 # Ark's Guide owns the title playlist search and ticket handoff.
                 for unit in ("guide.c", "guide_switch.c"):
@@ -867,7 +872,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                     add_object(source, f"{game_cflags} {ark_includes} -I{posix_include}")
         # the dedicated server's director, with the game browser (server/)
         if getattr(sln, "game_browser", False):
-            for source in sorted(Path("server/src").glob("*.c")):
+            for source in manifest().units("director"):
                 add_object(source, game_cflags)
 
         linux_platform = Path(linux_config["platform_sources"])
@@ -889,7 +894,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             f"-I{OPUS_DIR / 'include'}",
             # halo_linux_winsock_names.h, but not the Linux build's C runtime
             # wrappers next to it
-            f"-iquote {LINUX_DIR / 'include'}",
+            f"-iquote {LINUX_DIR / 'include'}", "-iquote port/linux/host", "-iquote port/common/server/host",
             "-Isource -Isource/cseries",
             f"-I{_quote(sdl_include)}",
             f"-I{XDK_INCLUDE}",
@@ -910,7 +915,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             for source in sorted(delta.rglob("*.c")):
                 if not source.name.startswith("ark_"):
                     add_object(source, f"{platform_cflags} {ark_includes}")
-        for source in sorted(linux_platform.glob("*.c")):
+        for source in [unit for unit in manifest().units("platform") if unit.parent == linux_platform or "common" in unit.parts]:
             if source.name == "halo2_files.c" and not use_halo2:
                 continue
             if source.name in replaced or source.as_posix() in excluded:
@@ -1022,7 +1027,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             add_object(source, musl_math_cflags(abi))
 
         if use_jolt:
-            jolt = Path("port/third_party/jolt")
+            jolt = Path("port/third_party/rukus" if use_halo2 else "port/third_party/jolt")
             sources = (jolt / "Jolt/Jolt.cmake").read_text(encoding="utf-8")
             sources = sources.split("set(JOLT_PHYSICS_SRC_FILES", 1)[1].split("\n)", 1)[0]
             units = [line.strip().removeprefix("${JOLT_PHYSICS_ROOT}/") for line in sources.splitlines()
@@ -1037,8 +1042,9 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                     add_object(jolt / "Jolt" / unit, jolt_flags)
             if use_halo2:
                 jolt_flags += " -DHALO_HALO2 -Iport/third_party/rukus/include"
+                add_object(jolt / "src/rukus.cpp", jolt_flags)
                 add_object(game_root / "halo2/h2_physics_jolt.cpp", jolt_flags)
-            add_object(Path(linux_config["game_sources"]) / "physics_jolt.cpp", jolt_flags)
+            add_object(manifest().find("physics_jolt.cpp") if use_halo2 else game_root / "physics_jolt.cpp", jolt_flags)
 
         n.build(
             outputs=output,

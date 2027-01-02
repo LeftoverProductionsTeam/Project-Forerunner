@@ -37,6 +37,7 @@ the shared code calls do nothing, their arguments unevaluated */
 #define mcc_loading_begin(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (int)0)
 #define mcc_loading_network_wait() (0)
 #define mcc_loading_end(a0) ((void)sizeof(a0), (void)0)
+#define mcc_loading_hold(a0) ((void)sizeof(a0), (void)0)
 #endif
 
 #endif

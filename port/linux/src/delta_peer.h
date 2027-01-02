@@ -594,6 +594,7 @@ struct delta_peer_card
 /* this machine */
 struct delta_peer_local
 {
+	delta_u32 title_features;
 	delta_u32 capabilities;
 	delta_u32 modes;
 	/* Zero until this runtime can execute independent regional handoffs. */
@@ -675,6 +676,7 @@ struct delta_peer_host_peer
 	delta_u32 session;
 	delta_u32 session_time;
 	delta_u32 agreed;
+	delta_u32 title_features_agreed;
 	int has_match_ticket;
 	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
 	delta_u32 match_ticket_time;
@@ -809,6 +811,7 @@ struct delta_peer
 	unsigned char machine_index;
 	struct delta_wire_welcome welcome;
 	delta_u32 agreed;
+	delta_u32 title_features_agreed;
 	int match_host, has_match_ticket, match_ticket_sent;
 	delta_u32 match_ticket_host;
 	unsigned char match_ticket[DELTA_WIRE_MATCH_TICKET_SIZE];
@@ -1391,6 +1394,8 @@ int delta_peer_game_host_agreed_forge_edits(void);
 int delta_peer_game_host_agreed_forge_placements(void);
 int delta_peer_game_host_agreed_forge_guest_physics(void);
 delta_u32 delta_peer_game_host_rules(struct delta_wire_host_rules *rules);
+delta_u32 delta_peer_title_features_agreed(const struct delta_peer *peer, int machine_index);
+int delta_peer_game_ark_forge_92(int machine_index);
 int delta_peer_game_machine_lacks(int machine_index, int capability);
 /* whether a player's machine agreed to a capability with the host, as this
 machine knows it (its own, the host's, the roster's); none for a player

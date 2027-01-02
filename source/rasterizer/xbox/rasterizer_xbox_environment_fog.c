@@ -300,7 +300,12 @@ struct rasterizer_environment_fog_screen_window
 	struct rasterizer_environment_fog_screen_wind wind;
 };
 
-struct shader_transparent_chicago_definition
+/* port: a model shader's fields the fog reads (this unit's
+_shader_type_transparent_chicago is 4, the model shaders' type). Named for
+what it is: under the chicago shaders' name, the big-endian consoles' swap
+tables (tools/tag_swap_generate.py) took its 0xB4 bytes for a chicago
+shader's, which has 0x6C, and swapped past the end of every one */
+struct environment_fog_model_shader_definition
 {
 	struct shader shader;
 	byte flags;
@@ -363,7 +368,7 @@ typedef char rasterizer_environment_fog_screen_window_layers_offset_assert[
 typedef char rasterizer_environment_fog_screen_window_wind_offset_assert[
 	offsetof(struct rasterizer_environment_fog_screen_window, wind) == 0x2C ? 1 : -1];
 typedef char rasterizer_environment_fog_chicago_map_scale_offset_assert[
-	offsetof(struct shader_transparent_chicago_definition, map_u_scale) == 0x9C ? 1 : -1];
+	offsetof(struct environment_fog_model_shader_definition, map_u_scale) == 0x9C ? 1 : -1];
 #ifndef HALO_64BIT
 typedef char rasterizer_environment_fog_model_skinning_size_assert[
 	sizeof(struct render_skinning) == 0x8 ? 1 : -1];
@@ -381,12 +386,15 @@ static short cached_node_matrix_count = 0;
 static real_matrix4x3 const *cached_node_matrices = NULL;
 static real_matrix4x3 previous_camera_matrix[MAXIMUM_WINDOWS] = {0};
 
-/* rasterizer_environment_fog_screen_draw initializes a local pointer of the
-same name from this array; MSVC resolved the name in that initializer to
-the array, standard C to the new (uninitialized) local. Every build of ours
-is standard C (clang), the original Xbox's included: on it the uninitialized
-pointer took the first-time copy of the camera somewhere random, and the game
-crashed entering a fog screen (a10, driving to the cave) */
+/* _rasterizer_environment_fog_screen_begin keeps a pointer to this window's
+matrix. In the original source that pointer had the array's own name and
+MSVC resolved the name in its initializer to the array; standard C resolves
+it to the new (uninitialized) local, which crashed the original Xbox build
+entering a fog screen (a10, driving to the cave). The pointer has its own
+name now, so the copies below index this array as the Xbox's do: indexing
+the pointer instead added the window index twice, and in split screen the
+camera copy ran past the array onto
+global_rasterizer_model_ambient_reflection_tint (#1415) */
 static real_matrix4x3 *previous_camera_matrix_for_window(
 	short window_index)
 {
@@ -1022,7 +1030,7 @@ void _rasterizer_environment_fog_screen_begin(
 
 		if (pass == 0)
 		{
-			real_matrix4x3 *previous_camera_matrix =
+			real_matrix4x3 *window_previous_camera_matrix =
 				previous_camera_matrix_for_window(global_window_parameters.window_index);
 			real_matrix4x3 wind_matrix = *global_identity4x3;
 			real screen_constants[5][4];
@@ -1074,7 +1082,7 @@ void _rasterizer_environment_fog_screen_begin(
 				&vector);
 			wind_matrix.position.x = vector.i;
 			wind_matrix.position.y = vector.j;
-			matrix4x3_inverse(previous_camera_matrix, &matrix);
+			matrix4x3_inverse(window_previous_camera_matrix, &matrix);
 			matrix4x3_multiply(&wind_matrix, &matrix, &matrix);
 			matrix4x3_multiply(&global_window_parameters.frustum.world_to_view, &matrix, &matrix);
 			csmemcpy(
@@ -1496,14 +1504,14 @@ void _rasterizer_environment_fog_screen_begin(
 
 					if (group->shader->base.type == _shader_type_transparent_chicago &&
 						!TEST_FLAG(
-							((struct shader_transparent_chicago_definition *)
+							((struct environment_fog_model_shader_definition *)
 								shader_get_and_verify_type(
 									group->shader,
 									_shader_type_transparent_chicago))->flags,
 							_shader_transparent_chicago_no_fog_bit))
 					{
-						struct shader_transparent_chicago_definition const *chicago =
-							(struct shader_transparent_chicago_definition *)group->shader;
+						struct environment_fog_model_shader_definition const *chicago =
+							(struct environment_fog_model_shader_definition *)group->shader;
 
 						{
 							D3DDevice_SetRenderState_PSTextureModes(0x21);

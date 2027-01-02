@@ -42,6 +42,18 @@ enum
 	MAXIMUM_QUEUED_LENS_FLARES = 8,
 };
 
+/* port: a frame's count of level surfaces: a short, as the original's, but a long in a build that holds more than a
+short counts (halo_port_capacity.h: the builds with the Halo 2 and Halo 3 modes). There only a Halo 3 level draws
+past 32767; a Halo 1 or Halo 2 game stops at 32767 as in a build without the modes */
+#if HALO_PORT_MAXIMUM_RENDERED_ENVIRONMENT_SURFACES > 32767
+typedef long rendered_surface_count;
+#define RENDERED_ENVIRONMENT_SURFACES_LIMIT() \
+	(HALO2_MODE() && h3_level_direct_loaded() ? MAXIMUM_RENDERED_ENVIRONMENT_SURFACES : 32767)
+#else
+typedef short rendered_surface_count;
+#define RENDERED_ENVIRONMENT_SURFACES_LIMIT() MAXIMUM_RENDERED_ENVIRONMENT_SURFACES
+#endif
+
 /* ---------- macros */
 
 /* ---------- structures */
@@ -148,6 +160,50 @@ boolean render_location_visible(
 	struct location *location);
 struct rendered_cluster *rendered_cluster_get(
 	short rendered_cluster_index);
+
+/* port: config.toml's [tuning] knobs for the drawing (render.c): the
+passes tuning.effects leaves out, held in a network game. Never the lens
+flares or the contrails: a charging plasma pistol's glow is a lens flare,
+an overcharged bolt's trail a contrail */
+enum
+{
+	/* the lights' shine and the specular lightmaps */
+	_render_tuning_specular_bit,
+	/* the reflections, their masks and the mirrors */
+	_render_tuning_reflections_bit,
+	_render_tuning_detail_objects_bit,
+	_render_tuning_decals_bit,
+	_render_tuning_weather_bit,
+	NUMBER_OF_RENDER_TUNING_PASSES
+};
+
+/* port: what the [tuning] knobs (and the limits they set) left out, which
+render.c says every 300 frames in a "tuning: did" line, a frame's average:
+the dynamic lights let go and those lit without their shine (object_lights.c),
+the particles let go or not made (particles.c), the loose particles' sprites
+thinned (render_particles.c, particle_systems.c), the shadows and the
+objects left out (render_objects.c) */
+enum
+{
+	_render_tuning_lights_count,
+	_render_tuning_shine_count,
+	_render_tuning_particles_count,
+	_render_tuning_sprites_count,
+	_render_tuning_shadows_count,
+	_render_tuning_objects_count,
+	NUMBER_OF_RENDER_TUNING_COUNTS
+};
+
+void render_tuning_update(void);
+void render_tuning_count(short what, long count);
+boolean render_tuning_draws(short pass);
+short render_tuning_particle_thinning(long loose_particle_count);
+short render_tuning_particle_system_thinning(void);
+boolean render_tuning_particle_kept(long particle_index, short thinning);
+real render_tuning_shadow_pixels(void);
+real render_tuning_object_cull_pixels(void);
+boolean render_tuning_network_game(void);
+boolean render_tuning_object_type_culled(short object_type);
 
 /* ---------- prototypes/RENDER_CONTRAILS.C */
 

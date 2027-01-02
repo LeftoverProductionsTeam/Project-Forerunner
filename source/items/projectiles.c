@@ -150,6 +150,9 @@ symbols in this file:
 boolean overshield_effect_active(long object_index);
 boolean overshield_effect_hit_effect_allowed(long effect_index);
 
+#include "mcc_cache.h" /* port: mcc_cache_tags_loaded */
+#include "stubbs_mode.h" /* port: stubbs_mode_active */
+
 /* ---------- constants */
 
 enum projectile_datum_flags

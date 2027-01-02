@@ -69,6 +69,11 @@ this before any of them is read) */
 
 #include "halo_port_features.h"
 
+/* ---------- a dedicated server's bots, a module of their own: the shared
+code's hooks for them, nothing without the module (server_bots_hooks.h) */
+
+#include "server_bots_hooks.h"
+
 /* ---------- struct network_game layout
 
 The game settings record (struct network_game) is declared separately in
@@ -148,14 +153,14 @@ the other version does not know it drops). Which are which is delta.h's
 table (DELTA_LEGACY_VERSIONS): the minimum is its newest breaking version,
 the maximum its newest and the next (DELTA_LEGACY_PRESUMED): hosts of
 OpenCE's next versions are joined before a release follows them, as most of its raises leave the game's
-messages as they were (tools/test_delta.py checks them; they stay numbers
+messages as they were (they stay numbers
 here, which the command repository reads). A host
 never checks a client's version: the client does (network_client_manager.c),
 so the range is the client's. */
 #define HALO_PORT_NETWORK_VERSION_MINIMUM 11
 #define HALO_PORT_NETWORK_VERSION_MAXIMUM 45
 /* ... the numbers in use (port/linux/src/delta.c): the three above, until a
-legacy table (docs/delta.md) widens them; code asks these, not the numbers */
+legacy table (docs/delta/versioning.md) widens them; code asks these, not the numbers */
 int delta_legacy_announce(void);
 int delta_legacy_minimum(void);
 int delta_legacy_maximum(void);
@@ -218,6 +223,7 @@ own bytes are at the tail (delta.h, DELTA_ADVERTISED_TAG_OFFSET). */
 #define HALO_PORT_ADVERTISED_VERSION_OFFSET 0
 #define HALO_PORT_ADVERTISED_FLAGS_OFFSET 2
 #define HALO_PORT_ADVERTISED_KIND_OFFSET 3
+#define HALO_PORT_ADVERTISED_KIND_VERSION 37
 /* ... the host plays the distributed netcode (always, since the lockstep
 netcode was removed; hosts of version 4 built before then may not) */
 #define HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG 0x01

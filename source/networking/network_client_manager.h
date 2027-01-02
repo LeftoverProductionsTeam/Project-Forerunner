@@ -95,7 +95,7 @@ screen shows the player */
 char const *network_game_client_refusal(void);
 #ifdef HALO_GAME_BROWSER
 /* the advertisement of the game an invite's host advertises (the game
-list's probe, server/src/probe.c) */
+list's probe, port/common/server/host/probe.c) */
 struct network_invite_advertisement
 {
 	/* (NETWORK_GAME_NAME_LENGTH's 16) */
@@ -124,11 +124,29 @@ network_game_client_join_invite_host joins it again by */
 void network_game_client_joined_host_identifier(
 	char *text,
 	long size);
+/* the address (IPv4, first byte highest; 0 for none) and port the game
+last joined was joined at: an invite's tunnel's address for an internet
+play host's, the host's own for one joined by its address
+(browser_client_report's key of a game joined without an invite) */
+void network_game_client_joined_host_address(
+	unsigned long *address,
+	unsigned short *port);
 /* 1: the game the invite's host advertises through the tunnel, written to
 advertisement; 0: no unique open session yet; -1: not an invite */
 long network_game_client_invite_host_advertisement(
 	char const *invite,
 	struct network_invite_advertisement *advertisement);
+/* the roster preview of the game under way the invite's host advertises,
+from the host (an OpenCE host of 46, or one of ours, that says it answers
+previews): asked for while this is called each frame, written to roster;
+FALSE while none is known (opence_wire.h) */
+struct opence_wire_preview_roster;
+boolean network_game_client_invite_host_preview(
+	char const *invite,
+	struct opence_wire_preview_roster *roster);
+/* ... of the first game heard (the network test's) */
+boolean network_game_client_first_game_preview(
+	struct opence_wire_preview_roster *roster);
 /* a game of the game list (network.browser_url) picked: joins its invite,
 TRUE; FALSE for any other game (network_client_manager.c) */
 boolean network_game_client_browser_join(
@@ -187,7 +205,7 @@ boolean network_game_client_add_player(
 	struct network_game_client *client,
 	short local_player_index);
 /* port: a player of this machine's that no profile of its own names (the
-dedicated server's Custom Edition players: server/src/server_ce.c), asked
+dedicated server's Custom Edition players: port/common/server/host/server_ce.c), asked
 for as network_game_client_add_player asks */
 boolean network_game_client_add_named_player(
 	struct network_game_client *client,
@@ -269,6 +287,14 @@ game takes: any map file name Halo PC takes, no path out of the maps folder */
 boolean network_game_client_map_name_is_valid(
 	char const *map_name,
 	long size);
+/* port: while this machine plays in a host's game, milliseconds since the
+host was last heard; NONE otherwise (the ping meter, latency_meter.c) */
+long network_game_client_silent_milliseconds(
+	void);
+/* port: whether the game just left was a Delta match's, closed by its server
+after the game (taken once): its end, said by no error (main.c) */
+boolean network_game_client_match_end_take(
+	void);
 
 /* ---------- globals */
 

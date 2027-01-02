@@ -20,6 +20,7 @@ Paths are UTF-8, as SDL gives them.
 #include "update.h"
 #include "network_gate.h"
 #include "build_identity.h"
+#include "network_gate.h"
 
 #define TIMEOUT_MILLISECONDS 20000
 

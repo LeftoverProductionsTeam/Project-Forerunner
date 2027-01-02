@@ -94,6 +94,7 @@ symbols in this file:
 #include "units/units.h"
 #include "text/unicode.h"
 #include "late_join.h" /* port: port/linux/game/late_join.c */
+#include "coop_progress.h" /* port: port/linux/game/coop_progress.c */
 #include "mcc_main.h" /* port: mcc_main_network_load_failed */
 #include "mcc_cache.h" /* port: mcc_level_name */
 #include "mcc_loading.h"
@@ -165,6 +166,18 @@ enum
 {
 	MAXIMUM_NETWORK_MACHINE_COUNT = NETWORK_GAME_MACHINE_SLOTS,
 };
+
+/* port: the slots a host gives its players: every slot, or on a console the
+first of its hosting limit (HALO_CONSOLE_HOST_PLAYERS), as its hit checks
+keep that many players by slot (port/linux/game/network_damage.c). A
+player who quit and whose unit is still there holds his slot a little
+longer, so a full game takes the next player once it's gone. A game it
+joins has the host's slots, whatever they are */
+#if defined(HALO_CONSOLE_HOST_PLAYERS) && HALO_CONSOLE_HOST_PLAYERS < NETWORK_GAME_PLAYER_SLOTS
+#define NETWORK_GAME_HOSTED_SLOTS (global_network_game_server_get() ? HALO_CONSOLE_HOST_PLAYERS : NETWORK_GAME_PLAYER_SLOTS)
+#else
+#define NETWORK_GAME_HOSTED_SLOTS NETWORK_GAME_PLAYER_SLOTS
+#endif
 
 /* ---------- macros */
 
@@ -416,7 +429,7 @@ boolean network_game_add_player(
 					}
 				}
 				else
-				for (player_index = 0; player_index < NETWORK_GAME_PLAYER_SLOTS; player_index++)
+				for (player_index = 0; player_index < NETWORK_GAME_HOSTED_SLOTS; player_index++)
 				{
 					if (game->players[player_index].player_list_index == NONE
 						/* (not the slot of a player who left the game in progress) */
@@ -462,6 +475,17 @@ boolean network_game_has_free_player_slot(
 	if (game->player_count >= HALO_CONSOLE_HOST_PLAYERS)
 		return FALSE;
 #endif
+#ifdef HALO_SERVER
+	/* port: a dedicated server with Custom Edition players takes 16 players,
+	the most a Custom Edition client's game holds (port/common/server/host/server_ce.c);
+	without them, its own limit */
+	{
+		boolean server_ce_players_present(void);
+
+		if (game->player_count >= 16 && server_ce_players_present())
+			return FALSE;
+	}
+#endif
 #ifdef HALO_GAME_BROWSER
 	/* port: no more players than a Delta machine of the hosted game says it
 	takes (its platform key: a console; port/linux/src/delta_peer.h). No
@@ -470,7 +494,7 @@ boolean network_game_has_free_player_slot(
 	  if (game->player_count >= delta_peer_host_player_limit())
 		return FALSE; }
 #endif
-	for (player_index = 0; player_index < NETWORK_GAME_PLAYER_SLOTS; player_index++)
+	for (player_index = 0; player_index < NETWORK_GAME_HOSTED_SLOTS; player_index++)
 	{
 		if (game->players[player_index].player_list_index == NONE &&
 			!network_game_player_slot_held(player_index))
@@ -917,6 +941,12 @@ boolean network_game_create_game_objects(
 	{
 		game->local_data.game_objects_loaded = TRUE;
 		game_initialize_for_new_map();
+		/* port: a film of the game, with films.record (port/linux/game/films.c) */
+		{
+			void film_record_game_start(struct network_game const *game);
+
+			film_record_game_start(game);
+		}
 
 		/* (the players stay in their slots, which are their datums:
 		network_game_spawn_player) */

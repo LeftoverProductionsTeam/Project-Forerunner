@@ -72,6 +72,7 @@ symbols in this file:
 
 #include "cseries.h"
 #include "cseries_windows.h"
+#include "cseries/errors.h"
 #include "real_math.h"
 #include "game.h"
 #include "player_queues_new.h"
@@ -83,7 +84,9 @@ symbols in this file:
 #include "scenario/scenario_definitions.h"
 #include "profile_sections.h" /* port: port/linux/include/profile_sections.h */
 #include "halo_perf_log.h" /* port: console.perf_log */
-#include "mcc_game_speed.h" /* port: port/linux/game/mcc_game_speed.c */
+#include "mcc_game_speed.h" /* port: port/common/mcc/game/mcc_game_speed.c */
+#include "ragdolls.h" /* port: display.ragdolls (port/common/modes/ragdolls/game/ragdolls.c) */
+#include "scenario/scenario.h" /* port: global_structure_bsp_try_and_get */
 /* port/linux/game/network_distributed.c's */
 void network_distributed_tick(void);
 long distributed_host_tick_limit(real ticks_per_second);
@@ -100,6 +103,14 @@ PROFILE_SECTION(game_time_game_frame_section, "game_frame")
 enum
 {
 	SOME_LARGE_NUMBER_OF_TICKS = 1000, // 0x03E8
+	/* port: the most ticks a client's frame runs once it has fallen behind
+	(game_time_client_guard_cap); a console may run fewer
+	(HALO_CONSOLE_CLIENT_GUARD_TICKS) */
+#ifndef HALO_CONSOLE_CLIENT_GUARD_TICKS
+	GAME_TIME_CLIENT_GUARD_TICKS = 5,
+#else
+	GAME_TIME_CLIENT_GUARD_TICKS = HALO_CONSOLE_CLIENT_GUARD_TICKS,
+#endif
 };
 
 /* ---------- macros */
@@ -134,6 +145,67 @@ host, as while Online Games or System Link searches from the main menu): the
 frames drawn meanwhile stay on the last tick (game_time_get_tick_fraction) */
 static boolean game_time_ticks_waiting = FALSE;
 
+/* port: the client's spiral guard (game_time_client_guard_cap) */
+struct game_time_client_guard_state
+{
+	/* the last frame's ticks due and ticks run */
+	long previous_due;
+	long previous_run;
+	/* on: frames run at most the guard's few, until one is due fewer */
+	boolean engaged;
+	/* ticks left unrun since the host's clock was last taken */
+	long ticks_left;
+	/* the few at the game's speed (GAME_TIME_CLIENT_GUARD_TICKS at 1, more
+	when faster: 0 until a frame has run) */
+	long limit;
+	/* this map's line written */
+	boolean logged;
+};
+static struct game_time_client_guard_state game_time_client_guard;
+
+/* port: debug.freeze_at_tick (0: never), read once */
+static long game_time_freeze_tick(
+	void)
+{
+	static long freeze_tick = -1;
+
+	if (freeze_tick < 0)
+	{
+		long config_integer(char const *name);
+
+		freeze_tick = config_integer("debug.freeze_at_tick");
+		if (freeze_tick < 0)
+			freeze_tick = 0;
+	}
+	return freeze_tick;
+}
+
+/* port: TRUE once a game reaches debug.freeze_at_tick; never in a network
+game (a client or host that stops ticking falls out of the game), but for a
+determinism replay's, which is hosted with no one else in it
+(tools/renderer_gate.py's action views); nor the main menu's scene, whose
+lobby has to count down */
+static boolean game_time_frozen_at_tick(
+	void)
+{
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+	extern boolean determinism_check_replaying(void);
+#endif
+	short connection = game_connection();
+	boolean replaying = FALSE;
+
+	/* (as render.c's render_tuning: the consoles without the network
+	tests have no determinism check) */
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+	replaying = determinism_check_replaying();
+#endif
+	HALO2(if (__extension__ ({ boolean halo3_mode_active(void); boolean halo3odst_mode_active(void); halo3_mode_active() || halo3odst_mode_active(); }) && __extension__ ({ boolean h3_film_holds(void); h3_film_holds(); })) return TRUE; /* port: a Halo 3 film the Theater plays holds on its last tick, and at a seek's tick (port/linux/game/halo3/h3_film.c) */) return game_time_freeze_tick() > 0 &&
+		game_time_globals->server_time >= game_time_freeze_tick() &&
+		connection != _game_connection_network_client &&
+		(connection != _game_connection_network_server || replaying) &&
+		!main_menu_is_active();
+}
+
 /* ---------- public code */
 
 boolean game_time_initialized(
@@ -160,6 +232,7 @@ void game_time_initialize_for_new_map(
 	game_time_globals->initialized = TRUE;
 	game_time_distributed_target = NONE; /* port: no previous map's target */
 	game_time_ticks_waiting = FALSE;
+	memset(&game_time_client_guard, 0, sizeof(game_time_client_guard));
 
 	return;
 }
@@ -434,12 +507,99 @@ void game_time_start(
 	return;
 }
 
+/* port: the client's spiral guard. A client of the distributed netcode
+ran every tick a frame was due, up to a second's. On a machine that can't
+simulate the game's 30 ticks a second (an original Xbox in a game of more
+than about 24 players: a tick of 30 ms or more, and the frame drawn on
+top), the frame that ran them took longer than the ticks it ran covered,
+so the next was due more: a second's ticks a frame, one frame a second,
+for the rest of the game, the host's clock taken each time it got a second
+ahead. Once a frame was due more than GAME_TIME_CLIENT_GUARD_TICKS, a
+frame that is due more still, and more than the last ran, runs only that
+many, as do the frames after it until one is due fewer. The rest are left
+unrun: the host's units are the host's, and its updates put them where
+they are; the host's clock is taken sooner (game_time_client_catch_up_ticks).
+A machine that keeps up runs the ticks it did before: one long frame (a
+load, a hitch) is followed by shorter ones, and the guard needs two in a
+row with the second due more. Two growing stalls in a row on a machine
+that does keep up hold one frame to the few, and the next frame turns the
+guard off again: the host's clock covers what that frame left, as it did
+for the old cap of a second.
+Hosts, local games and films never have it. A faster game (an MCC map's
+game speed) is due more ticks a frame at the same frame rate, so the few
+grow with the speed. Five: a client keeps every tick while a tick costs up
+to about 30 ms on the Xbox (five a frame, with the drawing), and a spiral's
+frame of a second becomes about a fifth of one. The original Xbox runs two
+(HALO_CONSOLE_CLIENT_GUARD_TICKS): there a tick that stays over its 33 ms
+(64 ms in a busy second online, #2012) made five a frame a third of a
+second; two make it about a seventh, the world jumping ahead on the host's
+clock in between rather than playing on at a few frames a second */
+static long game_time_client_guard_cap(
+	long ticks_due,
+	long cap,
+	real speed)
+{
+	struct game_time_client_guard_state *guard = &game_time_client_guard;
+	long limit = (long)ceil(GAME_TIME_CLIENT_GUARD_TICKS * MAX(speed, 1.0f));
+	guard->limit = limit;
+
+	/* (on after two frames running due more than the few, the second more
+	than the first ran; off once a frame is due fewer) */
+	if (ticks_due < limit)
+		guard->engaged = FALSE;
+	else if (guard->previous_due > limit && ticks_due > guard->previous_run && ticks_due > limit)
+		guard->engaged = TRUE;
+	guard->previous_due = ticks_due;
+	if (guard->engaged && ticks_due > limit && cap > limit)
+	{
+		long left = MIN(ticks_due, cap) - limit;
+
+		cap = limit;
+		guard->ticks_left += left;
+		HALO_PERF_COUNT(_halo_perf_tick_guard_frames, 1);
+		HALO_PERF_COUNT(_halo_perf_tick_guard_ticks_left, left);
+		if (!guard->logged)
+		{
+			guard->logged = TRUE;
+			error(_error_log,
+				"game time: this machine can't keep up with the game (%ld ticks due in a frame); "
+				"running %d a frame until it can, the host's clock for the rest",
+				ticks_due, (int)limit);
+		}
+	}
+	guard->previous_run = MIN(ticks_due, cap);
+
+	return cap;
+}
+
+/* port: how many ticks the host's clock may be ahead of a client's before
+the client takes it (network_client_manager.c): a second, or once the
+spiral guard has left ticks unrun, the guard's few */
+long game_time_client_catch_up_ticks(
+	void)
+{
+	if (game_time_client_guard.ticks_left <= 0)
+		return TICKS_PER_SECOND;
+	return game_time_client_guard.limit > 0 ? game_time_client_guard.limit : GAME_TIME_CLIENT_GUARD_TICKS;
+}
+
 void game_time_update(
 	real time_delta_sec)
 {
 	match_assert("c:\\halo\\SOURCE\\game\\game_time.c", 205, game_time_globals);
 	/* port: MCC speed updates must continue when simulation is stopped. */
 	mcc_game_speed_frame();
+
+	/* port: a structure bsp switch that failed, with the old bsp not loaded
+	again either, leaves no bsp and the main menu on its way
+	(scenario_switch_structure_bsp). No tick or frame of the game runs until
+	it loads: the world's sounds, the antennas and the AI's encounters look
+	up clusters in the bsp, and crashed */
+	if (!global_structure_bsp_try_and_get())
+	{
+		game_time_globals->last_local_time_elapsed = 0;
+		return;
+	}
 
 	if (game_time_globals->active)
 	{
@@ -502,12 +662,20 @@ void game_time_update(
 				break;
 			}
 			discard_leftover_time = TRUE;
+			/* port: a determinism check's game (debug.determinism) runs a tick a frame: what the scripts ask of the main loop (a BSP switch, a skip, a revert) happens between frames, after however many ticks the frame ran - one tick a frame, the same tick in every run (port/linux/game/determinism_check.c) */
+			HALO2(if (HALO2_MODE() && __extension__ ({ boolean determinism_check_tick_a_frame(void); determinism_check_tick_a_frame(); })) connection = 1;) HALO2(if (__extension__ ({ boolean halo3_mode_active(void); boolean halo3odst_mode_active(void); halo3_mode_active() || halo3odst_mode_active(); })) { long h3_film_main_tick_limit(void); long limit = h3_film_main_tick_limit(); /* port: a Halo 3 campaign film played back runs a tick a frame, and none while the main loop has the film's next record to play (port/linux/game/halo3/h3_film_campaign.inc) */ if (limit >= 0 && connection > limit) connection = limit; })
 
 		calculate_elapsed_ticks:
 			game_time = time_delta_sec + game_time_globals->leftover_dt;
 			ticks_elapsed_real = (real)floor(game_time*ticks_per_second);
 			ticks_elapsed = (long)(ticks_elapsed_real <= (real)SOME_LARGE_NUMBER_OF_TICKS ?
 				ticks_elapsed_real : (real)SOME_LARGE_NUMBER_OF_TICKS);
+			/* port: a client that has fallen behind runs a few (the guard above;
+			not while its clock waits for the host's first update, which runs no
+			tick: a slow load would read as falling behind) */
+			if (game_connection() == _game_connection_network_client && !game_time_held())
+				connection = game_time_client_guard_cap(ticks_elapsed, connection,
+					ticks_per_second/TICKS_PER_SECOND);
 			if (ticks_elapsed > connection)
 			{
 				ticks_elapsed = connection;
@@ -629,6 +797,10 @@ void game_time_update(
 #ifndef HALO_CONSOLE_NO_NETWORK_TEST
 						determinism_check_tick_end();
 #endif
+						/* port: a tick whose bsp switch failed (above): none
+						after it, and no frame */
+						if (!global_structure_bsp_try_and_get())
+							break;
 					}
 				}
 

@@ -1,9 +1,9 @@
 /*
 DELTA_CHAT_GAME.H
 
-Text chat over Delta Peer, as the game sees it (docs/delta.md, Chat;
+Text chat over Delta Peer, as the game sees it (docs/delta/peer.md, Chat;
 delta_peer_game.c): plain types only, so the dedicated server's units
-(server/src) and the game's chat (port/linux/game/chat.c) both call it.
+(port/linux/host) and the game's chat (port/linux/game/chat.c) both call it.
 
 The host's side routes: Delta Peer checks a line's session, rate and text,
 then hands it to the host's chat (delta_peer_game_set_chat_host), which
@@ -28,6 +28,8 @@ void delta_peer_game_set_chat_mode(int mode, int flags);
 /* the seconds a machine's chat pauses once it says too much too fast (0:
 none; delta_peer_set_chat_cooldown) */
 void delta_peer_game_set_chat_cooldown(int seconds);
+/* (the host) pauses that grow with repeat spam (delta_peer_set_chat_grows) */
+void delta_peer_game_set_chat_grows(int grows);
 /* whether a machine takes lines of a kind (enum delta_chat_kind) */
 int delta_peer_game_chat_capable(int machine_index, int kind);
 /* a line to a machine: 1 if sent */
@@ -40,8 +42,6 @@ int delta_peer_game_chat_muted(int machine_index);
 
 /* the host agreed to chat (this player's lines may be said) */
 int delta_peer_game_chat_ready(void);
-/* the host agreed to server_messages (its own lines may come) */
-int delta_peer_game_chat_server_messages(void);
 /* a line its player says: its sequence, 0 if not sent */
 unsigned int delta_peer_game_chat_say(int scope, const char *text, int length);
 /* the lines heard so far (a count that grows; back to 0 with a new host),

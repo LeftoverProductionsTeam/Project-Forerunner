@@ -1,7 +1,7 @@
 /*
 IDENTITY_KEY.H
 
-The identity root keys (docs/delta.md, "Device identity"): Ed25519, 32 bytes
+The identity root keys (docs/delta/link.md, "Device identity"): Ed25519, 32 bytes
 each. They sign only the site's issuer certificate (CISS), and the issuer
 signs the device certificates (identity.c checks the chain). The private
 halves live only in CI's secrets (command's keys.yml, set identity), never
@@ -19,6 +19,13 @@ certificate must chain to one of them.)
 
 #ifndef IDENTITY_KEY_H
 #define IDENTITY_KEY_H
+
+/* the network these keys are (delta-spec's link.md, "Networks"): the
+domain its certificates read as, this build's home network. A fork with
+root keys of its own builds with -DIDENTITY_HOME_DOMAIN='"its.domain"' */
+#ifndef IDENTITY_HOME_DOMAIN
+#define IDENTITY_HOME_DOMAIN "chupathingy.org"
+#endif
 
 #ifndef HALO_IDENTITY_TEST_KEY
 static const unsigned char identity_root_keys[][32] =

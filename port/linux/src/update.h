@@ -116,6 +116,9 @@ enum
 	UPDATER_UNREACHABLE,
 };
 
+/* whether this build looks for updates at all: 0 on a local build (the
+setup screen's UPDATES then leaves out what would only say so) */
+int updater_can_check(void);
 /* a check started now, whatever update.auto says: 0 when this build never
 looks (not a release's) or one is running */
 int updater_check_now(void);
@@ -126,8 +129,12 @@ int updater_install(void);
 /* "release", "nightly" or "dev" */
 const char *updater_channel(void);
 
+/* the newer version's what's new (its list's notes), a line at a time: 1
+and line index into line while there is one */
+int updater_whats_new(int index, char *line, int size);
+
 /* ---------- an install from the game's own pages (the setup screen's
-UPDATES, the menus' Settings > Online > Updates), with no window or dialog:
+UPDATES, the menus' Settings > Network Setup > Updates), with no window or dialog:
 what is shown is the page's, so it works under gamescope (the Steam Deck's
 Game Mode), where a dialog crashes the game */
 
@@ -161,11 +168,17 @@ it, once no game is in progress (updater_restart_allowed, menu_functions.c) */
 void updater_install_restart(void);
 /* whether the game runs under gamescope (updater.c) */
 int updater_gamescope(void);
+/* whether RecompLauncher started the game (RECOMPLAUNCHER=1), which keeps it
+up to date: no update check, download or install then, and the Updates
+pages show UPDATER_LAUNCHER_LINE in their place (updater.c) */
+int updater_launcher_managed(void);
+#define UPDATER_LAUNCHER_LINE "RecompLauncher keeps this up to date"
+#define UPDATER_LAUNCHER_LABEL "RECOMPLAUNCHER KEEPS THIS UP TO DATE"
 
 /* where the main menu's version line says to update under gamescope ("0.9.1
-is out: update in Settings > Online > Updates"), in place of the question
+is out: update in Settings > Network Setup > Updates"), in place of the question
 a dialog would ask */
-#define UPDATER_GAMESCOPE_WHERE "in Settings > Online > Updates"
+#define UPDATER_GAMESCOPE_WHERE "in Settings > Network Setup > Updates"
 /* the version line while an update waits for the game in progress to end */
 #define UPDATER_WAITING_NOTE "the update restarts Chupathingy when you leave the game"
 

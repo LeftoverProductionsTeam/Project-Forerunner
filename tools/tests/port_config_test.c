@@ -14,6 +14,55 @@ the C library (the test's SDL3/SDL.h and platform.h declare them).
 	port_config_test answer <new|keep>       config_new_defaults_answer
 	port_config_test duplicates              a setting or environment variable
 	                                         named twice ("duplicates=none")
+	port_config_test reset <setting>         config_reset, then as get
+	port_config_test tuning                  prints "tuning_summary=<summary>"
+	                                         (config_tuning_summary), the
+	                                         "tuning: at=map" line, and the
+	                                         Performance preset's knobs
+	port_config_test setting [--network] <line>  the console's setting command
+	                                         (config_console_command) on the
+	                                         words after it, each line it says
+	                                         as "say<kind>: <text>"
+	port_config_test preset [word]           chooses the preset (with a
+	                                         word), then prints
+	                                         "preset_shown=<word or custom>"
+	                                         and each "preset_setting=<key>"
+	                                         ("potato.<setting>=<value>")
+	port_config_test rows <command>...       built with settings_rows.c
+	                                         (SETTINGS_ROWS_TEST): its rows,
+	                                         tools/tests/settings_rows_test.c
+	port_config_test window                  prints "display_mode=<word>" and
+	                                         "window_size=<size>"
+	                                         (config_display_mode,
+	                                         config_window_size)
+	port_config_test opensauce               prints "opensauce_effects=<0|1>"
+	                                         (config_opensauce_effects)
+	port_config_test hdr [level]             chooses the HDR row's level
+	                                         (with a word), then prints
+	                                         "hdr_shown=<level>"
+	port_config_test frame [rate|reset]      FRAME RATE picked
+	                                         (config_frame_rate_choose) or
+	                                         reset (config_frame_rate_reset),
+	                                         then prints "interpolation=<0|1>"
+	                                         (config_interpolation)
+	port_config_test vsync [level]           chooses the V-SYNC row's level
+	                                         (with a word), then prints
+	                                         "vsync_shown=<level>"
+	port_config_test playlist [word|reset]   MAP DOWNLOADS chosen
+	                                         (config_map_downloads_choose) or
+	                                         reset (config_map_downloads_reset),
+	                                         then prints "playlist_downloads=<word>"
+	                                         (config_playlist_downloads)
+	port_config_test spatial [word|reset]    3D AUDIO picked (config_audio_spatial_choose)
+	                                         or reset, then prints "audio_hrtf=",
+	                                         "audio_reverb=" and "audio_spatial=" (the
+	                                         row's word, config_audio_spatial_word)
+	port_config_test launcher [mode]         how the game starts chosen (with a
+	                                         mode or "ask",
+	                                         config_launcher_mode_choose), then
+	                                         prints "launcher_asks=<0|1>",
+	                                         "launcher_named=<mode>" and
+	                                         "launcher_answered=<0|1>"
 */
 
 #include "platform.h"
@@ -34,6 +83,9 @@ the C library (the test's SDL3/SDL.h and platform.h declare them).
 #define mkdir(path, mode) _mkdir(path)
 #define fsync _commit
 #endif
+
+/* (port_config.c, built with HALO_PORT_CONFIG_TEST for this test) */
+int config_duplicate_setting(char *name, size_t size);
 
 void platform_log(const char *format, ...)
 {
@@ -251,6 +303,34 @@ int main(int argc, char **argv)
 			printf("duplicate=%s\n", name);
 		else
 			printf("duplicates=none\n");
+		return 0;
+	}
+#ifdef HALO_HALO2
+	else if (argc >= 4 && !strcmp(argv[1], "binding"))
+	{
+		/* ("binding <game> <setting>...": the setting whose keys are in
+		force for each in the game, and its keys) */
+		int index;
+
+		for (index = 3; index < argc; index++)
+		{
+			const char *name = config_game_binding(atoi(argv[2]), argv[index]);
+
+			printf("binding %s=%s \"%s\"\n", argv[index], name, config_string(name));
+		}
+		return 0;
+	}
+#endif
+	else if (argc >= 3 && !strcmp(argv[1], "renderer"))
+	{
+		/* (the RENDERER row's value on a card that is NVIDIA's, or not, and
+		with a pick written first: config_renderer_shown) */
+		test_nvidia = !strcmp(argv[2], "nvidia");
+		config_renderer_nvidia = test_renderer_nvidia;
+		if (argc >= 4 && !config_write("display.renderer", argv[3]))
+			printf("write failed\n");
+		printf("display.renderer_shown=%s\n", config_renderer_shown());
+		printf("display.renderer_chosen=%d\n", config_chosen("display.renderer"));
 		return 0;
 	}
 	else if (argc >= 3 && !strcmp(argv[1], "answer"))

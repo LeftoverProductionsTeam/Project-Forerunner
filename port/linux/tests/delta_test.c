@@ -3074,6 +3074,34 @@ static void test_local_feature_namespace(void)
 
 /* ChupathingyCE #1317: game modes occupy the word before the
  * player count. They must not change the private trailer layout. */
+/* Title negotiation is independent of CE's client build and ticket bits. */
+static void test_title_message_92(void)
+{
+	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
+	struct delta_wire_hello hello = {0}, offered;
+	struct delta_wire_welcome welcome = {0}, agreed;
+	int size;
+
+	hello.title_features = DELTA_TITLE_H3_FORGE_92;
+	hello.local_players = 1;
+	hello.vr_pose = 1;
+	size = delta_wire_write_hello(data, 1, &hello);
+	CHECK(size > 12 && delta_wire_read_hello(data + 12, size - 12, &offered));
+	CHECK(offered.title_features == DELTA_TITLE_H3_FORGE_92 && offered.vr_pose);
+	CHECK(!offered.match_ticket && offered.local_players == 1);
+	welcome.title_features = DELTA_TITLE_ODST_FORGE_92;
+	welcome.title_features_agreed = offered.title_features;
+	size = delta_wire_write_welcome(data, 2, &welcome);
+	CHECK(size > 12 && delta_wire_read_welcome(data + 12, size - 12, &agreed));
+	CHECK(!agreed.title_features_agreed && !agreed.match_ticket);
+	welcome.title_features = offered.title_features;
+	size = delta_wire_write_welcome(data, 3, &welcome);
+	CHECK(size > 12 && delta_wire_read_welcome(data + 12, size - 12, &agreed));
+	CHECK(agreed.title_features_agreed == DELTA_TITLE_H3_FORGE_92);
+	CHECK(delta_wire_read_welcome(data + 12, DELTA_WIRE_WELCOME_SIZE, &agreed));
+	CHECK(!agreed.title_features && !agreed.title_features_agreed);
+}
+
 static void test_mode_handshake(void)
 {
 	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM], *payload = data + DELTA_WIRE_HEADER_SIZE;
@@ -5740,6 +5768,7 @@ int main(int argc, char **argv)
 	test_wire();
 	test_local_feature_namespace();
 	test_mode_handshake();
+	test_title_message_92();
 	test_regional_handshake();
 	test_wire_map();
 	test_rate();

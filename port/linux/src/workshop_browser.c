@@ -26,9 +26,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui_font.h"
 #include "mcc_preview_image.h"
 #include "preview_cache.h"
+#include "workshop_games.h"
+#include "map_repo.h"
 #ifdef HALO_GAME_BROWSER
 #include "browser_http.h"
+#include "http_url_rules.h"
 #include "build_identity.h"
+#ifdef HALO_HALO2
+#include "halo2_files.h"
+#endif
 #endif
 #ifndef HALO_GAME_BROWSER
 /* (this fork: the browser build has no posix_ui_font.c, whose decoder is
@@ -82,14 +88,58 @@ enum
 	/* Steam's pages kept (each BROWSE_KEEP) */
 	PAGE_CACHE = 6,
 	BROWSE_BACKOFF = 10 * 60 * 1000,
+	/* the creators' names known this run (the browse pages', their profiles') */
+	AUTHOR_CACHE = 256,
+	PROFILE_DOCUMENT = 256 * 1024,
+	/* the least time between two profiles asked for */
+	PROFILE_GAP = 1500,
 };
 
-/* Steam's public Workshop browse page: MCC's Halo CE items (tag Halo1),
-trending first; only the item ids are taken from it (the details call
-gives everything shown) */
-#define BROWSE_PAGE_URL "https://steamcommunity.com/workshop/browse/?appid=976730&requiredtags%5B%5D=Halo1" \
-	"&section=readytouseitems"
+/* Steam's public Workshop browse page: MCC's items of the game shown (its
+tag, and Multiplayer for a multiplayer-only game: workshop_games.h, put
+after it by web_url_make), trending first; only the item ids are taken
+from it (the details call gives everything shown) */
+#define BROWSE_PAGE_URL "https://steamcommunity.com/workshop/browse/?appid=976730"
+#define BROWSE_PAGE_TAG "&requiredtags%5B%5D="
 #define DETAILS_URL "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
+/* a creator's public profile, as XML (no key): their name, where the browse
+page didn't give it (an installed item no page has shown) */
+#define PROFILE_URL "https://steamcommunity.com/profiles/%s/?xml=1"
+
+#ifdef HALO_GAME_BROWSER
+/* Steam is asked only with internet play on (network.online), or at an
+address on this computer (a test's). Off, a request fails as one Steam did
+not answer: the list shows what is installed, and nothing leaves */
+static int steam_asked(const char *url)
+{
+	return config_boolean("network.online") || http_url_on_this_computer(url);
+}
+
+static int steam_request_as(const char *url, const char *body, const char *content_type, const char *user_agent,
+	char *response, int response_size, char *error, int error_size)
+{
+	if (!steam_asked(url))
+	{
+		if (error && error_size > 0)
+			snprintf(error, (size_t)error_size, "internet play is off");
+		return 0;
+	}
+	return posix_browser_request_as(url, body, content_type, user_agent, response, response_size, error, error_size);
+}
+
+static int steam_download_open(const char *url, const char *user_agent, int *status, int *length, char *error,
+	int error_size)
+{
+	if (!steam_asked(url))
+	{
+		*status = 0;
+		if (error && error_size > 0)
+			snprintf(error, (size_t)error_size, "internet play is off");
+		return 0;
+	}
+	return posix_browser_download_open(url, user_agent, status, length, error, error_size);
+}
+#endif
 
 /* an item's details from Steam's public, keyless GetPublishedFileDetails:
 the item page's text where nothing else gives it (macOS, whose Steam won't
@@ -103,14 +153,22 @@ struct details_entry
 	struct workshop_browser_item item;
 };
 
+/* (workshop's lock, apart from it: its initializer is not zeros, and
+would put the whole of it in the data segment instead of bss) */
+static pthread_mutex_t workshop_lock = PTHREAD_MUTEX_INITIALIZER;
+
 static struct
 {
-	pthread_mutex_t lock;
 	/* the thread's: asking, and its answer waiting to be taken */
 	int fetching;
 	int answered;
 	int answer_count;
 	struct workshop_browser_item answer[WORKSHOP_BROWSER_MAXIMUM_ITEMS];
+	/* the browse page's count of pages and items for its search (0 unknown) */
+	int answer_pages;
+	/* the browse page's creators and their names, for the names known */
+	int answer_author_count;
+	struct workshop_browser_author answer_authors[BROWSE_PAGE_ITEMS];
 
 	/* the main thread's */
 	int status;
@@ -129,6 +187,16 @@ static struct
 	char search[64];
 	char web_url[512];
 	char web_fetched[512];
+	/* the page whose items the list holds, and its search's count of pages
+	(0 unknown); another asked for (web_url) and not here yet: its items
+	not shown (no other page's under its number), "Loading" instead */
+	char shown_url[512];
+	int shown_page, shown_sort;
+	char shown_search[64];
+	int page_count;
+	int awaiting;
+	/* the page asked for failed with another's items kept: why, said on top */
+	int kept_failed;
 	/* the list as shown: indices into items, -1 the find row */
 	int view[WORKSHOP_BROWSER_MAXIMUM_ITEMS + 3];
 	int view_count;
@@ -144,6 +212,7 @@ static struct
 		char url[512];
 		unsigned long time;
 		int count;
+		int page_count;
 		struct workshop_browser_item items[BROWSE_PAGE_ITEMS];
 	} pages[PAGE_CACHE];
 	int page_next_slot;
@@ -168,6 +237,25 @@ static struct
 	struct workshop_browser_item details_answer[DETAILS_BATCH];
 	int details_count;
 	struct details_entry details[DETAILS_CACHE];
+	/* the creators' names (main thread's): asked of their profiles one at a
+	time (failed: not again this run), the thread's answer */
+	struct
+	{
+		char creator[WORKSHOP_BROWSER_ID_SIZE];
+		char name[WORKSHOP_BROWSER_AUTHOR_SIZE];
+		/* asked of the profile (and answered or not) */
+		int asked;
+	} authors[AUTHOR_CACHE];
+	int author_count;
+	int author_next;
+	int profile_fetching;
+	int profile_answered;
+	char profile_creator[WORKSHOP_BROWSER_ID_SIZE];
+	char profile_name[WORKSHOP_BROWSER_AUTHOR_SIZE];
+	int profile_status;
+	long profile_retry_after;
+	unsigned long profile_time;
+	struct retry_backoff profile_retry;
 	/* the section shows (workshop_browser_open until _close) */
 	int tab_open;
 	/* GET on the Halo CE files row: asked of steamcmd once the bridge is up */
@@ -176,7 +264,11 @@ static struct
 	int client_mcc_count;
 	int mcc_count;
 	unsigned long watch_time;
-} workshop = { PTHREAD_MUTEX_INITIALIZER };
+	/* the game whose items show (WORKSHOP_GAME_*; 0 not set yet), and the
+	game being played when the section last opened (it follows a change) */
+	int game;
+	int mode_game;
+} workshop;
 
 /* ---------- files */
 
@@ -295,7 +387,8 @@ static int item_state(const char *id)
 	return state;
 }
 
-/* an installed Halo CE item that the list lacks: its title from its ModInfo.json */
+/* an installed item (of one of the games) that the list lacks: its title and
+game from its ModInfo.json */
 static void local_item_add(const char *item_folder, const char *id)
 {
 	static struct steam_workshop_item_text text;
@@ -304,7 +397,7 @@ static void local_item_add(const char *item_folder, const char *id)
 	char *document;
 	FILE *file;
 	long length;
-	int halo1;
+	int game;
 
 	if (workshop.count >= WORKSHOP_BROWSER_MAXIMUM_ITEMS ||
 		!posix_find_entry_case_insensitive(item_folder, "ModInfo.json", found, sizeof(found)) ||
@@ -315,10 +408,11 @@ static void local_item_add(const char *item_folder, const char *id)
 	document = malloc(STEAM_WORKSHOP_MAXIMUM_JSON + 1);
 	length = document ? (long)fread(document, 1, STEAM_WORKSHOP_MAXIMUM_JSON + 1, file) : 0;
 	fclose(file);
-	halo1 = length > 0 && length <= STEAM_WORKSHOP_MAXIMUM_JSON &&
-		steam_workshop_read_item(document, (int)length, &text) && text.halo1;
+	game = length > 0 && length <= STEAM_WORKSHOP_MAXIMUM_JSON &&
+		steam_workshop_read_item(document, (int)length, &text) ? text.game : 0;
 	free(document);
-	if (!halo1)
+	/* (another game's, as Halo 2 Anniversary's or ODST's: none of ours) */
+	if (!game)
 		return;
 	item = &workshop.items[workshop.count++];
 	memset(item, 0, sizeof(*item));
@@ -330,6 +424,7 @@ static void local_item_add(const char *item_folder, const char *id)
 	item->size = -1;
 	item->local = 1;
 	item->state = WORKSHOP_ITEM_INSTALLED;
+	item->games = game;
 }
 
 static int item_listed(const char *id)
@@ -344,7 +439,8 @@ static int item_listed(const char *id)
 	return 0;
 }
 
-/* the installed items the list lacks, after its own */
+/* the installed items the list lacks, after its own: shown only under
+INSTALLED (kept), never on Steam's pages */
 static void local_items_look(void)
 {
 	int library;
@@ -382,15 +478,19 @@ items but never downloads them; Linux without MCC from Steam), with the
 client still tried for the list and the subscriptions */
 static int bridge_backend(void)
 {
-#if defined(HALO_ANDROID) || defined(HALO_WEB)
+#if defined(HALO_ANDROID) && !defined(HALO_PORT_ANDROID_STEAM)
 	return STEAM_BRIDGE_BACKEND_NONE;
+#elif defined(HALO_PORT_ANDROID_STEAM)
+	/* (the phone: the game's own Steam download, nothing else) */
+	return steam_bridge_backend();
 #else
 	int backend = steam_bridge_backend();
 
 	/* (MCC from the Steam client: the client subscribes, unless the game's
 	own Steam download is here, which installs on every platform) */
 	if (backend == STEAM_BRIDGE_BACKEND_STEAMCMD && workshop.client_mcc_count > 0 &&
-		(!steam_link_available() || config_boolean("debug.workshop_steamcmd")))
+		(!steam_link_available() || config_boolean("debug.workshop_steamcmd")) &&
+		!steam_bridge_platform_client_blocked())
 		return STEAM_BRIDGE_BACKEND_CLIENT;
 	return backend;
 #endif
@@ -416,19 +516,14 @@ static int link_offered(void)
 		bridge_backend() == STEAM_BRIDGE_BACKEND_STEAMCMD;
 }
 
-static void link_row_make(void)
+/* the items of Steam's page (not the installed ones found beside it, nor setup rows) */
+static int page_item_count(void)
 {
-	struct workshop_browser_item *item = &workshop.link_row;
+	int index, count = 0;
 
-	memset(item, 0, sizeof(*item));
-	snprintf(item->id, sizeof(item->id), "link");
-	snprintf(item->title, sizeof(item->title), "Link Steam");
-	snprintf(item->kind, sizeof(item->kind), "Steam");
-	snprintf(item->description, sizeof(item->description), "Downloads need your Steam account.\nLINK goes to "
-		"Settings: scan the code there with the Steam app.\nThe game never sees your password.");
-	item->size = -1;
-	item->setup = WORKSHOP_ROW_LINK;
-	item->step = WORKSHOP_STEP_TO_DO;
+	for (index = 0; index < workshop.count; index++)
+		count += !workshop.items[index].setup && !workshop.items[index].local;
+	return count;
 }
 
 /* the list's end: Steam's page, and the way to the next */
@@ -436,8 +531,12 @@ static int page_row_offered(void)
 {
 	const char *setting = config_string("network.workshop_url");
 
-	return workshop.filter != WORKSHOP_FILTER_INSTALLED && (!setting || !setting[0]) &&
-		workshop.status == WORKSHOP_LIST_LOADED && (workshop.page > 1 || workshop.count >= 20);
+	if (workshop.filter == WORKSHOP_FILTER_INSTALLED || (setting && setting[0]))
+		return 0;
+	/* (the search's count of pages known: the row stays while one loads) */
+	if (workshop.page_count > 1 || (workshop.page > 1 && workshop.status != WORKSHOP_LIST_NOT_SET_UP))
+		return 1;
+	return workshop.status == WORKSHOP_LIST_LOADED && !workshop.page_count && page_item_count() >= 20;
 }
 
 static void page_row_make(void)
@@ -448,8 +547,7 @@ static void page_row_make(void)
 	snprintf(item->id, sizeof(item->id), "page");
 	snprintf(item->title, sizeof(item->title), "More items");
 	snprintf(item->kind, sizeof(item->kind), "Page %d", workshop.page > 0 ? workshop.page : 1);
-	snprintf(item->description, sizeof(item->description), "Steam's list, a page at a time. NEXT PAGE shows the "
-		"next; the pages seen are kept for ten minutes.");
+	snprintf(item->description, sizeof(item->description), "Press NEXT PAGE for more.");
 	item->size = -1;
 	item->setup = WORKSHOP_ROW_PAGE;
 	item->step = -1;
@@ -458,6 +556,11 @@ static void page_row_make(void)
 int workshop_browser_page(void)
 {
 	return workshop.page > 0 ? workshop.page : 1;
+}
+
+int workshop_browser_page_count(void)
+{
+	return workshop.page_count;
 }
 
 int workshop_browser_page_next(void);
@@ -590,16 +693,16 @@ static void setup_rows_update(void)
 #ifdef __APPLE__
 		steam = steam_bridge_backend() == STEAM_BRIDGE_BACKEND_STEAMCMD;
 		setup_row(&rows[count++], WORKSHOP_SETUP_STEAM, steam ? WORKSHOP_STEP_READY : WORKSHOP_STEP_TO_DO, "steamcmd",
-			"Open Terminal.\nRun: " STEAMCMD_BREW "\nCome back here.");
+			"Open Terminal.\nRun: " STEAMCMD_BREW);
 #else
 		steam = steam_bridge_backend() == STEAM_BRIDGE_BACKEND_STEAMCMD;
 		setup_row(&rows[count++], WORKSHOP_SETUP_STEAM, steam ? WORKSHOP_STEP_READY : WORKSHOP_STEP_TO_DO, "steamcmd",
-			"Install steamcmd from your distribution, or from Valve's page.\nCome back here.");
+			"Install steamcmd from your distribution, or from Valve's page.");
 #endif
 		setup_row(&rows[count++], WORKSHOP_SETUP_SIGN_IN, !steam ? WORKSHOP_STEP_NOT_AVAILABLE :
 			steamcmd_signed_in() ? WORKSHOP_STEP_READY : WORKSHOP_STEP_TO_DO, "Sign in",
-			"Press SIGN IN.\nType your Steam name, password and code in the window.\nCome back here.\n"
-			"The game never sees your password.");
+			"Press SIGN IN.\nType your Steam name, password and code in the window.\n"
+			"Chupathingy never sees your password.");
 		/* (owning MCC: shown by its files, or by an item steamcmd could fetch for it) */
 		setup_row(&rows[count++], WORKSHOP_SETUP_MCC, workshop.mcc_count || installed_any() ? WORKSHOP_STEP_READY :
 			WORKSHOP_STEP_TO_DO, "MCC", "Own Halo: The Master Chief Collection on Steam.");
@@ -618,7 +721,7 @@ static void setup_rows_update(void)
 		steam = steam_bridge_steam_present() && !steam_bridge_offline();
 		setup_row(&rows[count++], WORKSHOP_SETUP_STEAM, steam ? WORKSHOP_STEP_READY : WORKSHOP_STEP_TO_DO,
 			steam_bridge_offline() ? "Steam offline" : "Steam", steam_bridge_offline() ?
-			"Open Steam and sign in.\nCome back here." : "Install Steam and sign in.\nCome back here.");
+			"Open Steam and sign in." : "Install Steam and sign in.");
 		setup_row(&rows[count++], WORKSHOP_SETUP_MCC, workshop.client_mcc_count ? WORKSHOP_STEP_READY :
 			WORKSHOP_STEP_TO_DO, "MCC", "Get Halo: The Master Chief Collection on Steam.");
 		if (missing || setup_forced(WORKSHOP_SETUP_FILES, -1) >= 0)
@@ -696,6 +799,273 @@ int workshop_browser_setup_press(int index)
 	}
 }
 
+/* ---------- a game's files from the player's own MCC (steam_bridge_title) */
+
+static struct
+{
+	unsigned long looked;
+	int found[STEAM_TITLE_COUNT];
+	/* the last state seen, to look at the folders again once one is in */
+	int was[STEAM_TITLE_COUNT];
+} titles_seen;
+
+static int title_look(int title)
+{
+	const struct steam_bridge_title *known = steam_bridge_title(title);
+
+	if (!known)
+		return 0;
+	if (title == STEAM_TITLE_HALO1 && workshop.mcc_count > 0)
+		return 1;
+#ifdef HALO_HALO2
+	/* (Halo CE: also MCC's install as the setup screen's rows find it, its
+	halo1/maps/bloodgulch.map, below. The Workshop tab's own count of MCC's
+	libraries is only made once that tab opens, so on the setup screen MCC's
+	install found through Steam still said "Link Steam first") */
+	/* (MCC's set alone: the Xbox or Xbox 360 files are their own rows' on PLAY) */
+	if (title == STEAM_TITLE_HALO2)
+		return halo2_files_set_folder(2, HALO2_FILES_SET_MCC, NULL, 1024);
+	if (title == STEAM_TITLE_HALO3)
+		return halo2_files_set_folder(3, HALO2_FILES_SET_MCC, NULL, 1024);
+	{
+		char folder[STEAM_BRIDGE_PATH_SIZE], relative[128], on_disk[256];
+		char *slash;
+
+		snprintf(relative, sizeof(relative), "%s", known->check);
+		slash = strrchr(relative, '/');
+		if (!slash)
+			return 0;
+		*slash = 0;
+		return steam_workshop_mcc_folder(relative, folder, sizeof(folder)) &&
+			posix_find_entry_case_insensitive(folder, slash + 1, on_disk, sizeof(on_disk));
+	}
+#else
+	return 0;
+#endif
+}
+
+int workshop_browser_title_found(int title)
+{
+	unsigned long now = system_milliseconds();
+	int index;
+
+	if (title < 0 || title >= STEAM_TITLE_COUNT)
+		return 0;
+	if (!titles_seen.looked || now - titles_seen.looked >= 5000)
+	{
+		titles_seen.looked = now | 1;
+		for (index = 0; index < STEAM_TITLE_COUNT; index++)
+			titles_seen.found[index] = title_look(index);
+	}
+	return titles_seen.found[title];
+}
+
+/* the game's own Steam download's state for a title (STEAM_BRIDGE_ITEM_*), its bytes and error's word */
+static int title_download(int title, unsigned long long *done, unsigned long long *total, char *error, int size)
+{
+	int state;
+
+	*done = *total = 0;
+	if (link_offered())
+		state = steam_link_title_progress(title, done, total, error, size);
+	else
+	{
+		state = steam_bridge_title_state(title);
+		if (error && size > 0)
+			error[0] = 0;
+	}
+	/* (just in: the finders look again, and the Halo CE maps' list) */
+	if (state == STEAM_BRIDGE_ITEM_INSTALLED && titles_seen.was[title] != STEAM_BRIDGE_ITEM_INSTALLED)
+	{
+#ifdef HALO_HALO2
+		halo2_files_forget();
+#endif
+		titles_seen.looked = 0;
+		workshop.libraries_time = 0;
+		platform_log("Workshop: MCC's %s files are in", steam_bridge_title(title)->name);
+	}
+	titles_seen.was[title] = state;
+	return state;
+}
+
+int workshop_browser_title(int title, char *value, int value_size)
+{
+	const struct steam_bridge_title *known = steam_bridge_title(title);
+	unsigned long long done, total;
+	char error[32] = "";
+	int state;
+
+	if (value && value_size > 0)
+		value[0] = 0;
+	if (!known || !known->shown || !known->depot_count)
+		return WORKSHOP_TITLE_OFF;
+#ifdef HALO_HALO2
+	/* (a row only for a game the build plays: none for Halo: Reach, and
+	Halo 3: ODST's only while its hidden pick is the mode) */
+	if (!known->playable && !(title == STEAM_TITLE_ODST && halo3odst_files_picked()))
+		return WORKSHOP_TITLE_OFF;
+#endif
+	state = title_download(title, &done, &total, error, sizeof(error));
+	if (state == STEAM_BRIDGE_ITEM_QUEUED || state == STEAM_BRIDGE_ITEM_DOWNLOADING)
+	{
+		if (value && value_size > 0)
+		{
+			if (total)
+				snprintf(value, (size_t)value_size, "%d%%", (int)(done * 100 / total));
+			else
+				snprintf(value, (size_t)value_size, "STARTING");
+		}
+		return WORKSHOP_TITLE_GETTING;
+	}
+	if (workshop_browser_title_found(title))
+	{
+		if (value && value_size > 0)
+			snprintf(value, (size_t)value_size, "READY");
+		return WORKSHOP_TITLE_READY;
+	}
+	if (!link_offered())
+		return setup_steamcmd() ? WORKSHOP_TITLE_GET : WORKSHOP_TITLE_STEAM;
+	if (state == STEAM_BRIDGE_ITEM_FAILED && !strcmp(error, "Not owned"))
+		return WORKSHOP_TITLE_NOT_OWNED;
+	if (state == STEAM_BRIDGE_ITEM_FAILED && strcmp(error, "Cancelled"))
+	{
+		if (value && value_size > 0)
+		{
+			int index;
+
+			for (index = 0; error[index] && index < value_size - 1; index++)
+				value[index] = (char)(error[index] >= 'a' && error[index] <= 'z' ? error[index] - 32 : error[index]);
+			value[index] = 0;
+		}
+		return WORKSHOP_TITLE_FAILED;
+	}
+	if (!steam_link_linked(NULL, 0))
+		return WORKSHOP_TITLE_LINK;
+	if (steam_link_title_part_kept(title))
+	{
+		if (value && value_size > 0)
+			snprintf(value, (size_t)value_size, "STOPPED");
+		return WORKSHOP_TITLE_STOPPED;
+	}
+#ifdef HALO_PORT_ANDROID_STEAM
+	/* (the phone: Steam asked first whether the account owns the game and
+	how much is to come; GET only then, its size the value) */
+	{
+		unsigned long long bytes = 0;
+		char why[32] = "";
+
+		steam_link_title_check(title);
+		switch (steam_link_title_checked(title, &bytes, why, sizeof(why)))
+		{
+		case STEAM_LINK_CHECK_OWNED:
+		{
+			posix_ulong free_low, free_high, total_low, total_high;
+			const char *data = platform_data_root();
+			unsigned long long room;
+
+			/* (the phone keeps 256 MB free: a download that wouldn't leave it says so first) */
+			if (data && posix_disk_space(data, &free_low, &free_high, &total_low, &total_high))
+			{
+				room = ((unsigned long long)free_high << 32) | (unsigned long long)free_low;
+				if (room < bytes + (256ull << 20))
+				{
+					if (value && value_size > 0)
+						snprintf(value, (size_t)value_size, "NEEDS %.1f GB FREE",
+							(double)(bytes + (256ull << 20)) / (1024.0 * 1024.0 * 1024.0));
+					return WORKSHOP_TITLE_CHECK_FAILED;
+				}
+			}
+			if (value && value_size > 0)
+				snprintf(value, (size_t)value_size, "UP TO %.1f GB", (double)bytes / (1024.0 * 1024.0 * 1024.0));
+			return WORKSHOP_TITLE_GET;
+		}
+		case STEAM_LINK_CHECK_NOT_OWNED:
+			return WORKSHOP_TITLE_NOT_OWNED;
+		case STEAM_LINK_CHECK_FAILED:
+			if (value && value_size > 0)
+			{
+				int index;
+
+				for (index = 0; why[index] && index < value_size - 1; index++)
+					value[index] = (char)(why[index] >= 'a' && why[index] <= 'z' ? why[index] - 32 : why[index]);
+				value[index] = 0;
+			}
+			return WORKSHOP_TITLE_CHECK_FAILED;
+		default:
+			if (value && value_size > 0)
+				snprintf(value, (size_t)value_size, "CHECKING");
+			return WORKSHOP_TITLE_CHECKING;
+		}
+	}
+#endif
+	return WORKSHOP_TITLE_GET;
+}
+
+int workshop_browser_title_part_kept(int title)
+{
+	int state = workshop_browser_title(title, NULL, 0);
+
+	return (state == WORKSHOP_TITLE_STOPPED || state == WORKSHOP_TITLE_FAILED) && link_offered() &&
+		steam_link_title_part_kept(title);
+}
+
+int workshop_browser_title_discard(int title)
+{
+	if (!workshop_browser_title_part_kept(title))
+		return 0;
+	/* (deleted once nothing holds its files: steam_link_discard_follow) */
+	steam_link_title_discard(title);
+	platform_log("Workshop: MCC's %s download deleted", steam_bridge_title(title)->name);
+	return 1;
+}
+
+const char *workshop_browser_title_button(int title)
+{
+	switch (workshop_browser_title(title, NULL, 0))
+	{
+	case WORKSHOP_TITLE_GET: return "GET";
+	case WORKSHOP_TITLE_LINK: return "LINK";
+	case WORKSHOP_TITLE_GETTING: return link_offered() ? "STOP" : NULL;
+	case WORKSHOP_TITLE_FAILED: return "RETRY";
+	case WORKSHOP_TITLE_STOPPED: return "RESUME";
+	case WORKSHOP_TITLE_NOT_OWNED: return "STORE";
+	case WORKSHOP_TITLE_STEAM: return "OPEN STEAM";
+	case WORKSHOP_TITLE_CHECK_FAILED: return "RETRY";
+	default: return NULL;
+	}
+}
+
+int workshop_browser_title_press(int title)
+{
+	switch (workshop_browser_title(title, NULL, 0))
+	{
+	case WORKSHOP_TITLE_GET:
+	case WORKSHOP_TITLE_FAILED:
+	case WORKSHOP_TITLE_STOPPED:
+		if (link_offered())
+			return steam_link_get_title(title);
+		/* (steamcmd: GET is the player's yes to it, as the Halo CE files row's) */
+		if (!steam_bridge_enabled())
+			config_write_boolean("game.workshop_steam", 1);
+		steam_bridge_open(1);
+		return steam_bridge_install_title(title);
+	case WORKSHOP_TITLE_GETTING:
+		steam_link_title_stop(title);
+		return 1;
+	case WORKSHOP_TITLE_CHECK_FAILED:
+		steam_link_title_check(title);
+		return 1;
+	case WORKSHOP_TITLE_NOT_OWNED:
+		platform_open_url(MCC_STORE);
+		return 1;
+	case WORKSHOP_TITLE_STEAM:
+		platform_open_url("steam://nav/games/details/976730");
+		return 1;
+	default:
+		return 0;
+	}
+}
+
 static const char *failed_why(const char *id);
 
 /* an item's state with the bridge's word on it: the folders win for
@@ -756,6 +1126,71 @@ static int bridge_state(struct workshop_browser_item *item, int folder_state)
 	}
 }
 
+/* ---------- items' whole descriptions */
+
+/* the whole descriptions Steam's details gave (an item keeps only their
+start): by id, on the heap, the one kept longest ago given up for a new one
+past DESCRIPTION_STORE. Under workshop_lock, from any thread */
+enum { DESCRIPTION_STORE = DETAILS_CACHE };
+static struct
+{
+	char id[WORKSHOP_BROWSER_ID_SIZE];
+	char *text;
+	unsigned long kept;
+} descriptions[DESCRIPTION_STORE];
+
+#ifdef HALO_GAME_BROWSER
+static unsigned long descriptions_kept;
+
+/* items' whole descriptions kept, under workshop_lock: each of full taken
+(left NULL), the caller frees what is left */
+static void descriptions_keep(const struct workshop_browser_item *items, char **full, int count)
+{
+	int index, slot;
+
+	for (index = 0; index < count; index++)
+	{
+		int oldest = 0;
+
+		if (!full[index] || !items[index].id[0])
+			continue;
+		for (slot = 0; slot < DESCRIPTION_STORE; slot++)
+		{
+			if (!strcmp(descriptions[slot].id, items[index].id) || !descriptions[slot].text)
+				break;
+			if (descriptions[slot].kept < descriptions[oldest].kept)
+				oldest = slot;
+		}
+		if (slot == DESCRIPTION_STORE)
+			slot = oldest;
+		free(descriptions[slot].text);
+		snprintf(descriptions[slot].id, sizeof(descriptions[slot].id), "%s", items[index].id);
+		descriptions[slot].text = full[index];
+		descriptions[slot].kept = ++descriptions_kept;
+		full[index] = NULL;
+	}
+}
+#endif
+
+int workshop_browser_description(const char *id, char *out, int size)
+{
+	int slot, found = 0;
+
+	if (!id || !id[0] || !out || size <= 0)
+		return 0;
+	pthread_mutex_lock(&workshop_lock);
+	for (slot = 0; slot < DESCRIPTION_STORE && !found; slot++)
+	{
+		if (descriptions[slot].text && !strcmp(descriptions[slot].id, id))
+		{
+			snprintf(out, (size_t)size, "%s", descriptions[slot].text);
+			found = 1;
+		}
+	}
+	pthread_mutex_unlock(&workshop_lock);
+	return found;
+}
+
 /* ---------- Steam's details */
 
 #ifdef HALO_GAME_BROWSER
@@ -763,28 +1198,33 @@ static void *details_thread(void *context)
 {
 	char *body = context, *response = malloc(DETAILS_DOCUMENT + 1);
 	static struct workshop_browser_item found[DETAILS_BATCH];
-	char error[128];
-	int status = 0, count = -1;
+	char *full[DETAILS_BATCH], error[128];
+	int status = 0, count = -1, index;
 
 	error[0] = 0;
 	if (response)
 	{
-		status = posix_browser_request_as(DETAILS_URL, body, "application/x-www-form-urlencoded",
+		status = steam_request_as(DETAILS_URL, body, "application/x-www-form-urlencoded",
 			build_identity_user_agent(), response, DETAILS_DOCUMENT + 1, error, sizeof(error));
 		if (status == 200)
-			count = workshop_browser_read_details(response, (int)strlen(response), found, DETAILS_BATCH);
+			count = workshop_browser_read_details_full(response, (int)strlen(response), found, DETAILS_BATCH, full);
 	}
 	if (count < 0)
 		platform_log("Workshop: Steam's item details could not be read (HTTP %d)", status);
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	workshop.details_status = status;
 	workshop.details_retry_after = retry_backoff_after(error);
 	workshop.details_answer_count = count;
 	if (count > 0)
+	{
 		memcpy(workshop.details_answer, found, sizeof(found[0]) * (size_t)count);
+		descriptions_keep(found, full, count);
+	}
 	workshop.details_answered = 1;
 	workshop.details_fetching = 0;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
+	for (index = 0; index < count; index++)
+		free(full[index]);
 	free(response);
 	free(body);
 	return NULL;
@@ -824,6 +1264,168 @@ static void details_apply(struct workshop_browser_item *item)
 		snprintf(item->preview_url, sizeof(item->preview_url), "%s", entry->item.preview_url);
 	if (!item->tags)
 		item->tags = entry->item.tags;
+	if (!item->games)
+		item->games = entry->item.games;
+	if (!item->creator[0])
+		snprintf(item->creator, sizeof(item->creator), "%s", entry->item.creator);
+}
+
+/* ---------- the creators' names */
+
+static int author_find(const char *creator)
+{
+	int index;
+
+	for (index = 0; creator[0] && index < workshop.author_count; index++)
+	{
+		if (!strcmp(workshop.authors[index].creator, creator))
+			return index;
+	}
+	return -1;
+}
+
+/* a creator's name kept (the oldest let go once full) */
+static void author_put(const char *creator, const char *name, int asked)
+{
+	int index = author_find(creator);
+
+	if (!workshop_browser_id_valid(creator))
+		return;
+	if (index < 0)
+	{
+		if (workshop.author_count < AUTHOR_CACHE)
+			index = workshop.author_count++;
+		else
+		{
+			index = workshop.author_next;
+			workshop.author_next = (workshop.author_next + 1) % AUTHOR_CACHE;
+		}
+		memset(&workshop.authors[index], 0, sizeof(workshop.authors[index]));
+		snprintf(workshop.authors[index].creator, sizeof(workshop.authors[index].creator), "%s", creator);
+	}
+	if (name && name[0])
+		snprintf(workshop.authors[index].name, sizeof(workshop.authors[index].name), "%s", name);
+	workshop.authors[index].asked |= asked;
+}
+
+/* the name of the item's creator, where it is known */
+static void author_apply(struct workshop_browser_item *item)
+{
+	int index;
+
+	if (item->setup || item->author[0] || (index = author_find(item->creator)) < 0 || !workshop.authors[index].name[0])
+		return;
+	snprintf(item->author, sizeof(item->author), "%s", workshop.authors[index].name);
+}
+
+#ifdef HALO_GAME_BROWSER
+static void *profile_thread(void *context)
+{
+	char *creator = context, url[128], error[128], name[WORKSHOP_BROWSER_AUTHOR_SIZE];
+	char *response = malloc(PROFILE_DOCUMENT + 1);
+	int status = 0;
+
+	error[0] = name[0] = 0;
+	snprintf(url, sizeof(url), PROFILE_URL, creator);
+	if (response)
+	{
+		status = steam_request_as(url, NULL, NULL, build_identity_user_agent(), response, PROFILE_DOCUMENT + 1,
+			error, sizeof(error));
+		if (status == 200 && !workshop_browser_read_profile_name(response, (int)strlen(response), name, sizeof(name)))
+			name[0] = 0;
+	}
+	pthread_mutex_lock(&workshop_lock);
+	snprintf(workshop.profile_creator, sizeof(workshop.profile_creator), "%s", creator);
+	snprintf(workshop.profile_name, sizeof(workshop.profile_name), "%s", name);
+	workshop.profile_status = status;
+	workshop.profile_retry_after = retry_backoff_after(error);
+	workshop.profile_answered = 1;
+	workshop.profile_fetching = 0;
+	pthread_mutex_unlock(&workshop_lock);
+	free(response);
+	free(creator);
+	return NULL;
+}
+#endif
+
+/* the answer taken in, and the next creator without a name asked for: one
+at a time, PROFILE_GAP apart, never on the main thread, each once a run
+(once answered: no answer, a busy Steam's 429 or a 5xx asked again after
+the wait) */
+static void profile_step(void)
+{
+	int index;
+
+	pthread_mutex_lock(&workshop_lock);
+	if (workshop.profile_answered)
+	{
+		workshop.profile_answered = 0;
+		if (workshop.profile_status == 200)
+			retry_backoff_answered(&workshop.profile_retry);
+		else
+			retry_backoff_failed(&workshop.profile_retry, system_milliseconds(), workshop.profile_status,
+				workshop.profile_retry_after);
+		{
+			int again = workshop.profile_status == 0 || workshop.profile_status == 429 ||
+				workshop.profile_status >= 500;
+
+			author_put(workshop.profile_creator, workshop.profile_name, !again);
+			if (again && (index = author_find(workshop.profile_creator)) >= 0)
+				workshop.authors[index].asked = 0;
+		}
+		for (index = 0; index < workshop.count; index++)
+			author_apply(&workshop.items[index]);
+	}
+	if (workshop.profile_fetching)
+	{
+		pthread_mutex_unlock(&workshop_lock);
+		return;
+	}
+	pthread_mutex_unlock(&workshop_lock);
+#ifdef HALO_GAME_BROWSER
+	if (config_boolean("debug.workshop_no_steam") || !retry_backoff_ready(&workshop.profile_retry, system_milliseconds()) ||
+		(workshop.profile_time && system_milliseconds() - workshop.profile_time < PROFILE_GAP))
+	{
+		return;
+	}
+	for (index = 0; index < workshop.count; index++)
+	{
+		struct workshop_browser_item *item = &workshop.items[index];
+		int known = author_find(item->creator);
+		pthread_t thread;
+		char *creator;
+
+		if (item->setup || item->author[0] || !workshop_browser_id_valid(item->creator) ||
+			(known >= 0 && (workshop.authors[known].asked || workshop.authors[known].name[0])))
+		{
+			/* (a name known since: put on the item, nothing asked) */
+			if (known >= 0 && !item->author[0])
+				author_apply(item);
+			continue;
+		}
+		if (!(creator = malloc(strlen(item->creator) + 1)))
+			return;
+		author_put(item->creator, NULL, 1);
+		workshop.profile_time = system_milliseconds();
+		strcpy(creator, item->creator);
+		pthread_mutex_lock(&workshop_lock);
+		workshop.profile_fetching = 1;
+		pthread_mutex_unlock(&workshop_lock);
+		if (pthread_create(&thread, NULL, profile_thread, creator) == 0)
+			pthread_detach(thread);
+		else
+		{
+			free(creator);
+			pthread_mutex_lock(&workshop_lock);
+			workshop.profile_fetching = 0;
+			pthread_mutex_unlock(&workshop_lock);
+			/* (not asked after all: asked on a later step) */
+			if ((known = author_find(item->creator)) >= 0)
+				workshop.authors[known].asked = 0;
+		}
+		return;
+	}
+#endif
 }
 
 /* ---------- pictures */
@@ -944,7 +1546,7 @@ static unsigned char *download(const char *url, int *size, struct preview_failur
 
 	*size = 0;
 	error[0] = 0;
-	handle = posix_browser_download_open(url, build_identity_user_agent(), &status, &length, error, sizeof(error));
+	handle = steam_download_open(url, build_identity_user_agent(), &status, &length, error, sizeof(error));
 	if (!handle)
 	{
 		long after = retry_backoff_after(error);
@@ -1031,7 +1633,13 @@ static unsigned char *shrink(const unsigned char *pixels, int width, int height,
 static unsigned char *picture_decode(unsigned char *data, int size, int *width, int *height,
 	struct preview_failure *failure)
 {
+	/* (the pictures' decoder, posix_ui_font.c, is the game browser's: none
+	without it, as workshop_browser_cached_picture) */
+#ifdef HALO_GAME_BROWSER
 	unsigned char *pixels = data ? posix_ui_image_decode(data, size, width, height) : NULL;
+#else
+	unsigned char *pixels = NULL;
+#endif
 
 	if (data && !pixels)
 		failure_say(failure, 0, 0, 0, "it couldn't be decoded (%d bytes)", size);
@@ -1045,6 +1653,9 @@ static void *preview_thread(void *context)
 	unsigned char *data, *pixels = NULL, *small = NULL;
 	int size = 0, width = 0, height = 0, small_width = 0, small_height = 0;
 	struct preview_failure failure;
+#ifdef HALO_GAME_BROWSER
+	char sized[256];
+#endif
 
 	memset(&failure, 0, sizeof(failure));
 	/* (the item's own picture first, then the cache, then Steam's: one that
@@ -1060,14 +1671,14 @@ static void *preview_thread(void *context)
 	/* (an item the list hasn't shown: its picture's address from Steam's details) */
 	if (!pixels && !job->url[0] && job->ask_details)
 	{
-		static struct workshop_browser_item found;
+		struct workshop_browser_item found;
 		char *answer = malloc(DETAILS_DOCUMENT + 1), form[96], error[128];
 		int status = 0;
 
 		error[0] = 0;
 		snprintf(form, sizeof(form), "itemcount=1&publishedfileids%%5B0%%5D=%s", job->id);
 		if (answer)
-			status = posix_browser_request_as(DETAILS_URL, form, "application/x-www-form-urlencoded",
+			status = steam_request_as(DETAILS_URL, form, "application/x-www-form-urlencoded",
 				build_identity_user_agent(), answer, DETAILS_DOCUMENT + 1, error, sizeof(error));
 		if (status == 200 && workshop_browser_read_details(answer, (int)strlen(answer), &found, 1) == 1 &&
 			!strncmp(found.preview_url, "https://", 8))
@@ -1082,7 +1693,11 @@ static void *preview_thread(void *context)
 		free(answer);
 	}
 	data = NULL;
-	if (!pixels && job->url[0] && !(data = download(job->url, &size, &failure)) && failure.transient && job->cache[0])
+	/* (Steam's picture host asked for it at the size it is shown: the
+	pictures larger than the decoder takes come too) */
+	if (job->url[0] && !workshop_browser_picture_url(job->url, sized, sizeof(sized)))
+		snprintf(sized, sizeof(sized), "%s", job->url);
+	if (!pixels && job->url[0] && !(data = download(sized, &size, &failure)) && failure.transient && job->cache[0])
 	{
 		/* (cut off or no answer: nothing half kept, the next try starts clean) */
 		remove(job->cache);
@@ -1113,9 +1728,11 @@ static void *preview_thread(void *context)
 		small = shrink(pixels, width, height, &small_width, &small_height);
 		if (!small)
 			failure_say(&failure, 1, 0, 0, "out of memory (%dx%d)", width, height);
+#ifdef HALO_GAME_BROWSER
 		posix_ui_image_free(pixels);
+#endif
 	}
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	snprintf(preview.id, sizeof(preview.id), "%s", job->id);
 	preview.pixels = small;
 	preview.width = small_width;
@@ -1123,7 +1740,7 @@ static void *preview_thread(void *context)
 	preview.failure = failure;
 	preview.done = 1;
 	preview.busy = 0;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 	free(job);
 	return NULL;
 }
@@ -1138,7 +1755,7 @@ static void preview_take(void)
 	unsigned char *pixels = NULL;
 	int width = 0, height = 0, done;
 
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	done = preview.done;
 	if (done)
 	{
@@ -1150,7 +1767,7 @@ static void preview_take(void)
 		height = preview.height;
 		preview.pixels = NULL;
 	}
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 	if (!done)
 		return;
 	if (pixels)
@@ -1216,7 +1833,7 @@ static int local_preview(const char *id, char *path, int size)
 
 const unsigned char *workshop_browser_preview(int index, int *width, int *height, int *serial)
 {
-#if defined(HALO_ANDROID) || defined(HALO_WEB)
+#if defined(HALO_ANDROID) && !defined(HALO_PORT_ANDROID_STEAM)
 	(void)index; (void)width; (void)height; (void)serial;
 	return NULL;
 #else
@@ -1281,20 +1898,13 @@ const unsigned char *workshop_browser_preview(int index, int *width, int *height
 #endif
 }
 
-int workshop_browser_preview_missing(int index)
-{
-	const struct workshop_browser_item *item = workshop_browser_item(index);
-
-	return item && !item->setup && preview_cache_failed(&preview.cache, item->id);
-}
-
 /* the picture of any Workshop item, by its id (a game's MCC map, mcc_maps\<id>\<map>, in Online
 Games): its own installed picture, else the one kept in the cache, else Steam's (its details asked
 for, then the picture, kept in the cache): one at a time, a failed id again only once its wait is over. RGBA
 pixels as workshop_browser_preview's; NULL until there is one */
 const unsigned char *workshop_browser_picture_of(const char *id, int *width, int *height, int *serial)
 {
-#if defined(HALO_ANDROID) || defined(HALO_WEB)
+#if defined(HALO_ANDROID) && !defined(HALO_PORT_ANDROID_STEAM)
 	(void)id; (void)width; (void)height; (void)serial;
 	return NULL;
 #else
@@ -1358,7 +1968,7 @@ static void details_step(void)
 {
 	int index, count = 0;
 
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	if (workshop.details_answered)
 	{
 		workshop.details_answered = 0;
@@ -1393,14 +2003,17 @@ static void details_step(void)
 			}
 		}
 		for (index = 0; index < workshop.count; index++)
+		{
 			details_apply(&workshop.items[index]);
+			author_apply(&workshop.items[index]);
+		}
 	}
 	if (workshop.details_fetching)
 	{
-		pthread_mutex_unlock(&workshop.lock);
+		pthread_mutex_unlock(&workshop_lock);
 		return;
 	}
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 #ifdef HALO_GAME_BROWSER
 	{
 		char *body;
@@ -1444,10 +2057,10 @@ static void details_step(void)
 		for (index = 0; index < count; index++)
 			length += snprintf(body + length, size - (size_t)length, "&publishedfileids%%5B%d%%5D=%s", index,
 				workshop.details_asked[index]);
-		pthread_mutex_lock(&workshop.lock);
+		pthread_mutex_lock(&workshop_lock);
 		workshop.details_asked_count = count;
 		workshop.details_fetching = 1;
-		pthread_mutex_unlock(&workshop.lock);
+		pthread_mutex_unlock(&workshop_lock);
 		{
 			pthread_t thread;
 
@@ -1456,9 +2069,9 @@ static void details_step(void)
 			else
 			{
 				free(body);
-				pthread_mutex_lock(&workshop.lock);
+				pthread_mutex_lock(&workshop_lock);
 				workshop.details_fetching = 0;
-				pthread_mutex_unlock(&workshop.lock);
+				pthread_mutex_unlock(&workshop_lock);
 			}
 		}
 	}
@@ -1475,16 +2088,24 @@ static void *web_thread(void *context)
 	char *url = context;
 	static struct workshop_browser_item found[BROWSE_PAGE_ITEMS];
 	static char ids[BROWSE_PAGE_ITEMS][WORKSHOP_BROWSER_ID_SIZE];
+	static struct workshop_browser_author authors[BROWSE_PAGE_ITEMS];
+	char *full[BROWSE_PAGE_ITEMS] = {NULL};
 	char *response = malloc(BROWSE_PAGE_DOCUMENT + 1), *body = NULL, error[128];
-	int status = 0, count = -1, id_count = 0, index, length;
+	int status = 0, count = -1, id_count = 0, author_count = 0, pages = 0, total = 0, index, length;
 	size_t size;
 
 	error[0] = 0;
 	if (response)
-		status = posix_browser_request_as(url, NULL, NULL, build_identity_user_agent(), response,
+		status = steam_request_as(url, NULL, NULL, build_identity_user_agent(), response,
 			BROWSE_PAGE_DOCUMENT + 1, error, sizeof(error));
 	if (status == 200)
+	{
 		id_count = workshop_browser_read_browse_ids(response, (int)strlen(response), ids, BROWSE_PAGE_ITEMS);
+		/* (who made each: the page's own list names them; and how many pages
+		its search has) */
+		author_count = workshop_browser_read_browse_authors(response, (int)strlen(response), authors, BROWSE_PAGE_ITEMS);
+		workshop_browser_read_browse_pages(response, (int)strlen(response), &pages, &total);
+	}
 	if (status == 200 && !id_count)
 		platform_log("Workshop: Steam's browse page had no items (%d bytes)", response ? (int)strlen(response) : 0);
 	/* (no item on a page without a search: not Steam's list after all, a
@@ -1497,25 +2118,46 @@ static void *web_thread(void *context)
 		length = snprintf(body, size, "itemcount=%d", id_count);
 		for (index = 0; index < id_count; index++)
 			length += snprintf(body + length, size - (size_t)length, "&publishedfileids%%5B%d%%5D=%s", index, ids[index]);
-		status = posix_browser_request_as(DETAILS_URL, body, "application/x-www-form-urlencoded",
+		status = steam_request_as(DETAILS_URL, body, "application/x-www-form-urlencoded",
 			build_identity_user_agent(), response, BROWSE_PAGE_DOCUMENT + 1, error, sizeof(error));
 		if (status == 200)
-			count = workshop_browser_read_details(response, (int)strlen(response), found, BROWSE_PAGE_ITEMS);
+			count = workshop_browser_read_details_full(response, (int)strlen(response), found, BROWSE_PAGE_ITEMS,
+				full);
+	}
+	for (index = 0; index < count; index++)
+	{
+		int author;
+
+		for (author = 0; author < author_count; author++)
+		{
+			if (!strcmp(authors[author].id, found[index].id) && authors[author].name[0])
+				snprintf(found[index].author, sizeof(found[index].author), "%s", authors[author].name);
+		}
 	}
 	/* (Steam's "too many requests": -2, held off a while) */
 	if (status == 429)
 		count = -2;
-	platform_log("Workshop: Steam's browse page: %d Halo CE items (HTTP %d)", count, status);
-	pthread_mutex_lock(&workshop.lock);
+	platform_log("Workshop: Steam's browse page: %d items (HTTP %d)", count, status);
+	pthread_mutex_lock(&workshop_lock);
 	workshop.web_status = status;
 	workshop.web_retry_after = retry_backoff_after(error);
 	workshop.answer_count = count;
 	if (count > 0)
+	{
 		memcpy(workshop.answer, found, sizeof(found[0]) * (size_t)count);
+		descriptions_keep(found, full, count);
+	}
+	workshop.answer_pages = pages;
+	workshop.answer_author_count = author_count;
+	if (author_count > 0)
+		memcpy(workshop.answer_authors, authors, sizeof(authors[0]) * (size_t)author_count);
 	workshop.answered = 1;
 	workshop.web_answer = 1;
 	workshop.fetching = 0;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
+	/* (what wasn't kept: Steam's 429 after all, or a page cut short) */
+	for (index = 0; index < BROWSE_PAGE_ITEMS; index++)
+		free(full[index]);
 	free(body);
 	free(response);
 	free(url);
@@ -1528,8 +2170,10 @@ trend, mostrecent, toprated, lastupdated; searchtext) */
 static void web_url_make(void)
 {
 	static const char *const sorts[] = { "trend", "mostrecent", "toprated", "lastupdated", "trend" };
-	int length = snprintf(workshop.web_url, sizeof(workshop.web_url), "%s&p=%d&browsesort=%s", BROWSE_PAGE_URL,
-		workshop.page > 0 ? workshop.page : 1, sorts[workshop.sort]);
+	const struct workshop_game_adapter *game = workshop_game_of(workshop_browser_game());
+	int length = snprintf(workshop.web_url, sizeof(workshop.web_url), "%s%s%s%s%s&section=readytouseitems&p=%d&browsesort=%s",
+		BROWSE_PAGE_URL, BROWSE_PAGE_TAG, game->tag, game->multiplayer_only ? BROWSE_PAGE_TAG : "",
+		game->multiplayer_only ? "Multiplayer" : "", workshop.page > 0 ? workshop.page : 1, sorts[workshop.sort]);
 	const unsigned char *c;
 
 	if (workshop.search[0] && length < (int)sizeof(workshop.web_url) - 16)
@@ -1548,6 +2192,20 @@ static void web_url_make(void)
 	}
 }
 
+/* the page asked for can't come now (it failed, or Steam holds us off): the
+list's own page, sort and search back, as its items are, its heading saying
+why (workshop_browser_list_why) */
+static void shown_again(void)
+{
+	workshop.page = workshop.shown_page;
+	workshop.sort = workshop.shown_sort;
+	snprintf(workshop.search, sizeof(workshop.search), "%s", workshop.shown_search);
+	web_url_make();
+	workshop.awaiting = 0;
+	workshop.kept_failed = 1;
+	workshop.status = WORKSHOP_LIST_LOADED;
+}
+
 /* the list from Steam's public browse page: once, then kept ten minutes,
 and not while Steam holds us off */
 static void web_ask(void)
@@ -1558,6 +2216,8 @@ static void web_ask(void)
 	pthread_t thread;
 
 	web_url_make();
+	/* (another page than the list's: its items hidden until it comes) */
+	workshop.awaiting = strcmp(workshop.web_url, workshop.shown_url) != 0;
 	/* (a page seen in the last ten minutes: taken as it was) */
 	{
 		int slot;
@@ -1567,17 +2227,19 @@ static void web_ask(void)
 			if (workshop.pages[slot].time && now - workshop.pages[slot].time < BROWSE_KEEP &&
 				!strcmp(workshop.pages[slot].url, workshop.web_url) && strcmp(workshop.web_url, workshop.web_fetched))
 			{
-				pthread_mutex_lock(&workshop.lock);
+				pthread_mutex_lock(&workshop_lock);
 				if (!workshop.fetching)
 				{
 					workshop.answer_count = workshop.pages[slot].count;
+					workshop.answer_pages = workshop.pages[slot].page_count;
+					workshop.answer_author_count = 0;
 					memcpy(workshop.answer, workshop.pages[slot].items,
 						sizeof(workshop.answer[0]) * (size_t)workshop.pages[slot].count);
 					workshop.answered = 1;
 					workshop.web_answer = 1;
 					snprintf(workshop.web_fetched, sizeof(workshop.web_fetched), "%s", workshop.web_url);
 				}
-				pthread_mutex_unlock(&workshop.lock);
+				pthread_mutex_unlock(&workshop_lock);
 				return;
 			}
 		}
@@ -1586,18 +2248,29 @@ static void web_ask(void)
 		!retry_backoff_ready(&workshop.web_retry, now) ||
 		config_boolean("debug.workshop_no_steam"))
 	{
-		if (workshop.status == WORKSHOP_LIST_LOADING || workshop.status == WORKSHOP_LIST_NOT_SET_UP)
+		int fetching;
+
+		/* (the list's own page: as it was; another one not asked for now:
+		the list's own kept, saying why; one on its way: left to come) */
+		pthread_mutex_lock(&workshop_lock);
+		fetching = workshop.fetching;
+		pthread_mutex_unlock(&workshop_lock);
+		if (fetching)
+			return;
+		if (workshop.awaiting && workshop.shown_url[0])
+			shown_again();
+		else if (workshop.status == WORKSHOP_LIST_LOADING || workshop.status == WORKSHOP_LIST_NOT_SET_UP)
 			workshop.status = workshop.web_time ? WORKSHOP_LIST_LOADED : WORKSHOP_LIST_FAILED;
 		return;
 	}
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	if (workshop.fetching)
 	{
-		pthread_mutex_unlock(&workshop.lock);
+		pthread_mutex_unlock(&workshop_lock);
 		return;
 	}
 	workshop.fetching = 1;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 	workshop.status = WORKSHOP_LIST_LOADING;
 	snprintf(workshop.web_fetched, sizeof(workshop.web_fetched), "%s", workshop.web_url);
 	{
@@ -1614,9 +2287,9 @@ static void web_ask(void)
 			free(url);
 		}
 	}
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	workshop.fetching = 0;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 	workshop.status = WORKSHOP_LIST_FAILED;
 #else
 	(void)now;
@@ -1637,7 +2310,7 @@ static void *fetch_thread(void *context)
 	error[0] = 0;
 	if (response)
 	{
-		status = posix_browser_request_as(url, NULL, NULL, build_identity_user_agent(), response,
+		status = steam_request_as(url, NULL, NULL, build_identity_user_agent(), response,
 			WORKSHOP_BROWSER_MAXIMUM_DOCUMENT + 1, error, sizeof(error));
 		if (status == 200)
 			count = workshop_browser_read_list(response, (int)strlen(response), items, WORKSHOP_BROWSER_MAXIMUM_ITEMS);
@@ -1646,13 +2319,13 @@ static void *fetch_thread(void *context)
 		platform_log("Workshop: the list could not be read (HTTP %d%s%s)", status, error[0] ? ": " : "", error);
 	else
 		platform_log("Workshop: %d items listed", count);
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	workshop.answer_count = count;
 	if (count > 0)
 		memcpy(workshop.answer, items, sizeof(items[0]) * (size_t)count);
 	workshop.answered = 1;
 	workshop.fetching = 0;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 	free(response);
 	free(url);
 	return NULL;
@@ -1671,25 +2344,25 @@ static void list_ask(void)
 		pthread_t thread;
 		char *url = malloc(strlen(setting) + 1);
 
-		pthread_mutex_lock(&workshop.lock);
+		pthread_mutex_lock(&workshop_lock);
 		if (workshop.fetching || !url)
 		{
-			pthread_mutex_unlock(&workshop.lock);
+			pthread_mutex_unlock(&workshop_lock);
 			free(url);
 			return;
 		}
 		strcpy(url, setting);
 		workshop.fetching = 1;
-		pthread_mutex_unlock(&workshop.lock);
+		pthread_mutex_unlock(&workshop_lock);
 		workshop.status = WORKSHOP_LIST_LOADING;
 		if (pthread_create(&thread, NULL, fetch_thread, url) == 0)
 		{
 			pthread_detach(thread);
 			return;
 		}
-		pthread_mutex_lock(&workshop.lock);
+		pthread_mutex_lock(&workshop_lock);
 		workshop.fetching = 0;
-		pthread_mutex_unlock(&workshop.lock);
+		pthread_mutex_unlock(&workshop_lock);
 		free(url);
 		workshop.status = WORKSHOP_LIST_FAILED;
 		return;
@@ -1708,10 +2381,10 @@ static void list_take(void)
 	static struct workshop_browser_item before[WORKSHOP_BROWSER_MAXIMUM_ITEMS];
 	int before_count = workshop.count, index, other;
 
-	pthread_mutex_lock(&workshop.lock);
+	pthread_mutex_lock(&workshop_lock);
 	if (!workshop.answered)
 	{
-		pthread_mutex_unlock(&workshop.lock);
+		pthread_mutex_unlock(&workshop_lock);
 		return;
 	}
 	workshop.answered = 0;
@@ -1719,6 +2392,10 @@ static void list_take(void)
 	{
 		workshop.web_answer = 0;
 		preview.changes++;
+		/* (the page's creators' names, kept for the installed items too) */
+		for (index = 0; index < workshop.answer_author_count; index++)
+			author_put(workshop.answer_authors[index].creator, workshop.answer_authors[index].name, 0);
+		workshop.answer_author_count = 0;
 		if (workshop.answer_count >= 0)
 		{
 			workshop.web_time = system_milliseconds();
@@ -1733,11 +2410,21 @@ static void list_take(void)
 				after = BROWSE_BACKOFF / 1000;
 			retry_backoff_failed(&workshop.web_retry, system_milliseconds(), workshop.web_status, after);
 		}
-		/* (a failed page keeps the list it had, if any) */
-		if (workshop.answer_count < 0 && workshop.web_time)
+		/* (a failed answer for a page no longer asked for: the one asked for
+		now asked, after the wait just set, never the player's newer choice
+		undone) */
+		if (workshop.answer_count < 0 && workshop.web_fetched[0] && strcmp(workshop.web_fetched, workshop.web_url))
 		{
-			workshop.status = WORKSHOP_LIST_LOADED;
-			pthread_mutex_unlock(&workshop.lock);
+			pthread_mutex_unlock(&workshop_lock);
+			web_ask();
+			return;
+		}
+		/* (a failed page keeps the list it had, if any, under its own page,
+		sort and search, the heading saying why) */
+		if (workshop.answer_count < 0 && workshop.web_time && workshop.shown_url[0])
+		{
+			shown_again();
+			pthread_mutex_unlock(&workshop_lock);
 			return;
 		}
 	}
@@ -1760,17 +2447,33 @@ static void list_take(void)
 			workshop.pages[found].time = system_milliseconds();
 		}
 		workshop.pages[found].count = workshop.answer_count;
+		workshop.pages[found].page_count = workshop.answer_pages;
 		memcpy(workshop.pages[found].items, workshop.answer, sizeof(workshop.answer[0]) * (size_t)workshop.answer_count);
+	}
+	/* (an answer for a page no longer asked for: the player turned on, or
+	changed the sort, while it came. Kept, and the one asked for now asked) */
+	if (workshop.answer_count >= 0 && workshop.web_fetched[0] && strcmp(workshop.web_fetched, workshop.web_url))
+	{
+		pthread_mutex_unlock(&workshop_lock);
+		web_ask();
+		return;
 	}
 	if (workshop.answer_count >= 0)
 	{
 		workshop.count = workshop.answer_count;
 		memcpy(workshop.items, workshop.answer, sizeof(workshop.items[0]) * (size_t)workshop.count);
 		workshop.status = WORKSHOP_LIST_LOADED;
+		snprintf(workshop.shown_url, sizeof(workshop.shown_url), "%s", workshop.web_fetched);
+		workshop.shown_page = workshop_browser_page();
+		workshop.shown_sort = workshop.sort;
+		snprintf(workshop.shown_search, sizeof(workshop.shown_search), "%s", workshop.search);
+		workshop.page_count = workshop.answer_pages;
+		workshop.awaiting = 0;
+		workshop.kept_failed = 0;
 	}
 	else
 		workshop.status = WORKSHOP_LIST_FAILED;
-	pthread_mutex_unlock(&workshop.lock);
+	pthread_mutex_unlock(&workshop_lock);
 	if (workshop.status != WORKSHOP_LIST_LOADED)
 		return;
 	for (index = 0; index < workshop.count; index++)
@@ -1783,7 +2486,10 @@ static void list_take(void)
 	local_items_look();
 	setup_rows_update();
 	for (index = 0; index < workshop.count; index++)
+	{
 		details_apply(&workshop.items[index]);
+		author_apply(&workshop.items[index]);
+	}
 }
 
 /* ---------- public code */
@@ -1815,7 +2521,7 @@ static void own_library(void)
 
 /* ---------- WORKSHOP FOLDER: the system's folder picker */
 
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_IOS) && !defined(HALO_CONSOLE) && !defined(HALO_SERVER)
+#if !defined(HALO_ANDROID) && !defined(HALO_IOS) && !defined(HALO_CONSOLE) && !defined(HALO_SERVER)
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_atomic.h>
 
@@ -1877,30 +2583,15 @@ void workshop_browser_folder_follow(void)
 }
 #endif
 
-int workshop_browser_mcc_present(void)
-{
-#if defined(HALO_ANDROID) || defined(HALO_WEB)
-	return 0;
-#else
-	own_library();
-	libraries_look(0);
-	return workshop.mcc_count > 0;
-#endif
-}
-
 int workshop_browser_offered(void)
 {
-#if defined(HALO_ANDROID) || defined(HALO_WEB)
+#if defined(HALO_ANDROID) && !defined(HALO_PORT_ANDROID_STEAM)
 	return 0;
 #else
-	/* (every desktop: the list works before setup, whose rows say what's needed) */
+	/* (every desktop, and the Android app: the list works before setup,
+	whose rows say what's needed) */
 	return 1;
 #endif
-}
-
-int workshop_browser_bridge_backend(void)
-{
-	return bridge_backend();
 }
 
 int workshop_browser_bridge_status(void)
@@ -1912,7 +2603,7 @@ int workshop_browser_bridge_status(void)
 
 void workshop_browser_own_library(void)
 {
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#if !defined(HALO_ANDROID) || defined(HALO_PORT_ANDROID_STEAM)
 	own_library();
 #endif
 }
@@ -1923,12 +2614,15 @@ void workshop_browser_close(void)
 	steam_bridge_close();
 }
 
+static void game_follow(void);
+
 void workshop_browser_open(int force)
 {
 	int index;
 
 	libraries_look(1);
 	workshop.tab_open = 1;
+	game_follow();
 	/* (only while the section shows: Steam shows MCC as running then) */
 	if (steam_bridge_enabled() && bridge_backend() != STEAM_BRIDGE_BACKEND_NONE)
 		steam_bridge_open(bridge_uses_steamcmd());
@@ -1962,7 +2656,7 @@ int workshop_browser_poll(void)
 
 		if (status == STEAM_BRIDGE_READY)
 		{
-			steam_bridge_install_mcc();
+			steam_bridge_install_title(STEAM_TITLE_HALO1);
 			workshop.install_pending = 0;
 		}
 		else if (status != STEAM_BRIDGE_CONNECTING)
@@ -1970,6 +2664,7 @@ int workshop_browser_poll(void)
 	}
 	list_take();
 	details_step();
+	profile_step();
 	pending_run();
 	steam_link_discard_follow();
 	if (now - workshop.watch_time < WATCH_INTERVAL)
@@ -2054,6 +2749,16 @@ static int contains_words(const char *text, const char *words)
 
 static int kept(const struct workshop_browser_item *item)
 {
+	/* (the game shown's items alone: our own list's, without tags, Halo CE's) */
+	if (!((item->games ? item->games : WORKSHOP_GAME_HALO1) & workshop_browser_game()))
+		return 0;
+	/* (an item whose author asked that it stay in MCC: never shown) */
+	if (workshop_browser_opted_out(item->id))
+		return 0;
+	/* (an installed item Steam's page lacks: only under INSTALLED; one on the
+	page stays where Steam put it, its row saying Installed) */
+	if (item->local && workshop.filter != WORKSHOP_FILTER_INSTALLED)
+		return 0;
 	switch (workshop.filter)
 	{
 	case WORKSHOP_FILTER_MULTIPLAYER: if (!(item->tags & WORKSHOP_TAG_MULTIPLAYER)) return 0; break;
@@ -2106,6 +2811,9 @@ static void view_build(void)
 	workshop.view[count++] = -1;
 	for (index = 0; index < workshop.count && count < (int)(sizeof(workshop.view) / sizeof(workshop.view[0])); index++)
 	{
+		/* (another page asked for: this one's items not shown under its number) */
+		if (workshop.awaiting && !workshop.items[index].local && workshop.filter != WORKSHOP_FILTER_INSTALLED)
+			continue;
 		if (!workshop.items[index].setup && kept(&workshop.items[index]))
 			workshop.view[count++] = index;
 	}
@@ -2173,24 +2881,6 @@ const char *workshop_browser_search(void)
 	return workshop.search;
 }
 
-int workshop_browser_filter_offered(int filter)
-{
-	int index;
-
-	for (index = 0; filter != WORKSHOP_FILTER_ALL && index < workshop.count; index++)
-	{
-		const struct workshop_browser_item *item = &workshop.items[index];
-
-		if (!item->setup && ((filter == WORKSHOP_FILTER_MULTIPLAYER && (item->tags & WORKSHOP_TAG_MULTIPLAYER)) ||
-			(filter == WORKSHOP_FILTER_CAMPAIGN && (item->tags & WORKSHOP_TAG_CAMPAIGN)) ||
-			(filter == WORKSHOP_FILTER_INSTALLED && item->state == WORKSHOP_ITEM_INSTALLED)))
-		{
-			return 1;
-		}
-	}
-	return filter == WORKSHOP_FILTER_ALL;
-}
-
 /* (another page of Steam's: asked for, or taken from the pages kept) */
 static void list_again(void);
 
@@ -2217,13 +2907,14 @@ int workshop_browser_retry(void)
 int workshop_browser_page_offered(int step)
 {
 	if (step > 0)
-		return page_row_offered() && workshop.page < 100;
+		return page_row_offered() && workshop_browser_page() < (workshop.page_count > 0 &&
+			workshop.page_count < WORKSHOP_BROWSER_MAXIMUM_PAGES ? workshop.page_count : WORKSHOP_BROWSER_MAXIMUM_PAGES);
 	return workshop_browser_page() > 1 && workshop.filter != WORKSHOP_FILTER_INSTALLED;
 }
 
 int workshop_browser_page_next(void)
 {
-	if (!page_row_offered() || workshop.page >= 100)
+	if (!workshop_browser_page_offered(1))
 		return 0;
 	workshop.page = workshop_browser_page() + 1;
 	list_again();
@@ -2232,11 +2923,138 @@ int workshop_browser_page_next(void)
 
 int workshop_browser_page_previous(void)
 {
-	if (workshop_browser_page() <= 1)
+	if (!workshop_browser_page_offered(-1))
 		return 0;
 	workshop.page = workshop_browser_page() - 1;
 	list_again();
 	return 1;
+}
+
+/* ---------- the game shown */
+
+/* the game being played: Halo 2's or Halo 3's mode, else Halo CE */
+static int mode_game(void)
+{
+#ifdef HALO_HALO2
+	int halo2_mode_game(void);
+
+	switch (halo2_mode_game())
+	{
+	case 2: return WORKSHOP_GAME_HALO2;
+	case 3: return WORKSHOP_GAME_HALO3;
+	default: break;
+	}
+#endif
+	return WORKSHOP_GAME_HALO1;
+}
+
+int workshop_browser_games(void)
+{
+#ifdef HALO_HALO2
+	return WORKSHOP_GAMES_ALL;
+#else
+	return WORKSHOP_GAME_HALO1;
+#endif
+}
+
+int workshop_browser_game(void)
+{
+	return workshop.game && (workshop.game & workshop_browser_games()) ? workshop.game : WORKSHOP_GAME_HALO1;
+}
+
+static void list_again(void);
+
+void workshop_browser_set_game(int game)
+{
+	if (!workshop_game_of(game) || !(game & workshop_browser_games()) || game == workshop_browser_game())
+		return;
+	workshop.game = game;
+	workshop.page = 1;
+	workshop.page_count = 0;
+	/* (Halo 2's and Halo 3's items are all multiplayer: no CAMPAIGN there) */
+	if (workshop.filter == WORKSHOP_FILTER_CAMPAIGN && workshop_game_of(game)->multiplayer_only)
+		workshop.filter = WORKSHOP_FILTER_ALL;
+	platform_log("Workshop: %s items shown", workshop_game_of(game)->engine);
+	list_again();
+}
+
+/* the game shown follows the game being played: set when the section first
+opens, and again when the mode is another than at the last open */
+static void game_follow(void)
+{
+	int playing = mode_game();
+
+	if (workshop.game && playing == workshop.mode_game)
+		return;
+	workshop.mode_game = playing;
+	if (!workshop.game)
+		workshop.game = playing;
+	else
+		workshop_browser_set_game(playing);
+}
+
+int workshop_browser_opted_out(const char *id)
+{
+	/* (each id's answer kept until another index is held: the list asks
+	every frame) */
+	enum { OPT_OUT_KEPT = 2 * WORKSHOP_BROWSER_MAXIMUM_ITEMS };
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	static struct
+	{
+		char id[WORKSHOP_BROWSER_ID_SIZE];
+		int blocked;
+	} kept_answers[OPT_OUT_KEPT];
+	static unsigned int generation, next;
+	unsigned int now;
+	int index, blocked;
+
+	if (!workshop_browser_id_valid(id))
+		return 0;
+#ifndef HALO_RELEASE
+	/* (debug.workshop_opted_out: these ids, by commas, taken as on the list,
+	for tests; debug builds only) */
+	{
+		const char *listed = config_string("debug.workshop_opted_out"), *at;
+		size_t length = strlen(id);
+
+		for (at = listed; at && (at = strstr(at, id)) != NULL; at += length)
+		{
+			if ((at == listed || at[-1] == ',') && (!at[length] || at[length] == ','))
+				return 1;
+		}
+	}
+#endif
+	if (!map_repo_enabled())
+		return 0;
+	now = map_repo_generation();
+	pthread_mutex_lock(&lock);
+	if (now != generation)
+	{
+		generation = now;
+		memset(kept_answers, 0, sizeof(kept_answers));
+	}
+	for (index = 0; index < OPT_OUT_KEPT; index++)
+	{
+		if (!strcmp(kept_answers[index].id, id))
+		{
+			blocked = kept_answers[index].blocked;
+			pthread_mutex_unlock(&lock);
+			return blocked;
+		}
+	}
+	pthread_mutex_unlock(&lock);
+	blocked = map_repo_workshop_blocked(id, NULL, 0);
+	pthread_mutex_lock(&lock);
+	if (generation == now)
+	{
+		index = (int)(next++ % OPT_OUT_KEPT);
+		snprintf(kept_answers[index].id, sizeof(kept_answers[index].id), "%s", id);
+		kept_answers[index].blocked = blocked;
+	}
+	pthread_mutex_unlock(&lock);
+	if (blocked)
+		platform_log("Workshop: item %s skipped: its author asked that it stay in MCC", id);
+	return blocked;
 }
 
 void workshop_browser_set_filter(int filter)
@@ -2245,8 +3063,8 @@ void workshop_browser_set_filter(int filter)
 	view_build();
 }
 
-/* (a change of order or words: Steam's page asked again, once; the network
-list of ours, when set, is not Steam's and is only filtered) */
+/* (a change of game, order or words: Steam's page asked again, once; the
+network list of ours, when set, is not Steam's and is only filtered) */
 static void list_again(void)
 {
 	const char *setting = config_string("network.workshop_url");
@@ -2259,6 +3077,8 @@ static void list_again(void)
 void workshop_browser_set_sort(int sort)
 {
 	workshop.page = 1;
+	/* (the new order's count of pages comes with it) */
+	workshop.page_count = 0;
 	workshop.sort = sort >= 0 && sort < WORKSHOP_SORT_COUNT ? sort : WORKSHOP_SORT_POPULAR;
 	list_again();
 }
@@ -2268,6 +3088,8 @@ void workshop_browser_set_search(const char *text)
 	size_t length;
 
 	workshop.page = 1;
+	/* (the new search's count of pages comes with it) */
+	workshop.page_count = 0;
 	/* (spaces around the words dropped: only spaces is no search, the find
 	row saying "Search" rather than a blank title) */
 	for (text = text ? text : ""; *text == ' '; text++)
@@ -2400,6 +3222,13 @@ void workshop_browser_link_follow(void)
 	{
 		steam_bridge_open(bridge_uses_steamcmd());
 	}
+	/* (open since before the link, waiting on that sign-in: begun again, so
+	that the GET asked for once linked goes, not "Failed") */
+	else if (steam_bridge_sign_in_needed())
+	{
+		platform_log("Workshop: Steam linked; the bridge connects again");
+		steam_bridge_restart(bridge_uses_steamcmd());
+	}
 }
 
 int workshop_browser_open_in_steam(int index)
@@ -2426,8 +3255,11 @@ int workshop_browser_subscribe(int index)
 		return 0;
 	if (workshop.items[index].setup)
 		return workshop_browser_setup_press(shown);
-	if (!workshop_browser_steam_url(workshop.items[index].id, url, sizeof(url)))
+	if (!workshop_browser_steam_url(workshop.items[index].id, url, sizeof(url)) ||
+		workshop_browser_opted_out(workshop.items[index].id))
+	{
 		return 0;
+	}
 	/* (OPEN: an item Steam has, or is fetching: its page, nothing asked;
 	the game's own download shows its progress instead) */
 	if (workshop.items[index].state != WORKSHOP_ITEM_NOT_INSTALLED && workshop.items[index].state != WORKSHOP_ITEM_STOPPED)
@@ -2654,7 +3486,7 @@ int workshop_browser_discard(int index)
 
 const char *workshop_browser_list_why(void)
 {
-	if (workshop.status != WORKSHOP_LIST_FAILED)
+	if (workshop.status != WORKSHOP_LIST_FAILED && !workshop.kept_failed)
 		return "";
 	/* (no answer at all: offline; an answer that wasn't a list: failed) */
 	return workshop.web_retry.status <= 0 ? "Offline" : "Failed";
@@ -2762,16 +3594,26 @@ static void join_fail(const char *why)
 }
 
 /* the item checked with Steam before the player is asked: Steam's own
-title and size, and that it is a Halo CE item of MCC's (the host's word
-for it is never taken) */
+title and size, and that it is an item of MCC's for the game being played
+(Halo CE's, or Halo 2's or Halo 3's in their modes: mode_game; the host's
+word for it is never taken) */
 static struct
 {
 	pthread_mutex_t lock;
 	int state;
+	int game;
 	char id[WORKSHOP_BROWSER_ID_SIZE];
 	char title[WORKSHOP_BROWSER_TITLE_SIZE];
 	long long size;
-} checking = { PTHREAD_MUTEX_INITIALIZER, WORKSHOP_CHECK_NONE, "", "", 0 };
+} checking = { PTHREAD_MUTEX_INITIALIZER, WORKSHOP_CHECK_NONE, WORKSHOP_GAME_HALO1, "", "", 0 };
+
+static int mode_game(void);
+
+/* a game's name in the join's lines ("Halo CE", "Halo 2", "Halo 3") */
+static const char *join_game_words(int game)
+{
+	return game == WORKSHOP_GAME_HALO2 ? "Halo 2" : game == WORKSHOP_GAME_HALO3 ? "Halo 3" : "Halo CE";
+}
 
 #ifdef HALO_GAME_BROWSER
 static void *check_thread(void *context)
@@ -2783,7 +3625,7 @@ static void *check_thread(void *context)
 
 	snprintf(body, sizeof(body), "itemcount=1&publishedfileids%%5B0%%5D=%s", id);
 	if (response)
-		status = posix_browser_request_as(DETAILS_URL, body, "application/x-www-form-urlencoded",
+		status = steam_request_as(DETAILS_URL, body, "application/x-www-form-urlencoded",
 			build_identity_user_agent(), response, BROWSE_PAGE_DOCUMENT + 1, error, sizeof(error));
 	pthread_mutex_lock(&checking.lock);
 	memset(&found, 0, sizeof(found));
@@ -2791,18 +3633,34 @@ static void *check_thread(void *context)
 		count = workshop_browser_read_details(response, (int)strlen(response), &found, 1);
 	if (!strcmp(checking.id, id))
 	{
-		/* (kept only when Steam says it is MCC's, tagged Halo1, and this id) */
-		if (count == 1 && !strcmp(found.id, id))
+		/* (kept only when Steam says it is MCC's, tagged for the game being
+		played (Halo1, Halo2 or Halo3), and this id: a join's item is that
+		game's) */
+		if (count == 1 && !strcmp(found.id, id) && (found.games & checking.game) &&
+			!workshop_browser_opted_out(id))
 		{
 			checking.state = WORKSHOP_CHECK_OK;
 			snprintf(checking.title, sizeof(checking.title), "%s", found.title);
 			checking.size = found.size;
 		}
+		/* (an item Steam doesn't show, result 9 and no fields: private,
+		friends-only or removed, not "not a Halo CE item") */
+		else if (status == 200 && count >= 0)
+		{
+			long long result = workshop_browser_read_details_result(response, (int)strlen(response));
+
+			checking.state = result > 1 ? WORKSHOP_CHECK_HIDDEN : WORKSHOP_CHECK_REFUSED;
+		}
 		else
-			checking.state = status == 200 && count >= 0 ? WORKSHOP_CHECK_REFUSED : WORKSHOP_CHECK_FAILED;
-		platform_log("Workshop: the join's item %s checked with Steam: %s", id,
-			checking.state == WORKSHOP_CHECK_OK ? "a Halo CE item" : checking.state == WORKSHOP_CHECK_REFUSED ?
-			"not a Halo CE item of MCC's" : "no answer");
+			checking.state = WORKSHOP_CHECK_FAILED;
+		platform_log("Workshop: the join's item %s checked with Steam: %s%s%s", id,
+			checking.state == WORKSHOP_CHECK_OK || checking.state == WORKSHOP_CHECK_REFUSED ?
+			(checking.state == WORKSHOP_CHECK_OK ? "a " : "not a ") : "",
+			checking.state == WORKSHOP_CHECK_OK || checking.state == WORKSHOP_CHECK_REFUSED ?
+			join_game_words(checking.game) : "",
+			checking.state == WORKSHOP_CHECK_OK ? " item" : checking.state == WORKSHOP_CHECK_REFUSED ?
+			" item of MCC's" : checking.state == WORKSHOP_CHECK_HIDDEN ?
+			"Steam doesn't show it to everyone (private, friends-only or removed)" : "no answer");
 	}
 	pthread_mutex_unlock(&checking.lock);
 	free(response);
@@ -2817,6 +3675,7 @@ int workshop_join_check(const char *id)
 	memset(checking.title, 0, sizeof(checking.title));
 	checking.size = 0;
 	checking.state = WORKSHOP_CHECK_FAILED;
+	checking.game = mode_game();
 	snprintf(checking.id, sizeof(checking.id), "%s", workshop_browser_id_valid(id) ? id : "");
 	pthread_mutex_unlock(&checking.lock);
 	if (!workshop_browser_id_valid(id))
@@ -2863,7 +3722,8 @@ int workshop_join_checked(char *title, int title_size, long long *size)
 	return state;
 }
 
-/* the item the player said yes to: only one Steam called a Halo CE item */
+/* the item the player said yes to: only one Steam called an item of the
+game's */
 static int join_checked(const char *id)
 {
 	int ok;
@@ -2885,7 +3745,7 @@ int workshop_join_start(const char *id, char *why, int size)
 	}
 	if (!join_checked(id))
 	{
-		snprintf(why, (size_t)size, "Steam didn't say it is a Halo CE item.");
+		snprintf(why, (size_t)size, "Steam didn't say it is a %s item.", join_game_words(checking.game));
 		return 0;
 	}
 	snprintf(joining.id, sizeof(joining.id), "%s", id);
@@ -2915,12 +3775,12 @@ int workshop_join_start(const char *id, char *why, int size)
 	{
 		if (steam_bridge_backend() != STEAM_BRIDGE_BACKEND_STEAMCMD)
 		{
-			snprintf(why, (size_t)size, "Install steamcmd first (Workshop tab).");
+			snprintf(why, (size_t)size, "Install steamcmd in WORKSHOP first.");
 			return 0;
 		}
 		if (!steamcmd_signed_in())
 		{
-			snprintf(why, (size_t)size, "Sign in to steamcmd first (Workshop tab).");
+			snprintf(why, (size_t)size, "Sign in to steamcmd in WORKSHOP first.");
 			return 0;
 		}
 	}
@@ -2934,6 +3794,42 @@ int workshop_join_start(const char *id, char *why, int size)
 		config_write_boolean("game.workshop_steam", 1);
 	steam_bridge_open(bridge_uses_steamcmd());
 	joining.state = WORKSHOP_JOIN_CONNECTING;
+	return 1;
+}
+
+int workshop_join_ready(char *why, int size)
+{
+	why[0] = 0;
+	own_library();
+	libraries_look(0);
+	/* (the step a download would stop at, as workshop_join_start says it;
+	nothing started, no QR asked for) */
+	if (setup_steamcmd() && link_offered())
+	{
+		if (!steam_link_linked(NULL, 0))
+		{
+			snprintf(why, (size_t)size, "Sign in to Steam in the Delta Guide's Workshop first.");
+			return 0;
+		}
+	}
+	else if (setup_steamcmd())
+	{
+		if (steam_bridge_backend() != STEAM_BRIDGE_BACKEND_STEAMCMD)
+		{
+			snprintf(why, (size_t)size, "Install steamcmd in the Delta Guide's Workshop first.");
+			return 0;
+		}
+		if (!steamcmd_signed_in())
+		{
+			snprintf(why, (size_t)size, "Sign in to steamcmd in the Delta Guide's Workshop first.");
+			return 0;
+		}
+	}
+	else if (bridge_backend() == STEAM_BRIDGE_BACKEND_NONE)
+	{
+		snprintf(why, (size_t)size, "Open Steam first.");
+		return 0;
+	}
 	return 1;
 }
 
@@ -3025,11 +3921,22 @@ static int join_poll(unsigned long long *done, unsigned long long *total)
 
 			joining.state = WORKSHOP_JOIN_INSTALLED;
 			platform_log("Workshop: the join's item %s installed", joining.id);
-			mcc_maps_rescan();
+			/* (Halo 2's and Halo 3's: read where it lies, its maps checked
+			as the join's level is made, halo2_mode.c; the catalog's list
+			of Halo CE maps is no place of theirs) */
+			if (checking.game != WORKSHOP_GAME_HALO1)
+			{
+				if (!steam_workshop_item_folder(joining.id, folder, sizeof(folder)))
+					join_fail("Download failed.");
+			}
 			/* (its ModInfo.json says Halo1, as Steam's tag did: only then are
 			its maps read; anything else is no map of this game's) */
-			if (!steam_workshop_package_folder(joining.id, folder, sizeof(folder)))
-				join_fail("Not a Halo CE item.");
+			else
+			{
+				mcc_maps_rescan();
+				if (!steam_workshop_package_folder(joining.id, folder, sizeof(folder)))
+					join_fail("Not a Halo CE item.");
+			}
 			if (!workshop.tab_open)
 				steam_bridge_close();
 		}
@@ -3093,7 +4000,12 @@ int workshop_browser_cached_picture(const char *level, struct mcc_preview_image 
 	posix_directory_close(directory);
 	if (!found || !(data = file_read(path, &size)))
 		return 0;
+	/* (the pictures' decoder, posix_ui_font.c, is the game browser's) */
+#ifdef HALO_GAME_BROWSER
 	pixels = picture_bytes(data, size) ? posix_ui_image_decode(data, size, &width, &height) : NULL;
+#else
+	pixels = NULL;
+#endif
 	free(data);
 	if (!pixels)
 		return 0;
@@ -3110,7 +4022,9 @@ int workshop_browser_cached_picture(const char *level, struct mcc_preview_image 
 		image->width = (unsigned)width;
 		image->height = (unsigned)height;
 	}
+#ifdef HALO_GAME_BROWSER
 	posix_ui_image_free(pixels);
+#endif
 	return image->pixels != NULL;
 }
 #endif /* HALO_MCC */

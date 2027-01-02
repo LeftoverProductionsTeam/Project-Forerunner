@@ -96,6 +96,14 @@ struct lruv_cache *lruv_new(
 void lruv_delete(
 	struct lruv_cache *cache);
 
+#ifdef HALO_CONSOLE_FEWER_WALKS
+/* port: allocations search a window of that many blocks past a cursor
+before the whole cache (an approximate LRU); 0, the whole cache always */
+void lruv_set_search_window(
+	struct lruv_cache *cache,
+	long blocks);
+#endif
+
 void lruv_idle(
 	struct lruv_cache *cache);
 
@@ -123,6 +131,15 @@ boolean lruv_block_touched(
 long lruv_block_new(
 	struct lruv_cache *cache,
 	long size);
+#ifdef HALO_XBOX_CONSOLE
+/* port: a block at a given place in an empty cache (the original Xbox's
+texture cache, which keeps it over what lies between its own memory and
+the tag cache's it is lent: xbox_texture_cache.c) */
+long lruv_block_new_at(
+	struct lruv_cache *cache,
+	long first_page_index,
+	long page_count);
+#endif
 
 void lruv_cache_get_page_usage(
 	struct lruv_cache *cache,

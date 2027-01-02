@@ -91,7 +91,8 @@ static BOOL save_read_name(const char *directory, WCHAR *name, unsigned long nam
 	BOOL success;
 
 	snprintf(meta_path, sizeof(meta_path), "%s" SAVE_META_FILE, directory);
-	file = CreateFileA(meta_path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	/* (shared for reading: two lists of saves may be read at once) */
+	file = CreateFileA(meta_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (file == INVALID_HANDLE_VALUE)
 		return FALSE;
 	memset(name, 0, name_count * sizeof(WCHAR));

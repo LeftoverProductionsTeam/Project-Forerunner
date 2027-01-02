@@ -49,6 +49,10 @@ enum game_engine_type
 	Delta Peer's bomb capability (docs/bomb.md) */
 	game_engine_bomb,
 	game_engine_stub,
+	/* port: the Shadowrun prototype's game type (game_engine_shadowrun.c),
+	in Shadowrun mode only; its own build has it in slot 6, Bomb's here, so
+	its maps' game type 6 is read as this one (match_game_type) */
+	game_engine_shadowrun,
 	number_of_game_engines,
 	first_usable_game_engine_index = game_engine_ctf,
 	last_usable_game_engine_index = game_engine_race,
@@ -419,10 +423,17 @@ struct game_engine
 		long value);
 	long (*did_player_win)(
 		long player_index);
+	/* port: past Halo's: whether a player due to spawn
+	(game_engine_should_spawn_player's answer, should_spawn) may: a
+	round-based game type's lives (the Shadowrun prototype's engine has it,
+	at 0x8C of its longer struct); NULL: Halo's answer */
+	boolean (*player_may_spawn)(
+		long player_index,
+		boolean should_spawn);
 };
 #ifndef HALO_64BIT
 
-typedef char verify_game_engine_size[sizeof(struct game_engine) == 0x88 ? 1 : -1];
+typedef char verify_game_engine_size[sizeof(struct game_engine) == 0x8C ? 1 : -1];
 typedef char verify_game_engine_player_update_each_tick_offset[
 	offsetof(struct game_engine, player_update_each_tick) == 0x34 ? 1 : -1];
 typedef char verify_game_engine_objective_weapon_update_offset[
@@ -524,6 +535,9 @@ void game_engine_bomb_host_traits(struct game_variant const *variant);
 if the map has one players can use */
 boolean game_engine_bomb_melee_only(void);
 void game_engine_bomb_give_sword(long unit_index);
+/* a custom loadout's weapon's definition on this map (_loadout_weapon_*;
+NONE for one the map lacks) */
+long game_engine_loadout_weapon_definition(byte weapon);
 /* whether a weapon is a melee-only game's unseen fists (the pistol, given
 where the map has no sword): not drawn, no HUD of its own, can't shoot */
 boolean game_engine_bomb_hides_weapon(long definition_index);
@@ -802,9 +816,16 @@ real game_engine_get_starting_location_rating_in_bsp(
 real game_engine_get_starting_location_rating(
 	long player_index,
 	struct player_starting_location const *starting_location);
+/* port: a round-based game type's next round: a living unit back at a
+starting location, standing still and whole (game_engine.c) */
+void game_engine_unit_to_starting_location(
+	long unit_index,
+	struct player_starting_location const *location);
 boolean game_engine_should_spawn_player(
 	long player_index);
 void game_engine_client_respawn_countdown(
+	long player_index);
+void game_engine_client_respawned(
 	long player_index);
 void game_engine_postspawn_player_update(
 	long player_index);
@@ -932,6 +953,21 @@ void game_engine_objective_weapon_deleted(
 long get_flag_definition_index(
 	void);
 
+/* port: game_engine_ctf.c's, shared with the Shadowrun prototype's game type
+(its artifact is CTF's flag: game_engine_shadowrun.c) */
+struct scenario_netgame_flag;
+long ctf_create_flag_object(
+	struct scenario_netgame_flag *flag);
+long ctf_find_flag_carrier(
+	long weapon_index);
+boolean ctf_format_message_with_scores(
+	long const *scores,
+	long player_index,
+	long message,
+	long parameter2,
+	wchar_t *buffer,
+	long buffer_size);
+
 long get_ball_definition_index(
 	void);
 
@@ -979,6 +1015,8 @@ boolean game_engine_force_autopickup(
 
 void game_engine_play_multiplayer_sound(
 	long sound_index);
+/* port: the hit tone (audio.hit_sounds), where the map's globals have it */
+void game_engine_play_hit_sound(void);
 #ifdef HALO_GAME_BROWSER
 boolean game_engine_multiplayer_sound_exists(
 	long sound_index);
@@ -1088,6 +1126,9 @@ and is not, NONE when it is not a PC host's (the caller reads it as its
 own) */
 long game_engine_network_state_fold(byte const *buffer, long size, void *state, long state_size,
 	struct game_engine_network_state_field const *fields, long field_count, char const *name);
+/* the size of a PC host's state by its fields (at the network's 128 slots),
+NONE for fields the fold does not take */
+long game_engine_network_state_fields_size(struct game_engine_network_state_field const *fields, long field_count);
 #ifdef HALO_BIG_ENDIAN
 /* a PC host's state (size bytes, not this build's state_size) between the
 wire's byte order and this machine's, by its fields; FALSE for another

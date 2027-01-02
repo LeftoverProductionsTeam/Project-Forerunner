@@ -912,6 +912,7 @@ void rasterizer_transparent_geometry_dispose_aux_buffer(
 #include "mcc_chicago.inl" /* port: MCC-only authored blending compatibility. */
 
 /* port: mesh and material checks run only when model tags load. */
+#include "rasterizer/rasterizer_vertex_byte_order.h"
 #include "rasterizer/rasterizer_transparent_enclosure.h"
 
 boolean rasterizer_transparent_geometry_is_enclosure(
@@ -1122,6 +1123,14 @@ by another object's group sorted between), a counter was drawn in the
 world's projection, and the next run's copy of the screen
 (rasterizer_active_camouflage_cache_primary_render_target) held it, so the
 camouflage showed it again, moved: a double counter. From OpenH1 (erin.cena) */
+/* port: whether the group is drawn as active camouflage
+(rasterizer_transparent_geometry.c's rasterizer_first_person_camouflaged, OpenH1 #875) */
+boolean rasterizer_transparent_geometry_group_camouflaged(
+	struct transparent_geometry_group const *group)
+{
+	return group->effect_type == _render_model_effect_type_active_camouflage;
+}
+
 static boolean active_camouflage_same_view(
 	struct transparent_geometry_group const *group,
 	long source_object_index,
@@ -1164,6 +1173,47 @@ static boolean active_camouflage_part_follows(
 {
 	return part->active_camouflage_transparent_source_object_index == group->source_object_index &&
 		active_camouflage_same_view(part, group->source_object_index, group->geometry_flags);
+}
+
+/* port: what display.hdr needs to know of a group's draws: the
+first-person weapon's own transparent parts (its displays and glows), a
+number or a meter among them: not its effects' particles (a muzzle flash is
+light), nor its shields' plasma; and, in the world (not the sky's), a
+surface that is light: a generic or chicago shader the map gives radiosity
+power (it lights the level: a teleporter's field, a light fixture), a
+plasma shader (an energy shield) (port/linux/src/d3d8_gl.c,
+xgpu_tone_map.h) */
+static int transparent_hdr_kind(
+	struct transparent_geometry_group const *group)
+{
+	short type = group->shader->base.type;
+	int kind = HALO_HDR_KIND_NONE;
+
+	if (TEST_FLAG(group->geometry_flags, _rasterizer_geometry_first_person_bit) &&
+		(type == _shader_type_transparent_generic || type == _shader_type_transparent_chicago ||
+			type == _shader_type_transparent_meter))
+	{
+		kind |= HALO_HDR_KIND_FIRST_PERSON;
+		if (type == _shader_type_transparent_meter)
+			kind |= HALO_HDR_KIND_METER;
+		if (type == _shader_type_transparent_generic &&
+			TEST_FLAG(((struct shader_transparent_generic_definition *)shader_get_and_verify_type(
+				group->shader, _shader_type_transparent_generic))->generic.flags, _shader_transparent_flag_numeric_bit))
+			kind |= HALO_HDR_KIND_NUMERIC;
+		if (type == _shader_type_transparent_chicago &&
+			TEST_FLAG(((struct shader_transparent_chicago_definition *)shader_get_and_verify_type(
+				group->shader, _shader_type_transparent_chicago))->chicago.flags, _shader_transparent_flag_numeric_bit))
+			kind |= HALO_HDR_KIND_NUMERIC;
+	}
+	else if (!TEST_FLAG(group->geometry_flags, _rasterizer_geometry_first_person_bit) &&
+		!TEST_FLAG(group->geometry_flags, _rasterizer_geometry_sky_bit) &&
+		(type == _shader_type_transparent_plasma ||
+			((type == _shader_type_transparent_generic || type == _shader_type_transparent_chicago) &&
+				group->shader->base.radiosity.power > 0.0f)))
+	{
+		kind |= HALO_HDR_KIND_LIGHT;
+	}
+	return kind;
 }
 
 void rasterizer_transparent_geometry_group_draw(
@@ -1602,6 +1652,8 @@ void rasterizer_transparent_geometry_group_draw(
 						break;
 					}
 
+					/* port: (display.hdr's, until the group is drawn) */
+					halo_hdr_draw_kind(transparent_hdr_kind(group));
 					switch (group->shader->base.type)
 					{
 						case _shader_type_model:
@@ -3855,6 +3907,8 @@ void rasterizer_transparent_geometry_group_draw(
 					rasterizer_set_pixel_shader(&pixel_shader);
 					rasterizer_transparent_geometry_group_draw__internal(group, FALSE); HALO2({ void halo2_plasma_chicago_program_clear(void); halo2_plasma_chicago_program_clear(); })
 				}
+				/* port: (display.hdr's: the group is drawn) */
+				halo_hdr_draw_kind(HALO_HDR_KIND_NONE);
 
 				if (TEST_FLAG(group->geometry_flags, _rasterizer_geometry_no_zbuffer_bit) &&
 					global_window_parameters.rasterizer_target == 0)
@@ -3987,9 +4041,14 @@ static boolean transparent_model_world_bounds(
 	}
 	for (i = 0; valid && i < vertices->count; ++i)
 	{
-		real_point3d const *point = (real_point3d const *)(data + i * stride);
+		/* (the map's little-endian vertices on every machine:
+		rasterizer_vertex_byte_order.h) */
+		void const *vertex_data = data + i * stride;
+		real_point3d position;
+		real_point3d const *point = &position;
 		real_point3d world;
 		real const *p = (real const *)&world;
+		vertex_data_read_point(vertex_data, position.n);
 		if (group->node_matrix_count == 1)
 		{
 			matrix4x3_transform_point(matrices, point, &world);
@@ -4001,12 +4060,12 @@ static boolean transparent_model_world_bounds(
 			world.x = world.y = world.z = 0;
 			if (vertices->type == _rasterizer_vertex_type_model_compressed)
 			{
-				struct model_vertex_compressed const *vertex = (void const *)point;
+				struct model_vertex_compressed const *vertex = vertex_data;
 				nodes[0] = vertex->nodes[0] / 3;
 				nodes[1] = vertex->nodes[1] / 3;
 				/* The draw declaration reads v6 as NORMSHORT1. Match GPU
 				   skinning rather than the legacy byte-based decompressor. */
-				weights[0] = (real)vertex->node_weight * (1.0f / 32767.0f);
+				weights[0] = (real)vertex_data_read_short(&vertex->node_weight) * (1.0f / 32767.0f);
 				weights[1] = 1.f - weights[0];
 				if ((weights[0] > 0 && vertex->nodes[0] % 3) ||
 					(weights[1] > 0 && vertex->nodes[1] % 3))
@@ -4016,11 +4075,11 @@ static boolean transparent_model_world_bounds(
 			}
 			else
 			{
-				struct model_vertex_uncompressed const *vertex = (void const *)point;
-				nodes[0] = vertex->nodes[0];
-				nodes[1] = vertex->nodes[1];
-				weights[0] = vertex->node_weights[0];
-				weights[1] = vertex->node_weights[1];
+				struct model_vertex_uncompressed const *vertex = vertex_data;
+				nodes[0] = vertex_data_read_short(&vertex->nodes[0]);
+				nodes[1] = vertex_data_read_short(&vertex->nodes[1]);
+				weights[0] = vertex_data_read_float(&vertex->node_weights[0]);
+				weights[1] = vertex_data_read_float(&vertex->node_weights[1]);
 				if (!(fabs(weights[0] + weights[1] - 1.f) < 0.00001f))
 				{
 					valid = FALSE;

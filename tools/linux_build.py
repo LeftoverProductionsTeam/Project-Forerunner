@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from .modules import manifest, configure_inputs as module_inputs
 from .embed_assets import hud_assets_build, hud_configure_inputs, server_ui_build, ui_fonts_build
 from .ninja_syntax import Writer
 from .version import VERSION_SOURCES, identity_defines, release_build, version
@@ -606,7 +607,7 @@ def linux_configure_inputs() -> List[Path]:
     # (the folders of the game's sources, so that adding or removing one
     # re-runs it)
     game_folders = sorted({source.parent for source in game_sources(_load_port_config())})
-    return [PORT_CONFIG, Path(__file__), PORT_DIR / "src", PORT_DIR / "game", XDK_INCLUDE, *game_folders,
+    return [PORT_CONFIG, Path(__file__), *module_inputs(), PORT_DIR / "src", PORT_DIR / "game", XDK_INCLUDE, *game_folders,
             *hud_configure_inputs()]
 
 
@@ -730,7 +731,7 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
         " ".join(GAME_FLAGS),
         f"-include {prefix_header}",
         f"-include {semantics_header}",
-        f"-I{port_include}",
+        f"-I{port_include}", "-iquote port/linux/host", "-iquote port/common/server/host",
         # the headers of the port's own game units (port/linux/game), for
         # the game sources that call them
         f"-iquote {Path(config['game_sources'])}",
@@ -745,7 +746,7 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
             add_object(source, game_cflags)
     # Port-specific units that must see the game exactly as its own
     # sources do (port/linux/game).
-    for source in sorted(Path(config["game_sources"]).glob("*.c")):
+    for source in manifest().units("port-game"):
         if source.name in ("halo2_mode.c", "titles.c"):
             continue  # Ark title adapters are currently wired into Win64 only.
         add_object(source, game_cflags)
@@ -753,7 +754,7 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
         add_object(source, game_cflags)
     # the dedicated server's director, with the game browser (server/)
     if units.game_browser:
-        for source in sorted(Path("server/src").glob("*.c")):
+        for source in manifest().units("director"):
             add_object(source, game_cflags)
 
     platform_dir = Path(config["platform_sources"])
@@ -763,7 +764,7 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
         f"-include {prefix_header}",
         f"-include {platform_semantics_header}",
         f"-I{platform_dir}",
-        f"-I{port_include}",
+        f"-I{port_include}", "-iquote port/linux/host", "-iquote port/common/server/host",
         f"-I{TOML_DIR}",
         f"-I{EXPAT_DIR}",
         f"-I{KCP_DIR}",
@@ -779,7 +780,7 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
     posix_cflags = " ".join(posix_flags + target + [f"-I{platform_dir}"] + browser_defines
                             + units.extra_flags + units.include_flags)
     mbedtls_include = " ".join([f"-I{MBEDTLS_DIR / 'include'}", *MBEDTLS_DEFINES])
-    for source in sorted(platform_dir.glob("*.c")):
+    for source in [unit for unit in manifest().units("platform") if unit.parent == platform_dir or "common" in unit.parts]:
         if source.name == "halo2_files.c" or source.as_posix() in units.excluded:
             continue
         if source.name in ("posix_update.c", "posix_browser.c", "posix_dtls.c"):
@@ -1009,7 +1010,7 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
         # alone on map files: the game's objects of it, and a program that
         # reads maps (tools/map_validate.c)
         if validator is not None:
-            game_dir = Path(config["game_sources"])
+            game_dir = manifest().find("tag_validate.c").parent
             platform_dir = Path(config["platform_sources"])
             posix_cflags = " ".join(POSIX_FLAGS + [march_flag(sln), *sysroot_cflags, f"-I{platform_dir}"])
             posix_extra = " ".join(flag for flag in extra_cflags if not flag.startswith("-flto"))

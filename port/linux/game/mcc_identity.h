@@ -22,7 +22,7 @@ void mcc_identity_host_overlay(char const *map, long record_size, long name_offs
     unsigned char *data);
 void const *mcc_identity_host_settings(void const *game, long bytes, struct network_game *copy);
 /* port: (network_client_message_handler.c) a settings record received whole */
-void mcc_identity_wire_record(unsigned char const *record, long size);
+void mcc_identity_wire_record(unsigned char const *record, long size, int recognized);
 int mcc_identity_accept(struct network_game const *game);
 /* Acceptance may be provisional: these MCC-owned guards hold player addition,
  * precaching and game start until bounded frame updates finish admission. */
@@ -43,8 +43,6 @@ char const *mcc_identity_local_name(char const *name);
 int mcc_identity_check(char const *name);
 int mcc_identity_loaded(char const *name, struct mcc_runtime *runtime);
 int mcc_resources_fingerprint(struct mcc_runtime *runtime, unsigned char digest[32]);
-int mcc_resources_fingerprint_probe(char const *name, struct mcc_cache_source const *source,
-    unsigned char digest[32]);
 #if defined(HALO_MCC) && !HALO_MCC
 /* no MCC maps in this build (HALO_MCC, halo_port_features.h): the hooks
 the shared code calls do nothing, their arguments unevaluated */

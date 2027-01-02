@@ -22,6 +22,9 @@ HALO_GAME_BROWSER; network.protocol = "opence" turns all of it off.
 #include "delta.h"
 #include "delta_compat.h"
 #include "delta_peer.h"
+#ifdef HALO_HALO2
+#include "titles.h"
+#endif
 #include "delta_maps.h"
 #include "../game/network_rules.h"
 #include "halo_map_families.h"
@@ -758,6 +761,12 @@ int delta_peer_protocol(void)
 		number the host announces; past DELTA_LEGACY_NEWEST, a signed legacy
 		table's layouts' newest) */
 		local.legacy_version = network_rules_layout_newest();
+#ifdef HALO_HALO2
+		if (title_current() == TITLE_HALO3)
+			local.title_features = DELTA_TITLE_H3_FORGE_92;
+		else if (title_current() == TITLE_HALO3ODST)
+			local.title_features = DELTA_TITLE_ODST_FORGE_92;
+#endif
 		/* Milenko, ChupathingyCE #1317. The original short settings
 		 * record has no mode or Hardcore bytes. */
 		local.modes = local.legacy_version >= NETWORK_RULES_EXTENDED_OPTIONS_VERSION ?
@@ -1598,6 +1607,22 @@ delta_u32 delta_peer_game_host_rules(struct delta_wire_host_rules *rules)
 	if (!delta_game.ready || delta_game.role != _role_client)
 		return 0;
 	return delta_peer_host_rules(&delta_game.peer, rules);
+}
+
+int delta_peer_game_ark_forge_92(int machine_index)
+{
+#ifdef HALO_HALO2
+	int title = title_current();
+	delta_u32 bit = title == TITLE_HALO3 ? DELTA_TITLE_H3_FORGE_92 :
+		title == TITLE_HALO3ODST ? DELTA_TITLE_ODST_FORGE_92 : 0;
+	if (!bit || !delta_game.ready || !delta_game.port || delta_peer_protocol() == _delta_peer_protocol_opence ||
+		(machine_index == -1 ? delta_game.role != _role_client : delta_game.role != _role_host))
+		return 0;
+	return (delta_peer_title_features_agreed(&delta_game.peer, machine_index) & bit) != 0;
+#else
+	(void)machine_index;
+	return 0;
+#endif
 }
 
 int delta_peer_game_machine_lacks(int machine_index, int capability)

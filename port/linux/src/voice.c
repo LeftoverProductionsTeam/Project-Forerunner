@@ -9,7 +9,7 @@ stands takes the game's 3D path: its distance, its pan or Headphone 3D, and
 the room's reverb.
 
 Opus is set up as OpenCE's voice sets it up, so that a frame can pass
-between the two unchanged later (docs/delta.md, "Voice bridge (planned)"):
+between the two unchanged if a bridge is ever built:
 48 kHz mono, 20 ms frames, VOIP with the voice signal, variable bitrate at
 the host's quality (8 to 64 kbps, 24 unless the host says), in-band FEC for
 10% loss, complexity 5, and each frame no bigger than the host's cap.
@@ -44,6 +44,7 @@ copy hears is written to, for the tests' own checks. A release's build
 #include "voice_jitter.h"
 #include "build_identity.h"
 #include "delta_wire.h"
+#include "../game/content_bytes.h"
 
 /* (the C library's first: SDL_stdinc.h defines alloca as __builtin_alloca,
 which the Android guest's musl alloca.h, read after it, declares again with
@@ -293,16 +294,6 @@ int voice_hears(void)
 
 /* ---------- debug.voice_test */
 
-static unsigned long read_le(const unsigned char *data, int bytes)
-{
-	unsigned long value = 0;
-	int index;
-
-	for (index = bytes - 1; index >= 0; index--)
-		value = value << 8 | data[index];
-	return value;
-}
-
 /* the test's feed: "tone", or a WAV file of 16-bit PCM at 48 kHz (its first
 channel) */
 static void test_load(const char *source)
@@ -334,13 +325,13 @@ static void test_load(const char *source)
 		}
 		while (offset + 8 <= size)
 		{
-			unsigned long chunk = read_le(data + offset + 4, 4);
+			unsigned long chunk = content_u32le(data + offset + 4);
 
 			if (!memcmp(data + offset, "fmt ", 4) && chunk >= 16 && offset + 8 + chunk <= size)
 			{
-				channels = (int)read_le(data + offset + 10, 2);
-				rate = read_le(data + offset + 12, 4);
-				bits = (int)read_le(data + offset + 22, 2);
+				channels = (int)content_u16le(data + offset + 10);
+				rate = content_u32le(data + offset + 12);
+				bits = (int)content_u16le(data + offset + 22);
 			}
 			else if (!memcmp(data + offset, "data", 4) && channels > 0 && bits == 16 && rate == RATE)
 			{
@@ -353,7 +344,7 @@ static void test_load(const char *source)
 				if (voice.test_samples)
 				{
 					for (index = 0; index < frames; index++)
-						voice.test_samples[index] = (short)read_le(data + offset + 8 + index * 2 * (unsigned long)channels, 2);
+						voice.test_samples[index] = (short)content_u16le(data + offset + 8 + index * 2 * (unsigned long)channels);
 					voice.test_count = frames;
 				}
 				break;
@@ -786,13 +777,6 @@ int voice_speaker_talking(unsigned long now, int speaker_machine)
 	struct speaker *speaker = speaker_of(speaker_machine, 0);
 
 	return speaker && now - speaker->heard_time < VOICE_TALKING_TIME;
-}
-
-int voice_speaker_channel(int speaker_machine)
-{
-	struct speaker *speaker = speaker_of(speaker_machine, 0);
-
-	return speaker ? speaker->channel : 0;
 }
 
 void voice_reset(void)

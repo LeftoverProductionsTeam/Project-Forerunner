@@ -2809,7 +2809,8 @@ symbols in this file:
 #include "networking/network_game_globals.h"
 #ifdef HALO_CUSTOM_EDITION
 #include "game/game_engine.h"
-#include "halo_map_families.h" /* port: map_is_downloaded */
+#include "halo_map_families.h"
+#include "map_kind.h" /* port: whether the map was downloaded */
 #endif
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h"
@@ -3403,6 +3404,13 @@ struct hud_waypoint_arrow_definition
 typedef void (*hs_token_enumerator)(
 	void);
 
+/* port: the mods folder's console functions (port/common/content/game/mods.c) */
+#ifdef HALO_MODS
+#define HS_MODS_FUNCTIONS 3
+#else
+#define HS_MODS_FUNCTIONS 0
+#endif
+
 struct hs_function_table_storage
 {
 #ifdef HALO_CUSTOM_EDITION
@@ -3677,6 +3685,28 @@ boolean hs_scenario_postprocess(
 /* ---------- constants */
 
 #define MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO 19001
+/* port: OpenSauce's maps' (1.5 times as many: blam_memory_upgrades.hpp), read
+for a map read with OpenSauce's memory upgrades, and in SPV3 mode
+(port/common/modes/opensauce/game/opensauce_maps.c); the tables kept per node below are sized
+for them */
+#define OPENSAUCE_HS_SYNTAX_NODES_PER_SCENARIO 28501
+#if defined(HALO_64BIT) && !defined(HALO_WINDOW_TRANSLATED)
+#define HS_SYNTAX_NODES_CAPACITY OPENSAUCE_HS_SYNTAX_NODES_PER_SCENARIO
+#else
+/* (the builds that can't map OpenSauce's tag window keep Halo's: xbox_heap.c) */
+#define HS_SYNTAX_NODES_CAPACITY MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO
+#endif
+#include "spv3_mode.h"
+#include "opensauce_maps.h"
+#include "opensauce_survey.h"
+#ifdef HALO_CUSTOM_EDITION
+/* port: Halo PC's movement settings and sound gains (the Halo PC functions) */
+#include "input/input_abstraction.h"
+#include "opensauce.h"
+#endif
+#ifdef HALO_HALO2
+#include "halo2_mode.h" /* port: port/linux/game/halo2_mode.c */
+#endif
 /* port: the console's stand-in array (hs_allocate) */
 #define HS_SYNTAX_STAND_IN_NODES 2048
 /* port: the size of the "hs globals" array (hs_runtime_initialize), which
@@ -3741,9 +3771,9 @@ static unsigned long hs_scenario_disabled_scripts[BIT_VECTOR_SIZE_IN_LONGS(MAXIM
 static unsigned long hs_scenario_disabled_globals[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_HS_GLOBALS)];
 /* port: the map's calls and sets a map's scripts may not make, skipped where
 they are while the rest of their scripts runs (hs_scenario_functions_check) */
-static unsigned long hs_scenario_skipped_nodes[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO)];
+static unsigned long hs_scenario_skipped_nodes[BIT_VECTOR_SIZE_IN_LONGS(HS_SYNTAX_NODES_CAPACITY)];
 /* port: the nodes linked to, then walked (hs_scenario_functions_check) */
-static unsigned long hs_syntax_nodes_marked[BIT_VECTOR_SIZE_IN_LONGS(MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO)];
+static unsigned long hs_syntax_nodes_marked[BIT_VECTOR_SIZE_IN_LONGS(HS_SYNTAX_NODES_CAPACITY)];
 #define hs_token_enumerators hs_function_table.token_enumerators
 struct data_array *hs_syntax_data;
 extern long global_scenario_index;
@@ -11819,9 +11849,9 @@ static void hs_halo_pc_unsupported_evaluate(
 	long thread_index,
 	boolean initialize)
 {
-	static unsigned long logged[BIT_VECTOR_SIZE_IN_LONGS(512)];
+	static unsigned long logged[BIT_VECTOR_SIZE_IN_LONGS(1024)];
 
-	if (function_index >= 0 && function_index < 512 && !BIT_VECTOR_TEST_FLAG(logged, function_index))
+	if (function_index >= 0 && function_index < 1024 && !BIT_VECTOR_TEST_FLAG(logged, function_index))
 	{
 		BIT_VECTOR_SET_FLAG(logged, function_index, TRUE);
 		error(_error_silent, "a script called Halo PC's %s, which does nothing here",
@@ -12255,11 +12285,12 @@ static struct hs_function_definition_with_1_parameter const debug_structure_cull
 
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 /* port: Stubbs the Zombie's functions, a table of their own after Halo's
-(Stubbs mode only: port/linux/game/stubbs_functions.c) */
+(Stubbs mode only: port/common/modes/stubbs/game/stubbs_functions.c) */
 #include "stubbs_mode.h"
 #include "stubbs_functions.h"
 #include "stubbs_campaign.h" /* (the map_name allowance) */
-#define HS_FUNCTION_COUNT() (hs_function_table_count + stubbs_function_count())
+/* port: and OpenSauce's, a table after them */
+#define HS_FUNCTION_COUNT() (hs_function_table_count + stubbs_function_count() + opensauce_script_function_count())
 #else
 #define HS_FUNCTION_COUNT() hs_function_table_count
 #endif
@@ -13614,11 +13645,14 @@ static char const *hs_scenario_syntax_data_problem(
 		if (cache_file_tags_are_ce())
 		{
 			if (data->signature != 'd@t@' ||
-				data->maximum_count != MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO ||
+				data->maximum_count != maximum_nodes ||
 				data->size != sizeof(struct hs_syntax_node))
 			{
 				return "its header isn't a script node array's";
 			}
+			if (maximum_nodes != MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO)
+				opensauce_survey_log("scripts: OpenSauce's script node array (%ld nodes) read in place",
+					maximum_nodes);
 			return hs_scenario_string_constants_valid(scenario) ? NULL : "its strings aren't inside the map's tag data";
 		}
 	}
@@ -13724,12 +13758,59 @@ static boolean hs_syntax_node_linked_twice(
 	return twice;
 }
 
+/* port: what no map's scripts may call. A map's scripts may call any other
+function, as on the Xbox and in Halo PC, where no function is kept from a
+map (hs_syntax_node_refusal; the console may call any). These are the ones
+that reach past the map's own game: they write files, crash the game, start
+a network game, or change the player's saved games, profile or machine.
+Each call is skipped where it is (hs_scenario_node_skipped) */
+static char const *const hs_functions_denied_to_maps[]=
+{
+	/* (compiled to if: it has no evaluator) */
+	"cond",
+	/* files: hs_doc.txt, a memory dump, tag_dump.txt, profile.txt, the
+	radiosity solution */
+	"script_doc",
+	"objects_dump_memory",
+	"debug_memory",
+	"debug_memory_by_file",
+	"debug_memory_for_file",
+	"debug_tags",
+	"profile_dump",
+	"radiosity_save",
+	/* recompiles the scripts from their source files, under the map's own
+	running threads */
+	"script_recompile",
+	/* reads cheats.txt into the controller's buttons */
+	"cheats_load",
+	/* crashes the game */
+	"crash",
+	/* leaves the game for the last recorded film */
+	"playback",
+	/* loads raw game state into the next map, not this one (core_load is
+	the map's own slot: hs_map_core_name) */
+	"core_load_at_startup",
+	"core_load_name_at_startup",
+	/* the player's saved games and profile */
+	"delete_save_game_files",
+	"profile_unlock_solo_levels",
+	/* starts a network game from the player's machine */
+	"fast_setup_network_server",
+	"network_game_start_now",
+	/* the machine's name and its mods */
+	"xbox_set_machine_name",
+	"mods_reload",
+	"mods_enable",
+	"mods_list",
+	NULL
+};
+
 /* port: what a downloaded map's scripts (map_is_downloaded: one a map
 download brought, or game.downloaded_maps names) may not call or set, on top
-of what no map's may (hs_function_allowed_in_maps,
+of what no map's may (hs_functions_denied_to_maps,
 hs_external_global_settable_by_maps): what changes the player's settings
 (their profile's), other players' games (ending a game for everyone, the
-HUD text every player sees), a cheat (deathless players), and the camera's
+HUD text every player sees), a cheat (deathless players), the camera's
 clip distances (what the player sees of the world, kept into the maps
 played after it). The gameplay settings Halo PC lets a map set for its own
 games, rider_ejection and stun_enable, it may set: they are put back as
@@ -13739,6 +13820,9 @@ static char const *const hs_functions_denied_to_downloaded_maps[]=
 	"player0_look_invert_pitch",
 	"sv_end_game",
 	"sv_say",
+	"debug_camera_save",
+	"core_save",
+	"core_save_name",
 	NULL
 };
 
@@ -13755,6 +13839,39 @@ static char const *const hs_globals_denied_to_downloaded_maps[]=
 /* port: whether the map whose scripts are checked is a downloaded one
 (hs_scenario_functions_check) */
 static boolean hs_scenario_downloaded = FALSE;
+
+static boolean hs_name_listed_any_case(
+	char const *name,
+	char const *const *list)
+{
+	for (; name && *list; list++)
+	{
+		if (!_stricmp(name, *list))
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+/* port: whether the loaded map's scripts may not call or set this name
+(the lists above and hs_external_global_name_denied_to_maps): asked for
+what a map's Lua script hands to the console's compiler (lua_scripting.c),
+so both kinds of script a map brings are held to the same lists. The
+console's names are found in any case, so these are too. cond is left out:
+the console compiles it to if */
+boolean hs_name_denied_to_map_scripts(
+	char const *name)
+{
+	if (!name || !_stricmp(name, "cond"))
+		return FALSE;
+	if (hs_name_listed_any_case(name, hs_functions_denied_to_maps) || hs_external_global_name_denied_to_maps(name))
+		return TRUE;
+	if (hs_scenario_downloaded && (hs_name_listed_any_case(name, hs_functions_denied_to_downloaded_maps) ||
+		hs_name_listed_any_case(name, hs_globals_denied_to_downloaded_maps)))
+		return TRUE;
+
+	return FALSE;
+}
 
 #ifdef HALO_CUSTOM_EDITION
 /* Save the local values before map scripts run so their rules expire
@@ -13799,12 +13916,10 @@ static void hs_map_settings_restore(
 }
 #endif
 
-/* port: whether the map whose scripts are checked is a known map pack's own
-ui.map, played with game.pack_menus (port/linux/game/map_packs.c): its menus
-may switch levels with map_name, as the pack's own release's do (the bonus
-level its menu opens), which no other map's scripts may. What it names goes
-through main_set_map_name, a level only the pack has being the pack's */
-static boolean hs_scenario_pack_menus = FALSE;
+/* port: whether the map whose scripts are checked is SPV3's own ui.yelo
+(spv3_mode_own_ui_open), whose map_name names only maps_spv3's levels
+(hs_map_name_set) */
+static boolean hs_scenario_spv3_ui = FALSE;
 
 /* port: whether the map whose scripts are checked is a campaign level
 (hs_scenario_functions_check): its scripts may call map_name, which names the
@@ -13903,7 +14018,7 @@ void hs_spark_map_functions(struct server_json *json)
 it may), and the function or global it names. A map may not have:
 - a link (to the next argument, or a call's first node) that isn't a node:
 the runtime goes through it (hs_syntax_get);
-- a call to a function a map may not call (hs_function_allowed_in_maps), or
+- a call to a function a map may not call (hs_functions_denied_to_maps), or
 with arguments its evaluator would read past (hs_arguments_evaluate, the
 special forms', begin_random's bit vector of 32);
 - a set whose variable isn't a global's name (hs_evaluate_set takes its index
@@ -13954,11 +14069,8 @@ static short hs_syntax_node_check(
 				_hs_node_refusal_none : _hs_node_refusal_damaged;
 		}
 	}
-	if (function_index<0 || (function_index>=(short)NUMBEROF(hs_function_allowed_in_maps) &&
-		function_index>=(short)HS_FUNCTION_COUNT()))
-	{
+	if (function_index<0 || function_index>=(short)HS_FUNCTION_COUNT())
 		return _hs_node_refusal_damaged;
-	}
 	function = hs_function_get(function_index);
 	*name = function->name;
 	/* (Stubbs mode's functions, past Halo's, a map may call) */
@@ -14160,7 +14272,7 @@ static short hs_expression_refusal(
 		/* (only a map whose nodes are not sound gets here: the stack, 74 KB on
 		the console, is made for the walk and given back by the check) */
 		stack = hs_expression_refusal_stack = (long *)debug_malloc(
-			sizeof(long) * (MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO+1), FALSE, "c:\\halo\\SOURCE\\hs\\hs.c", 13536);
+			sizeof(long) * (HS_SYNTAX_NODES_CAPACITY+1), FALSE, "c:\\halo\\SOURCE\\hs\\hs.c", 13536);
 		if (!stack)
 			return _hs_node_refusal_damaged;
 	}
@@ -14279,7 +14391,7 @@ static short hs_mcc_node_refusal(
 	{
 		long absolute_index = (long)(expression - (struct hs_syntax_node const *)(hs_syntax_data + 1));
 
-		if (absolute_index >= 0 && absolute_index < MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO)
+		if (absolute_index >= 0 && absolute_index < HS_SYNTAX_NODES_CAPACITY)
 		{
 			if (!hs_mcc_skipped_count++)
 				error(_error_silent, "mcc: skipped a script call to %s, which a map's scripts may not call; the script still runs",
@@ -14326,8 +14438,9 @@ static void hs_scenario_functions_check(
 	csmemset(hs_scenario_skipped_nodes, 0, sizeof(hs_scenario_skipped_nodes));
 
 #ifdef HALO_CUSTOM_EDITION
-	/* (a downloaded map's are held to tighter rules: halo_map_families.h) */
-	hs_scenario_downloaded = map_is_downloaded(cache_file_loaded_map_name());
+	/* (a downloaded map's are held to tighter rules: halo_map_families.h;
+	whether it is one is its kind, map_kind.h) */
+	hs_scenario_downloaded = map_kind_is(MAP_KIND_DOWNLOADED);
 	if (hs_scenario_downloaded)
 	{
 		error(_error_silent, "%s is a downloaded map: its scripts may call and set less", cache_file_loaded_map_name());
@@ -14335,11 +14448,14 @@ static void hs_scenario_functions_check(
 #endif
 #ifdef HALO_MAP_LIST
 	{
-		boolean map_pack_menus_known(void);
+		/* (SPV3's own ui.yelo, whose map_name names only maps_spv3's levels,
+		hs_map_name_set: opensauce_maps.c, spv3_mode.c. A known pack's own
+		ui.map names its levels through main_set_map_name) */
+		short rule = opensauce_maps_menus_level_rule(cache_file_loaded_map_name());
 
-		hs_scenario_pack_menus = map_pack_menus_known() && !csstrcmp(cache_file_loaded_map_name(), "ui");
-		if (hs_scenario_pack_menus)
-			error(_error_silent, "ui is a known map pack's menus: its scripts may call map_name");
+		hs_scenario_spv3_ui = rule == _opensauce_menus_spv3;
+		if (hs_scenario_spv3_ui)
+			spv3_mode_log("ui: its scripts' map_name names maps_spv3's levels");
 	}
 #endif
 	csmemset(hs_syntax_nodes_marked, 0, sizeof(hs_syntax_nodes_marked));
@@ -14473,7 +14589,7 @@ boolean hs_scenario_script_disabled(
 	short script_index)
 {
 	return script_index>=0 &&
-		script_index<MAXIMUM_HS_SCRIPTS_PER_SCENARIO &&
+		script_index<HS_SCRIPTS_LIMIT &&
 		BIT_VECTOR_TEST_FLAG(hs_scenario_disabled_scripts, script_index);
 }
 
@@ -14493,7 +14609,7 @@ boolean hs_scenario_node_skipped(
 
 	if (expression_index == NONE ||
 		absolute_index<0 ||
-		absolute_index>=MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO ||
+		absolute_index>=HS_SYNTAX_NODES_CAPACITY ||
 		!BIT_VECTOR_TEST_FLAG(hs_scenario_skipped_nodes, absolute_index))
 	{
 		return FALSE;
@@ -14861,6 +14977,15 @@ void hs_initialize_for_new_map(
 #endif
 	scripted_multiplayer_bsp = NONE;
 	scripted_multiplayer_bsp_reported = FALSE;
+#ifdef HALO_CUSTOM_EDITION
+	/* port: Halo PC's movement settings the last map's scripts set, put
+	back (input_abstraction.c) */
+	input_abstraction_script_movement_reset();
+	/* port: the settings a map's scripts may set, kept before its scripts
+	run, put back when it is unloaded (hs_dispose_from_old_map) */
+	hs_map_settings_restore();
+	hs_map_settings_save();
+#endif
 	scenario = global_scenario_index != NONE ? global_scenario_get() : NULL;
 	hs_allocate();
 	if (scenario && scenario->hs_syntax_data.size)
@@ -14923,6 +15048,12 @@ struct hs_function_definition *hs_function_get(
 		if (mcc_function)
 			return mcc_function;
 	}
+	/* port: a Lua script's execute_script's own (lua_scripting.h) */
+	{
+		struct hs_function_definition *lua_function = lua_scripting_hs_function(function_index);
+		if (lua_function)
+			return lua_function;
+	}
 	match_assert(
 		"c:\\halo\\SOURCE\\hs\\hs.c",
 		522,
@@ -14930,7 +15061,13 @@ struct hs_function_definition *hs_function_get(
 
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 	if (function_index>=hs_function_table_count)
-		return stubbs_function_get(function_index - hs_function_table_count);
+	{
+		long index = function_index - hs_function_table_count;
+
+		if (index >= stubbs_function_count())
+			return opensauce_script_function_get(index - stubbs_function_count());
+		return stubbs_function_get(index);
+	}
 #endif
 	return hs_function_table.functions[function_index];
 }
@@ -14963,6 +15100,9 @@ short hs_find_global_by_name(
 {
 	short global_index;
 
+	/* port: nor a global it may not name (lua_scripting.h) */
+	if (lua_scripting_hs_function_refused(name))
+		return NONE;
 	for (global_index = 0; global_index<hs_external_global_count; global_index++)
 	{
 		if (_stricmp(name, hs_global_external_get(global_index)->name) == 0)
@@ -14985,6 +15125,13 @@ short hs_find_global_by_name(
 			if (_stricmp(name, global->name) == 0)
 				return global_index & ~0x8000;
 		}
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+		/* port: OpenSauce's and Halo PC's that an OpenSauce map's scripts
+		use, after the scenario's (port/common/modes/opensauce/game/opensauce_scripts.c) */
+		global_index = opensauce_script_global_find(name);
+		if (global_index != NONE)
+			return (short)(scenario->hs_globals.count + global_index) & ~0x8000;
+#endif
 	}
 
 	return NONE;
@@ -15037,7 +15184,15 @@ short hs_global_get_type(
 		return hs_global_external_get(global_index & 0x7FFF)->type;
 	}
 	if ((global_index & 0x7FFF) >= global_scenario_get()->hs_globals.count)
+	{
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+		/* (OpenSauce's, after the scenario's: opensauce_scripts.c) */
+		return opensauce_script_global_type(
+			(short)((global_index & 0x7FFF) - global_scenario_get()->hs_globals.count));
+#else
 		return _hs_unparsed;
+#endif
+	}
 
 	return TAG_BLOCK_GET_ELEMENT(
 		&global_scenario_get()->hs_globals,
@@ -15050,6 +15205,12 @@ char const *hs_global_get_name(
 {
 	if (global_index & 0x8000)
 		return hs_global_external_get(global_index & 0x7FFF)->name;
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+	/* (OpenSauce's, after the scenario's: opensauce_scripts.c) */
+	if ((global_index & 0x7FFF) >= global_scenario_get()->hs_globals.count && opensauce_script_global_count())
+		return opensauce_script_global_name(
+			(short)((global_index & 0x7FFF) - global_scenario_get()->hs_globals.count));
+#endif
 
 	return TAG_BLOCK_GET_ELEMENT(
 		&global_scenario_get()->hs_globals,
@@ -15070,6 +15231,16 @@ short hs_find_function_by_name(
 
 		if (stubbs_index != NONE)
 			return (short)(hs_function_table_count + stubbs_index);
+	}
+	/* (OpenSauce's before Halo's, on an OpenSauce map only: a few share a
+	name with the H1A or Halo PC ones Halo's table has, and an OpenSauce
+	map's scripts mean OpenSauce's, as physics_get_gravity, whose H1A
+	answer is a scale and OpenSauce's the gravity itself) */
+	{
+		long opensauce_index = opensauce_script_function_find(name);
+
+		if (opensauce_index != NONE)
+			return (short)(hs_function_table_count + stubbs_function_count() + opensauce_index);
 	}
 #endif
 	/* port: MCC's additional functions (mcc_scripts.c) */
@@ -15197,6 +15368,175 @@ void hs_doc(
 	fclose(file);
 	return;
 }
+
+#ifndef HALO_XBOX_CONSOLE
+/* port: a function's usage as the drop-down console shows it,
+"game_speed <real>" (terminal.c): FALSE when there is no such function */
+boolean hs_function_usage(
+	char const *name,
+	char *usage,
+	long size)
+{
+	char result[2048];
+	short function_index = hs_find_function_by_name(name);
+	long length;
+
+	if (function_index == NONE || size <= 0)
+		return FALSE;
+	hs_get_function_parameters_string(function_index, result);
+	/* (without its parentheses) */
+	length = (long)strlen(result);
+	if (length >= 2 && result[0] == '(' && result[length - 1] == ')')
+	{
+		result[length - 1] = 0;
+		csstrncpy(usage, result + 1, size - 1);
+	}
+	else
+	{
+		csstrncpy(usage, result, size - 1);
+	}
+	usage[size - 1] = 0;
+	return TRUE;
+}
+
+/* port: how many values a function takes when its last one is text, else
+-1 (the drop-down console's typing: port/linux/game/console_shell.h) */
+int hs_function_text_tail(
+	char const *name,
+	void *context)
+{
+	short function_index = hs_find_function_by_name(name);
+	struct hs_function_definition const *function;
+	short last;
+
+	(void)context;
+	if (function_index == NONE)
+		return -1;
+	function = hs_function_get(function_index);
+	if (function->parameter_count < 1 || function->usage)
+		return -1;
+#ifdef HALO_64BIT
+	last = HS_FUNCTION_PARAMETER_TYPE(function, function->parameter_count - 1);
+#else
+	last = function->parameter_types[function->parameter_count - 1];
+#endif
+	return last == _hs_type_string ? function->parameter_count : -1;
+}
+
+/* port: a function's help line and what it returns, for the drop-down
+console's help <command>: FALSE when there is no such function */
+boolean hs_function_help(
+	char const *name,
+	char const **help,
+	char const **returns)
+{
+	short function_index = hs_find_function_by_name(name);
+
+	if (function_index == NONE)
+		return FALSE;
+	*help = hs_function_get(function_index)->help;
+	*returns = hs_type_names[hs_function_get(function_index)->return_type];
+	return TRUE;
+}
+
+/* port: the name of a function, for the drop-down console's help: NULL
+past the last */
+char const *hs_function_name_at(
+	short index)
+{
+	return index >= 0 && index < (short)HS_FUNCTION_COUNT() ? hs_function_get(index)->name : NULL;
+}
+
+/* port: a global's type's name, for help <global>: NULL when there is no
+such global */
+char const *hs_global_type_name(
+	char const *name)
+{
+	short global_index = hs_find_global_by_name(name);
+
+	return global_index == NONE ? NULL : hs_type_names[hs_global_get_type(global_index)];
+}
+
+/* (how many single-character edits turn a into b, up to 3: more is 3) */
+static short hs_name_distance(
+	char const *a,
+	char const *b)
+{
+	short previous[64], current[64];
+	short length_a = (short)MIN(strlen(a), 63);
+	short length_b = (short)MIN(strlen(b), 63);
+	short i, j;
+
+	if (length_a - length_b > 3 || length_b - length_a > 3)
+		return 3;
+	for (j = 0; j <= length_b; j++)
+		previous[j] = j;
+	for (i = 1; i <= length_a; i++)
+	{
+		short best;
+
+		current[0] = i;
+		best = current[0];
+		for (j = 1; j <= length_b; j++)
+		{
+			short cost = tolower(a[i - 1]) == tolower(b[j - 1]) ? 0 : 1;
+
+			current[j] = (short)MIN(MIN(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost);
+			best = MIN(best, current[j]);
+		}
+		if (best >= 3)
+			return 3;
+		csmemcpy(previous, current, sizeof(short) * (length_b + 1));
+	}
+	return MIN(previous[length_b], 3);
+}
+
+/* port: the function or global whose name is closest to word (one or two
+edits away, or the one it is the start of when only one is), for the
+drop-down console's "Did you mean": FALSE when none is close */
+boolean hs_closest_name(
+	char const *word,
+	char *name,
+	long size)
+{
+	char const *best = NULL;
+	char const *prefixed = NULL;
+	short prefixed_count = 0;
+	short best_distance = 3;
+	short index;
+	long word_length = (long)strlen(word);
+
+	if (!word_length || size <= 0)
+		return FALSE;
+	for (index = 0; index < (short)(HS_FUNCTION_COUNT() + hs_external_global_count); index++)
+	{
+		char const *candidate = index < HS_FUNCTION_COUNT() ?
+			hs_function_get(index)->name : hs_global_external_get((short)(index - HS_FUNCTION_COUNT()))->name;
+		short distance;
+
+		if (!candidate || !*candidate)
+			continue;
+		if (!strncmp(candidate, word, word_length) && candidate[word_length])
+		{
+			prefixed = candidate;
+			prefixed_count++;
+		}
+		distance = hs_name_distance(word, candidate);
+		if (distance < best_distance && distance <= (word_length > 4 ? 2 : 1))
+		{
+			best_distance = distance;
+			best = candidate;
+		}
+	}
+	if (!best && prefixed_count == 1)
+		best = prefixed;
+	if (!best)
+		return FALSE;
+	csstrncpy(name, best, size - 1);
+	name[size - 1] = 0;
+	return TRUE;
+}
+#endif
 
 short hs_tokens_enumerate(
 	char const *substring,
@@ -15444,6 +15784,10 @@ static void hs_enumerate_navpoints(
 {
 	long hud_globals_index;
 
+	/* port: no map, no globals (an unknown command in init.txt runs before
+	the first map, and its "command not found" looks for names) */
+	if (global_scenario_index == NONE || !global_game_globals)
+		return;
 	hud_globals_index = interface_get_tag_index(_interface_hud_globals);
 	if (hud_globals_index != NONE)
 	{
@@ -15462,6 +15806,9 @@ static void hs_enumerate_navpoints(
 static void hs_enumerate_hud_messages(
 	void)
 {
+	/* port: no map, no scenario (as hs_enumerate_navpoints) */
+	if (global_scenario_index == NONE)
+		return;
 	if (global_scenario_get()->hud_messages.index != NONE)
 	{
 		struct hud_message_text_definition const *hud_messages;
@@ -15543,9 +15890,122 @@ HS_EVALUATE_NO_ARGUMENTS(main_save_cancel_evaluate, main_save_cancel)
 HS_EVALUATE_NO_ARGUMENTS(main_save_map_no_timeout_evaluate, main_save_map_no_timeout)
 HS_EVALUATE_NO_ARGUMENTS(main_save_map_nonsafe_evaluate, main_save_map_nonsafe)
 HS_EVALUATE_NO_ARGUMENTS(main_revert_map_evaluate, main_revert_map)
-HS_EVALUATE_NO_ARGUMENTS(main_load_core_evaluate, main_load_core)
+/* port: the core file a map's own scripts save and load with core_save and
+core_load (and their _name forms): one per map, map_<its name>.bin in the
+core folder, so a map's checkpoints never replace the console's core.bin or
+another map's, and no name a script gives reaches outside that folder. The
+console's calls name the file as before. A map loads its file only in a
+local game (raw game state is the machine's own, not a network game's) and
+only one this map's game would take (game_state_core_loadable) */
+static void hs_map_core_name(
+	char name[64])
+{
+	char const *map_name = cache_file_loaded_map_name();
+	long length;
+
+	csstrcpy(name, "map_");
+	length = (long)csstrlen(name);
+	for (; map_name && *map_name && length<64 - 1 - 4; map_name++)
+	{
+		char character = *map_name;
+
+		name[length++] = (char)(isalnum((unsigned char)character) || character == '-' ? character : '_');
+	}
+	name[length] = 0;
+	csstrcat(name, ".bin");
+
+	return;
+}
+
+static void hs_core_save(
+	long thread_index)
+{
+	char name[64];
+
+	if (hs_runtime_thread_is_console(thread_index))
+	{
+		main_save_core();
+		return;
+	}
+	hs_map_core_name(name);
+	main_save_core_name(name);
+
+	return;
+}
+
+static void hs_core_save_name(
+	long thread_index,
+	char const *core_name)
+{
+	if (hs_runtime_thread_is_console(thread_index))
+	{
+		main_save_core_name(core_name);
+		return;
+	}
+	hs_core_save(thread_index);
+
+	return;
+}
+
+static void hs_core_load(
+	long thread_index)
+{
+	char name[64];
+
+	if (hs_runtime_thread_is_console(thread_index))
+	{
+		main_load_core();
+		return;
+	}
+	hs_map_core_name(name);
+	if (game_connection() != _game_connection_local)
+	{
+		error(_error_silent, "a map's script loads its core save only in a local game: %s not loaded", name);
+		return;
+	}
+	if (!game_state_core_loadable(name))
+	{
+		error(_error_silent, "a map's script has no core save to load: %s", name);
+		return;
+	}
+	main_load_core_name(name);
+
+	return;
+}
+
+static void hs_core_load_name(
+	long thread_index,
+	char const *core_name)
+{
+	if (hs_runtime_thread_is_console(thread_index))
+	{
+		main_load_core_name(core_name);
+		return;
+	}
+	hs_core_load(thread_index);
+
+	return;
+}
+
+static void main_load_core_evaluate(
+	short function_index,
+	long thread_index,
+	boolean initialize)
+{
+	hs_core_load(thread_index);
+	hs_return(thread_index, 0);
+	return;
+}
 HS_EVALUATE_NO_ARGUMENTS(main_load_core_at_startup_evaluate, main_load_core_at_startup)
-HS_EVALUATE_NO_ARGUMENTS(main_save_core_evaluate, main_save_core)
+static void main_save_core_evaluate(
+	short function_index,
+	long thread_index,
+	boolean initialize)
+{
+	hs_core_save(thread_index);
+	hs_return(thread_index, 0);
+	return;
+}
 HS_EVALUATE_NO_ARGUMENTS(scripted_hud_restart_flashing_evaluate, scripted_hud_restart_flashing)
 HS_EVALUATE_NO_ARGUMENTS(terminal_clear_evaluate, terminal_clear)
 HS_EVALUATE_NO_ARGUMENTS(structure_lens_flares_place_evaluate, structure_lens_flares_place)
@@ -16289,11 +16749,11 @@ HS_EVALUATE_VOID_LONG_BOOLEAN(ai_scripting_berserk_evaluate, ai_scripting_berser
 HS_EVALUATE_VOID_LONG_UNSIGNED_SHORT(ai_scripting_set_team_evaluate, ai_scripting_set_team)
 HS_EVALUATE_VOID_LONG_BOOLEAN(ai_scripting_allow_charge_evaluate, ai_scripting_allow_charge)
 HS_EVALUATE_VOID_LONG_BOOLEAN(ai_scripting_allow_dormant_evaluate, ai_scripting_allow_dormant)
-HS_EVALUATE_VOID_FROM_ARGUMENTS(director_script_camera_evaluate, struct hs_arguments_boolean, (director_script_camera(arguments->value)))
-HS_EVALUATE_VOID_FROM_ARGUMENTS(scripted_camera_set_absolute_evaluate, struct hs_arguments_short_word, (scripted_camera_set_absolute(arguments->value0, arguments->value1)))
-HS_EVALUATE_VOID_FROM_ARGUMENTS(scripted_camera_set_evaluate, struct hs_arguments_word_word_long, (scripted_camera_set(arguments->value0, arguments->value1, arguments->value2)))
-HS_EVALUATE_VOID_FROM_ARGUMENTS(scripted_camera_set_animation_evaluate, struct hs_arguments_long_string, (scripted_camera_set_animation(arguments->value0, xbox_pointer(arguments->value1))))
-HS_EVALUATE_VOID_LONG(scripted_camera_set_first_person_evaluate, scripted_camera_set_first_person)
+HS_EVALUATE_VOID_FROM_ARGUMENTS(director_script_camera_evaluate, struct hs_arguments_boolean, (scripted_camera_control_from_script(arguments->value)))
+HS_EVALUATE_VOID_FROM_ARGUMENTS(scripted_camera_set_absolute_evaluate, struct hs_arguments_short_word, (scripted_camera_set_absolute_from_script(arguments->value0, arguments->value1)))
+HS_EVALUATE_VOID_FROM_ARGUMENTS(scripted_camera_set_evaluate, struct hs_arguments_word_word_long, (scripted_camera_set_from_script(arguments->value0, arguments->value1, arguments->value2)))
+HS_EVALUATE_VOID_FROM_ARGUMENTS(scripted_camera_set_animation_evaluate, struct hs_arguments_long_string, (scripted_camera_set_animation_from_script(arguments->value0, xbox_pointer(arguments->value1))))
+HS_EVALUATE_VOID_LONG(scripted_camera_set_first_person_evaluate, scripted_camera_set_first_person_from_script)
 HS_EVALUATE_VOID_LONG(scripted_camera_set_dead_evaluate, scripted_camera_set_dead)
 HS_EVALUATE_VOID_FROM_ARGUMENTS(game_time_set_speed_evaluate, struct hs_arguments_real, (game_time_set_speed(arguments->value)))
 HS_EVALUATE_VOID_STRING(game_set_game_variant_from_name_evaluate, game_set_game_variant_from_name)
@@ -16410,9 +16870,33 @@ HS_EVALUATE_VOID_STRING(ai_debug_speak_list_evaluate, ai_debug_speak_list)
 HS_EVALUATE_VOID_BOOLEAN(cinematic_show_letterbox_evaluate, cinematic_show_letterbox)
 HS_EVALUATE_VOID_UNSIGNED_SHORT(cinematic_set_title_evaluate, cinematic_set_title)
 HS_EVALUATE_VOID_BOOLEAN(cinematic_suppress_bsp_object_creation_evaluate, cinematic_suppress_bsp_object_creation)
-HS_EVALUATE_VOID_STRING(main_load_core_name_evaluate, main_load_core_name)
+static void main_load_core_name_evaluate(
+	short function_index,
+	long thread_index,
+	boolean initialize)
+{
+	struct hs_arguments_string *arguments = (struct hs_arguments_string *)hs_macro_function_evaluate(function_index, thread_index, initialize);
+	if (arguments)
+	{
+		hs_core_load_name(thread_index, xbox_pointer(arguments->value)); /* an Xbox address */
+		hs_return(thread_index, 0);
+	}
+	return;
+}
 HS_EVALUATE_VOID_STRING(main_load_core_name_at_startup_evaluate, main_load_core_name_at_startup)
-HS_EVALUATE_VOID_STRING(main_save_core_name_evaluate, main_save_core_name)
+static void main_save_core_name_evaluate(
+	short function_index,
+	long thread_index,
+	boolean initialize)
+{
+	struct hs_arguments_string *arguments = (struct hs_arguments_string *)hs_macro_function_evaluate(function_index, thread_index, initialize);
+	if (arguments)
+	{
+		hs_core_save_name(thread_index, xbox_pointer(arguments->value)); /* an Xbox address */
+		hs_return(thread_index, 0);
+	}
+	return;
+}
 HS_EVALUATE_VOID_UNSIGNED_SHORT(main_skip_evaluate, main_skip)
 HS_EVALUATE_VOID_LONG(scripted_sound_stop_evaluate, scripted_sound_stop)
 HS_EVALUATE_VOID_LONG(scripted_foley_predict_evaluate, scripted_foley_predict)
@@ -16556,6 +17040,10 @@ boolean hs_scenario_postprocess(
 
 	scenario = global_scenario_get();
 	saved_syntax_data = hs_syntax_data;
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+	/* port: the last map's Halo PC globals let go of (opensauce_scripts.c) */
+	opensauce_script_globals_reset();
+#endif
 	/* port: the last map's are let go of (hs_scenario_functions_check) */
 	csmemset(hs_scenario_disabled_scripts, 0, sizeof(hs_scenario_disabled_scripts));
 	csmemset(hs_scenario_disabled_globals, 0, sizeof(hs_scenario_disabled_globals));
@@ -16577,12 +17065,14 @@ boolean hs_scenario_postprocess(
 	which the casts' and the type names' tables are looked up by. A map
 	whose globals aren't so runs no scripts. The shipped maps' all are, and
 	have far fewer */
+	/* port: (and room for OpenSauce's, on an OpenSauce map:
+	port/common/modes/opensauce/game/opensauce_scripts.c) */
 	if (scenario->hs_globals.count<0 ||
-		scenario->hs_globals.count>MAXIMUM_HS_GLOBALS-hs_external_global_count)
+		scenario->hs_globals.count>MAXIMUM_HS_GLOBALS-hs_external_global_count-opensauce_script_global_count())
 	{
 		error(_error_log, "the scenario has %ld script globals, more than the %d there is room for; its scripts won't run",
 			scenario->hs_globals.count,
-			MAXIMUM_HS_GLOBALS-hs_external_global_count);
+			MAXIMUM_HS_GLOBALS-hs_external_global_count-opensauce_script_global_count());
 		hs_scenario_scripts_disable(scenario);
 	}
 	else
@@ -16619,10 +17109,21 @@ boolean hs_scenario_postprocess(
 	}
 #ifdef HALO_ADDRESS_TRANSLATED
 	hs_syntax_data = (struct data_array *)xbox_pointer(scenario->hs_syntax_data.address);
-	hs_syntax_data->data = xbox_address((char *)hs_syntax_data+sizeof(struct data_array));
+	hs_syntax_data->data = xbox_address((char *)hs_syntax_data+sizeof(struct data_array)); HALO2_HOOK_HS_POSTPROCESS(scenario, success, restore_syntax_data, saved_syntax_data);
 #else
 	hs_syntax_data = (struct data_array *)scenario->hs_syntax_data.address;
-	hs_syntax_data->data = (char *)hs_syntax_data+sizeof(struct data_array);
+	hs_syntax_data->data = (char *)hs_syntax_data+sizeof(struct data_array); HALO2_HOOK_HS_POSTPROCESS(scenario, success, restore_syntax_data, saved_syntax_data);
+#endif
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+	/* port: the Halo PC globals the map's scripts name, as they load, while
+	the "hs globals" array has room after the map's and OpenSauce's */
+	if (!recompile && scenario->hs_globals.count >= 0)
+	{
+		long room = MAXIMUM_HS_GLOBALS - hs_external_global_count - scenario->hs_globals.count -
+			opensauce_script_global_count();
+
+		opensauce_script_globals_collect((short)MAX(room, 0));
+	}
 #endif
 	HALO2_HOOK_HS_POSTPROCESS(scenario, success, restore_syntax_data, saved_syntax_data);
 	if (!recompile && hs_compile_postprocess(&error_message, &error_source))
@@ -16649,6 +17150,12 @@ boolean hs_scenario_postprocess(
 #ifdef HALO_CUSTOM_EDITION
 		extern boolean cache_file_tags_are_ce(void);
 		short priority = cache_file_tags_are_ce() ? _error_silent : _error_immediate;
+#ifdef HALO_HALO2
+		/* (and a Halo 2 level's, made from its MCC map, the same way for now:
+		port/linux/game/halo2_mode.c) */
+		if (halo2_mode_active())
+			priority = _error_silent;
+#endif
 #else
 		short priority = _error_immediate;
 #endif
@@ -16673,6 +17180,10 @@ boolean hs_scenario_postprocess(
 		hs_scenario_scripts_disable(scenario);
 		success = FALSE;
 	}
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+	/* (no more taken: the console finds only the map's) */
+	opensauce_script_globals_collect(NONE);
+#endif
 	if (restore_syntax_data)
 		hs_syntax_data = saved_syntax_data;
 
@@ -16761,6 +17272,44 @@ static boolean hs_expression_changes_no_game(
 	}
 	return TRUE;
 }
+
+/* port: whether an expression names a cheat (a cheat_ function or global,
+"set cheat_jetpack true" too, in either case) */
+static boolean hs_expression_names_cheat(
+	char const *expression)
+{
+	char const *character = expression;
+
+	while (*character)
+	{
+		char const *start;
+
+		if (*character == '"')
+		{
+			character = strchr(character + 1, '"');
+			if (!character)
+				return FALSE;
+			character++;
+			continue;
+		}
+		if (isspace((unsigned char)*character) || *character == '(' || *character == ')')
+		{
+			character++;
+			continue;
+		}
+		start = character;
+		while (*character && !isspace((unsigned char)*character) && *character != '(' && *character != ')' &&
+			*character != '"')
+		{
+			character++;
+		}
+		if (character - start > 6 && !_strnicmp(start, "cheat_", 6))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+boolean shadowrun_mode_active(void); /* port: port/common/modes/shadowrun/game/shadowrun_mode.c */
 
 static boolean hs_compile_and_evaluate_command(
 	char const *expression);

@@ -53,6 +53,7 @@ platform.
 #include <sys/time.h>
 #include <unistd.h>
 #include <strings.h>
+#include "posix.h"
 #define close_socket close
 #endif
 #include <stdint.h>
@@ -1260,6 +1261,12 @@ int posix_browser_device_key(const char *path, unsigned char *key, int size)
 	return posix_browser_private_key(path, key, size);
 }
 
+/* the key bans' addresses are kept with (network_distributed.c): the same */
+int posix_browser_ban_key(const char *path, unsigned char *key, int size)
+{
+	return posix_browser_private_key(path, key, size);
+}
+
 /* a player key put in place of the one at path (a restored key): written
 to a new file beside it, then moved over it */
 int posix_browser_replace_key(const char *path, const unsigned char *key, int size)
@@ -1332,18 +1339,12 @@ static int private_key(const char *path, unsigned char *key, int size, const cha
 		/* (another copy of the game made it first: read that one) */
 		if (descriptor < 0)
 			continue;
-		/* (the PSA crypto set up first: load_certificates does; and the
-		random generator taken in turn with the requests) */
-		posix_browser_lock();
-		set_up();
-		ok = crypto_ready && psa_generate_random(key, (size_t)size) == PSA_SUCCESS;
-		posix_browser_unlock();
-		if (!ok)
-		{
-			close(descriptor);
-			unlink(path);
-			return 0;
-		}
+		/* (the system's random bytes, as Windows' BCryptGenRandom above: not
+		Mbed TLS's generator, which is taken under posix_browser_lock, and a
+		download holds that lock until it closes. A host's first ban made
+		this key on the game thread, and the game stood still for everyone
+		until the download ended, #4392) */
+		posix_random_bytes(key, (posix_ulong)size);
 		ok = write(descriptor, key, (size_t)size) == size && fsync(descriptor) == 0;
 		close(descriptor);
 		if (!ok)
@@ -1361,6 +1362,11 @@ int posix_browser_private_key(const char *path, unsigned char *key, int size)
 int posix_browser_device_key(const char *path, unsigned char *key, int size)
 {
 	return private_key(path, key, size, "the device key", 0);
+}
+
+int posix_browser_ban_key(const char *path, unsigned char *key, int size)
+{
+	return private_key(path, key, size, "the bans' address key", 0);
 }
 
 /* a player key put in place of the one at path (a restored key): written

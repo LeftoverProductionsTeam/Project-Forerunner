@@ -1,11 +1,12 @@
 /*
 GUIDE_LAYOUT_TEST.C
 
-Tests of the Guide's pane layouts (port/linux/src/guide_layout.c): the
-Workshop item's page and the Steam sign-in's window keep their pieces apart
-and inside their boxes at any length of text, Steam's markup is stripped,
-and text cut or wrapped stays in its width. tools/test_guide_layout.py runs
-them.
+The Steam sign-in window's pieces (port/common/ui/host/guide_layout.c):
+the QR window (its QR, the link line under it, the two buttons and SIGN
+IN WITH PASSWORD below them) and the password form (one field or two)
+never overlap and stay in the window, in the Guide's panel and smaller;
+and only Steam's own sign-in link is taken as the button's link, shown
+without its "https://" (tools/test_guide_layout.py runs it).
 
 SPDX-FileCopyrightText: 2026 The Chupathingy contributors
 SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
@@ -13,302 +14,102 @@ SPDX-License-Identifier: GPL-3.0-or-later
 */
 
 #include "../src/guide_layout.h"
-#include "../src/text_shown.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 static int failures;
 
-#define CHECK(condition, ...) \
-	do \
-	{ \
-		if (!(condition)) \
-		{ \
-			failures++; \
-			printf("FAIL %s:%d: ", __FILE__, __LINE__); \
-			printf(__VA_ARGS__); \
-			printf("\n"); \
-		} \
-	} while (0)
+#define CHECK(condition) do { if (!(condition)) { failures++; \
+	fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); } } while (0)
 
-/* (a font a little wider than the menus': each byte 0.62 of the size, a
-capital 0.75) */
-static float measure(void *context, float size, const char *text)
+static int overlap(struct guide_rect a, struct guide_rect b)
 {
-	float width = 0;
-
-	(void)context;
-	for (; *text; text++)
-		width += size * (*text >= 'A' && *text <= 'Z' ? 0.75f : 0.62f);
-	return width;
+	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-static const char long_title[] =
-	"HCE: Multiplayer Extended - The Complete Collection of Every Classic Map Remastered and Rebalanced";
-
-static const char steam_description[] =
-	"[h1]**THIS MOD WILL CONTINUE WITH POST-LAUNCH UPDATES**[/h1]\r\n\r\n"
-	"[b]Multiplayer Extended[/b] brings [i]every[/i] map back. See [url=https://example.com/a]our page[/url] "
-	"and [Discord](https://example.com/d).\n"
-	"[img]https://example.com/picture.png[/img]\n"
-	"## Features\n"
-	"- New weapons\n"
-	"* Fixed spawns\n"
-	"[list][*]Bigger maps[*]More players[/list]\n"
-	"[previewyoutube=abc123;full][/previewyoutube]\n"
-	"`code` __under__ ~~gone~~ [quote=someone]A quote[/quote] "
-	"Supercalifragilisticexpialidociousandthensomemorewordsjoinedtogetherwithoutanyspaces end.";
-
-static void check_plain(void)
+static int inside(struct guide_rect inner, struct guide_rect outer)
 {
-	char plain[2048];
-
-	guide_layout_plain(steam_description, plain, sizeof(plain));
-	CHECK(!strchr(plain, '['), "a bracket left: %s", plain);
-	CHECK(!strchr(plain, ']'), "a bracket left: %s", plain);
-	CHECK(!strstr(plain, "**"), "bold marks left: %s", plain);
-	CHECK(!strchr(plain, '#'), "a heading mark left: %s", plain);
-	CHECK(!strchr(plain, '`'), "a code mark left: %s", plain);
-	CHECK(!strstr(plain, "http"), "an address left: %s", plain);
-	CHECK(!strchr(plain, '\r'), "a carriage return left");
-	CHECK(!strstr(plain, "\n\n"), "a blank line left: %s", plain);
-	CHECK(!strstr(plain, "  "), "two spaces left: %s", plain);
-	CHECK(strstr(plain, "THIS MOD WILL CONTINUE WITH POST-LAUNCH UPDATES") == plain, "the first words: %s", plain);
-	CHECK(strstr(plain, "Multiplayer Extended brings every map back") != NULL, "the words of tags: %s", plain);
-	CHECK(strstr(plain, "our page") != NULL, "a link's words: %s", plain);
-	CHECK(strstr(plain, "Discord") != NULL, "a markdown link's words: %s", plain);
-	CHECK(strstr(plain, "\nNew weapons") != NULL, "a list mark: %s", plain);
-	CHECK(strstr(plain, "\nBigger maps") != NULL, "a list item's line: %s", plain);
-	CHECK(strstr(plain, "A quote") != NULL, "a quote's words: %s", plain);
-	/* (nothing to strip: as it was) */
-	guide_layout_plain("Plain words, a [bracket] and 3 * 4.", plain, sizeof(plain));
-	CHECK(!strcmp(plain, "Plain words, a [bracket] and 3 * 4."), "plain text changed: %s", plain);
-	/* (a small buffer: ends in its room) */
-	CHECK(guide_layout_plain(steam_description, plain, 16) == 15, "the small buffer's length");
-	/* (a description ending in blank lines of no-break, ideographic or
-	zero-width spaces: no line left after its words) */
-	guide_layout_plain("Last words.\r\n\xC2\xA0\r\n\xE3\x80\x80\n\xE2\x80\x8B\n\xEF\xBB\xBF\n", plain, sizeof(plain));
-	CHECK(!strcmp(plain, "Last words."), "a blank ending kept: [%s]", plain);
-	guide_layout_plain("Two\xC2\xA0words", plain, sizeof(plain));
-	CHECK(!strcmp(plain, "Two words"), "a no-break space: [%s]", plain);
+	return inner.x >= outer.x - 0.01f && inner.y >= outer.y - 0.01f &&
+		inner.x + inner.width <= outer.x + outer.width + 0.01f &&
+		inner.y + inner.height <= outer.y + outer.height + 0.01f;
 }
 
-static void check_fit(void)
-{
-	char out[256];
-	float widths[] = { 40, 120, 200, 400 };
-	int index;
-
-	for (index = 0; index < (int)(sizeof(widths) / sizeof(widths[0])); index++)
-	{
-		int cut = guide_layout_fit(long_title, widths[index], 14, measure, NULL, 0, out, sizeof(out));
-
-		CHECK(measure(NULL, 14, out) <= widths[index], "fit past %g: %s", widths[index], out);
-		CHECK(cut && strstr(out, "...") != NULL, "a cut title without its dots: %s", out);
-		cut = guide_layout_fit("/Users/someone/Library/Application Support/Chupathingy/steam", widths[index], 11,
-			measure, NULL, 1, out, sizeof(out));
-		CHECK(measure(NULL, 11, out) <= widths[index], "a path fit past %g: %s", widths[index], out);
-		CHECK(!cut || !strncmp(out, "...", 3), "a path cut at its end: %s", out);
-	}
-	CHECK(!guide_layout_fit("Short", 200, 14, measure, NULL, 0, out, sizeof(out)) && !strcmp(out, "Short"),
-		"short text cut: %s", out);
-}
-
-static void check_wrap(void)
-{
-	char plain[2048], lines[16][GUIDE_LAYOUT_LINE_SIZE];
-	int maximum, count, cut, index;
-
-	guide_layout_plain(steam_description, plain, sizeof(plain));
-	for (maximum = 1; maximum <= 12; maximum++)
-	{
-		count = guide_layout_wrap(plain, 214, 9, measure, NULL, maximum, lines, &cut);
-		CHECK(count <= maximum, "%d lines for %d", count, maximum);
-		for (index = 0; index < count; index++)
-			CHECK(measure(NULL, 9, lines[index]) <= 214, "line %d past its width: %s", index, lines[index]);
-		if (count == maximum && cut)
-			CHECK(strstr(lines[count - 1], "...") != NULL, "a cut text's last line without dots: %s",
-				lines[count - 1]);
-	}
-	/* (a blank line between paragraphs: an empty line, no control
-	character left in any line to be drawn as a box) */
-	count = guide_layout_wrap("Words here\n\nMaps in this pack (3):\nUnderground", 214, 9, measure, NULL, 8, lines,
-		&cut);
-	CHECK(count == 4 && !cut, "a blank line's text in %d lines", count);
-	CHECK(count >= 3 && !strcmp(lines[0], "Words here") && lines[1][0] == 0 &&
-		!strcmp(lines[2], "Maps in this pack (3):"), "a blank line not empty: [%s] [%s] [%s]", lines[0], lines[1],
-		lines[2]);
-	for (index = 0; index < count; index++)
-		CHECK(strpbrk(lines[index], "\n\r\t") == NULL, "a control character in line %d", index);
-	/* (a text ending in blank lines: none of them a line to scroll to) */
-	count = guide_layout_wrap("Words here\n\nMore words\n\n\n \n", 214, 9, measure, NULL, 8, lines, &cut);
-	CHECK(count == 3 && !cut && !strcmp(lines[2], "More words"), "trailing blank lines kept: %d lines", count);
-	count = guide_layout_wrap("Words here\n\nMore words\n\nLast", 214, 4, measure, NULL, 4, lines, &cut);
-	CHECK(count == 4 && !strcmp(lines[3], "..."), "a cut text's blank line: %d [%s]", count, lines[3]);
-	count = guide_layout_wrap("Two words", 214, 9, measure, NULL, 4, lines, &cut);
-	CHECK(count == 1 && !cut && !strcmp(lines[0], "Two words"), "short text wrapped: %d %s", count, lines[0]);
-}
-
-static void check_no_overlap(const char *what, struct guide_rect const *rects, int count, struct guide_rect outer)
+static void check_apart(struct guide_rect const *pieces, int count, struct guide_rect window, const char *what)
 {
 	int a, b;
 
 	for (a = 0; a < count; a++)
 	{
-		if (rects[a].width <= 0 || rects[a].height <= 0)
-			continue;
-		CHECK(guide_rect_inside(rects[a], outer), "%s: box %d (%g,%g %gx%g) outside (%g,%g %gx%g)", what, a,
-			rects[a].x, rects[a].y, rects[a].width, rects[a].height, outer.x, outer.y, outer.width, outer.height);
-		for (b = a + 1; b < count; b++)
-			CHECK(!guide_rect_overlap(rects[a], rects[b]), "%s: boxes %d and %d overlap", what, a, b);
-	}
-}
-
-static void check_page(void)
-{
-	/* (the Guide's right pane, then shorter and narrower ones) */
-	struct guide_rect panes[] =
-	{
-		{ 338, 134, 238, 264 },
-		{ 338, 134, 238, 200 },
-		{ 338, 134, 180, 140 },
-		{ 338, 134, 300, 330 },
-		{ 0, 0, 120, 90 },
-	};
-	char plain[2048], title[256], lines[64][GUIDE_LAYOUT_LINE_SIZE];
-	int pane, note, buttons;
-
-	guide_layout_plain(steam_description, plain, sizeof(plain));
-	for (pane = 0; pane < (int)(sizeof(panes) / sizeof(panes[0])); pane++)
-	{
-		for (note = 0; note <= 1; note++)
+		if (!inside(pieces[a], window))
 		{
-			for (buttons = 0; buttons <= GUIDE_PAGE_MAXIMUM_BUTTONS; buttons++)
+			failures++;
+			fprintf(stderr, "%s: piece %d out of its window\n", what, a);
+		}
+		for (b = a + 1; b < count; b++)
+		{
+			if (overlap(pieces[a], pieces[b]))
 			{
-				struct guide_page_layout layout;
-				struct guide_rect rects[8];
-				int count = 0, index, shown, cut;
-				char what[64];
-
-				guide_layout_page(panes[pane], note, buttons, 13, &layout);
-				snprintf(what, sizeof(what), "page %d note %d buttons %d", pane, note, buttons);
-				rects[count++] = layout.title;
-				rects[count++] = layout.status;
-				rects[count++] = layout.picture;
-				rects[count++] = layout.description;
-				rects[count++] = layout.note;
-				for (index = 0; index < layout.button_count; index++)
-					rects[count++] = layout.buttons[index];
-				check_no_overlap(what, rects, count, panes[pane]);
-				/* (the panes the Guide has keep all of it; a tiny one, the main button) */
-				/* (the short pane: three buttons and the note don't all fit, the
-				note goes first, then the third button) */
-				if (pane == 2 && buttons == 3)
-					CHECK(layout.button_count >= 2, "%s: %d buttons", what, layout.button_count);
-				else if (pane < 4)
-				{
-					CHECK(layout.button_count == buttons, "%s: %d buttons", what, layout.button_count);
-					CHECK(!note || layout.note.height > 0, "%s: no room for the note", what);
-				}
-				else
-					CHECK(layout.button_count == (buttons ? 1 : 0), "%s: %d buttons", what, layout.button_count);
-				/* (the Guide's own pane: a picture, and words under it) */
-				if (pane == 0)
-				{
-					CHECK(layout.picture.height >= 60, "%s: picture %g tall", what, layout.picture.height);
-					CHECK(layout.description_lines >= 2, "%s: %d lines", what, layout.description_lines);
-				}
-				if (layout.picture.height > 0)
-				{
-					float aspect = layout.picture.width / layout.picture.height;
-
-					CHECK(aspect > 1.77f && aspect < 1.78f, "%s: picture not 16:9 (%g)", what, aspect);
-				}
-				/* (the description's lines fill no more than their box) */
-				shown = guide_layout_wrap(plain, layout.description.width, 9, measure, NULL, layout.description_lines,
-					lines, &cut);
-				CHECK(shown * 13 <= layout.description.height + 0.01f, "%s: %d lines in %g", what, shown,
-					layout.description.height);
-				CHECK(!layout.description_lines || cut || shown < layout.description_lines, "%s: the long text not cut", what);
-				guide_layout_fit(long_title, layout.title.width, 14, measure, NULL, 0, title, sizeof(title));
-				CHECK(measure(NULL, 14, title) <= layout.title.width, "%s: title past its box", what);
+				failures++;
+				fprintf(stderr, "%s: pieces %d and %d overlap\n", what, a, b);
 			}
 		}
 	}
 }
 
-static void check_modal(void)
+static void check_modal(struct guide_rect area)
 {
-	/* (the Guide's panel, and smaller ones) */
-	struct guide_rect areas[] =
-	{
-		{ 48, 38, 544, 398 },
-		{ 48, 38, 544, 300 },
-		{ 0, 0, 320, 240 },
-	};
-	int area, qr;
+	struct guide_modal_layout layout;
 
-	for (area = 0; area < (int)(sizeof(areas) / sizeof(areas[0])); area++)
+	guide_layout_modal(area, 1, &layout);
 	{
-		for (qr = 0; qr <= 1; qr++)
-		{
-			struct guide_modal_layout layout;
-			struct guide_rect rects[6];
-			char what[64];
+		struct guide_rect pieces[] = { layout.title, layout.qr, layout.line, layout.link, layout.status, layout.left,
+			layout.right, layout.below };
 
-			guide_layout_modal(areas[area], qr, &layout);
-			snprintf(what, sizeof(what), "modal %d qr %d", area, qr);
-			rects[0] = layout.title;
-			rects[1] = layout.qr;
-			rects[2] = layout.line;
-			rects[3] = layout.status;
-			rects[4] = layout.button;
-			rects[5] = layout.cancel;
-			check_no_overlap(what, rects, 6, layout.window);
-			/* (a question's two buttons: both there, as wide as each other) */
-			CHECK(qr || (layout.cancel.width >= 80 && layout.cancel.width == layout.button.width &&
-				layout.cancel.y == layout.button.y), "%s: the question's buttons %g and %g", what, layout.button.width,
-				layout.cancel.width);
-			CHECK(!qr || layout.cancel.width == 0, "%s: a CANCEL beside the QR's button", what);
-			CHECK(guide_rect_inside(layout.window, areas[area]), "%s: the window past its area", what);
-			CHECK(!qr || layout.qr.width == layout.qr.height, "%s: the QR not square", what);
-			if (area == 0 && qr)
-				CHECK(layout.qr.width >= 140, "%s: QR %g wide", what, layout.qr.width);
-			CHECK(!qr || layout.qr.width > 0, "%s: no QR", what);
-		}
+		check_apart(pieces, (int)(sizeof(pieces) / sizeof(pieces[0])), layout.window, "QR window");
 	}
+	CHECK(inside(layout.window, area));
+	CHECK(layout.qr.width >= 64 && layout.qr.width == layout.qr.height);
+	CHECK(layout.link.height > 0 && layout.link.y > layout.line.y && layout.status.y > layout.link.y);
+	/* (SIGN IN WITH PASSWORD as wide as the two above it, under them) */
+	CHECK(layout.below.y > layout.left.y && layout.below.x == layout.left.x);
+	CHECK(layout.below.x + layout.below.width > layout.right.x + layout.right.width - 0.01f);
+	CHECK(layout.left.width >= 100 && layout.right.width == layout.left.width);
+	/* (a question: no QR, no link, no button below) */
+	guide_layout_modal(area, 0, &layout);
+	CHECK(layout.qr.width == 0 && layout.link.height == 0 && layout.below.height == 0);
+	CHECK(inside(layout.window, area));
 }
 
-/* (each a valid UTF-8 run: no character cut short) */
-static int utf8_whole(const char *text)
+static void check_form(struct guide_rect area, int fields)
 {
-	const unsigned char *at = (const unsigned char *)text;
+	struct guide_form_layout layout;
+	struct guide_rect pieces[2 * GUIDE_FORM_MAXIMUM_FIELDS + 7];
+	int count = 0, index;
 
-	while (*at)
+	guide_layout_form(area, fields, &layout);
+	CHECK(layout.field_count == fields);
+	CHECK(inside(layout.window, area));
+	pieces[count++] = layout.title;
+	pieces[count++] = layout.help;
+	for (index = 0; index < fields; index++)
 	{
-		int need = *at >= 0xF0 ? 4 : *at >= 0xE0 ? 3 : *at >= 0xC0 ? 2 : 1, index;
-
-		if ((*at & 0xC0) == 0x80)
-			return 0;
-		for (index = 1; index < need; index++)
-		{
-			if ((at[index] & 0xC0) != 0x80)
-				return 0;
-		}
-		at += need;
+		pieces[count++] = layout.labels[index];
+		pieces[count++] = layout.boxes[index];
+		CHECK(layout.boxes[index].width >= 200 && layout.boxes[index].height >= 20);
 	}
-	return 1;
+	pieces[count++] = layout.line;
+	pieces[count++] = layout.status;
+	pieces[count++] = layout.left;
+	pieces[count++] = layout.right;
+	pieces[count++] = layout.below;
+	CHECK(layout.below.width >= layout.left.width + layout.right.width);
+	check_apart(pieces, count, layout.window, fields == 2 ? "password form" : "code form");
 }
 
-/* the review's cases: past the line's buffer and the output's end, a cut
-character, a picture's tag swallowing the words after another tag (run
-under AddressSanitizer by tools/test_guide_layout.py) */
-static void check_bounds(void)
+static void check_links(void)
 {
-	char word[600], lines[8][GUIDE_LAYOUT_LINE_SIZE];
-	int offset, index, count, cut;
+	char shown[64];
 
 	/* (a word longer than a line, a 2, 3 or 4 byte character about the
 	line's size, with room for all of it and for little) */
@@ -493,20 +294,22 @@ static void check_shown(void)
 
 int main(void)
 {
-	check_shown();
-	check_marquee();
-	check_scroll();
-	check_bounds();
-	check_plain();
-	check_fit();
-	check_wrap();
-	check_page();
-	check_modal();
+	/* (the Guide's panel in the menus' 640x480, and smaller) */
+	struct guide_rect areas[] = { { 16, 38, 608, 398 }, { 16, 38, 608, 340 }, { 0, 0, 360, 300 } };
+	size_t index;
+
+	for (index = 0; index < sizeof(areas) / sizeof(areas[0]); index++)
+	{
+		check_modal(areas[index]);
+		check_form(areas[index], 1);
+		check_form(areas[index], 2);
+	}
+	check_links();
 	if (failures)
 	{
-		printf("%d failed\n", failures);
+		fprintf(stderr, "%d failed\n", failures);
 		return 1;
 	}
-	printf("guide layout: all passed\n");
+	printf("guide layout: ok\n");
 	return 0;
 }

@@ -811,6 +811,7 @@ static void biped_falling_damage(
 		TEST_FLAG(biped->unit.flags, _unit_no_falling_damage_bit) ||
 		TEST_FLAG(definition->biped.flags, _biped_immune_to_falling_damage_bit) ||
 		vehicle_hijack_unit_carried(biped_index, NONE);
+	HALO2({ boolean h3_spec_no_falling_damage(void); /* port: no falling damage in Halo 3 multiplayer */ if (h3_spec_no_falling_damage()) immune = TRUE; })
 	/* port: relative to the deck while riding or falling from it (vehicle_riding.c) */
 	real falling_velocity = biped_riding_falling_velocity(biped);
 

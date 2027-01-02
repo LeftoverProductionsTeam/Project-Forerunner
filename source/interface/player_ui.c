@@ -163,9 +163,11 @@ symbols in this file:
 #include "main/main.h"
 #include "tag_files/tag_groups.h"
 #include "player_ui.h"
+#include "../../port/linux/game/network_rules.h" /* port: the further options' defaults */
 #include "mcc_ui.h"
 #ifndef HALO_CONSOLE_NO_CONTROLS
 #include "../../port/linux/src/controller_layout.h"
+#include "stubbs_mode.h" /* port: Stubbs mode's button layouts */
 
 const char *config_string(const char *name);
 #endif
@@ -239,8 +241,12 @@ static struct
 {
 	struct game_variant_options original;
 	struct game_variant_options current;
+	/* (and the further options, the game modes layer's) */
+	byte original_modes[16];
+	byte current_modes[16];
 } player_ui_edit_options;
 static struct game_variant_options player_ui_multiplayer_options;
+static byte player_ui_multiplayer_modes[16];
 static char player1_profile_path[0x100] = { 0 };
 /* A writable profile follows its directory, not a reusable menu slot. */
 static char edit_profile_directory[0x100];
@@ -403,6 +409,12 @@ struct game_variant_options *player_ui_get_edit_playlist_options(
 	return player_ui_get_edit_playlist_profile() ? &player_ui_edit_options.current : NULL;
 }
 
+byte *player_ui_get_edit_mode_options(
+	void)
+{
+	return player_ui_get_edit_playlist_profile() ? player_ui_edit_options.current_modes : NULL;
+}
+
 boolean player_ui_edit_profile_is_dirty(
 	void)
 {
@@ -447,7 +459,9 @@ boolean player_ui_edit_profile_is_dirty(
 					sizeof(struct game_variant)) ||
 					/* port: and its PC options */
 					csmemcmp(&player_ui_edit_options.original, &player_ui_edit_options.current,
-						sizeof(struct game_variant_options)))
+						sizeof(struct game_variant_options)) ||
+					csmemcmp(player_ui_edit_options.original_modes, player_ui_edit_options.current_modes,
+						sizeof(player_ui_edit_options.current_modes)))
 				{
 					result = TRUE;
 				}
@@ -595,6 +609,36 @@ void player_ui_activate_all_solo_levels(
 	return;
 }
 
+/* port: a level started from SPV3's menus is played as player 1's
+profile: the one in use, else the one used last, else the first, as Halo
+PC plays as the profile chosen last (the profiles of SPV3 mode's own save
+folder: spv3_mode.c). Those menus never ask for one, as the Xbox's do, and
+without one player 1 had none: the
+checkpoint "save and quit" keeps, and the saved game a level's start
+takes, are the profile's (game_state_xbox.c), so neither was. FALSE if
+there is no profile. */
+boolean player_ui_assign_player1_profile(
+	void)
+{
+	struct player_profile profile;
+	long profile_index = player_ui_globals.local_players[0].active_profile_index;
+
+	if (profile_index != NONE)
+		return TRUE;
+	profile_index = player_ui_get_player1_last_used_profile_index();
+	if (profile_index == NONE || !player_profile_get(profile_index, &profile))
+	{
+		word count = 1;
+
+		profile_index = NONE;
+		player_profiles_enumerate_available_to_local_player_index(NONE, &count, &profile_index, FALSE);
+		if ((short)count <= 0 || profile_index == NONE || !player_profile_get(profile_index, &profile))
+			return FALSE;
+	}
+	player_ui_set_active_player_profile(0, profile_index, &profile);
+	return TRUE;
+}
+
 /* port: the first player's profile (the one in use, else the one last
 used, else the first, as the PC menus' campaign has it) and its name; with
 reset, its campaign progress cleared (the levels and difficulties it
@@ -649,8 +693,10 @@ void player_ui_set_game_variant(
 
 	csmemcpy(&player_ui_globals.multiplayer_variant, variant, sizeof(*variant));
 	player_ui_globals.multiplayer_variant_specified = TRUE;
-	/* port: its PC options, the defaults until they are given */
+	/* port: its PC options, the defaults until they are given, and its
+	further options (none) */
 	game_variant_options_default(variant, &player_ui_multiplayer_options);
+	player_ui_set_game_mode_options(NULL);
 	return;
 }
 
@@ -665,6 +711,24 @@ struct game_variant_options const *player_ui_get_game_variant_options(
 	void)
 {
 	return &player_ui_multiplayer_options;
+}
+
+void player_ui_set_game_mode_options(
+	byte const *modes)
+{
+	if (modes)
+		csmemcpy(player_ui_multiplayer_modes, modes, sizeof(player_ui_multiplayer_modes));
+	else
+	{
+		/* (the defaults, every build's: network_rules.c) */
+		network_rules_extended_options_default(player_ui_multiplayer_modes);
+	}
+}
+
+byte const *player_ui_get_game_mode_options(
+	void)
+{
+	return player_ui_multiplayer_modes;
 }
 
 boolean player_ui_game_variant_specified(
@@ -738,7 +802,7 @@ void player_ui_fast_setup_network_server(
 	/* port: the pregame screen the menus open (the port's lobby with its
 	menus loaded, as ui_widget.c opens it), not ui.map's by name */
 	if (ui_widget_load_by_name_or_tag(
-		pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen"),
+		"ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen",
 		NONE,
 		NULL,
 		NONE,
@@ -961,6 +1025,7 @@ boolean player_ui_edit_profile_is_default_profile(
 void player_ui_remember_player1_profile(
 	boolean save)
 {
+	HALO2(saved_game_files_profiles_changed();)
 	if (player1_last_used_profile_index != player_ui_globals.local_players[0].active_profile_index)
 	{
 		if (player_ui_globals.local_players[0].active_profile_index==NONE ||
@@ -1031,6 +1096,9 @@ void player_ui_begin_editing_profile(
 				/* port: and its PC options */
 				playlist_profile_get_options(profile_index, &player_ui_edit_options.original);
 				player_ui_edit_options.current = player_ui_edit_options.original;
+				playlist_profile_get_mode_options(profile_index, player_ui_edit_options.original_modes);
+				csmemcpy(player_ui_edit_options.current_modes, player_ui_edit_options.original_modes,
+					sizeof(player_ui_edit_options.current_modes));
 			}
 			else
 			{
@@ -1367,6 +1435,17 @@ static void set_local_player_controls_from_player_profile(
 	preferences.joystick_controls = controls->joystick_preset > _joystick_preset_legacy_south_paw ?
 		_joystick_preset_legacy_south_paw : controls->joystick_preset;
 
+#if !defined(HALO_CONSOLE_NO_CONTROLS) && !defined(HALO_CONSOLE_NO_STUBBS)
+	/* port: Stubbs mode's layouts are Stubbs the Zombie's own, in the
+	profile's same six places (port/common/input/host/controller_layout.c);
+	the custom one is the player's, as in Halo */
+	controller_layout_set_stubbs(stubbs_mode_active());
+	if (stubbs_mode_active() && controls->button_preset != _button_preset_custom)
+	{
+		controller_layout_preset(controls->button_preset, NULL, preferences.game_control_to_xbox_buttons);
+	}
+	else
+#endif
 	switch (controls->button_preset)
 	{
 		case _button_preset_standard:
@@ -1447,7 +1526,7 @@ static void set_local_player_controls_from_player_profile(
 		case _button_preset_bumper_jumper:
 			/* port: as Halo: The Master Chief Collection's Bumper Jumper.
 			The Xbox's white button is the left bumper and its black button
-			the right (port/linux/src/xinput_sdl.c) */
+			the right (port/common/input/host/xinput_sdl.c) */
 			preferences.game_control_to_xbox_buttons[0] = _gamepad_analog_button_white;
 			preferences.game_control_to_xbox_buttons[1] = _gamepad_analog_button_a;
 			preferences.game_control_to_xbox_buttons[2] = _gamepad_analog_button_b;
@@ -1502,7 +1581,7 @@ static void set_local_player_controls_from_player_profile(
 
 #ifndef HALO_CONSOLE_NO_CONTROLS
 		case _button_preset_custom:
-			/* port: the player's own layout (port/linux/src/controller_layout.c),
+			/* port: the player's own layout (port/common/input/host/controller_layout.c),
 			kept in config.toml; without one, the default */
 			controller_layout_preset(
 				_button_preset_custom,
@@ -1530,7 +1609,7 @@ static void set_local_player_controls_from_player_profile(
 			break;
 	}
 
-	preferences.invert_look = controls->invert_look;
+	preferences.invert_look = controls->invert_look; HALO2_HOOK_GAME_BUTTONS(preferences.game_control_to_xbox_buttons)
 	preferences.invert_look_aircraft_control = controls->flight_stick_aircraft_controls;
 	controller_index = player_ui_globals.single_player_controller[local_player_index];
 	if (controller_index != NONE)
@@ -1577,6 +1656,19 @@ void player0_look_invert_pitch(
 	wchar_t const *message;
 
 	player_ui_globals.local_players[0].profile.controller_settings.invert_look = invert;
+#ifdef HALO_GUIDE
+	{
+		/* port: the mouse's invert, input.invert_mouse, which is its own,
+		follows too when the player plays with the keyboard and mouse (the
+		Pillar of Autumn's look test asks this of the player: #95) */
+		int platform_input_scheme(void);
+		int config_boolean(const char *name);
+		int config_write_boolean(const char *name, int value);
+
+		if (platform_input_scheme() == 0 && (config_boolean("input.invert_mouse") != 0) != (invert != FALSE))
+			config_write_boolean("input.invert_mouse", invert != FALSE);
+	}
+#endif
 	if (player_ui_globals.local_players[0].active_profile_index != NONE)
 	{
 		string_list_index = tag_loaded(
@@ -1597,7 +1689,7 @@ void player0_look_invert_pitch(
 }
 
 /* port: a local player's button and stick layouts (the Controls screen,
-port/linux/game/controls_screen.c): kept in their profile, saved at once (as
+port/common/ui/game/controls_screen.c): kept in their profile, saved at once (as
 player0_look_invert_pitch saves), and in the profile being edited if it is
 that one, so that Settings' SAVE CHANGES keeps them; in force at once */
 void player_ui_set_local_player_layouts(

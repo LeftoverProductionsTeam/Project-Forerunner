@@ -68,6 +68,13 @@ built alike) */
 #define HALO_GLES 1
 #endif
 
+/* (no mods folder on the dedicated server, which shares the Linux builds'
+flags: port_mods.c reads archives through SDL's IO, which the server does
+not link; windows_build.py leaves HALO_MODS out of its server) */
+#if defined(HALO_SERVER) && defined(HALO_MODS)
+#undef HALO_MODS
+#endif
+
 /* ---------- XDK architecture selection (MSVC predefines these) */
 
 #define _X86_ 1
@@ -132,6 +139,9 @@ say; the game has its own, of other types (cseries.h, real_math.h) */
 #ifdef __ANDROID__
 #undef strnlen
 #undef random
+#if defined(HALO_LINUX_PLATFORM_LAYER) && defined(HALO_ANDROID32)
+extern size_t strnlen(const char *, size_t);
+#endif
 #endif
 #endif
 

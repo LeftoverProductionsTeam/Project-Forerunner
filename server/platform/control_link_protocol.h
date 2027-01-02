@@ -1,7 +1,7 @@
 /*
 CONTROL_LINK_PROTOCOL.H
 
-Delta Control's link to the Chupathingy site as bytes (docs/delta.md, Delta
+Delta Control's link to the Chupathingy site as bytes (docs/delta/control.md, Delta
 Control; control_link.c does the requests and the thread): the server's
 signed requests (Ed25519, Monocypher's crypto_ed25519_sign), the site's
 answers' MACs (BLAKE2b keyed with the link's secret), a small strict JSON
@@ -21,8 +21,8 @@ not right.
 #include <stddef.h>
 #include <stdint.h>
 
-#include "../src/server_bans.h"
-#include "../src/server_reports.h"
+#include "../../port/linux/host/server_bans.h"
+#include "../../port/linux/host/server_reports.h"
 
 enum
 {
@@ -279,6 +279,18 @@ struct control_link_poll
 	int shared_bans_skipped;
 	int shared_bans_start;
 	int shared_bans_end;
+	/* (matchmaking sites) a reservation, a cancel and a result taken (their
+	match IDs); a reservation that is not right is left out (match_refused:
+	why, for the log), never the whole answer */
+	int has_match;
+	struct control_link_match match;
+	const char *match_refused;
+	char match_cancel[CONTROL_LINK_MATCH_ID_SIZE];
+	char match_done[CONTROL_LINK_MATCH_ID_SIZE];
+	/* (a donated server's network) its state, line and wants; an answer
+	whose "donate" is not right leaves it out (has_donate 0) */
+	int has_donate;
+	struct control_link_donate donate;
 };
 
 /* a poll's payload: 1, else 0 (not one: nothing of it is taken) */
@@ -327,10 +339,33 @@ int control_link_roles_cache_open(const char *text, size_t length, const uint8_t
 now, for hours (1 to CONTROL_LINK_ROLES_HOURS_MAXIMUM): 1, else 0 */
 int control_link_roles_fresh(int64_t heard, int64_t now, int hours);
 
+/* the bans the site may send (sv_ban, sv_ban_account): a few at once, then
+one a minute; a site that sends more has the rest refused */
+struct control_link_ban_budget
+{
+	int left;
+	int64_t time;
+	int started;
+};
+
+enum
+{
+	CONTROL_LINK_BANS_AT_ONCE = 10,
+	CONTROL_LINK_BAN_SECONDS = 60,
+};
+
+/* whether a command from the site is one the budget counts (a ban) */
+int control_link_command_bans(const char *command);
+/* whether a ban from the site at now (seconds) is within the budget (and
+spent from it): 1, else 0 */
+int control_link_ban_allowed(struct control_link_ban_budget *budget, int64_t now);
+
 enum
 {
 	CONTROL_LINK_ROLES_HOURS_DEFAULT = 24,
-	CONTROL_LINK_ROLES_HOURS_MAXIMUM = 30 * 24,
+	/* (three days: a role taken away on the site, while the site cannot
+	be reached, holds no longer than this) */
+	CONTROL_LINK_ROLES_HOURS_MAXIMUM = 3 * 24,
 };
 
 /* a command the site relays as the server's command line: one of those the
@@ -372,6 +407,24 @@ struct control_link_status
 };
 
 int control_link_status_json(const struct control_link_status *status, char *out, size_t size);
+
+/* the page an owner opens to link a server, with the code when there is one
+(out has size bytes): our network's (the site is chupathingy.org, a name
+under it, or the old halo.milenko.org) is Add a server in the account on
+chupathingy.org; another network's is <site>/servers/link. The length, or -1
+if it does not fit */
+int control_link_page(const char *site, const char *code, char *out, size_t size);
+
+/* how long to leave the site after an answer: on a 429 (too many requests
+from this address), what its Retry-After says (in error, posix_browser.c's
+"HTTP 429, Retry-After: 120"), else CONTROL_LINK_BUSY_SECONDS, at most
+CONTROL_LINK_BUSY_MOST; 0 for any other answer */
+enum
+{
+	CONTROL_LINK_BUSY_SECONDS = 60,
+	CONTROL_LINK_BUSY_MOST = 600,
+};
+int control_link_busy_seconds(int status, const char *error);
 
 /* whether the site's address may be the link's: https://<host>..., or plain
 http:// to this machine alone for tests (the host exactly 127.0.0.1,

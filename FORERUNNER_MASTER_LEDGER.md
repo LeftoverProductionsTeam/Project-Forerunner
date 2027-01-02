@@ -6690,3 +6690,17 @@ CE private 45264b102c71-dirty.59f39454582b passed grouped Windows link and dual-
 [Concurrent CE HTTP cancellation](TEST_EVIDENCE.md#ce-concurrent-http-cancellation-on-windows) passed for two native Win64 processes using the same requested map name. Joining a live server through installation remains separate.
 
 [CE concurrent repository installation](TEST_EVIDENCE.md#ce-concurrent-repository-installation) passed same-content deduplication, preservation of distinct same-name revisions and truncated ZIP isolation with two local Win64 workers. Public server acquisition and playable join remain open.
+
+### Unified source candidate at 245c9bff
+
+Merge parent 245c9bff3cee5126653f16de5f2b6330d070bbf7 (ChupathingyCE nightly).
+Recovery branch recovery/pre-unified-245c9bff pins a019b3a68480ff4b5fd42958509a25106e429bdf.
+Use this merge lineage for subsequent upstream merges. See CONTRIBUTORS.md for source credits.
+Win64 CI selects native titles with OpenXR. The installed runtime and external fallback remain unchanged.
+Static checks covered module paths, build-script syntax, JSON and notice generation. No gameplay credit.
+
+Pending after streaming: guarded compile and link, Delta ticket and title negotiation tests
+(including legacy, mismatched title and missing capabilities), CE and all three Ark titles
+through one process, campaign recovery, native peer and Forge sessions, Spark Direct Play,
+MegaWorld, Extraction, OpenXR and traced rendering regressions. Require independent operation
+without the external executable before changing the installed release or retiring the fallback.

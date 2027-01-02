@@ -1,7 +1,7 @@
 /*
 MODERATION_SCREEN.C
 
-Moderation in the game (configure.py --game-browser; docs/delta.md,
+Moderation in the game (configure.py --game-browser; docs/delta/peer.md,
 Moderation): on a dedicated server that speaks Delta Peer and offers
 moderation (delta_moderation.h), a moderator signs in with the moderator
 key made from their player key, and warns, kicks or bans players and ends
@@ -356,7 +356,7 @@ static void act(
 			network_game_server_host_kick_machine(target, reason) :
 			network_game_server_host_ban_machine(target, choice->minutes, reason);
 
-		snprintf(text, sizeof(text), done ? "%s: %s, done." : "%s: could not do that to %s.", choice->name,
+		snprintf(text, sizeof(text), done ? "%s: %s" : "%s: could not do that to %s.", choice->name,
 			moderation_screen.players[moderation_screen.selected].name);
 		platform_log("moderation: the host's %s of %s%s%s: %s", choice->name,
 			moderation_screen.players[moderation_screen.selected].name, reason[0] ? ", " : "", reason,
@@ -424,12 +424,12 @@ static void press(
 			moderation_screen.active = FALSE;
 		return;
 	}
-	/* a link the server's panel asks for comes first */
+	/* a pairing the server's panel asks for comes first */
 	if (moderation->bind_waiting)
 	{
 		if (button == _gamepad_analog_button_a && settled)
 		{
-			set_status(delta_peer_game_moderation_bind_answer(TRUE) ? "Linked." : "Could not answer the server.");
+			set_status(delta_peer_game_moderation_bind_answer(TRUE) ? "Paired." : "Could not answer the server.");
 		}
 		return;
 	}
@@ -723,10 +723,10 @@ static char const *role_name(
 {
 	switch (role)
 	{
-	case _delta_moderation_role_moderator: return "moderator";
-	case _delta_moderation_role_admin: return "admin";
-	case _delta_moderation_role_owner: return "owner";
-	default: return "no role";
+	case _delta_moderation_role_moderator: return "Moderator";
+	case _delta_moderation_role_admin: return "Admin";
+	case _delta_moderation_role_owner: return "Owner";
+	default: return "No role";
 	}
 }
 
@@ -822,7 +822,7 @@ static void render_banner(
 		ui_overlay_rect(110, 24, 420, 30, 6, COLOR_PANEL);
 		ui_overlay_outline(110, 24, 420, 30, 6, 1.0f, COLOR_PANEL_EDGE);
 		text_with_button(UI_FONT_MENU_SMALL, 10.5f, 320, 33, UI_ALIGN_CENTER, COLOR_TEXT,
-			"Link request from the server. Pause, then press", UI_BUTTON_Y, ".");
+			"Pair request from the server. Pause, then press", UI_BUTTON_Y, ".");
 	}
 }
 
@@ -866,15 +866,15 @@ void moderation_screen_render(
 	y = 108;
 	if (moderation->bind_waiting)
 	{
-		ui_overlay_text(UI_FONT_MENU, 12.0f, 120, y, UI_ALIGN_LEFT, COLOR_TEXT, "Link this game to an account?");
+		ui_overlay_text(UI_FONT_MENU, 12.0f, 120, y, UI_ALIGN_LEFT, COLOR_TEXT, "Pair this game with an account?");
 		snprintf(text, sizeof(text), "Account: %s", moderation->bind_account);
 		ui_overlay_text(UI_FONT_MENU_SMALL, 11.5f, 120, y + 28, UI_ALIGN_LEFT, COLOR_TEXT, text);
 		snprintf(text, sizeof(text), "Server: %s", moderation->bind_server);
 		ui_overlay_text(UI_FONT_MENU_SMALL, 11.5f, 120, y + 46, UI_ALIGN_LEFT, COLOR_TEXT, text);
 		ui_overlay_text(UI_FONT_MENU_SMALL, 9.5f, 120, y + 76, UI_ALIGN_LEFT, COLOR_DIM,
-			"Link only if you asked for it in the server's control panel.");
-		x = prompt(UI_BUTTON_A, "Link", 120, 392);
-		prompt(UI_BUTTON_B, "Decline", x, 392);
+			"Only pair if you asked for this.");
+		x = prompt(UI_BUTTON_A, "PAIR", 120, 392);
+		prompt(UI_BUTTON_B, "DECLINE", x, 392);
 		return;
 	}
 	if (!moderation_screen.host && !moderation->signed_in)
@@ -894,14 +894,14 @@ void moderation_screen_render(
 		}
 		if (moderation_screen.status[0])
 			ui_overlay_text(UI_FONT_MENU_SMALL, 10.5f, 120, 360, UI_ALIGN_LEFT, COLOR_DIM, moderation_screen.status);
-		x = prompt(UI_BUTTON_A, "Sign in", 120, 392);
-		prompt(UI_BUTTON_B, "Back", x, 392);
+		x = prompt(UI_BUTTON_A, "SIGN IN", 120, 392);
+		prompt(UI_BUTTON_B, "BACK", x, 392);
 		return;
 	}
 	if (!moderation_screen.host && !moderation->has_state)
 	{
 		ui_overlay_text(UI_FONT_MENU_SMALL, 11.5f, 120, y, UI_ALIGN_LEFT, COLOR_TEXT, "Signing in...");
-		prompt(UI_BUTTON_B, "Back", 120, 392);
+		prompt(UI_BUTTON_B, "BACK", 120, 392);
 		return;
 	}
 	/* (the role's source, as the server told this player) */
@@ -914,7 +914,7 @@ void moderation_screen_render(
 	{
 		ui_overlay_text(UI_FONT_MENU_SMALL, 11.5f, 120, y, UI_ALIGN_LEFT, COLOR_TEXT,
 			"Your moderator key has no role on this server.");
-		prompt(UI_BUTTON_B, "Back", 120, 392);
+		prompt(UI_BUTTON_B, "BACK", 120, 392);
 		return;
 	}
 
@@ -974,9 +974,9 @@ void moderation_screen_render(
 		ui_overlay_text(UI_FONT_MENU_SMALL, 10.5f, 120, 360, UI_ALIGN_LEFT, moderation->result_ok ? COLOR_OK : COLOR_BAD,
 			moderation->result);
 	}
-	x = prompt(UI_BUTTON_A, moderation_screen.confirming ? "Confirm" : "Choose", 120, 392);
+	x = prompt(UI_BUTTON_A, moderation_screen.confirming ? "CONFIRM" : "CHOOSE", 120, 392);
 	x = prompt_left_right(moderation_screen.confirming ? "Reason" : "Action", x, 392);
-	prompt(UI_BUTTON_B, moderation_screen.confirming ? "Cancel" : "Back", x, 392);
+	prompt(UI_BUTTON_B, moderation_screen.confirming ? "CANCEL" : "BACK", x, 392);
 }
 
 /* the menus' pointer while the screen is up (ui_widget.c's

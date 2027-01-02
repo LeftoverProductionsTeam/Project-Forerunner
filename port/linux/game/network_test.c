@@ -3161,7 +3161,7 @@ void network_test_update(
 		network_test_bomb_save();
 #endif
 	if (network_test.melee_interval > 0.0f && game_in_progress() && !main_menu_loaded)
-		network_test_melee();
+		network_test_melee(); HALO2(if (game_in_progress() && !main_menu_loaded) { void h3_hitreg_test_update(boolean host); /* port (HALO_NETWORK_TEST_DUEL: player 0 shoots player 1, halo3/h3_hitreg.c) */ h3_hitreg_test_update(network_test.mode == _network_test_host || network_test.mode == _network_test_watch); })
 	/* Sample the first frame of each native second. A slow first render must
 	   not leave every later sample permanently offset from the other peer. */
 	if (game_in_progress() && !main_menu_loaded &&

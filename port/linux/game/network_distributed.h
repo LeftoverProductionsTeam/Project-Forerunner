@@ -68,7 +68,7 @@ enum
 	_distributed_message_pings,
 #ifdef HALO_HALO2
 	/* Upstream title slots. Only explicitly dispatched kinds are admitted.
-	   92 belongs to Forerunner's client build on this protocol. */
+	   92 is a client build outside Halo 3. In Halo 3 it requires a negotiated title feature. */
 	_distributed_message_props_states = 50,
 	_distributed_message_h2_medals = 52,
 	_distributed_message_h2_emblems = 53,
@@ -165,6 +165,9 @@ enum
 	(reliable, once a game, with its ready: distributed_client_send_build).
 	A host without it drops it as a kind it does not know */
 	_distributed_message_client_build = 92,
+#ifdef HALO_HALO2
+	_distributed_message_h3_forge_edits = 92,
+#endif
 	/* where a client's players' shots leave from when not from their
 	units' cameras (a VR build's hand), to the host, unreliably, every tick
 	while they do (network_damage.c): its line of sight check's */

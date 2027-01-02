@@ -22,6 +22,9 @@ texture for, and the bitmap's other sprites from the bitmap as before.
 #ifndef HUD_HIRES_H
 #define HUD_HIRES_H
 
+/* (HALO_MCC: whether the MCC maps' sheets below are embedded) */
+#include "../include/halo_port_features.h"
+
 /* an embedded texture: an 8-bit RGBA PNG, and the bitmap it stands for (its
 bitmap group tag's name, its index there, and the CRC-32 of its first mip
 level's pixels as the English maps have them); coverage: a meter's, whose
@@ -55,6 +58,9 @@ struct hud_hires_embedded
 	unsigned int ce_width, ce_height, ce_size, ce_crc;
 	const unsigned int *png;
 	unsigned int png_size;
+	int mcc;
+	const unsigned short *keep;
+	unsigned int keep_count;
 };
 
 extern const struct hud_hires_embedded hud_hires_embedded[];
@@ -82,6 +88,16 @@ texture was drawn for (another language's maps, which have their own text,
 or modified ones) */
 long hud_hires_override_find(unsigned long address, unsigned long width, unsigned long height,
 	unsigned long level0_size);
+/* whether the asset is an MCC map's stock sheet's, and whether it can
+stand for an MCC bitmap of this size (a whole multiple of it, the same
+both ways, as large or larger) */
+long hud_hires_asset_mcc(long asset);
+/* the game's (port/linux/game/hud_hires_tags.c): the texture standing for
+an MCC map's bitmap, or -1 (mcc_texture_bridge.c asks as it registers
+one); and an MCC sheet's texture's kept cells filled in from the map's own
+texels (rgba: the decoded PNG, width by height) */
+long hud_hires_mcc_asset(void const *bitmap);
+void hud_hires_mcc_keep(long asset, unsigned char *rgba, unsigned long width, unsigned long height);
 /* how many times those settings have changed while the game runs: a
 texture whose stand-in was found before the last change is found again */
 unsigned long hud_hires_settings(void);
@@ -97,6 +113,10 @@ unsigned int hud_hires_override_texture(long asset, unsigned long *levels);
 /* a GL texture drawn from an 8-bit RGBA PNG (as the tools write them), with
 all its mip levels, and their number; 0 if it could not be */
 unsigned int hud_hires_png_texture(const void *png, unsigned long size, unsigned long *levels);
+/* the asset's PNG's pixels, as hud_hires_png_pixels gives them (the
+overlay's art of a bitmap it stands for: xgpu_texture_override); NULL for
+none, or a title made from the player's files */
+unsigned char *hud_hires_override_pixels(long asset, unsigned long *width, unsigned long *height);
 /* the HUD's textures for a map's bitmaps (port/linux/game/hud_hires_tags.c),
 decoded from their PNGs as it loads, on a thread of their own, so that they
 are only uploaded when first drawn; and, as it is unloaded, that stopped and

@@ -39,6 +39,10 @@ struct capture_job
 	long width, height, pitch;
 	int bgra, bottom_up;
 	char name[160];
+	/* (capture_request_screenshot_file) the file to write, in place of <folder>/<name>.png; "" none */
+	char path[512];
+	/* no toast when saved (a named shot of the console's: a tool's) */
+	int quiet;
 };
 
 static struct
@@ -54,6 +58,8 @@ static struct
 	/* the map's name, and when the ask came, for the file's name */
 	char map[64];
 	char wanted_name[160];
+	char wanted_path[512];
+	int wanted_quiet;
 
 	/* the toast for the game to show */
 	char notice_title[64];
@@ -193,6 +199,12 @@ static void write_screenshot(struct capture_job *job)
 		snprintf(file_name, sizeof(file_name), "%s_%d.png", job->name, attempt);
 		snprintf(path, sizeof(path), "%s/%s", folder, file_name);
 	}
+	/* (a file the game named: that one, replaced) */
+	if (job->path[0])
+	{
+		snprintf(path, sizeof(path), "%s", job->path);
+		snprintf(file_name, sizeof(file_name), "%s", strrchr(path, '/') ? strrchr(path, '/') + 1 : path);
+	}
 	snprintf(temporary, sizeof(temporary), "%s.part", path);
 	file = fopen(temporary, "wb");
 	written = 0;
@@ -212,7 +224,8 @@ static void write_screenshot(struct capture_job *job)
 	if (written)
 	{
 		platform_log("screenshot: saved %s (%ldx%ld)", file_name, job->width, job->height);
-		capture_notice("Screenshot saved", file_name);
+		if (!job->quiet)
+			capture_notice("Screenshot saved", file_name);
 	}
 	else
 	{
@@ -250,6 +263,46 @@ void capture_request_screenshot(void)
 	capture_file_name(name, sizeof(name));
 	pthread_mutex_lock(&capture.lock);
 	snprintf(capture.wanted_name, sizeof(capture.wanted_name), "%s", name);
+	capture.wanted_path[0] = 0;
+	capture.wanted_quiet = 0;
+	capture.screenshot_wanted = 1;
+	pthread_mutex_unlock(&capture.lock);
+}
+
+void capture_request_screenshot_named(const char *name)
+{
+	char safe[160];
+	unsigned long length = 0;
+
+	for (; name && *name && length + 1 < sizeof(safe); name++)
+	{
+		char c = *name;
+
+		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')
+			safe[length++] = c;
+	}
+	safe[length] = 0;
+	if (!length)
+	{
+		capture_request_screenshot();
+		return;
+	}
+	pthread_mutex_lock(&capture.lock);
+	snprintf(capture.wanted_name, sizeof(capture.wanted_name), "%s", safe);
+	capture.wanted_path[0] = 0;
+	capture.wanted_quiet = 1;
+	capture.screenshot_wanted = 1;
+	pthread_mutex_unlock(&capture.lock);
+}
+
+void capture_request_screenshot_file(const char *path)
+{
+	if (!path || !path[0] || strlen(path) >= sizeof(capture.wanted_path))
+		return;
+	pthread_mutex_lock(&capture.lock);
+	snprintf(capture.wanted_name, sizeof(capture.wanted_name), "picture");
+	snprintf(capture.wanted_path, sizeof(capture.wanted_path), "%s", path);
+	capture.wanted_quiet = 1;
 	capture.screenshot_wanted = 1;
 	pthread_mutex_unlock(&capture.lock);
 }
@@ -305,6 +358,9 @@ static int queue_job(unsigned char *pixels, const unsigned char *lent, volatile 
 		job->bgra = bgra;
 		job->bottom_up = bottom_up;
 		snprintf(job->name, sizeof(job->name), "%s", capture.wanted_name);
+		snprintf(job->path, sizeof(job->path), "%s", capture.wanted_path);
+		capture.wanted_path[0] = 0;
+		job->quiet = capture.wanted_quiet;
 		pthread_cond_signal(&capture.wake);
 		queued = 1;
 	}

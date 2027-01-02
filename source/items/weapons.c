@@ -206,6 +206,14 @@ symbols in this file:
 #include "equipment.h"
 #include "weapon_datum_flags.h"
 #include "weapon_definitions.h"
+#include "headhunter.h" /* port: port/linux/game/headhunter.c */
+#include "game/game_modes.h" /* port: the game modes layer (docs/modes.md) */
+/* port: a flag weapon a mode deletes in a game (Infection's skulls) */
+#ifdef HALO_GAME_BROWSER
+#define GAME_MODE_CAN_DELETE_FLAG(weapon_index) game_mode_can_delete_flag(weapon_index)
+#else
+#define GAME_MODE_CAN_DELETE_FLAG(weapon_index) FALSE
+#endif
 #include "weapon_export_function_mode.h"
 #include "projectile_definitions.h"
 #include "projectiles.h"
@@ -238,7 +246,7 @@ symbols in this file:
 #include "sound/sound_definitions.h"
 #include "units/unit_definitions.h"
 #include "units/units.h"
-#include "mcc_projectiles.h" /* port: port/linux/game/mcc_projectiles.c */
+#include "mcc_projectiles.h" /* port: port/common/mcc/game/mcc_projectiles.c */
 #include "mcc_objects.h" /* port: mcc_first_person_weapon_deleted */
 
 #ifdef HALO_PORT_MAXIMUM_NETWORK_PLAYERS
@@ -247,7 +255,7 @@ symbols in this file:
 #include "effects/contrail_definitions.h"
 #endif
 
-/* port/linux/game/pal_tags.c's */
+/* port/common/content/game/pal_tags.c's */
 short pal_tags_first_person_frames(long graph_index, short animation_index, short frames);
 
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
@@ -258,6 +266,14 @@ void network_shot_vector_in_cone3d(long unit_index, long weapon_index, short tri
 	real_vector3d *result);
 void network_test_note_projectile(long projectile_object_index);
 #include "mcc_skulls.h" /* port: MCC's skulls on MCC maps */
+#include "shadowrun_mode.h" /* port: port/common/modes/shadowrun/game/shadowrun_mode.c */
+/* port: the shots' spread in a network game, and debug.network_test_shots' log
+(port/linux/game/network_distributed.c, network_test.c) */
+void network_shot_vector_in_cone3d(long unit_index, long weapon_index, short trigger_index, short marker_index,
+	short projectile_index, real_vector3d const *axis, real inner_cone_angle, real outer_cone_angle,
+	real_vector3d *result);
+void network_test_note_projectile(long projectile_object_index);
+#include "shadowrun_abilities.h" /* port: port/common/modes/shadowrun/game/shadowrun_abilities.c */
 
 /* ---------- constants */
 
@@ -727,6 +743,7 @@ void weapon_ready(
 	return;
 }
 
+/* checked against the retail Xbox game (0x000bf950): the same */
 boolean weapon_put_away(
 	long weapon_index,
 	boolean immediate)
@@ -915,6 +932,26 @@ void weapon_melee_attack(
 	long weapon_index)
 {
 	return;
+}
+
+/* (the platform layer's: port/linux/src/port_config.c) */
+int config_boolean(const char *name);
+unsigned long config_changes(void);
+
+/* port: game.weapon_tracking_fix, read once per change of the settings */
+static boolean weapon_tracking_fix(
+	void)
+{
+	static unsigned long read_at = (unsigned long)-1;
+	static boolean fix;
+
+	if (read_at != config_changes())
+	{
+		read_at = config_changes();
+		fix = config_boolean("game.weapon_tracking_fix") != 0;
+	}
+
+	return fix;
 }
 
 boolean weapon_new(
@@ -1526,7 +1563,7 @@ short weapon_get_first_person_animation_time(
 					{
 					case _weapon_first_person_animation_time_frame_count:
 						time = animation->frame_count;
-						/* port: a PAL map's animation, the NTSC maps' frame count (port/linux/game/pal_tags.c) */
+						/* port: a PAL map's animation, the NTSC maps' frame count (port/common/content/game/pal_tags.c) */
 						time = pal_tags_first_person_frames(weapon_definition->weapon.interface_definition.first_person_animations.index,
 							animation_index, time);
 						break;
@@ -2491,6 +2528,8 @@ void weapon_preprocess_node_orientations(
 	return;
 }
 
+/* checked against the retail Xbox game (0x000bef70): the same state and
+animation table */
 static boolean weapon_set_state(
 	long weapon_index,
 	short new_state,
@@ -3574,7 +3613,7 @@ boolean weapon_update(
 			weapon->weapon.overheated_effect_index= weapon_effect_looping_new(weapon_index, weapon_definition->weapon.overheated_effect.index);
 		}
 
-		if (weapon->weapon.overcharged==0.0f)
+		if (weapon->weapon.overcharged==0.0f && !heat_held)
 		{
 			real heat_loss= weapon_definition->weapon.heat_loss_per_second*(1.0f/TICKS_PER_SECOND);
 #ifdef HALO_HALO2

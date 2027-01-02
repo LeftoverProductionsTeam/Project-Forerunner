@@ -94,6 +94,7 @@ int text_hires_enabled(void);
 int text_hires_covers(long font, unsigned long code);
 int text_hires_glyph(long font, unsigned long code, struct text_hires_glyph *glyph);
 void text_hires_register_atlas(unsigned long const *texture, unsigned long width, unsigned long height);
+int text_hires_font_measures(long font, float *scale, float *width, int *large);
 
 /* ---------- constants */
 
@@ -242,6 +243,12 @@ static void rasterizer_draw_hires_character_with_dropshadow(
 	short dx,
 	short dy);
 
+HALO2(/* port: a Halo 2 level's text in Halo 2's own font at the display's pixels (below) */
+static boolean h2_text_begin(long font_index, struct bitmap_data **bitmap);
+static void h2_text_collect_character(struct parse_string_state *state, struct font_header *font, struct font_character *font_character,
+	unsigned long color, short x0, short y0, short x, short y, short dx, short dy);
+static void h2_text_flush(boolean drop_shadow);)
+
 /* ---------- globals */
 
 
@@ -262,9 +269,13 @@ static struct
 {
 	struct font_header *font;
 	real oversample;
+	boolean console;
 	long hires_font;
 } hires_text_fonts[MAXIMUM_HIRES_TEXT_FONTS];
 static short hires_text_next_font = 0;
+/* port: the console's lines drawn in the console's own high-res font
+(rasterizer_text_set_console_font) */
+static boolean hires_text_console = FALSE;
 /* port: the text's scale about a point (rasterizer_text_set_scale) */
 static real text_scale = 1.0f;
 /* port: scoped subpixel positioning for text beside vector-like adornments. */
@@ -516,6 +527,7 @@ rasterizer_draw_string(
 					rasterizer_draw_hires_character_with_dropshadow :
 					rasterizer_draw_hires_character;
 			}
+			HALO2(if (h2_text_begin(draw_string_get_font(), &bitmap)) draw_character = h2_text_collect_character;)
 
 			if (!bounds)
 			{
@@ -575,6 +587,7 @@ rasterizer_draw_string(
 				&viewport_bounds,
 				height_adjust,
 				string);
+			HALO2(h2_text_flush(drop_shadow);)
 			rasterizer_text_end();
 		}
 	}
@@ -645,6 +658,7 @@ rasterizer_draw_unicode_string(
 					rasterizer_draw_hires_character_with_dropshadow :
 					rasterizer_draw_hires_character;
 			}
+			HALO2(if (h2_text_begin(draw_string_get_font(), &bitmap)) draw_character = h2_text_collect_character;)
 
 			if (!bounds)
 			{
@@ -704,6 +718,7 @@ rasterizer_draw_unicode_string(
 				&viewport_bounds,
 				height_adjust,
 				string);
+			HALO2(h2_text_flush(drop_shadow);)
 			rasterizer_text_end();
 		}
 	}
@@ -798,6 +813,17 @@ void rasterizer_text_set_scale(
 	return;
 }
 
+/* port: the text drawn next is the console's (terminal.c): with the
+high-res text on, drawn in the console's own font (fonts.json's "console"
+role) in place of its tag's, laid out as before */
+void rasterizer_text_set_console_font(
+	boolean console)
+{
+	hires_text_console = console;
+
+	return;
+}
+
 /* port: a character's quad, scaled (rasterizer_text_set_scale) */
 static void rasterizer_text_draw_scaled_character(
 	struct dynamic_screen_vertex const *vertices)
@@ -853,8 +879,11 @@ static long hires_text_font_get(
 		return NONE;
 	for (font_slot = 0; font_slot < MAXIMUM_HIRES_TEXT_FONTS; font_slot++)
 	{
-		if (hires_text_fonts[font_slot].font == font && hires_text_fonts[font_slot].oversample == oversample)
+		if (hires_text_fonts[font_slot].font == font && hires_text_fonts[font_slot].oversample == oversample &&
+			hires_text_fonts[font_slot].console == hires_text_console)
+		{
 			return hires_text_fonts[font_slot].hires_font;
+		}
 	}
 	/* (A to Z, then a to z; none where the tag has not the letter) */
 	for (letter = 0; letter < TEXT_HIRES_FIT_LETTERS; letter++)
@@ -886,15 +915,73 @@ static long hires_text_font_get(
 		}
 	}
 	hires_font = top == NONE ? NONE :
-		text_hires_font(tag_get_name(font_index), (float)(bottom - top + 1), letter_widths, (float)oversample);
+		text_hires_font(hires_text_console ? "console" : tag_get_name(font_index), (float)(bottom - top + 1),
+			letter_widths, (float)oversample);
 	if (hires_font < 0)
 		hires_font = NONE;
 	hires_text_fonts[hires_text_next_font].font = font;
 	hires_text_fonts[hires_text_next_font].oversample = oversample;
+	hires_text_fonts[hires_text_next_font].console = hires_text_console;
 	hires_text_fonts[hires_text_next_font].hires_font = hires_font;
 	hires_text_next_font = (short)((hires_text_next_font + 1) % MAXIMUM_HIRES_TEXT_FONTS);
 
 	return hires_font;
+}
+
+/* port: rasterizer_text_lay_out's characters, handed on */
+static rasterizer_text_glyph_proc text_lay_out_glyph;
+static void *text_lay_out_context;
+
+static void rasterizer_text_lay_out_character(
+	struct parse_string_state *state,
+	struct font_header *font,
+	struct font_character *font_character,
+	unsigned long color,
+	short x0,
+	short y0,
+	short x,
+	short y,
+	short dx,
+	short dy)
+{
+	(void)state;
+	(void)font;
+	(void)dx;
+	(void)dy;
+	/* (the pen and the baseline, as rasterizer_draw_hires_glyph has them) */
+	text_lay_out_glyph(text_lay_out_context, font_character->character, (real)(x0 - x + font_character->bitmap_origin_x),
+		(real)font_character->character_width, (real)(y0 - y + font_character->bitmap_origin_y), color);
+}
+
+boolean rasterizer_text_lay_out(
+	rectangle2d const *bounds,
+	wchar_t const *string,
+	rasterizer_text_glyph_proc glyph,
+	void *context,
+	real *scale,
+	real *width,
+	boolean *large)
+{
+	long font = hires_text_atlas ? hires_text_font_get(draw_string_get_font(), 1.0f) : NONE;
+	float font_scale, font_width;
+	int font_large;
+	long index;
+
+	if (font == NONE || !string || !text_hires_font_measures(font, &font_scale, &font_width, &font_large))
+		return FALSE;
+	for (index = 0; string[index]; index++)
+	{
+		if (!text_hires_covers(font, (word)string[index]))
+			return FALSE;
+	}
+	*scale = font_scale;
+	*width = font_width;
+	*large = font_large ? TRUE : FALSE;
+	text_lay_out_glyph = glyph;
+	text_lay_out_context = context;
+	draw_unicode_string(rasterizer_text_lay_out_character, bounds, NULL, NULL, 0, string);
+	text_lay_out_glyph = NULL;
+	return TRUE;
 }
 
 /* port: the font tag's character's ink in its bitmap's columns x0 to x1 and
@@ -1415,3 +1502,79 @@ void rasterizer_draw_unicode_string_scaled_offset(rectangle2d const *bounds, wch
     text_scale = previous_scale;
     text_scale_origin_x = previous_origin_x; text_scale_origin_y = previous_origin_y;
 }
+HALO2(/* port: a Halo 2 level's text in Halo 2's own font at the display's
+pixels (port/linux/game/halo2/h2_font.c). The font tags of a Halo 2 level
+are remade from the player's Halo 2 font files at the 480 lines' pixels, and
+the game lays its text out by them as before; each line's characters are
+then handed to h2_font.c, which places them again by the font file's own
+advances at the display's pixels and draws them from its page: the same
+lines and places, the letters a texel a pixel. */
+struct h2_font_atlas;
+struct h2_font_atlas const *h2_font_tag_atlas(long font_index, struct bitmap_data **page, real *pixels);
+void h2_font_text_begin(struct h2_font_atlas const *atlas, real pixels, real space_width);
+void h2_font_text_character(long character, real width, real pen_x, real baseline, real const *clip, unsigned long color,
+	unsigned long shadow_color, short justification);
+void h2_font_text_flush(void (*quad)(real const *bounds, real const *texels, unsigned long color), boolean shadow);
+extern short draw_string_line_justification;
+
+static boolean h2_text_drawing = FALSE;
+
+static boolean h2_text_begin(long font_index, struct bitmap_data **bitmap)
+{
+	struct bitmap_data *page = NULL;
+	real pixels = 1.0f;
+	struct h2_font_atlas const *atlas = h2_font_tag_atlas(font_index, &page, &pixels);
+
+	h2_text_drawing = atlas && page;
+	if (h2_text_drawing)
+	{
+		struct font_character *space = font_get_character_by_ascii_code(font_definition_get(font_index), ' ');
+
+		*bitmap = page;
+		h2_font_text_begin(atlas, pixels, space ? (real)space->character_width : 0.0f);
+	}
+	return h2_text_drawing;
+}
+
+/* (a character as draw_string cut it to the text's box: its pen and
+baseline, and the box's edges where the cut took a part of it that shows,
+as rasterizer_draw_hires_glyph has them) */
+static void h2_text_collect_character(struct parse_string_state *state, struct font_header *font, struct font_character *font_character,
+	unsigned long color, short x0, short y0, short x, short y, short dx, short dy)
+{
+	real clip[4];
+
+	(void)state;
+	clip[0] = x > 0 && font_character_cut(font, font_character, 0, x, 0, font_character->bitmap_height) ? (real)x0 : -32768.0f;
+	clip[1] = y > 0 && font_character_cut(font, font_character, 0, font_character->bitmap_width, 0, y) ? (real)y0 : -32768.0f;
+	clip[2] = x + dx < font_character->bitmap_width &&
+		font_character_cut(font, font_character, x + dx, font_character->bitmap_width, 0, font_character->bitmap_height) ? (real)(x0 + dx) : 32767.0f;
+	clip[3] = y + dy < font_character->bitmap_height &&
+		font_character_cut(font, font_character, 0, font_character->bitmap_width, y + dy, font_character->bitmap_height) ? (real)(y0 + dy) : 32767.0f;
+	h2_font_text_character(font_character->character, (real)font_character->character_width,
+		(real)(x0 - x + font_character->bitmap_origin_x), (real)(y0 - y + font_character->bitmap_origin_y), clip, color,
+		global_shadow_color ? global_shadow_color : (color & 0xFF000000), draw_string_line_justification);
+}
+
+static void h2_text_quad(real const *bounds, real const *texels, unsigned long color)
+{
+	struct dynamic_screen_vertex vertices[NUMBER_OF_VERTICES_PER_QUADRILATERAL];
+
+	vertices[0].color = vertices[1].color = vertices[2].color = vertices[3].color = color;
+	vertices[0].position.x = vertices[3].position.x = bounds[0];
+	vertices[1].position.x = vertices[2].position.x = bounds[2];
+	vertices[0].position.y = vertices[1].position.y = bounds[1];
+	vertices[2].position.y = vertices[3].position.y = bounds[3];
+	vertices[0].texture_coordinates.x = vertices[3].texture_coordinates.x = texels[0];
+	vertices[1].texture_coordinates.x = vertices[2].texture_coordinates.x = texels[2];
+	vertices[0].texture_coordinates.y = vertices[1].texture_coordinates.y = texels[1];
+	vertices[2].texture_coordinates.y = vertices[3].texture_coordinates.y = texels[3];
+	rasterizer_text_draw_scaled_character(vertices);
+}
+
+static void h2_text_flush(boolean drop_shadow)
+{
+	if (h2_text_drawing)
+		h2_font_text_flush(h2_text_quad, drop_shadow);
+	h2_text_drawing = FALSE;
+})

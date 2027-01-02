@@ -14,7 +14,10 @@ or after it. The input:
 	then messages, each:
 	byte:   bits 0-1 the machine that sends it, bit 2 a datagram (from its
 	        address) rather than over its connection, bit 3 the
-	        distributed kind (_message_type_data) rather than a packet
+	        distributed kind (_message_type_data) rather than a packet;
+	        for a datagram, bit 4 from a port other than the client's,
+	        bit 5 from an internet address rather than its machine's
+	        local one, bit 6 the host's network.direct_ip_host on
 	2 bytes: its length after the header (little-endian, at most 4093)
 	that many bytes: the packet as the handler reads it after the header
 	        (its version byte first, its type last)
@@ -71,6 +74,14 @@ byte network_game_server_handle_datagram(struct network_game_server *server, wor
 void initialize_network_game_packets(void);
 
 static struct network_game_server *fuzz_server;
+
+/* (the settings: all off but network.direct_ip_host, as the message says) */
+static int fuzz_direct_ip_host;
+int config_boolean(char const *name);
+int config_boolean(char const *name)
+{
+	return fuzz_direct_ip_host && !strcmp(name, "network.direct_ip_host");
+}
 
 /* ---------- what the units need of the rest of the game: what they do
 with it here */
@@ -302,6 +313,20 @@ void network_connection_get_address(void *connection, struct transport_address *
 /* (the lobby's budget, Delta's join mark, map sharing and the distributed
 netcode: their own targets) */
 byte network_distributed_lobby_message_allowed(int machine_index) { (void)machine_index; return 1; }
+/* (network_distributed.c's postgame admission: a round's chat line, by its
+type byte, so the postgame's stream path is fuzzed too) */
+byte network_distributed_postgame_message(void const *message, word size)
+{
+	return message && size >= 4 && ((byte const *)message)[2] == 87;
+}
+byte network_distributed_lobby_message(int machine_index, void const *message, word size, byte from_stream)
+{
+	(void)machine_index;
+	(void)message;
+	(void)size;
+	(void)from_stream;
+	return 0;
+}
 byte map_share_host_message(int machine_index, void const *message, int size)
 {
 	(void)machine_index;
@@ -325,6 +350,11 @@ int network_game_has_free_player_slot_limit(void) { return 1; }
 int delta_peer_host_player_limit(void) { return 128; }
 byte network_game_should_accept_remote_connections(void) { return 1; }
 int delta_legacy_announce(void) { return 39; }
+/* (titles.c: Halo 1, whose host advertises its number as it is) */
+int title_current(void);
+int title_current(void) { return 1; }
+unsigned int title_advertised_version(unsigned int version);
+unsigned int title_advertised_version(unsigned int version) { return version; }
 
 /* ---------- the target */
 
@@ -362,8 +392,9 @@ int LLVMFuzzerTestOneInput(const byte *data, size_t size)
 
 			memset(&source, 0, sizeof(source));
 			source.address_length = 4;
-			source.address.long_words[0] = 0x0A000001 + machine;
+			source.address.long_words[0] = (control & 32 ? 0xCB007101 : 0x0A000001) + machine;
 			source.port = (word)(control & 16 ? 2303 : 2302);
+			fuzz_direct_ip_host = (control & 64) != 0;
 			network_game_server_handle_datagram(fuzz_server, message, (short)(2 + length), &source);
 		}
 		else

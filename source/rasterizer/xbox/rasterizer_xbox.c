@@ -421,6 +421,9 @@ symbols in this file:
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.c */
 
 #include "plasma_model_shader.h" /* port: port/linux/game/plasma_lighting.c */
+#include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
+#include "scenario/scenario.h"
+#include "stubbs_looks.h" /* port: port/linux/game/stubbs_looks.c */
 
 /* ---------- constants */
 
@@ -806,6 +809,9 @@ extern D3DCAPS8 global_d3d_caps;
 /* port: the viewport rasterizer_set_target gave the device last, for
 rasterizer_set_depth_range */
 static D3DVIEWPORT8 rasterizer_target_viewport;
+/* port: the depth range it is drawn in now (rasterizer_set_depth_range,
+rasterizer_get_depth_range) */
+static real rasterizer_depth_range[2] = { 0.0f, 1.0f };
 static boolean suppress_window_begin_end = FALSE;
 static short previous_window_index = 0;
 
@@ -1358,7 +1364,7 @@ void rasterizer_set_model_skinning(
 	D3DDevice_SetVertexShaderConstant(
 		-36,
 		vsh_constants__nodematrices,
-		skinning->node_matrix_count * 3);
+		skinning->node_matrix_count * 3); HALO2({ void h2_reflected_skinning(real_matrix4x3 const *, short); /* port: a left hand's reflected gun (h2_dual_fp.c) */ h2_reflected_skinning(skinning->node_matrices, skinning->node_matrix_count); })
 	if (rasterizer_debug_options.statistics_mode)
 		rasterizer_frame_statistics.vertex_shader_skinning_constant_bytes +=
 			skinning->node_matrix_count * sizeof(vsh_constants__nodematrices[0]);
@@ -1681,6 +1687,8 @@ void rasterizer_set_target(
 	viewport.MinZ = 0.0f;
 	viewport.MaxZ = 1.0f;
 	rasterizer_target_viewport = viewport;
+	rasterizer_depth_range[0] = 0.0f;
+	rasterizer_depth_range[1] = 1.0f;
 	IDirect3DDevice8_SetViewport(global_d3d_device, &viewport);
 	if (clear)
 	{
@@ -1714,7 +1722,22 @@ void rasterizer_set_depth_range(
 
 	viewport.MinZ = minimum;
 	viewport.MaxZ = maximum;
+	rasterizer_depth_range[0] = minimum;
+	rasterizer_depth_range[1] = maximum;
 	IDirect3DDevice8_SetViewport(global_d3d_device, &viewport);
+
+	return;
+}
+
+/* port: the depth range the target is drawn in now: a pass that switches
+targets and back (the active camouflage's copy of the screen) puts it back
+with rasterizer_set_depth_range, since rasterizer_set_target resets it */
+void rasterizer_get_depth_range(
+	real *minimum,
+	real *maximum)
+{
+	*minimum = rasterizer_depth_range[0];
+	*maximum = rasterizer_depth_range[1];
 
 	return;
 }
@@ -1862,6 +1885,18 @@ void _rasterizer_window_begin(
 		rasterizer_debug_options.wireframe_enabled ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
 	return;
 }
+
+/* port: (render_window, Halo 3 mode's depth-tested sky - halo3_mode_sky_depth) the depth the sky
+wrote cleared to the far plane's, the window's clear value, before the scene is drawn */
+#ifdef HALO_HALO2
+void rasterizer_sky_depth_clear(
+	void)
+{
+	if (global_d3d_device)
+		IDirect3DDevice8_Clear(global_d3d_device, 0, NULL, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+	return;
+}
+#endif
 
 void _rasterizer_window_end(
 	void)
@@ -2279,6 +2314,30 @@ void rasterizer_set_framebuffer_blend_function(
 	return;
 }
 
+/* port: Stubbs mode's paletted bump maps are read through Stubbs's own
+vector palette (stubbs_looks.c), put in the stages' palette once, at the
+first frame with a map open in Stubbs mode (the renderers key a paletted
+texture by its palette, so one drawn before is drawn again); again for a
+palette made again with the device */
+static void rasterizer_stubbs_vector_palette(
+	void)
+{
+	static D3DPalette *installed = NULL;
+	unsigned long const *palette;
+	D3DCOLOR *palette_data = NULL;
+	short stage;
+
+	if (installed == d3d_palette || !d3d_palette || (palette = stubbs_looks_vector_palette()) == NULL)
+		return;
+	installed = d3d_palette;
+	if (IDirect3DPalette8_Lock(d3d_palette, &palette_data, 0) < 0 || !palette_data)
+		return;
+	csmemcpy(palette_data, palette, NUMBER_OF_ENTRIES_IN_PALETTE * sizeof(*palette));
+	IDirect3DPalette8_Unlock(d3d_palette);
+	for (stage = 0; stage < 4; stage++)
+		IDirect3DDevice8_SetPalette(global_d3d_device, stage, d3d_palette);
+}
+
 void _rasterizer_frame_begin(
 	struct rasterizer_frame_begin_parameters const *parameters)
 {
@@ -2286,6 +2345,10 @@ void _rasterizer_frame_begin(
 		"c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox.c",
 		1256,
 		global_d3d_device);
+	/* (once a map is open: the mode is settled by then, and stubbs_mode_active
+	keeps its first answer) */
+	if (global_scenario_index != NONE && stubbs_mode_active())
+		rasterizer_stubbs_vector_palette();
 	rasterizer_globals.near_clip_distance = rasterizer_get_near_clip_distance();
 	global_frame_parameters.game_time_sec = parameters->game_time_sec;
 	rasterizer_profile_frame_begin();
@@ -2927,8 +2990,19 @@ width; only its x and y, the depth as before */
 		{
 			for (row = 0; row < 4; row++)
 			{
-				vertex_constants[0][row] *= scale;
-				vertex_constants[1][row] *= scale;
+				const real *n = global_window_parameters.frustum.world_to_view.n[row];
+
+				for (column = 0; column < 2; column++)
+				{
+					/* (about where the view's axis is drawn: the middle, or
+					off it with display.crosshair_position or a tiled
+					screenshot's frustum) */
+					real center = n[2] * global_window_parameters.frustum.projection_matrix[2][column];
+
+					vertex_constants[column][row] *= scale;
+					if (center != 0.0f)
+						vertex_constants[column][row] += center * (1.0f - scale);
+				}
 			}
 		}
 	}
@@ -3155,6 +3229,42 @@ boolean _rasterizer_initialize(
 			global_frame_rate_throttle = TRUE;
 			break;
 		}
+#ifdef HALO_CONSOLE_FRAME_RATE
+		/* port: a frame a tick on a 50 Hz display is 2, 2 and 1 blanks
+		(main_update_time); an interval of two would hold the one-blank
+		frame a blank longer, 25 frames a second with every fifth tick
+		skipped. The game's own pacing keeps it to a frame a tick */
+		if (halo_console_refresh_rate() != 60 &&
+			d3d_present_parameters.FullScreen_PresentationInterval == D3DPRESENT_INTERVAL_TWO)
+		{
+			d3d_present_parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+		}
+#endif
+#ifdef HALO_XBOX_CONSOLE
+		/* port: tuning.present_mode = "adaptive" (config.toml's [tuning]): a
+		frame that misses its vertical blank is shown at once, with a tear,
+		rather than a whole refresh later (the console's *_OR_IMMEDIATE
+		intervals). "vblank", the default, keeps the game's own */
+		{
+			extern const char *config_string(const char *name);
+			extern void platform_log(const char *format, ...);
+
+			if (!strcmp(config_string("tuning.present_mode"), "adaptive"))
+			{
+				unsigned long interval = d3d_present_parameters.FullScreen_PresentationInterval;
+
+				if (interval == D3DPRESENT_INTERVAL_DEFAULT || interval == D3DPRESENT_INTERVAL_ONE)
+					interval = D3DPRESENT_INTERVAL_ONE_OR_IMMEDIATE;
+				else if (interval == D3DPRESENT_INTERVAL_TWO)
+					interval = D3DPRESENT_INTERVAL_TWO_OR_IMMEDIATE;
+				if (interval != d3d_present_parameters.FullScreen_PresentationInterval)
+				{
+					d3d_present_parameters.FullScreen_PresentationInterval = interval;
+					platform_log("tuning: present=adaptive, a late frame shown at once");
+				}
+			}
+		}
+#endif
 		result = IDirect3D8_CreateDevice(
 			d3d,
 			D3DADAPTER_DEFAULT,
@@ -3825,6 +3935,12 @@ static void rasterizer_filthy_bitmap_defaults_initialize(
 	{
 		pixels[0] = DEFAULT_BITMAP_PIXEL0;
 		pixels[1] = DEFAULT_BITMAP_PIXEL1;
+#if defined(__BIG_ENDIAN__) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+		/* (port: the textures' texels are the map's byte order, little-endian,
+		as its bitmaps' are: rasterizer_text.c) */
+		pixels[0] = (word)((pixels[0] << 8) | (pixels[0] >> 8));
+		pixels[1] = (word)((pixels[1] << 8) | (pixels[1] >> 8));
+#endif
 		result = IDirect3DTexture8_LockRect(
 			default_2d_hardware_format,
 			0,
