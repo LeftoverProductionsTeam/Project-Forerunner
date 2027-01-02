@@ -177,7 +177,6 @@ static int mcc_resource_open(struct mcc_resource_file *file,unsigned type,char c
             if (mcc_package_base_resource_path(type,i,shared) && !strcmp(shared,path)) file->shared_sound_bank=1;
     }
     strcpy(file->path,path);
-    file->own=!mcc_package_shared_resource(path,type);
     return 1;
 failed:
     error(_error_silent,"mcc resources: invalid resource file %s (required by %s)",path,level);
@@ -705,6 +704,9 @@ failed:
     return 0;
 }
 
+static int mcc_resources_candidates(struct mcc_runtime *runtime,void *raw,
+    struct mcc_resource_candidates *choices);
+
 static int mcc_resources_inspect(char const *name,struct mcc_cache_source const *source,
     uint32_t *checksum,unsigned char *digest,char *reason,size_t reason_size)
 {
@@ -754,7 +756,7 @@ int mcc_resources_fingerprint_match(char const *name,struct mcc_cache_source con
     unsigned char const expected[32],char paths[2][128],char *reason,size_t reason_size)
 {
     struct mcc_runtime runtime;
-    struct mcc_resource_candidates choices;
+    struct mcc_resource_candidates choices={0};
     unsigned char header[MCC_CACHE_HEADER_BYTES],actual[32];
     struct mcc_cache_identity identity;
     void *raw=NULL;
@@ -799,6 +801,7 @@ done:
     mcc_resources_dispose(&runtime);free(raw);
     return result;
 }
+
 
 #include "../../../linux/game/mcc_resource_check.inl"
 #endif /* HALO_MCC */

@@ -110,6 +110,8 @@ enum
 	/* port: version 2 adds OpenCE's gametypes' options (game_engine.h's
 	struct game_variant_options from mode on); version 1's are read too */
 	PLAYLIST_PROFILE_OPTIONS_VERSION = 2,
+	PLAYLIST_PROFILE_OPTIONS_VERSION_FIRST = 1,
+	PLAYLIST_PROFILE_MODE_OPTIONS_SIZE = 16,
 	MAXIMUM_GAME_VARIANT_NAME_LENGTH = 12,
 	NUMBER_OF_DEFAULT_PLAYLIST_PROFILES = 26,
 };
@@ -256,7 +258,7 @@ static struct playlist_profile_data playlist_profile_default_data =
 #ifdef HALO_GAME_BROWSER
 /* port: the port's own built-in gametypes, after the map's 26 and OpenCE's
 (game_modes.c; their names are the port's: the map's string list has none) */
-static struct
+struct playlist_profile_port_default
 {
 	struct game_variant *(*build)(struct game_variant *variant);
 	wchar_t const *name;
@@ -270,15 +272,8 @@ static struct playlist_profile_port_default const playlist_profile_port_defaults
 	{ build_game_variant_bomb, L"Bomb", NONE },
 	{ build_game_variant_grifball, L"Grifball", NONE },
 	{ build_game_variant_grifball_open_pitch, L"Open Pitch", NONE },
-	{ build_game_variant_swat, L"SWAT", 0 },
-	{ build_game_variant_hardcore, L"Hardcore", 1 },
-	{ build_game_variant_hc_ctf, L"HC CTF", 2 },
-	{ build_game_variant_hc_oddball, L"HC Oddball", 3 },
-	{ build_game_variant_hc_king, L"HC King", 4 },
 	{ build_game_variant_headhunter, L"Headhunter", 5 },
 	{ build_game_variant_team_headhunter, L"Team Hunter", 6 },
-	{ build_game_variant_gun_game, L"Gun Game", 7 },
-	{ build_game_variant_infection, L"Infection", 8 },
 };
 #define NUMBER_OF_PORT_DEFAULT_PLAYLIST_PROFILES \
 	(short)(sizeof(playlist_profile_port_defaults_list) / sizeof(playlist_profile_port_defaults_list[0]))
@@ -300,13 +295,45 @@ static struct playlist_profile_port_default const playlist_profile_shadowrun_def
 #endif
 /* port: the default gametypes: the Xbox's 26, OpenCE's (game_modes.c), then
 the port's own */
-#define FIRST_PORT_DEFAULT_PLAYLIST_PROFILE (NUMBER_OF_DEFAULT_PLAYLIST_PROFILES + game_modes_gametype_count())
+static long playlist_profile_map_default_count(
+	void)
+{
+	return NUMBER_OF_DEFAULT_PLAYLIST_PROFILES + (shadowrun_mode_active() ? 1 : 0);
+}
+
+/* port: the port's own built-ins after them (in Shadowrun mode its own
+one, Assault: Bomb's slot is its game type's) */
+static long playlist_profile_port_default_count(
+	void)
+{
+#ifdef HALO_GAME_BROWSER
+	return shadowrun_mode_active() ? (long)NUMBEROF(playlist_profile_shadowrun_defaults) : NUMBER_OF_PORT_DEFAULT_PLAYLIST_PROFILES;
+#else
+	return shadowrun_mode_active() ? 0 : NUMBER_OF_PORT_DEFAULT_PLAYLIST_PROFILES;
+#endif
+}
+
+/* port: the map's default profile_index, built */
+static struct game_variant *playlist_profile_map_default_build(
+	long profile_index,
+	struct game_variant *variant)
+{
+	if (shadowrun_mode_active())
+	{
+		if (profile_index == 0)
+			return build_game_variant_shadowrun(variant);
+		profile_index--;
+	}
+	return playlist_profile_default_data.default_variant_building_functions[profile_index](variant);
+}
+
+#define FIRST_PORT_DEFAULT_PLAYLIST_PROFILE (playlist_profile_map_default_count() + (shadowrun_mode_active() ? 0 : game_modes_gametype_count()))
 
 /* port: whether a default gametype is one of OpenCE's */
 static boolean playlist_profile_default_is_game_mode(
 	long profile_index)
 {
-	return profile_index >= NUMBER_OF_DEFAULT_PLAYLIST_PROFILES && profile_index < FIRST_PORT_DEFAULT_PLAYLIST_PROFILE;
+	return profile_index >= playlist_profile_map_default_count() && profile_index < FIRST_PORT_DEFAULT_PLAYLIST_PROFILE;
 }
 
 /* port: a default gametype's name: the map's string list's, else OpenCE's
@@ -319,7 +346,7 @@ wchar_t const *playlist_profile_default_name(
 		return game_modes_gametype_name((short)(profile_index - NUMBER_OF_DEFAULT_PLAYLIST_PROFILES));
 #ifdef HALO_GAME_BROWSER
 	if (profile_index >= FIRST_PORT_DEFAULT_PLAYLIST_PROFILE &&
-		profile_index < FIRST_PORT_DEFAULT_PLAYLIST_PROFILE + NUMBER_OF_PORT_DEFAULT_PLAYLIST_PROFILES)
+		profile_index < FIRST_PORT_DEFAULT_PLAYLIST_PROFILE + playlist_profile_port_default_count())
 	{
 		return playlist_profile_port_defaults[profile_index - FIRST_PORT_DEFAULT_PLAYLIST_PROFILE].name;
 	}
@@ -565,7 +592,7 @@ boolean playlist_profile_get_from_data_with_options(
 	if (csmemcmp(&checksum, data + PLAYLIST_PROFILE_CHECKSUM_DATA_SIZE, sizeof(checksum)))
 		return FALSE;
 	csmemcpy(variant, data, sizeof(struct game_variant));
-	if (!playlist_profile_options_from_block(data, options))
+	if (!playlist_profile_options_from_block(data, options, NULL))
 		game_variant_options_default(variant, options);
 	return TRUE;
 }
@@ -656,18 +683,37 @@ boolean playlist_profile_get_options(
 	return FALSE;
 }
 
+boolean playlist_profile_get_mode_options(
+	long playlist_profile_index,
+	byte *modes)
+{
+	byte block[SAVED_GAME_FILE_BLOCK_SIZE];
+	struct game_variant_options options;
+
+	if (playlist_profile_index != NONE &&
+		TEST_FLAG(playlist_profile_index, _saved_game_file_index_valid_bit) &&
+		playlist_profile_read_block(playlist_profile_index, block))
+	{
+		if (playlist_profile_options_from_block(block, &options, modes))
+			return TRUE;
+	}
+	network_rules_extended_options_default(modes);
+	return FALSE;
+}
+
+
 /* port: a gametype saved with its PC options */
 boolean playlist_profile_save_with_options(
 	long playlist_profile_index,
 	struct game_variant *variant,
 	struct game_variant_options const *options)
 {
-	playlist_profile_save_with_modes(playlist_profile_index, variant, options, NULL);
+	return playlist_profile_save_with_modes(playlist_profile_index, variant, options, NULL);
 }
 
 /* port: a gametype saved with its PC options and further options (NULL:
 the defaults) */
-void playlist_profile_save_with_modes(
+boolean playlist_profile_save_with_modes(
 	long playlist_profile_index,
 	struct game_variant *variant,
 	struct game_variant_options const *options,
@@ -696,6 +742,12 @@ void playlist_profile_save_with_modes(
 			return FALSE;
 #endif
 		playlist_profile_write_options = *options;
+		if (modes)
+			csmemcpy(playlist_profile_write_modes, modes, sizeof(playlist_profile_write_modes));
+		else
+		{
+			network_rules_extended_options_default(playlist_profile_write_modes);
+		}
 		return playlist_profile_write(playlist_profile_index, variant);
 	}
 
@@ -764,17 +816,16 @@ static void playlist_profile_create_default_profiles_on_disk(
 		/* port: then OpenCE's gametypes (game_modes.c), with their options,
 		and the port's own */
 		for (profile_index = 0;
-			profile_index < FIRST_PORT_DEFAULT_PLAYLIST_PROFILE + NUMBER_OF_PORT_DEFAULT_PLAYLIST_PROFILES;
+			profile_index < FIRST_PORT_DEFAULT_PLAYLIST_PROFILE + playlist_profile_port_default_count();
 			profile_index++)
 		{
 			wchar_t const *display_name;
 			boolean file_written = FALSE;
 			struct game_variant_options options;
 
-			if (profile_index < NUMBER_OF_DEFAULT_PLAYLIST_PROFILES)
+			if (profile_index < playlist_profile_map_default_count())
 			{
-				variant = *playlist_profile_default_data.default_variant_building_functions[
-					profile_index](&temporary);
+				variant = *playlist_profile_map_default_build(profile_index, &temporary);
 			}
 			else if (playlist_profile_default_is_game_mode(profile_index))
 			{
@@ -814,7 +865,35 @@ static void playlist_profile_create_default_profiles_on_disk(
 				PLAYLIST_PROFILE_CHECKSUM_DATA_SIZE,
 				(XCALCSIG_SIGNATURE *)(block + PLAYLIST_PROFILE_CHECKSUM_DATA_SIZE));
 			if (playlist_profile_default_is_game_mode(profile_index))
-				playlist_profile_options_to_block(block, &options);
+			{
+				byte modes[PLAYLIST_PROFILE_MODE_OPTIONS_SIZE];
+				int mode = NETWORK_RULES_MODE_NONE;
+				switch (options.mode)
+				{
+				case _game_mode_swat: mode = NETWORK_RULES_MODE_SWAT; break;
+				case _game_mode_infection: mode = NETWORK_RULES_MODE_INFECTION; break;
+				case _game_mode_gun_game: mode = NETWORK_RULES_MODE_GUN_GAME; break;
+				}
+				network_rules_mode_options_builtin(mode, options.hardcore, modes);
+				playlist_profile_options_to_block(block, &options, modes);
+			}
+#ifdef HALO_GAME_BROWSER
+			/* port: a game modes layer built-in's PC options and further
+			options (SWAT's loadout, Hardcore's flag: game_modes.c), after
+			the checksum as a saved gametype's are */
+			if (profile_index >= FIRST_PORT_DEFAULT_PLAYLIST_PROFILE &&
+				playlist_profile_port_defaults[profile_index - FIRST_PORT_DEFAULT_PLAYLIST_PROFILE].mode_builtin != NONE)
+			{
+				struct game_variant_options options;
+				byte modes[PLAYLIST_PROFILE_MODE_OPTIONS_SIZE];
+
+				game_mode_builtin_options(
+					playlist_profile_port_defaults[profile_index - FIRST_PORT_DEFAULT_PLAYLIST_PROFILE].mode_builtin,
+					&variant, &options, modes);
+				playlist_profile_options_to_block(block, &options, modes);
+			}
+#endif
+
 
 			_snprintf(path, MAXIMUM_FILENAME_LENGTH, "z:\\saved\\playlists\\default_playlist\\%02d\\blam.lst", profile_index);
 			path[MAXIMUM_FILENAME_LENGTH] = 0;
@@ -921,7 +1000,7 @@ static boolean playlist_profile_read(
 							sizeof(struct game_variant));
 						playlist_profile_loaded(variant);
 						if (options)
-							options_loaded = playlist_profile_options_from_block(block, options);
+							options_loaded = playlist_profile_options_from_block(block, options, NULL);
 					}
 					else
 					{
@@ -1046,7 +1125,7 @@ static unsigned long __stdcall playlist_profile_write_thread_proc(
 			block,
 			sizeof(struct game_variant),
 			(struct _XCALCSIG_SIGNATURE *)(block + sizeof(struct game_variant)));
-		playlist_profile_options_to_block(block, &playlist_profile_write_options);
+		playlist_profile_options_to_block(block, &playlist_profile_write_options, playlist_profile_write_modes);
 
 		boolean (*publish)(void *) = NULL;
 #ifdef HALO_GAME_BROWSER
@@ -1162,8 +1241,10 @@ static boolean playlist_profile_options_from_block(
 
 	csmemcpy(&header, data, sizeof(header));
 	if (header.magic != PLAYLIST_PROFILE_OPTIONS_MAGIC ||
-		(!(header.version == PLAYLIST_PROFILE_OPTIONS_VERSION && header.size == sizeof(*options)) &&
-		!(header.version == 1 && header.size == GAME_VARIANT_OPTIONS_V1_SIZE)))
+		!((header.version == PLAYLIST_PROFILE_OPTIONS_VERSION_FIRST &&
+			(header.size == GAME_VARIANT_OPTIONS_V1_SIZE || header.size == sizeof(*options))) ||
+		  (header.version == PLAYLIST_PROFILE_OPTIONS_VERSION &&
+			(header.size == sizeof(*options) || header.size == sizeof(*options) + PLAYLIST_PROFILE_MODE_OPTIONS_SIZE))))
 	{
 		return FALSE;
 	}
@@ -1173,7 +1254,17 @@ static boolean playlist_profile_options_from_block(
 		return FALSE;
 	/* (version 1's: none of OpenCE's gametypes, their options the defaults) */
 	game_modes_options_default(options);
-	csmemcpy(options, data + sizeof(header), header.size);
+	csmemcpy(options, data + sizeof(header), MIN(header.size, sizeof(*options)));
+	if (modes)
+	{
+		if (header.size > sizeof(*options))
+		{
+			csmemcpy(modes, data + sizeof(header) + sizeof(*options), PLAYLIST_PROFILE_MODE_OPTIONS_SIZE);
+			network_rules_extended_options_sanitize(modes);
+		}
+		else
+			network_rules_extended_options_default(modes);
+	}
 	game_modes_options_sanitize(options);
 	options->friendly_fire = (short)PIN(options->friendly_fire, 0, NUMBER_OF_FRIENDLY_FIRE_MODES - 1);
 	options->radar_players = (byte)PIN(options->radar_players, 0, NUMBER_OF_RADAR_PLAYERS - 1);

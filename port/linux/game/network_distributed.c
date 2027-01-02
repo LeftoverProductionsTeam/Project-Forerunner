@@ -3265,7 +3265,7 @@ static long distributed_floor_elevator(
 		return NONE;
 	}
 	return network_rules_floor_contact(TEST_FLAG(biped->biped.flags, _biped_airborne_bit),
-		biped->biped.support_surface_index != NONE, biped->biped.elevator_ticks) ?
+		biped->biped.elevator_ticks) ?
 		biped->biped.elevator_object_index : NONE;
 }
 
@@ -6607,6 +6607,53 @@ static void distributed_reset_player_policies(void)
 	distributed_kill_feed_sent = NONE;
 }
 
+static boolean distributed_shield_look_host_set = FALSE;
+static boolean distributed_shield_look_host_allowed = FALSE;
+
+void network_distributed_set_shield_look_allowed(
+	boolean allowed)
+{
+	distributed_shield_look_host_set = TRUE;
+	distributed_shield_look_host_allowed = allowed ? TRUE : FALSE;
+}
+
+boolean network_distributed_host_allows_shield_look(
+	void)
+{
+	/* (online co-op leaves each player their own look, as OpenCE's does) */
+	if (network_coop_active())
+		return TRUE;
+	if (distributed_shield_look_host_set)
+		return distributed_shield_look_host_allowed;
+#ifdef HALO_SERVER
+	return FALSE;
+#else
+	return config_boolean("network.allow_shield_look") != 0;
+#endif
+}
+
+static boolean distributed_kill_feed_host_set = FALSE;
+static boolean distributed_kill_feed_host_allowed = TRUE;
+
+void network_distributed_set_kill_feed_allowed(
+	boolean allowed)
+{
+	distributed_kill_feed_host_set = TRUE;
+	distributed_kill_feed_host_allowed = allowed ? TRUE : FALSE;
+}
+
+boolean network_distributed_host_allows_kill_feed(
+	void)
+{
+	if (distributed_kill_feed_host_set)
+		return distributed_kill_feed_host_allowed;
+#ifdef HALO_SERVER
+	return TRUE;
+#else
+	return config_boolean("network.kill_feed") != 0;
+#endif
+}
+
 boolean network_shield_look_allowed(void)
 {
 	if (network_coop_active())
@@ -6622,6 +6669,8 @@ boolean network_shield_look_allowed(void)
 		   clients can impose its setting, even while its lobby is empty. */
 		if (network_game_port_hosting_local())
 			return TRUE;
+		if (distributed_shield_look_host_set)
+			return distributed_shield_look_host_allowed;
 		changes = config_changes();
 		if (read_at != changes)
 		{
@@ -6638,7 +6687,7 @@ boolean network_shield_look_allowed(void)
 boolean network_kill_feed_allowed(void)
 {
 	if (game_connection() == _game_connection_network_server)
-		return config_boolean("network.kill_feed") != 0;
+		return network_distributed_host_allows_kill_feed();
 	if (game_connection() == _game_connection_network_client)
 		return client_allows_kill_feed;
 	return TRUE;

@@ -33,7 +33,7 @@ is on for the round being played.
 
 /* (the round bit in the rules table is the network game's) */
 typedef char opence_wire_round_bit_assert[
-	_network_game_cooperative_enemy_vehicle_entry_bit == 4 ? 1 : -1];
+	_network_game_enemy_vehicle_entry_bit == 4 ? 1 : -1];
 
 /* ---------- the host's */
 

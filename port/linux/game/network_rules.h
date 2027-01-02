@@ -1153,6 +1153,12 @@ settings, its players' settings, a player added or removed), and how many
 more each second after it: what four players on one machine send changing
 their colors with a key held (a menu repeats a held key every 250
 milliseconds: ui_widget.c, event_manager.c), and a burst for joining */
+#define NETWORK_RULES_LOBBY_FIRST_KIND 108
+#define NETWORK_RULES_LOBBY_CHAT_LAST_KIND 110
+#define NETWORK_RULES_LOBBY_STATUS_KIND 111
+#define NETWORK_RULES_LOBBY_REPLY_KIND 112
+#define NETWORK_RULES_LOBBY_LAST_KIND 112
+#define NETWORK_RULES_LOBBY_ENTRY_LIMIT 264
 #define NETWORK_RULES_LOBBY_BURST 32
 #define NETWORK_RULES_LOBBY_PER_SECOND 16
 

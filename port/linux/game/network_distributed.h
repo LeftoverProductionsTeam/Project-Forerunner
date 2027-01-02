@@ -529,6 +529,16 @@ word network_chat_line_entry_size(void);
 void network_chat_handle_config(void const *entries, boolean from_stream);
 word network_chat_config_entry_size(void);
 
+/* the host's shield look permission (OpenCE's message 113): a dedicated
+server's allow_shield_look, set; a player's host's network.allow_shield_look;
+always in online co-op */
+void network_distributed_set_shield_look_allowed(boolean allowed);
+boolean network_distributed_host_allows_shield_look(void);
+/* the host's kill feed policy (OpenCE's message 114): a dedicated server's
+kill_feed, set; a player's host's network.kill_feed (both on unless set) */
+void network_distributed_set_kill_feed_allowed(boolean allowed);
+boolean network_distributed_host_allows_kill_feed(void);
+
 /* ---------- prototypes/NETWORK_ACTORS.C */
 
 void network_actors_new_game(void);
