@@ -2563,3 +2563,26 @@ BOOL WINAPI FindNextFileA(HANDLE find_file, LPWIN32_FIND_DATAA data)
 }
 
 /* FindClose is an XDK macro for CloseHandle */
+
+/* A translated game file replaced only after a complete write, as in
+   networks_game.c. Windows rename alone cannot replace a live file. */
+int platform_replace_contents(const char *path, const char *contents, long size)
+{
+	char host_path[1024], temporary[1100];
+	const char *target = host_path;
+	FILE *file;
+	int ok;
+
+	platform_translate_path(path, host_path, sizeof(host_path));
+	if (!*target || size < 0 || !posix_temporary_path(target, temporary, sizeof(temporary)))
+		return 0;
+	file = fopen(temporary, "w");
+	if (!file)
+		return 0;
+	ok = fwrite(contents, 1, (size_t)size, file) == (size_t)size;
+	ok = fclose(file) == 0 && ok;
+	ok = ok && posix_replace_file(temporary, target) == 0;
+	if (!ok)
+		remove(temporary);
+	return ok;
+}

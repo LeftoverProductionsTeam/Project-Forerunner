@@ -281,6 +281,9 @@ static const char *const updater_channel_names[NUMBER_OF_CHANNELS] = { "release"
 or a feed, whose checked list (updater_feed_list, updater_feed_size) is kept
 for the download (updater_find_file) */
 static int updater_latest_channel;
+#define UPDATER_NOTES 5
+static char updater_notes[UPDATER_NOTES][UPDATE_NOTE_SIZE];
+static int updater_note_count;
 static char *updater_feed_list;
 static size_t updater_feed_size;
 /* (the check's results above, and updater_latest_version, are published by
@@ -874,6 +877,52 @@ done:
 version, 0 this is the latest, -1 none (no answer) */
 static SDL_AtomicInt updater_answer;
 
+static char *updater_release_list(const char *version, size_t *list_size)
+{
+	char path[1200], signature_path[1200], url[512], file[200], reason[256] = "";
+	size_t length = 0, signature_length = 0;
+	char *text, *signature = NULL;
+
+	*list_size = 0;
+	updater_path(path, sizeof(path), "update-release.json");
+	updater_path(signature_path, sizeof(signature_path), "update-release.json.sig");
+	snprintf(file, sizeof(file), "v%s/" UPDATE_MANIFEST, version);
+	updater_url(url, sizeof(url), 0, file);
+	if (!updater_get(url, path, MAXIMUM_CHECK_SIZE, NULL, NULL, reason, sizeof(reason)))
+	{
+		platform_log("update: could not read version %s's list (%s)", version, reason);
+		return NULL;
+	}
+	text = SDL_LoadFile(path, &length);
+	update_delete_file(path);
+	if (!text)
+		return NULL;
+	if (update_signature_required())
+	{
+		snprintf(file, sizeof(file), "v%s/" UPDATE_MANIFEST ".sig", version);
+		updater_url(url, sizeof(url), 0, file);
+		if (!updater_get(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
+		{
+			platform_log("update: version %s's list has no signature (%s): not used", version, reason);
+			SDL_free(text);
+			return NULL;
+		}
+		signature = SDL_LoadFile(signature_path, &signature_length);
+		update_delete_file(signature_path);
+		if (!update_signature_check_document((const unsigned char *)text, length, signature,
+			signature ? signature_length : 0, reason, sizeof(reason)))
+		{
+			platform_log("update: version %s's list was not used: %s", version, reason);
+			SDL_free(signature);
+			SDL_free(text);
+			return NULL;
+		}
+		SDL_free(signature);
+	}
+	*list_size = length;
+	return text;
+}
+
 static int SDLCALL updater_check_thread(void *context)
 {
 	char latest[sizeof(updater_latest_version)];
@@ -882,6 +931,8 @@ static int SDLCALL updater_check_thread(void *context)
 	/* (a channel whose list could not be read or used: nothing newer there
 	can be known) */
 	int unchecked = -1;
+	char notes[UPDATER_NOTES][UPDATE_NOTE_SIZE] = { { 0 } };
+	int note_count = 0;
 	char *list = NULL, *best_list = NULL, *old_list;
 	size_t list_size = 0, best_size = 0;
 
@@ -957,8 +1008,28 @@ static int SDLCALL updater_check_thread(void *context)
 		platform_log("update: this is the latest version (%s)", HALO_VERSION);
 		state = _updater_handled;
 	}
+	if (state == _updater_available && updater_newer(latest))
+	{
+		if (best != _channel_release && best_list)
+		{
+			note_count = update_manifest_notes(best_list, best_size, notes, UPDATER_NOTES);
+		}
+		else if (best == _channel_release)
+		{
+			size_t release_size = 0;
+			char *release_list = updater_release_list(latest, &release_size);
+
+			if (release_list)
+			{
+				note_count = update_manifest_notes(release_list, release_size, notes, UPDATER_NOTES);
+				SDL_free(release_list);
+			}
+		}
+	}
 	/* (published all at once: an install reads them only under the lock) */
 	updater_locked(1);
+	memcpy(updater_notes, notes, sizeof(notes));
+	updater_note_count = note_count;
 	old_list = updater_feed_list;
 	updater_feed_list = best_list;
 	updater_feed_size = best_size;
@@ -1950,6 +2021,9 @@ void updater_start(void)
 	char *slash;
 	int packaged = platform_packaged();
 
+	if (updater_launcher_managed())
+		return;
+
 #ifdef HALO_CONSOLE_SETUP_SCREENS
 	/* (asked before the game's window opens, as the console has no dialogs:
 	updater_console_check, from the port's console_setup_after_data) */
@@ -2106,11 +2180,34 @@ static const char *updater_page(void)
 
 /* the check started now, whatever update.auto says: 0 when this build never
 looks (not a release's) or a check is running */
+int updater_whats_new(int index, char *line, int size)
+{
+	int found = 0;
+
+	if (line && size > 0)
+		line[0] = 0;
+	if (!updater_lock)
+		return 0;
+	updater_locked(1);
+	if (index >= 0 && index < updater_note_count && line && size > 0)
+	{
+		snprintf(line, (size_t)size, "%s", updater_notes[index]);
+		found = 1;
+	}
+	updater_locked(0);
+	return found;
+}
+
+int updater_can_check(void)
+{
+	return UPDATER_LOOKS && !UPDATER_KEYLESS && !updater_launcher_managed();
+}
+
 int updater_check_now(void)
 {
 	SDL_Thread *thread;
 
-	if (!UPDATER_LOOKS || UPDATER_KEYLESS)
+	if (!updater_can_check())
 		return 0;
 	if (SDL_GetAtomicInt(&updater_state) == _updater_checking || updater_background_busy())
 		return 0;
@@ -2162,7 +2259,7 @@ nothing in a packaged install (0), else downloaded and started (this one
 then quits) */
 int updater_install(void)
 {
-	if (SDL_GetAtomicInt(&updater_answer) != 1 || platform_packaged() ||
+	if (SDL_GetAtomicInt(&updater_answer) != 1 || platform_packaged() || updater_launcher_managed() ||
 		SDL_GetAtomicInt(&updater_state) == _updater_checking)
 	{
 		return 0;
@@ -2200,7 +2297,7 @@ asked */
 int updater_ready(char *latest, int size)
 {
 	int ready = SDL_GetAtomicInt(&updater_answer) == 1 && SDL_GetAtomicInt(&updater_state) != _updater_checking &&
-		SDL_GetAtomicInt(&updater_state) != _updater_idle && !platform_packaged();
+		SDL_GetAtomicInt(&updater_state) != _updater_idle && !platform_packaged() && !updater_launcher_managed();
 
 	if (latest && size > 0)
 		snprintf(latest, (size_t)size, "%s", ready ? updater_latest_version : "");
@@ -2224,7 +2321,7 @@ int updater_install_begin(void)
 #else
 	if (UPDATER_DOWNLOAD_PAGE_ONLY)
 		return updater_install();
-	if (SDL_GetAtomicInt(&updater_answer) != 1 || platform_packaged() ||
+	if (SDL_GetAtomicInt(&updater_answer) != 1 || platform_packaged() || updater_launcher_managed() ||
 		SDL_GetAtomicInt(&updater_state) == _updater_checking)
 	{
 		return 0;
@@ -2697,6 +2794,19 @@ void updater_start(void)
 {
 }
 
+int updater_whats_new(int index, char *line, int size)
+{
+	(void)index;
+	if (line && size > 0)
+		line[0] = 0;
+	return 0;
+}
+
+int updater_can_check(void)
+{
+	return 0;
+}
+
 int updater_check_now(void)
 {
 	return 0;
@@ -2798,6 +2908,19 @@ void updater_poll(SDL_Window *window)
 #endif
 
 #endif
+
+int updater_launcher_managed(void)
+{
+	static int managed = -1;
+
+	if (managed < 0)
+	{
+		const char *launcher = getenv("RECOMPLAUNCHER");
+
+		managed = launcher && !strcmp(launcher, "1");
+	}
+	return managed;
+}
 
 /* whether the game runs under gamescope (the Steam Deck's Game Mode), where
 a system dialog such as SDL's message box crashes the game: every dialog
