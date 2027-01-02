@@ -413,6 +413,50 @@ int posix_rename_directory(const char *from, const char *to)
 #define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2
 #endif
 
+int posix_sync(int descriptor)
+{
+	/* (_commit is FlushFileBuffers on the descriptor's handle) */
+	return _commit(descriptor);
+}
+
+int posix_stream_owner_only(void *stream)
+{
+	/* (a file's access is its folder's here, not a mode) */
+	(void)stream;
+	return 0;
+}
+
+int posix_replace_file(const char *from, const char *to)
+{
+	int attempt;
+
+	/* (a virus scanner, the search indexer or a backup program can hold
+	either file open for a moment without sharing its deletion, and the
+	move is then refused: it is tried again for up to half a second) */
+	for (attempt = 0; ; attempt++)
+	{
+		DWORD error;
+
+		if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			return 0;
+		error = GetLastError();
+		if (attempt >= 10 ||
+			(error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION))
+		{
+			break;
+		}
+		Sleep(50);
+	}
+	return fail();
+}
+
+int posix_temporary_path(const char *path, char *temporary, posix_ulong size)
+{
+	int length = snprintf(temporary, size, "%s.%lu.new", path, (unsigned long)GetCurrentProcessId());
+
+	return length > 0 && (posix_ulong)length < size;
+}
+
 int posix_make_directory_link(const char *target, const char *path)
 {
 	char windows_target[MAX_PATH];

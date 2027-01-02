@@ -189,17 +189,18 @@ boolean machine_update(
 	definition = machine_definition_get(machine->definition_index);
 	/* A gear continuously advances its phase, including its position group. */
 	if (definition->machine.type == _machine_type_gear)
-	{
+	{ HALO2(real h2_events_from = machine->device.position; boolean h2_events_wrapped = FALSE; /* port: the turn's start and whether it passes 1, for its Halo 2 animation events below */)
 		machine->device.position +=
 			(1.0f - machine->device.power) * definition->device.runtime_maximum_depowered_position_velocity +
 			machine->device.power * definition->device.runtime_maximum_powered_position_velocity;
 		if (machine->device.position >= 1.0f)
 		{
-			machine->device.position -= 1.0f;
+			machine->device.position -= 1.0f; HALO2(h2_events_wrapped = TRUE;)
 		}
+		HALO2(if (HALO2_SCRIPTS_LEVEL() && (h2_events_wrapped || h2_events_from != machine->device.position)) { void h2_device_animation_events(long, real, real, boolean); /* port: a Halo 2 gear's turn's animation events, its old turn finished at 1 first when it passes 1 (h2_scripts.c; Kirk's machine_tick, machine_object_type.cpp:443-463) */ h2_device_animation_events(machine_index, h2_events_from, machine->device.position, h2_events_wrapped); })
 		machine->device.position_velocity = 0.0f;
 		machine->device.flags |= FLAG(_device_position_changed_bit);
-		if (machine->device.position_group_index != NONE)
+		if (machine->device.position_group_index != NONE HALO2(&& !(h2_rules_level() && machine->device.power == 1.0f && definition->device.runtime_maximum_powered_position_velocity > 0.0f && !getenv("HALO_H2_GEAR_POSITION_OLD"))))
 		{
 			struct device_group_datum *group = (struct device_group_datum *)datum_get(
 				device_groups_data,
@@ -492,3 +493,35 @@ void machine_elevator_carry_riders(
 }
 
 /* ---------- private code */
+
+#ifdef HALO_HALO2
+/* (port) Halo 2 mode: Project Ark's (device_machines.c) - a
+Halo 2 level's gear: its position is what its scripts set (its position
+group's value), device_get_position reads it; its turn is its own
+(device.position, the model's pose). This engine wrote the turn into the
+group each tick, so 08b's boss script, waiting for e13_rotors out of four
+position windows before Tartarus's jump, waited on the blades' turn.
+HALO_H2_GEAR_POSITION_OLD=1: the turn, as before */
+boolean machine_port_gear_position(
+	long device_index,
+	real *position)
+{
+	struct machine_datum *machine;
+	struct machine_definition *definition;
+
+	if (device_index == NONE || !h2_rules_level() || getenv("HALO_H2_GEAR_POSITION_OLD") ||
+		!(machine = (struct machine_datum *)object_try_and_get_and_verify_type(device_index, _object_mask_machine)))
+	{
+		return FALSE;
+	}
+	definition = machine_definition_get(machine->definition_index);
+	if (definition->machine.type != _machine_type_gear ||
+		!(definition->device.runtime_maximum_powered_position_velocity > 0.0f) ||
+		machine->device.position_group_index == NONE || machine->device.power != 1.0f)
+	{
+		return FALSE;
+	}
+	*position = ((struct device_group_datum *)datum_get(device_groups_data, machine->device.position_group_index))->actual_value;
+	return TRUE;
+}
+#endif
