@@ -314,6 +314,14 @@ speaks to a player: the server's own words for them */
 	"'C:\\Games\\Halo'."
 #endif
 
+/* Forge (game.forge) on by default on the computers since v0.9.3: FORGE in
+the Multiplayer menu. The consoles and the server keep it off */
+#if defined(CONSOLE_DEFAULTS) || defined(HALO_SERVER)
+#define DEFAULT_FORGE "false"
+#else
+#define DEFAULT_FORGE "true"
+#endif
+
 /* The settings, by section in the order the file has them (config_sections),
 each section's everyday ones first. A setting's comment is its help text in
 the file, and on the setup screen: short plain sentences, what it does and
@@ -843,6 +851,15 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.full_model_detail", _config_boolean, "false", "HALO_FULL_MODEL_DETAIL", _environment_value,
 		_platform_all,
 		"Draw every model at full detail at any distance." },
+	{ "display.lighting_unit_floor", _config_real, "0.8", "HALO_LIGHTING_UNIT_FLOOR", _environment_value,
+		_platform_desktop,
+		"In a network game, the darkest display.ray_tracing may make a player,\n"
+		"a vehicle or a projectile (0.5 to 1.0): the online brightness floor,\n"
+		"so that nobody hides in a shadow only some machines draw." },
+	{ "display.lighting", _config_string, "\"enhanced\"", "HALO_LIGHTING", _environment_value, _platform_all,
+		"Lighting for native levels. Xbox uses classic light effects, Enhanced uses\n"
+		"the default settings and Max enables per-pixel lighting and Halo 2 shadows.\n"
+		"Individually configured lighting settings take precedence." },
 	{ "display.per_pixel_lighting", _config_boolean, "false", "HALO_PER_PIXEL_LIGHTING", _environment_value,
 		_platform_all,
 		"Light models for each pixel instead of each vertex, on OpenGL or bgfx.\n"
@@ -1815,6 +1832,118 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Local Halo CE campaign enemy squads: off, 2x or 3x. Legendary halves extras, rounded up. Saved per level." },
 
 	/* ---- game */
+#ifndef HALO_CONSOLE_NO_FORGE
+	{ "game.forge", _config_boolean, DEFAULT_FORGE, "HALO_FORGE", _environment_value, _platform_all,
+		"Forge, the layout editor of the multiplayer maps and the campaign\n"
+		"missions (their AI characters): FORGE in the Multiplayer menu, and the\n"
+		"console's forge commands. Local games only. On by default on the\n"
+		"computers. FORGE in the Delta Guide's SETTINGS. See docs/forge.md." },
+#ifdef HALO_HALO2
+	{ "game.forge_halo2", _config_boolean, "false", "HALO_FORGE_HALO2", _environment_value, _platform_all,
+		"Halo 2 mode only: Forge on Halo 2's multiplayer maps, the console's\n"
+		"forge commands for now. Halo 2 had no Forge. Off by default. See\n"
+		"docs/forge.md." },
+#endif
+	/* (forge.h FORGE_BUILD_MAXIMUM_OBJECTS and _AI: a build with the console's
+	tables keeps the console's numbers) */
+#ifdef HALO_CONSOLE_LIMITS
+	{ "game.forge_objects", _config_integer, "256", "HALO_FORGE_OBJECTS", _environment_value, _platform_all,
+		"Forge: the most objects and markers a layout holds (64 to 256 on this\n"
+		"build). A layout of more places what fits. See docs/forge.md." },
+	{ "game.forge_ai", _config_integer, "32", "HALO_FORGE_AI", _environment_value, _platform_all,
+		"Forge: the most AI characters alive at once (8 to 32 on this build).\n"
+		"Past it, the rest wait for room. See docs/forge.md." },
+#else
+	{ "game.forge_objects", _config_integer, "512", "HALO_FORGE_OBJECTS", _environment_value, _platform_all,
+		"Forge: the most objects and markers a layout holds (64 to 512). A\n"
+		"layout of more places what fits. See docs/forge.md." },
+	{ "game.forge_ai", _config_integer, "128", "HALO_FORGE_AI", _environment_value, _platform_all,
+		"Forge: the most AI characters alive at once (8 to 128). Past it, the\n"
+		"rest wait for room. See docs/forge.md." },
+#endif
+	{ "game.forge_hold_to_delete", _config_string, "\"off\"", "HALO_FORGE_HOLD_TO_DELETE", _environment_value,
+		_platform_all,
+		"How Forge's monitor deletes: \"off\" at a press of Y or the delete key,\n"
+		"\"controller\" when the controller's Y is held half a second (the key\n"
+		"still at a press), \"all\" when either is held. DELETE in the Forge\n"
+		"menu's OPTIONS. See docs/forge.md." },
+	{ "game.forge_grab_range", _config_string, "\"far\"", "HALO_FORGE_GRAB_RANGE", _environment_value,
+		_platform_all,
+		"How far Forge's crosshair reaches to grab, copy or delete: \"near\"\n"
+		"(20 world units, about 60 m), \"medium\" (35 world units, about 105 m)\n"
+		"or \"far\" (60 world units, about 180 m: the default). GRAB RANGE in the\n"
+		"Forge menu's OPTIONS. See docs/forge.md." },
+#ifdef HALO_HALO2
+	{ "game.forge_hosted", _config_boolean, "false", "HALO_FORGE_HOSTED", _environment_value, _platform_all,
+		"Halo 3 mode: a multiplayer game this machine hosts for others (a\n"
+		"player hosting, or a dedicated server) is a Forge game of the map,\n"
+		"and every machine that joins edits it with the host: what anyone\n"
+		"places, moves or deletes is the host's, and everyone's. Off: hosted\n"
+		"games play as ever. See docs/forge.md." },
+	{ "game.forge_hosted_layout", _config_string, "\"\"", "HALO_FORGE_HOSTED_LAYOUT", _environment_value, _platform_all,
+		"Halo 3 mode, with game.forge_hosted: the saved Forge layout (its file's\n"
+		"name in the map's Forge folder) a hosted Forge game starts from, on a\n"
+		"map it was saved on; every machine that joins gets it. Empty: the\n"
+		"map (and its map variant) as it is. See docs/forge.md." },
+	{ "game.forge_game_layout", _config_string, "\"\"", "HALO_FORGE_GAME_LAYOUT", _environment_value, _platform_all,
+		"Halo 3 mode, with game.forge_hosted off: the saved Forge layout (its\n"
+		"file's name in the map's Forge folder) a custom game you start or host\n"
+		"for others is played on, on a map it was saved on. The host places it\n"
+		"and every machine that joins gets it; nobody edits it. Empty, or a map\n"
+		"with no such layout: the map as it is. See docs/forge.md." },
+	{ "game.forge_halo3_menus", _config_boolean, "true", "HALO_FORGE_HALO3_MENUS", _environment_value, _platform_all,
+		"Halo 3 mode: Forge on a Halo 3 map uses Halo 3's own Forge screens and\n"
+		"HUD, read from the map (the object menu, the item properties, the\n"
+		"budget, the FORGE pane, the monitor's hints with button pictures).\n"
+		"Off: this engine's Forge panel, prompt bar and lines, as on other\n"
+		"maps. See docs/forge.md." },
+	{ "game.forge_camera_panning", _config_string, "\"hold\"", "HALO_FORGE_CAMERA_PANNING", _environment_value,
+		_platform_all,
+		"Halo 3 mode: Forge's monitor on a Halo 3 map flies level while the\n"
+		"right stick is clicked: \"hold\" while it is held (Halo 3's default),\n"
+		"\"toggle\" on and off at each click. CAMERA SETTINGS in the pause\n"
+		"menu's SETTINGS in a Forge game. See docs/forge.md." },
+	{ "game.forge_camera_speed", _config_string, "\"normal\"", "HALO_FORGE_CAMERA_SPEED", _environment_value,
+		_platform_all,
+		"Halo 3 mode: how fast Forge's monitor flies on a Halo 3 map, Halo 3's\n"
+		"camera speeds: \"slow\", \"normal\", \"fast\" or \"very_fast\". CAMERA\n"
+		"SETTINGS in the pause menu's SETTINGS in a Forge game." },
+	{ "game.forge_camera_thrust", _config_string, "\"normal\"", "HALO_FORGE_CAMERA_THRUST", _environment_value,
+		_platform_all,
+		"Halo 3 mode: how much the left trigger speeds Forge's monitor on a\n"
+		"Halo 3 map, Halo 3's camera thrusts: \"slow\", \"normal\" or \"fast\".\n"
+		"CAMERA SETTINGS in the pause menu's SETTINGS in a Forge game." },
+#endif
+	{ "game.forge_multi_select", _config_boolean, "false", "HALO_FORGE_MULTI_SELECT", _environment_value, _platform_all,
+		"Forge's multi-select (not in Halo 3: off keeps Forge as Halo 3's, one\n"
+		"object at a time). On, the monitor holds Back with A (the object under\n"
+		"the crosshair), X (its kind), Y (not its kind), RB (everything near\n"
+		"it), B (the others instead) or LB (none) to select objects; taking,\n"
+		"turning, copying or deleting one of them does all of them, one step\n"
+		"for undo. See docs/forge.md." },
+	{ "game.forge_magnets", _config_boolean, "false", "HALO_FORGE_MAGNETS", _environment_value, _platform_all,
+		"Forge's magnets (not in Halo 3: off keeps Forge as Halo 3's). On, an\n"
+		"object let go near another moves so that their closest snap points\n"
+		"(the corners, edges' and faces' middles of each one's own collision\n"
+		"box) meet, blocks edge to edge. See docs/forge.md." },
+	{ "game.forge_magnets_shown", _config_boolean, "true", "HALO_FORGE_MAGNETS_SHOWN", _environment_value, _platform_all,
+		"With game.forge_magnets on: the pair of points that would meet is\n"
+		"marked while an object is held." },
+	{ "game.forge_magnet_strength", _config_string, "\"medium\"", "HALO_FORGE_MAGNET_STRENGTH", _environment_value,
+		_platform_all,
+		"With game.forge_magnets on: how close two points must be to meet:\n"
+		"\"weak\" (0.2 world units), \"medium\" (0.4) or \"strong\" (0.8)." },
+	{ "game.forge_full_list", _config_boolean, "false", "HALO_FORGE_FULL_LIST", _environment_value, _platform_all,
+		"Forge's full object list: the Forge menu lists every object the map's\n"
+		"tags have (DEVICES and BIPEDS too), and OTHER MAPS brings objects in\n"
+		"from the other maps in your maps folder (a Banshee on Blood Gulch).\n"
+		"FULL OBJECT LIST in the Forge menu's OPTIONS. See docs/forge.md." },
+	{ "game.forge_held_facing", _config_string, "\"keep\"", "HALO_FORGE_HELD_FACING", _environment_value,
+		_platform_all,
+		"What Forge's monitor holds: \"keep\" keeps the facing it was grabbed\n"
+		"with (the default); \"view\" turns it with the camera until you turn it\n"
+		"by hand. HELD FACING in the Forge menu's OPTIONS. See docs/forge.md." },
+#endif
 	{ "game.revive", _config_boolean, "false", "HALO_REVIVE", _environment_value, _platform_desktop,
 		"Optional native Spartan emergency stabilization. First noncatastrophic\n"
 		"lethal injury to a live on-foot body may incapacitate it instead of\n"
@@ -2370,6 +2499,57 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Halo 2 mode only: true draws a vehicle's glass as earlier versions did,\n"
 		"a blue sheet with the reflection added, in place of Halo 2's tinted\n"
 		"glass. From the next level." },
+#endif
+	{ "network.host_spectates", _config_boolean, "false", "HALO_NET_HOST_SPECTATES", _environment_value, _platform_all,
+		"In network games you host, your players watch and never spawn: a\n"
+		"neutral host without a dedicated server. Off by default." },
+	{ "network.air_turn_aim", _config_boolean, "false", "HALO_NET_AIR_TURN_AIM", _environment_value,
+		_platform_all,
+		"In games you host (and games you play alone), a shot fired while\n"
+		"turned around in mid-air goes where you aim (the \"180 glitch\" fixed).\n"
+		"Off plays as the Xbox did: the shot leaves at an angle." },
+#if HALO_MPBOTS
+	/* ---- the multiplayer bots (port/linux/game/mpbots.c, mpbots_lobby.c) */
+	{ "mpbots.count", _config_integer, "0", "HALO_MPBOTS_COUNT", _environment_value,
+		_platform_all | _platform_xbox,
+		"Computer players (bots) in a split screen multiplayer game, or in a\n"
+		"system link game you host: 0 (the default) to 15 join its lobby with\n"
+		"the players, as far as the game has room. In a game you host, the\n"
+		"bots fill the slots left, so 15 fills a 16 player game. On the\n"
+		"original Xbox, a build with the bots in it (Warthog's --xbox-bots)\n"
+		"takes their memory only while it hosts a game with them." },
+	{ "mpbots.public", _config_boolean, "false", "HALO_MPBOTS_PUBLIC", _environment_value,
+		_platform_all | _platform_xbox,
+		"Bots in the public internet games you host too (the ones anyone may\n"
+		"join from the game list). false (the default) keeps them to split\n"
+		"screen and system link games, and private ones." },
+	{ "mpbots.dedicated", _config_boolean, "false", "HALO_MPBOTS_DEDICATED", _environment_value, _platform_desktop,
+		"Bots on a dedicated server too: mpbots.count of them wait in its\n"
+		"lobby and play its games, a slot kept free for the next person, one\n"
+		"leaving as each person joins. The game list counts people alone, and\n"
+		"a server with only bots waits as an empty one does. false (the\n"
+		"default): none, as before. Never on a matchmaking server." },
+	{ "mpbots.teams", _config_string, "\"even\"", "HALO_MPBOTS_TEAMS", _environment_value,
+		_platform_all | _platform_xbox,
+		"In a split screen team game: \"even\" puts the bots on both teams,\n"
+		"evening them with the players; \"against\" puts them all on the team\n"
+		"the players are not on." },
+	{ "mpbots.skill", _config_string, "\"normal\"", "HALO_MPBOTS_SKILL", _environment_value,
+		_platform_all | _platform_xbox,
+		"How well the bots play: \"easy\", \"normal\", \"heroic\" or \"legendary\",\n"
+		"scaled as Halo CE's difficulty scales its AI: how soon they react, how\n"
+		"well they aim and fire, their grenades and blows, their damage to\n"
+		"players and how much players' damage hurts them. \"mixed\" gives each\n"
+		"bot its own of the four, drawn afresh for each game." },
+	{ "mpbots.vehicles", _config_boolean, "true", "HALO_MPBOTS_VEHICLES", _environment_value,
+		_platform_all | _platform_xbox,
+		"The bots drive and ride the map's vehicles (Warthogs, Ghosts and\n"
+		"Scorpions) to goals a long way off; false keeps them on foot." },
+	{ "mpbots.routes", _config_string, "\"direct\"", "HALO_MPBOTS_ROUTES", _environment_value,
+		_platform_all | _platform_xbox,
+		"The ways the bots go to their goals: \"direct\" (the shortest way),\n"
+		"\"lanes\" (the attackers spread over the map's side lanes, flanking) or\n"
+		"\"mixed\" (most direct, a few on the side lanes)." },
 #endif
 #ifdef HALO_HALO2
 	/* (Halo 3 mode only: port/linux/game/halo3/h3_host_migration.c) */
@@ -3358,6 +3538,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"computer's account name. Off, your home folder is written as ~\n"
 		"(%USERPROFILE% on Windows). Don't post a debug.txt written with this\n"
 		"on. Takes effect at the next start." },
+	{ "debug.presence_detail", _config_boolean, "false", "HALO_PRESENCE_DETAIL", _environment_set_is_true,
+		_platform_all,
+		"Tell your Delta friends a little more of what you're doing in Halo 2,\n"
+		"for testing: the campaign's difficulty, or a playlist's lobby or game." },
 	{ "debug.show_all_games", _config_boolean, "false", "HALO_SHOW_ALL_GAMES", _environment_set_is_true,
 		_platform_all,
 		"Online Games and the Server Browser list every game, those this build\n"
@@ -4167,6 +4351,11 @@ static const struct
 		"Halo 2 mode's own." },
 	{ "halo3", 0,
 		"Halo 3 mode's own." },
+#endif
+#if HALO_MPBOTS
+	{ "mpbots", 0,
+		"Computer players (bots) in split screen games and the system link\n"
+		"games you host. Off by default." },
 #endif
 	{ "network", 0,
 #ifdef HALO_SERVER
@@ -6745,6 +6934,12 @@ static const struct
 	{ "halo2.physics", { "", "full", "reduced", "off", NULL }, "\"full\"" },
 	{ "halo2.physics_engine", { "classic", "rukus", NULL }, "\"classic\"" },
 #endif
+	{ "display.lighting", { "xbox", "enhanced", "max", NULL }, NULL },
+#if HALO_MPBOTS
+	{ "mpbots.skill", { "easy", "normal", "heroic", "legendary", "mixed", NULL }, "\"normal\"" },
+	{ "mpbots.teams", { "even", "against", NULL }, "\"even\"" },
+	{ "mpbots.routes", { "direct", "lanes", "mixed", NULL }, "\"direct\"" },
+#endif
 	{ "launcher.show_at_start", { "when_needed", "always", NULL }, "\"when_needed\"" },
 	{ "launcher.game_list", { "list", "shelf", NULL }, "\"list\"" },
 	{ "launcher.mode_choice", { "ask", "default", NULL }, "\"ask\"" },
@@ -7453,6 +7648,161 @@ static void config_load(void)
 #endif
 }
 
+/* a setting's value as text, as config_text has it (with config_lock held) */
+static void config_value_as_text(long index, char *text, size_t size)
+{
+	const struct config_value *value = &config_values[index];
+
+	switch (config_settings[index].type)
+	{
+	case _config_boolean:
+		snprintf(text, size, "%s", value->boolean ? "true" : "false");
+		break;
+	case _config_integer:
+		snprintf(text, size, "%ld", value->integer);
+		break;
+	case _config_real:
+		snprintf(text, size, "%.15g", value->real);
+		break;
+	case _config_string:
+		snprintf(text, size, "%s", value->string ? value->string : "");
+		break;
+	}
+}
+
+/* a setting's default as text, a string's without its quotes */
+static void config_default_as_text(long index, char *text, size_t size)
+{
+	const char *value = config_settings[index].default_value;
+	size_t length = strlen(value);
+
+	if (config_settings[index].type == _config_string && length >= 2 && value[0] == '"')
+		snprintf(text, size, "%.*s", (int)(length - 2), value + 1);
+	else
+		snprintf(text, size, "%s", value);
+}
+
+/* a setting set from text, a string only when it differs (the old one is
+kept, not freed: config_set_from_text) */
+static void config_value_set_text(long index, const char *text)
+{
+	char now[64];
+
+	config_value_as_text(index, now, sizeof(now));
+	if (!strcmp(now, text))
+		return;
+	config_set_from_text(&config_values[index], config_settings[index].type, text);
+}
+
+enum
+{
+	_lighting_xbox,
+	_lighting_enhanced,
+	_lighting_max,
+	NUMBER_OF_LIGHTING_LEVELS
+};
+
+static const char *const config_lighting_levels[NUMBER_OF_LIGHTING_LEVELS] = { "xbox", "enhanced", "max" };
+
+static const struct
+{
+	const char *name;
+	/* the log's name for it */
+	const char *short_name;
+	const char *level[NUMBER_OF_LIGHTING_LEVELS];
+} config_lighting_knobs[] =
+{
+#ifndef HALO_CONSOLE_NO_LIGHT_EFFECTS
+	{ "display.light_effects", "light_effects", { "off", NULL, NULL } },
+#endif
+	{ "display.doors_block_light", "doors_block_light", { "false", NULL, NULL } },
+	{ "display.per_pixel_lighting", "per_pixel", { NULL, NULL, "true" } },
+#if defined(HALO_PORT_MODERN_LIGHTING) || defined(HALO_ANDROID) || (defined(__APPLE__) && defined(HALO_BGFX))
+	{ "display.glow", "glow", { NULL, NULL, "on" } },
+#endif
+};
+
+#define NUMBER_OF_LIGHTING_KNOBS (sizeof(config_lighting_knobs) / sizeof(config_lighting_knobs[0]))
+
+/* the level now (config_lighting_apply), -1 on a build without
+display.lighting; and whether the player chose it */
+static int config_lighting_now = -1;
+static int config_lighting_chosen;
+/* a lighting knob's setting, or -1 for one that is not this build's */
+static long config_lighting_setting(size_t knob)
+{
+	long index = config_setting_index(config_lighting_knobs[knob].name);
+
+	return index >= 0 && (config_settings[index].platforms & CONFIG_PLATFORM) ? index : -1;
+}
+
+static void config_lighting_apply(void)
+{
+	long setting = config_setting_index("display.lighting");
+	int level;
+	size_t knob;
+
+	config_lighting_now = -1;
+#ifdef HALO_SERVER
+	return;
+#endif
+	if (setting < 0 || !(config_settings[setting].platforms & CONFIG_PLATFORM))
+		return;
+	for (level = 0; level < NUMBER_OF_LIGHTING_LEVELS; level++)
+	{
+		if (!SDL_strncasecmp(config_values[setting].string, config_lighting_levels[level],
+			strlen(config_lighting_levels[level]) + 1))
+		{
+			break;
+		}
+	}
+	if (level == NUMBER_OF_LIGHTING_LEVELS)
+	{
+		level = _lighting_enhanced;
+		platform_log("lighting: display.lighting = \"%s\" is not \"xbox\", \"enhanced\" or \"max\"; using \"%s\"",
+			config_values[setting].string, config_lighting_levels[level]);
+		config_value_set_text(setting, config_lighting_levels[level]);
+	}
+	config_lighting_now = level;
+	config_lighting_chosen = config_touched[setting] > 0 || (!config_touched[setting] && config_given[setting]);
+	for (knob = 0; knob < NUMBER_OF_LIGHTING_KNOBS; knob++)
+	{
+		long index = config_lighting_setting(knob);
+		int given;
+
+		if (index < 0)
+			continue;
+		given = config_touched[index] > 0 || (!config_touched[index] && config_given[index]);
+		if (given || config_pending[index])
+			continue;
+		{
+			const char *value = config_lighting_knobs[knob].level[level];
+			char fallback[64];
+
+			config_default_as_text(index, fallback, sizeof(fallback));
+			config_value_set_text(index, value ? value : fallback);
+		}
+	}
+}
+
+
+static void config_lighting_changed(const char *name)
+{
+	size_t i;
+
+	if (!strcmp(name, "display.lighting"))
+	{
+		config_lighting_apply();
+		return;
+	}
+	for (i = 0; i < NUMBER_OF_LIGHTING_KNOBS; i++)
+		if (!strcmp(name, config_lighting_knobs[i].name))
+		{
+			config_lighting_apply();
+			return;
+		}
+}
+
 /* the file read, the first time a setting is asked for */
 static void config_ensure_loaded(void)
 {
@@ -7460,6 +7810,7 @@ static void config_ensure_loaded(void)
 	if (!config_loaded)
 	{
 		config_load();
+		config_lighting_apply();
 		config_loaded = 1;
 	}
 	pthread_mutex_unlock(&config_lock);
@@ -7535,6 +7886,7 @@ int config_set(const char *name, const char *value)
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_given[index] = 1;
 	config_touched[index] = 1;
+	config_lighting_changed(name);
 	config_change_count++;
 	pthread_mutex_unlock(&config_lock);
 	return 1;
@@ -7611,6 +7963,7 @@ int config_write(const char *name, const char *value)
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_touched[index] = 1;
+	config_lighting_changed(name);
 	retire_playlist = config_retire_playlist_choice(name);
 	/* (a run that only answers its command line, a probe's too, writes
 	nothing: the value is this run's alone) */
@@ -8441,6 +8794,7 @@ int config_reset(const char *name)
 	pthread_mutex_lock(&config_lock);
 	config_set_from_text(&config_values[index], config_settings[index].type, value);
 	config_touched[index] = -1;
+	config_lighting_changed(name);
 	retire_playlist = config_retire_playlist_choice(name);
 	/* Match config_write: a probe may change session state only. */
 	if (config_answer_only)
@@ -8472,4 +8826,93 @@ int config_reset(const char *name)
 	free(changed);
 	free(text);
 	return succeeded;
+}
+
+/* ---------- display.lighting (config_lighting_apply) */
+
+/* whether every lighting setting has a level's value (with config_lock held) */
+static int config_lighting_matches(int level)
+{
+	size_t knob;
+
+	for (knob = 0; knob < NUMBER_OF_LIGHTING_KNOBS; knob++)
+	{
+		long index = config_lighting_setting(knob);
+		const char *level_value = config_lighting_knobs[knob].level[level];
+		char wanted[64], value[64];
+
+		if (index < 0)
+			continue;
+		if (level_value)
+			snprintf(wanted, sizeof(wanted), "%s", level_value);
+		else
+			config_default_as_text(index, wanted, sizeof(wanted));
+		config_value_as_text(index, value, sizeof(value));
+		if (SDL_strncasecmp(value, wanted, sizeof(value)))
+			return 0;
+	}
+	return 1;
+}
+
+/* The LIGHTING row's word: the level, or "custom" once a setting differs
+from it. A level the player did not choose (only the preset gave it) is
+the one the settings have, so a file from before display.lighting with
+per-pixel lighting set by hand shows MAX; the settings stay what they are,
+and nothing is written. */
+const char *config_lighting_shown(void)
+{
+	const char *shown = "custom";
+	int level;
+
+	/* (the file read first) */
+	config_value("display.lighting", _config_string);
+	pthread_mutex_lock(&config_lock);
+	if (config_lighting_now < 0)
+	{
+		pthread_mutex_unlock(&config_lock);
+		return NULL;
+	}
+	if (config_lighting_matches(config_lighting_now))
+		shown = config_lighting_levels[config_lighting_now];
+	for (level = 0; !config_lighting_chosen && !strcmp(shown, "custom") && level < NUMBER_OF_LIGHTING_LEVELS; level++)
+	{
+		if (config_lighting_matches(level))
+			shown = config_lighting_levels[level];
+	}
+	pthread_mutex_unlock(&config_lock);
+	return shown;
+}
+
+const char *config_lighting_knob(int index)
+{
+	long setting;
+
+	if (index < 0 || (size_t)index >= NUMBER_OF_LIGHTING_KNOBS)
+		return NULL;
+	setting = config_lighting_setting((size_t)index);
+	return setting < 0 ? "" : config_settings[setting].name;
+}
+
+int config_lighting_choose(const char *level)
+{
+	int index, written;
+
+	for (index = 0; index < NUMBER_OF_LIGHTING_LEVELS && SDL_strncasecmp(config_lighting_levels[index], level,
+		strlen(config_lighting_levels[index]) + 1); index++)
+	{
+	}
+	if (index == NUMBER_OF_LIGHTING_LEVELS)
+		return 0;
+	written = config_write("display.lighting", config_lighting_levels[index]);
+	if (!written)
+		return 0;
+	/* (the settings it sets, each back to following it: config_reset) */
+	for (index = 0; index < (int)NUMBER_OF_LIGHTING_KNOBS; index++)
+	{
+		const char *name = config_lighting_knob(index);
+
+		if (name && *name)
+			written &= config_reset(name);
+	}
+	return written;
 }

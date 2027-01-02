@@ -1385,7 +1385,7 @@ Halo 2 has none: its list is the rows of campaign_pause_screen_create in
 Kirk's Halo 2 decompilation (Continue, Revert, Restart, Controller Settings,
 Save and Quit), whose panel has the room for a sixth */
 #define H2_MENU_FIELD_OF_VIEW_ROW "ark_field_of_view"
-#define H2_MENU_FIELD_OF_VIEW_SETTING "display.field_of_view"
+#define H2_MENU_FIELD_OF_VIEW_SETTING "display.fov"
 /* (the widths the settings screens' FIELD OF VIEW offers, settings_rows.c) */
 static short const h2_menu_field_of_view_choices[] = { 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 120 };
 

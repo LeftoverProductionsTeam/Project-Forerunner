@@ -192,7 +192,7 @@ static char const *const video_main[] =
 };
 static char const *const video_view[] =
 {
-	"display.field_of_view", "display.vehicle_field_of_view", "display.viewmodel_field_of_view",
+	"display.fov", "display.vehicle_field_of_view", "display.viewmodel_fov",
 	"display.reticle_scales_with_fov", "display.reticle_scale", "display.first_person_weapon", "display.follow_camera",
 	"display.death_camera", NULL
 };

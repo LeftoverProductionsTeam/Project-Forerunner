@@ -267,7 +267,7 @@ static void row_do(char const *id)
 		h3_pause.settings = "audio.hit_sounds";
 	}
 	else if (!strcmp(id, "display_settings"))
-		h3_pause.settings = "display.field_of_view";
+		h3_pause.settings = "display.fov";
 }
 
 /* a letter key held while the keyboard is the menus' pad (xinput_sdl.c: the letters reach no key check then) */

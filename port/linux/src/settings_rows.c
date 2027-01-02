@@ -705,9 +705,9 @@ static const char *const display_lines[] =
 	"#BUTTONS", "input.button_style", "input.button_look", "input.hud_buttons",
 #ifdef HALO_STEAM_DECK
 	/* (FRAME RATE on the STEAM DECK page) */
-	"#VIEW", "display.field_of_view",
+	"#VIEW", "display.fov",
 #else
-	"#VIEW", "display.field_of_view", "display.max_fps",
+	"#VIEW", "display.fov", "display.max_fps",
 #endif
 	/* (Apple's Metal HUD, the frame rate's and frame time's: macOS with
 	Metal only, row_shown; NEEDS A RESTART, as it is read at the start, #2746) */

@@ -779,7 +779,7 @@ static boolean front_accept(void)
 #if defined(HALO_GUIDE)
 		if (focus == _front_controls_more)
 		{
-			guide_open_setting("display.field_of_view");
+			guide_open_setting("display.fov");
 			platform_log("h3 front: MORE SETTINGS: the Guide's settings");
 			return TRUE;
 		}
