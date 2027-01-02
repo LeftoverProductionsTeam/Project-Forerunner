@@ -1295,6 +1295,36 @@ short hs_runtime_port_scenario_boolean(
 	return (boolean)hs_global_evaluate(designator)!=FALSE;
 }
 
+/* port: a map's own script global by its name (the case kept), for a Lua
+script's get_global and set_global (port/linux/game/lua_chimera_api.c, as
+Chimera's read_global): its type, _hs_unparsed for none, and where its
+value is kept */
+short hs_runtime_scenario_global(
+	char const *name,
+	long **value)
+{
+	struct scenario *scenario;
+	short global_index;
+
+	*value = NULL;
+	if (!hs_runtime_globals.initialized || global_scenario_index==NONE || !hs_global_data || !name)
+		return _hs_unparsed;
+	scenario = global_scenario_get();
+	for (global_index = 0; global_index<scenario->hs_globals.count; global_index++)
+	{
+		struct hs_global const *global = TAG_BLOCK_GET_ELEMENT(&scenario->hs_globals, global_index, struct hs_global);
+		struct hs_global_datum *datum;
+
+		if (strcmp(name, global->name))
+			continue;
+		/* (as hs_global_evaluate finds it) */
+		datum = (struct hs_global_datum *)datum_get(hs_global_data, global_index+hs_external_global_count);
+		*value = &datum->value;
+		return global->type;
+	}
+	return _hs_unparsed;
+}
+
 char const *hs_runtime_get_executing_thread_name(
 	void)
 {
