@@ -827,7 +827,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 add_object(source, game_unit_flags(source))
         if target is WINDOWS64:
             for name in ("h2_cache.c", "h2_map_source.c", "h2_xbox_tags.c", "h2_materials.c", "h2_animation.c", "h2_caps.c",
-                         "native_tags.c", "h3_tags.c", "h3_x360.c", "h2_workshop_maps.c", "h3_cache.c"):
+                         "native_tags.c", "h3_tags.c", "h3_x360.c", "h2_workshop_maps.c", "h3_cache.c", "h3_animation.c"):
                 add_object(Path(linux_config["game_sources"]) / "halo2" / name,
                            f"{game_cflags} -I{posix_include}")
         # the dedicated server's director, with the game browser (server/)

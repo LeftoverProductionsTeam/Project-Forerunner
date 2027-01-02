@@ -308,6 +308,9 @@ def _native_lockout_route(tmp_path, route):
                    HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="54" if route=="match" else "18" if route in ("combat","defeat") else "11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
         command=[os.path.abspath(binary)]
+        graph_map = os.environ.get("FORERUNNER_TEST_H3_GRAPH") if route == "match" else None
+        if graph_map:
+            env.update(HALO_H3_ANIMATION="1", HALO_H3_ANIMATION_MAP=graph_map)
         if route=="match":
             command.append("--setup")
             env.pop("FORERUNNER_H2_VIEW")
@@ -322,6 +325,9 @@ def _native_lockout_route(tmp_path, route):
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output,[line for line in output.splitlines() if "H2 view:" in line][-5:]
         if route == "match":
             animation=[line for line in output.splitlines() if "H2 graph:" in line or "H2 posed:" in line]
+            if graph_map:
+                animation.extend(line for line in output.splitlines() if "h3 animation:" in line)
+                assert f"graph from {graph_map}:" in output and "Halo 3 unavailable" not in output, animation
             print(animation)
             assert set(re.findall(r"H2 posed: direction (-?[01]) ",output))=={"-1","0","1"},animation
             materials=re.search(r"H2 materials: (\d+) decoded (\d+) detailed (\d+) blended",output)

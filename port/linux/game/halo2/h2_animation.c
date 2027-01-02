@@ -34,6 +34,7 @@ Variants (Halo 2's next variant sibling) are this engine's permutations.
 
 #include "cseries.h"
 #include "h2_animation.h"
+#include "h3_animation.h"
 #include "h2_biped.h"
 #include "h2_cache.h"
 #include "h2_map_source.h"
@@ -4316,7 +4317,16 @@ struct h2_view_rig *h2_view_rig_make(struct h2_cache *cache, unsigned long model
 			break;
 		}
 	}
-	rig->graph=h2_graph_make(cache,jmad,names,defaults,parents,(short)count,0,why,sizeof(why));
+	/* ChupathingyCE h2_biped.c. Keep the native title graph when the
+	 * optional MCC source is missing or does not fit the skeleton. */
+	if (h3_animation_wanted("spartan"))
+	{
+		rig->graph=h3_animation_graph_make("spartan",names,defaults,parents,(short)count,why,sizeof(why));
+		if (!rig->graph)
+			platform_log("H2 graph: Halo 3 unavailable (%s), using Halo 2",why);
+	}
+	if (!rig->graph)
+		rig->graph=h2_graph_make(cache,jmad,names,defaults,parents,(short)count,0,why,sizeof(why));
 	if (!rig->graph) goto failed;
 	h2_graph_cache_set(rig->graph,NULL);
 	for (int seat_index=0;seat_index<rig->graph->seat_count;seat_index++)

@@ -439,3 +439,9 @@ Milenko contributed native tag access (87e92b4b08284bcb7dc1c17256aa010c0973d032,
 36ab97d65ed3151e19c4f11007bba7b7c889d64c, #4380) and Workshop resolution
 (3df6f19545e2a487a0fa401b58ed8b51b0f3b3cc, #4472). Forerunner adapts allocation,
 build interfaces and read-only scenario inspection for Spark. Original research credits remain in source.
+
+Spartan animation resource decoding and the opt-in biped graph selection come from
+[ChupathingyCE h3_animation.c](https://github.com/ChupathingyCE/chupathingyce/blob/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/linux/game/halo3/h3_animation.c)
+and h2_biped.c under the same GPL. Credits include BirchWoodGod (f8265a563fad02f6bc78d92fd7433265883630d0, #3017,
+6ce1afcd0b2b151cca4f6b7c753187866df2d18f) and Milenko (8308258606cf12e58302496823da6f30f286432e, #3715).
+Forerunner supplies Windows timing, Steam content discovery, explicit title context and the native rig binding.
