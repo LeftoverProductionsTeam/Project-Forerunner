@@ -580,3 +580,8 @@ The [ChupathingyCE bgfx frame passes](https://github.com/ChupathingyCE/chupathin
 The [ChupathingyCE bgfx material passes](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7) by Milenko and BirchWoodGod supply Halo 2 material programs and Halo 3 texture storage, terrain, water, object and decorator rendering (GPL-3.0-or-later). Forerunner adapts the shader queue, cache selection and texture decoding. Source revisions are in the integrating commit. Related PRs include [#3101](https://github.com/ChupathingyCE/chupathingyce/pull/3101), [#3177](https://github.com/ChupathingyCE/chupathingyce/pull/3177), [#3238](https://github.com/ChupathingyCE/chupathingyce/pull/3238), [#3251](https://github.com/ChupathingyCE/chupathingyce/pull/3251), [#3377](https://github.com/ChupathingyCE/chupathingyce/pull/3377), [#3537](https://github.com/ChupathingyCE/chupathingyce/pull/3537).
 
 [Milenko's Halo 2 sun shadow maps](https://github.com/ChupathingyCE/chupathingyce/commit/a19f0331b938d1a48b1a8a7fb7824094d762c6c8) supply the bgfx caster and receiver passes (GPL-3.0-or-later). Forerunner adapts shader scheduling and uniform accounting to its existing device.
+
+Ark campaign loop, checkpoint and film scheduling, ODST survival death handling,
+and native campaign command playback adapted from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7)
+(source/main/main.c and source/game/game_time.c). Credit to Milenko, BirchWoodGod
+and punpckhdq, including PRs #3254 and #3104. GPL-3.0-or-later.
