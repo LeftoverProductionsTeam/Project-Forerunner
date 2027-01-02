@@ -119,6 +119,8 @@ state: -1 older, 1 newer) */
 
 /* what the player can do about it, after the reason in a message */
 #define JOIN_HINT_UPDATE "Check for a compatible Forerunner update."
+#define JOIN_HINT_FORK_PLAIN "Ask the host for a plain game."
+#define JOIN_HINT_OTHER_TITLE "Pick its mode in the setup screen to join it."
 #define JOIN_HINT_HOST_UPDATE "Ask the host to update."
 /* the host's toast when players' joins failed that way (guide.c, from
 p2p_take_failed_joins): a count of them, then the same hint */
