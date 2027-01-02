@@ -21,9 +21,8 @@ and the debug keyboard that the game's console reads.
 #include "port_config.h"
 #include "p2p.h"
 #include "posix.h"
-#ifdef HALO_HALO2
 #include "halo2_files.h"
-#endif
+#include "spv3_installer.h"
 #include "port_mods.h"
 #include "server_mode.h"
 #include "server_master.h"
@@ -1227,6 +1226,9 @@ enum
 	_data_xbox_disc = PLATFORM_IMPORT_XBOX_DISC,
 	_data_halo_pc_disc = PLATFORM_IMPORT_HALO_PC_DISC,
 	_data_custom_edition_installer = PLATFORM_IMPORT_CE_INSTALLER,
+	_data_spv3 = PLATFORM_IMPORT_SPV3,
+	_data_halo2_disc = PLATFORM_IMPORT_HALO2_DISC,
+	_data_halo3_disc = PLATFORM_IMPORT_HALO3_DISC,
 };
 
 #ifdef _WIN32
@@ -1553,6 +1555,23 @@ static void *data_extraction_thread(void *context)
 		succeeded = ce_installer_extract_maps(extraction->image, extraction->destination,
 			data_extraction_progress, extraction, extraction->error, sizeof(extraction->error)) != 0;
 		break;
+	case _data_spv3:
+		succeeded = spv3_installer_install(extraction->image, extraction->destination, data_extraction_progress,
+			extraction, extraction->error, sizeof(extraction->error)) != 0;
+		break;
+	case _data_halo2_disc:
+	case _data_halo3_disc:
+	{
+		/* (the disc's maps folder whole, into the folder of its set beside
+		assets_halo: halo2_files.h) */
+		char folder[sizeof(extraction->destination) + 64];
+
+		snprintf(folder, sizeof(folder), "%s/%s", extraction->destination,
+			extraction->kind == _data_halo2_disc ? HALO2_FILES_FOLDER_XBOX : HALO3_FILES_FOLDER_XBOX360);
+		succeeded = xiso_copy_folder(extraction->image, "maps", folder, data_extraction_progress, extraction,
+			extraction->error, sizeof(extraction->error)) != 0;
+		break;
+	}
 	default:
 		succeeded = xiso_extract_maps(extraction->image, extraction->destination, data_extraction_progress,
 			extraction, extraction->error, sizeof(extraction->error)) != 0;
@@ -1618,6 +1637,15 @@ BOOL platform_import_start(int kind, const char *image, const char *destination,
 	return data_extraction_start(kind, image, NULL, destination, DATA_MAPS_ALL, error, error_size);
 }
 
+void platform_import_cancel(void)
+{
+	/* (only SPV3's install stops part way: spv3_installer.c) */
+	pthread_mutex_lock(&extraction.lock);
+	if (extraction.kind == _data_spv3 && extraction.running && !extraction.finished)
+		spv3_installer_cancel();
+	pthread_mutex_unlock(&extraction.lock);
+}
+
 BOOL platform_import_poll(char *file, int file_size, unsigned long long *done, unsigned long long *total,
 	BOOL *succeeded, char *error, int error_size)
 {
@@ -1653,6 +1681,7 @@ static BOOL data_extract(int kind, const char *image, const char *url, const cha
 		"Downloading the maps folder...") :
 		kind == _data_halo_pc_disc ? "Importing Halo PC maps..." :
 		kind == _data_custom_edition_installer ? "Importing Custom Edition maps..." :
+		kind == _data_halo2_disc ? "Importing Halo 2 maps..." : kind == _data_halo3_disc ? "Importing Halo 3 maps..." :
 		"Extracting the maps folder...";
 	SDL_Window *window;
 	SDL_Renderer *renderer = NULL;
@@ -1808,11 +1837,33 @@ system too, so it is looked for first) */
 int platform_import_kind(const char *path)
 {
 	if (xiso_is_image(path))
+	{
+#ifdef HALO_HALO2
+		/* (Halo 2's and Halo 3's discs, by their maps folder; any other
+		Xbox disc is Halo's, which says what it lacks) */
+		switch (xiso_game(path))
+		{
+		case XISO_GAME_HALO2:
+			return _data_halo2_disc;
+		case XISO_GAME_HALO3:
+			return _data_halo3_disc;
+		default:
+			break;
+		}
+#endif
 		return _data_xbox_disc;
+	}
 	if (ce_installer_is_installer(path))
 		return _data_custom_edition_installer;
 	if (pc_disc_is_image(path))
 		return _data_halo_pc_disc;
+#if defined(HALO_64BIT) && defined(HALO_CUSTOM_EDITION) && !defined(HALO_WINDOW_TRANSLATED)
+	/* (SPV3's release, its zip or the folder it was unpacked to:
+	spv3_installer.c; only where SPV3 mode runs, the 64-bit desktop builds,
+	as the setup screen's row) */
+	if (spv3_installer_is_release(path))
+		return _data_spv3;
+#endif
 	return _data_unknown;
 }
 
@@ -2040,6 +2091,14 @@ static BOOL data_offer_message_boxes(const char *destination)
 			platform_log("extraction failed: %s", error);
 			image_found = FALSE;
 			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", error, NULL);
+			continue;
+		}
+		if (kind == _data_halo2_disc || kind == _data_halo3_disc || kind == _data_spv3)
+		{
+			image_found = FALSE;
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Forerunner",
+				kind == _data_spv3 ? "SPV3 installed. Select the Halo CE maps to finish setup." :
+				"Game maps imported. Select the Halo CE maps to finish setup.", NULL);
 			continue;
 		}
 		if (kind == _data_xbox_disc)
@@ -4275,23 +4334,8 @@ graphics driver (or in OBS's hook of it) as the process went down, after
 "window closed". Nothing is drawn after this: the context is released and
 deleted and the window destroyed before the exit. bgfx's window is left to
 the process's end, as its device still draws into it. */
-void platform_exit_window_closed(void)
+void platform_release_window(void)
 {
-#if !defined(_WIN32) && !defined(HALO_ANDROID)
-	/* (a quit under way: the watchdog leaves it to finish) */
-	quit_watchdog_stand_down();
-#endif
-	platform_log("window closed");
-#if defined(_WIN32) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
-	/* A normal desktop quit bypasses network teardown. Finish the last
-	   block while the game thread still owns the recording. */
-	extern void network_recording_new_game(void);
-#ifdef _WIN64
-	extern void armor_leave(void);
-	armor_leave();
-#endif
-	network_recording_new_game();
-#endif
 #ifdef HALO_ANDROID
 	/* (port, this fork: the Android app's guest has no SDL_GL_DestroyContext
 	nor SDL_DestroyWindow, and its process goes as the activity does) */
@@ -4315,6 +4359,26 @@ void platform_exit_window_closed(void)
 		SDL_DestroyWindow(platform_window);
 		platform_window = NULL;
 	}
+}
+
+void platform_exit_window_closed(void)
+{
+#if !defined(_WIN32) && !defined(HALO_ANDROID)
+	/* (a quit under way: the watchdog leaves it to finish) */
+	quit_watchdog_stand_down();
+#endif
+	platform_log("window closed");
+#if defined(_WIN32) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	/* A normal desktop quit bypasses network teardown. Finish the last
+	   block while the game thread still owns the recording. */
+	extern void network_recording_new_game(void);
+#ifdef _WIN64
+	extern void armor_leave(void);
+	armor_leave();
+#endif
+	network_recording_new_game();
+#endif
+	platform_release_window();
 	exit(EXIT_SUCCESS);
 }
 
