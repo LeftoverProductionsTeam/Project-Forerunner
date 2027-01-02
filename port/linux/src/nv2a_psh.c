@@ -17,6 +17,13 @@ Register values are clamped to [-1, 1] between stages, as on the hardware.
 
 #include "plasma_model_shader.h"
 #include "xgpu.h"
+#ifdef HALO_HALO2
+#include "xgpu_tone_map.h"
+#endif
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+#include "h3_sky_layer.h"
+#endif
+
 #include "port_config.h"
 #include "mcc_environment_shader.h"
 
@@ -700,6 +707,10 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 		"in float xFog;\n"
 		"layout(location = 0) out vec4 fragment_color;\n"
 		XGPU_PIXEL_UNIFORMS);
+#if defined(HALO_HALO2) && !defined(HALO_GLES)
+	if (key->hdr > NUMBER_OF_XGPU_HDR_TAGS)
+		xgpu_text_append(&text, "%s", h3_sky_layer_functions);
+#endif
 	for (stage = 0; stage < 4; stage++)
 		xgpu_text_append(&text, "uniform %s tex%d;\n", sampler_declaration(key->sampler_type[stage]), stage);
 	if (key->source_blend)
@@ -864,6 +875,22 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 			factors[(key->source_blend - 1) & 3]);
 		return text.buffer;
 	}
+#ifdef HALO_HALO2
+	xgpu_text_append(&text, "\tfragment_color = clamp(result, 0.0, 1.0);\n");
+	/* (a Halo 3 level's model drawn with its light at a quarter, into the float frame, not capped;
+	the tag after xgpu_tone_map.h's, d3d8_gl.c's h3 model scale) */
+	if (key->hdr == NUMBER_OF_XGPU_HDR_TAGS)
+		xgpu_text_append(&text, "\tfragment_color.rgb *= 4.0;\n");
+#ifndef HALO_GLES
+	/* (a Halo 3 sky's layer through its own atmosphere, before it is blended: h3_sky_layer.h) */
+	else if (key->hdr == H3_SKY_LAYER_TAG)
+		xgpu_text_append(&text, "\tfragment_color.rgb = h3_sky_layer(fragment_color.rgb, true);\n");
+	else if (key->hdr == H3_SKY_LAYER_ADDED_TAG)
+		xgpu_text_append(&text, "\tfragment_color.rgb = h3_sky_layer(fragment_color.rgb, false);\n");
+#endif
+	xgpu_text_append(&text, "}\n");
+#else
 	xgpu_text_append(&text, "\tfragment_color = clamp(result, 0.0, 1.0);\n}\n");
+#endif
 	return text.buffer;
 }

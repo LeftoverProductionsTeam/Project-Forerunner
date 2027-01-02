@@ -64,6 +64,10 @@ struct nv2a_pixel_shader_key
 	unsigned char armor_wear;
 	/* OpenCE c699627089: desktop GL can omit a black additive particle's depth lookup. */
 	unsigned char additive_zsprite;
+#ifdef HALO_HALO2
+	/* Model light transfer and per-layer atmosphere (xgpu_tone_map.h, h3_sky_layer.h). */
+	unsigned char hdr;
+#endif
 };
 
 #endif

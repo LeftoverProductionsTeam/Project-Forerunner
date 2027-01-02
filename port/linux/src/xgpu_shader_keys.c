@@ -68,13 +68,23 @@ enum
 	_slot_mcc_bump_attenuation,
 	_slot_armor_wear,
 	_slot_additive_zsprite,
+#ifdef HALO_HALO2
+	/* Append after Forerunner's existing slots. Upstream's number is occupied here. */
+	_slot_hdr,
+	_slot_last = _slot_hdr
+#else
 	_slot_last = _slot_additive_zsprite
+#endif
 };
 
 /* (a field added to nv2a_pixel_shader_key needs a slot here: the key's last
-field is additive_zsprite, with no more than padding after it) */
+field must be followed only by padding) */
 typedef char pixel_key_slots_assert[sizeof(struct nv2a_pixel_shader_key) -
+#ifdef HALO_HALO2
+	offsetof(struct nv2a_pixel_shader_key, hdr) <= sizeof(unsigned long) ? 1 : -1];
+#else
 	offsetof(struct nv2a_pixel_shader_key, additive_zsprite) <= sizeof(unsigned long) ? 1 : -1];
+#endif
 
 static unsigned char *slot_byte(struct nv2a_pixel_shader_key *key, unsigned long slot)
 {
@@ -98,6 +108,9 @@ static unsigned char *slot_byte(struct nv2a_pixel_shader_key *key, unsigned long
 	case _slot_source_blend: return &key->source_blend;
 	case _slot_armor_wear: return &key->armor_wear;
 	case _slot_mcc_bump_attenuation: return &key->mcc_bump_attenuation;
+#ifdef HALO_HALO2
+	case _slot_hdr: return &key->hdr;
+#endif
 	case _slot_additive_zsprite: return &key->additive_zsprite;
 	}
 	return NULL;

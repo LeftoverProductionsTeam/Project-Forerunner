@@ -95,6 +95,16 @@ def test_reader_and_writer(tmp_path, machine):
     binary = build(tmp_path, machine.replace("-", ""), command)
     sample = tmp_path / "own.keys"
     sample.write_text(SAMPLE)
+
+    # Halo 3's translated model and two sky passes must remain distinct in the
+    # shader cache, even for identical vertex programs and Classic texture slots.
+    if machine == "native":
+        ark = build(tmp_path, "ark", [*command, "-DHALO_HALO2"])
+        layers = tmp_path / "layers.keys"
+        layers.write_text("chupathingy shader keys 1\n" + "".join(
+            f"p 0 126:1 127:{tag:x}\nk 6822c58b59dab8f8 0 e 0\n" for tag in (4, 5, 6)))
+        actual = run(ark, runner, layers, "-", tmp_path / "layers-out.keys")
+        assert sorted(actual) == lines_of(shader_keys.read_keys(layers.read_text())[None])
     got = run(binary, runner, sample, "-", tmp_path / "own-out.keys")
     expected = shader_keys.read_keys(SAMPLE)[None]
     assert sorted(got) == lines_of(expected)

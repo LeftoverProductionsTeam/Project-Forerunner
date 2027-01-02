@@ -32,6 +32,9 @@ Conventions carried over from the Xbox:
 #include "ui_point.h"
 #include "port_config.h"
 #include "thread_stop.h"
+#ifdef HALO_HALO2
+#include "xgpu_tone_map.h"
+#endif
 #if defined(HALO_HALO2) && !defined(HALO_GLES)
 #include "h3_sky_layer.h"
 /* (h3_frame.c: the draws now are a Halo 3 sky's layer's with an atmosphere of its own, and its values) */
@@ -6445,7 +6448,11 @@ static void gl_check_errors(const char *where)
 
 /* the uniforms of the latest draws, converted from these inputs; the serial
 counts the conversions */
+#ifdef HALO_HALO2
+#define DRAW_UNIFORM_INPUT_COUNT (4 + 4 + 16 + 1 + 16 + 2 + 4 + 1 + 1 + 7 * D3DTSS_MAXSTAGES + 4 + 2 + 3)
+#else
 #define DRAW_UNIFORM_INPUT_COUNT (4 + 4 + 16 + 1 + 16 + 2 + 4 + 1 + 1 + 7 * D3DTSS_MAXSTAGES + 4 + 2)
+#endif
 
 /* the height fade of the draws that follow (d3d8_gl_set_height_fade): off
 while its scale is zero */
@@ -6576,6 +6583,9 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	struct draw_uniforms uniforms;
 	BOOL has_depth = FALSE;
 	unsigned int plasma_mask;
+#ifdef HALO_HALO2
+	BOOL h3_quarter_fog = FALSE;
+#endif
 	int stage;
 
 #ifdef HALO_CONSOLE_GL_LAYER
@@ -6625,6 +6635,20 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	pixel_key_clear_unused_stages(&key);
 	key.texture_modes = D3D__RenderState[D3DRS_PSTEXTUREMODES];
 	key.mcc_bump_attenuation = mcc_environment_shader_active();
+#ifdef HALO_HALO2
+	/* a Halo 3 level's model draw with its light at a quarter: its colour times 4 (nv2a_psh.c; h3_object_light.c)
+	- opaque, or blended over by its alpha; an additive draw is left as it is */
+	extern int halo_h3_model_scale_draw;
+	if (halo_h3_model_scale_draw && key.hdr == _xgpu_hdr_tag_none && (!D3D__RenderState[D3DRS_ALPHABLENDENABLE] ||
+		(D3D__RenderState[D3DRS_SRCBLEND] == D3DBLEND_SRCALPHA && D3D__RenderState[D3DRS_DESTBLEND] == D3DBLEND_INVSRCALPHA)))
+	{
+		key.hdr = NUMBER_OF_XGPU_HDR_TAGS;
+	}
+#ifndef HALO_GLES
+	if (halo_h3_sky_layer && key.hdr == _xgpu_hdr_tag_none)
+		key.hdr = (unsigned char)H3_SKY_LAYER_DRAW_TAG();
+#endif
+#endif
 	/* the textures before the targets: a render target the draw samples
 	has its multisampled pixels resolved by a blit (render_target_resolve),
 	which binds framebuffers of its own, and the back buffer can be both
@@ -6672,6 +6696,12 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	entry = HALO2_CUSTOM_PROGRAM(program, immediate);
 #else
 	entry = NULL;
+#endif
+#ifdef HALO_HALO2
+	/* (the model final combiner blends the fog colour in before nv2a_psh.c's x4, so a
+	tagged draw's fog colour is given at a quarter as its lights are - the translated program only: a custom one (h3_obj8.inc)
+	is not scaled) */
+	h3_quarter_fog = key.hdr == NUMBER_OF_XGPU_HDR_TAGS && !entry;
 #endif
 	/* the Light effects' lights of the draw (plasma_model_shader.c): drawn
 	by shaders of their own while one lights it, the game's otherwise */
@@ -6859,6 +6889,11 @@ static struct program_entry *prepare_draw(BOOL immediate)
 		inputs[count++] = D3D__RenderState[D3DRS_FOGDENSITY];
 		inputs[count++] = D3D__RenderState[D3DRS_ALPHAREF];
 		inputs[count++] = (DWORD)UI_OFFSET;
+#ifdef HALO_HALO2
+		inputs[count++] = (DWORD)h3_quarter_fog;
+		inputs[count++] = D3D__RenderState[D3DRS_FOGENABLE];
+		inputs[count++] = D3D__RenderState[D3DRS_FOGTABLEMODE];
+#endif
 		for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
 		{
 			DWORD *state = D3D__TextureState[stage];
@@ -6898,6 +6933,18 @@ static struct program_entry *prepare_draw(BOOL immediate)
 			converted->fog_parameters[1] = dword_to_float(D3D__RenderState[D3DRS_FOGEND]);
 			converted->fog_parameters[2] = dword_to_float(D3D__RenderState[D3DRS_FOGDENSITY]);
 			converted->fog_parameters[3] = 0.0f;
+#ifdef HALO_HALO2
+			/* (fog_parameters.w, which the translated programs do not read - 0 no fog, else 1 + the table mode, for
+			h3_obj8.inc's program, which fogs as the final combiner does) */
+			if (D3D__RenderState[D3DRS_FOGENABLE])
+				converted->fog_parameters[3] = 1.0f + (float)D3D__RenderState[D3DRS_FOGTABLEMODE];
+			if (h3_quarter_fog)
+			{
+				converted->fog_color[0] *= 0.25f;
+				converted->fog_color[1] *= 0.25f;
+				converted->fog_color[2] *= 0.25f;
+			}
+#endif
 			converted->alpha_reference = (float)(D3D__RenderState[D3DRS_ALPHAREF] & 0xff);
 			for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
 			{
