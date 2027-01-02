@@ -145,7 +145,7 @@ static int h3_foliage_gl_capable(void)
 #ifdef HALO_BGFX
 	/* (bgfx's: its own draw, h3_foliage_bgfx.inl) */
 	if (bg_active())
-		return bg_h3_foliage_capable();
+		return 0;
 #endif
 	return !h3_foliage_gl.failed;
 }
@@ -282,7 +282,6 @@ static void h3_foliage_gl_release(void)
 #ifdef HALO_BGFX
 	if (bg_active())
 	{
-		bg_h3_foliage_release();
 		return;
 	}
 #endif
@@ -312,7 +311,6 @@ static void h3_foliage_gl_draw(struct halo_h3_foliage_frame const *frame)
 #ifdef HALO_BGFX
 	if (bg_active())
 	{
-		bg_h3_foliage_draw(frame);
 		return;
 	}
 #endif

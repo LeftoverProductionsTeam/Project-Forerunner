@@ -567,3 +567,8 @@ Shared frame passes adapted from [ChupathingyCE](https://github.com/ChupathingyC
 
 - Milenko contributed sun shadow casting and object selection (a19f0331b938d1a48b1a8a7fb7824094d762c6c8, 814b5d792cd599a367c237daa8e77fd79aa746bb).
 - BirchWoodGod contributed foliage (95f7d1533432ef424b752a2d2d2c70dc2102ea43), effects and particle exposure (0076b25eb7072ecdd6ec0deecb6b235d6cda0115, 9673d00ce71af01b1a966ea6901e675f24845324), bloom (2d31964614aa74eee72ed8425fec905c0698fb22) and Theater weapon visibility (33a97c6a09d2d2206000dbfc7e0395e8b16d1b8b). Milenko updated the Theater source reference in 38c60280d8e122f05dd5a369f8ab25d84262767a.
+
+OpenGL custom programs, terrain texture store, vertex transfer, decorators, menu blur and frame composition
+come from BirchWoodGod, Milenko and MrBruh in [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7) (GPL-3.0-or-later).
+Forerunner adapts device selection and sampler configuration. Source commits by author are in the integrating Git commit.
+Related changes include [#1553](https://github.com/ChupathingyCE/chupathingyce/pull/1553), [#3094](https://github.com/ChupathingyCE/chupathingyce/pull/3094), [#3098](https://github.com/ChupathingyCE/chupathingyce/pull/3098), [#3101](https://github.com/ChupathingyCE/chupathingyce/pull/3101), [#3238](https://github.com/ChupathingyCE/chupathingyce/pull/3238), [#3379](https://github.com/ChupathingyCE/chupathingyce/pull/3379), [#3537](https://github.com/ChupathingyCE/chupathingyce/pull/3537).
