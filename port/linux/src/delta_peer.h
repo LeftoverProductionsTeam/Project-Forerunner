@@ -269,6 +269,7 @@ struct delta_peer_identity
 	is given roles or bans; any other shows a name, and nothing more */
 	int bound;
 	/* Only home roots are accepted here. A foreign proof cannot authorize a ticket. */
+	char network[254]; /* empty when no verified issuer domain is available */
 	int other_network;
 };
 
@@ -1600,6 +1601,48 @@ alone: its player ID (DELTA_WIRE_PLAYER_ID_SIZE bytes) */
 int delta_peer_player_profile(int player_index, unsigned char *player_id);
 /* The already verified, host-bound per-controller proof (delta_peer_game.c).
  * Display/profile claims above are not persistent-gear authorization. */
+/* nameplates (docs/delta/link.md, "Nameplates"): a local player's grant for
+a title (Delta's title number) and its issuer's certificate, as its Halo
+profile proves as (1; 0 none); and a grant checked for a player of the game
+(own: one of this machine's, local_player its local player; else the
+machine's player as its bound proof says): the plate (0 to 7), or -1 when
+it is no grant of that player's, on Delta, by the home network's keys */
+int delta_peer_game_local_nameplate(int local_player, int title, unsigned char *grant, unsigned char *issuer);
+int delta_peer_game_nameplate_check(int machine_index, int local_player, int own, int title, const unsigned char *grant,
+	const unsigned char *issuer_data);
+/* a local player's own plate in a title (0 to 7) from its grant, checked
+against the home network's root keys with no game (the menus': Halo 2's
+access level for its playlists); -1 with no grant that checks */
+int delta_peer_game_local_plate(int local_player, int title);
+/* armor unlocks (port/linux/src/armor_unlock_rules.h): whether a player
+proves staff, an account mark on a certificate of the home network checked
+against its root keys (own: this machine's local_player, from its own
+certificate, offline too; else the machine's player by its checked card,
+bound to the host in an internet game, unbound counting on system link).
+1 staff, 0 not */
+int delta_peer_game_player_staff(int machine_index, int local_player, int own);
+/* account grants (CGRT, docs/delta/link.md): a local player's grant for a
+title (3 Halo 3; 0 the account's own roles) that came with this copy's
+certificate, for the account its Halo profile proves as, checked against
+the home network's root keys (offline too): 1 with its unlock and role bits,
+0 none */
+int delta_peer_game_local_grant(int local_player, int title, unsigned long *unlocks, unsigned long *roles);
+/* ... the same grant's record and its issuer's certificate as they came
+(IDENTITY_GRANT_SIZE and IDENTITY_ISSUER_SIZE bytes), for a joiner to tell
+its host: 1, or 0 none */
+int delta_peer_game_local_grant_record(int local_player, int title, unsigned char *grant_data, unsigned char *issuer_data);
+/* ... and the host's check of a grant a machine's player told it (Halo 3's
+joiners: h2_nameplate.c's kind 58, direction 2): the issuer by the home
+network's root keys, the grant by the issuer, in date, for the title and
+for the account the player's checked card proves (bound in an internet
+game, as the account marks are): 1 with its unlock bits, 0 none */
+int delta_peer_game_player_grant(int machine_index, int local_player, int title, const unsigned char *grant_data,
+	const unsigned char *issuer_data, unsigned long *unlocks);
+/* whether a machine of the game is a computer player's (the multiplayer
+bots): this machine's own, or, on a client, as its host's roster says (only
+to a client that agreed to platform: DELTA_ROSTER_BOT). 0 for any other, and
+in a game of a host that says nothing of them (an older build, OpenCE's) */
+int delta_peer_game_machine_is_bot(int machine_index);
 int delta_peer_game_player_identity(int machine_index, int local_player, struct delta_peer_identity *identity);
 /* the game's room: delta_peer_room_has and _room_limit of the session */
 int delta_peer_game_room_has(int capability);
