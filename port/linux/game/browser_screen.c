@@ -470,6 +470,31 @@ static short map_family(
 	return map_family_parse_listed(path, NULL, 0);
 }
 
+#ifdef HALO_HALO2
+/* (halo3/h3_menu_basic.c) a Halo 3 map's name and picture as Halo 3's menus
+have them */
+char const *h3_menu_basic_map_title(char const *file);
+unsigned char const *h3_menu_basic_map_picture(char const *file, int *width, int *height, int *serial);
+#ifdef HALO_REACH
+#include "reach/reach_level.h"
+#endif
+
+/* a Halo 3 map's file (<file>@halo3, Halo 3 mode's own) into file: FALSE
+for any other map, or outside Halo 3 mode */
+static boolean halo3_map_file(
+	char const *path,
+	char *file,
+	long size)
+{
+	char pack[MAP_PACK_ID_LENGTH + 1];
+
+	if (!halo3_mode_active() || !map_family_pack_id(path, pack, sizeof(pack)) || _stricmp(pack, HALO3_MODE_PACK_ID))
+		return FALSE;
+	map_file(path, file, size);
+	return TRUE;
+}
+#endif
+
 /* the campaign's levels in the menus' words, for the co-op games the list
 shows (a level's scenario is its file's name), in campaign_levels.h's order */
 static char const *const campaign_names[CAMPAIGN_LEVEL_COUNT] =
@@ -497,6 +522,20 @@ static char const *map_display_name(
 	char file[BROWSER_MAP_LENGTH];
 	long index;
 	short family = map_file(path, file, sizeof(file));
+
+#ifdef HALO_HALO2
+	/* (Halo 3 mode's maps, <file>@halo3: the names its menus give them, "The
+	Pit" for cyberdyne, not the file's) */
+	{
+		char halo3_file[BROWSER_MAP_LENGTH];
+
+		if (halo3_map_file(path, halo3_file, sizeof(halo3_file)) && h3_menu_basic_map_title(halo3_file))
+		{
+			snprintf(text, (size_t)size, "%s", h3_menu_basic_map_title(halo3_file));
+			return text;
+		}
+	}
+#endif
 
 	/* (an MCC map, mcc_maps\<package>\<map>: as the map list names it with
 	its [MCC] mark, or its file's name with the mark when this machine has
@@ -3508,6 +3547,19 @@ boolean browser_screen_debug_game(
 	return TRUE;
 }
 
+/* (the server monitor, net_monitor.c) the screen's index'th game as the
+screen lists it; FALSE past the last */
+boolean browser_screen_debug_listing(
+	long index,
+	struct browser_game *game)
+{
+	if (index < 0 || index >= browser_screen.count)
+		return FALSE;
+	*game = browser_screen.games[index];
+	return TRUE;
+}
+
+
 /* (the network test's browse:join) the screen's index'th game picked, as A
 on it does */
 void browser_screen_debug_join(
@@ -5365,74 +5417,189 @@ static void draw_list_footer(
 	add_target(LIST_X + LIST_WIDTH - 14 - width / 2, y, LIST_X + LIST_WIDTH, y + LIST_FOOT, UI_BUTTON_DPAD_RIGHT);
 }
 
-/* Resolve the selected map by its full identity before trying built-in or
-site artwork. A pack, HaloMD map or MCC level can reuse a stock file name. */
-static boolean draw_map_preview(
+static void draw_map_picture(
 	char const *map,
-	short family,
-	char const *file)
+	char const *map_label,
+	float x,
+	float y,
+	float width,
+	float height)
 {
-	char art_path[64], item_id[24];
-	unsigned char const *pixels;
-	int width, height, serial;
-	struct bitmap_data *bitmap = ui_map_list_local_picture(map);
+	short map_frame = NUMBEROF(map_picture_order);
+	char file[BROWSER_MAP_LENGTH];
+	char item_id[24];
+	short family = map_family(map);
+	short x0 = (short)x, y0 = (short)y, x1 = (short)(x + width), y1 = (short)(y + height);
+	long index;
 
-	if (bitmap)
+	map_file(map, file, sizeof(file));
 	{
-		/* bmp_file_fit has already cropped the image to the menus' shape
-		and filled the whole texture. Only stock UI frames have margins. */
-		draw_bitmap_picture(bitmap, bitmap->width, bitmap->height, MAP_PICTURE_X, PICTURE_Y,
-			MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT);
-		return TRUE;
-	}
-	if (mcc_map_item(map, item_id, sizeof(item_id)))
-	{
-		/* The Workshop item's site picture, then Steam's. */
-		snprintf(art_path, sizeof(art_path), "maps/mcc/%s", item_id);
-		if (map_art_get(art_path, &pixels, &width, &height, &serial) != MAP_ART_READY &&
-			!(pixels = workshop_browser_picture_of(item_id, &width, &height, &serial)))
-			return FALSE;
-	}
-	else
-	{
-		boolean have_path;
+		boolean drawn = FALSE;
+		char art_path[64];
 
-		if (family == _map_family_pack || mcc_level_name(map))
-			return FALSE;
-		if (family == _map_family_xbox)
+		/* Prefer exact local artwork. Pack and Workshop names can shadow stock maps. */
+		struct bitmap_data *local = ui_map_list_local_picture(map);
+		if (local)
 		{
-			short frame;
-
-			for (frame = 0; frame < NUMBEROF(map_picture_order); frame++)
-				if (!strcmp(file, map_picture_order[frame]) &&
-					draw_picture("ui\\shell\\bitmaps\\mp_map_grafix", frame, 140, 116, MAP_PICTURE_X, PICTURE_Y,
-						MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT))
-					return TRUE;
-			if (campaign_level_index(file) >= 0 &&
-				draw_picture("ui\\shell\\bitmaps\\sp_levels", (short)campaign_level_index(file), 140, 116,
-					MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT))
-				return TRUE;
+			draw_bitmap_picture(local, local->width, local->height, x0, y0, x1, y1);
+			drawn = TRUE;
+		}
+		else if (family == _map_family_xbox)
+		{
+			for (index = 0; index < NUMBEROF(map_picture_order); index++)
+			{
+				if (!strcmp(file, map_picture_order[index]))
+					map_frame = (short)index;
+			}
+			/* (the menus' picture of an unknown map is a question mark: none) */
+			if (map_frame < NUMBEROF(map_picture_order))
+			{
+				drawn = draw_picture("ui\\shell\\bitmaps\\mp_map_grafix", map_frame, 140, 116, x0, y0,
+					x1, y1);
+			}
+			/* (a co-op game's level: the level select menus' picture of it,
+			its frame the level's place) */
+			else if (campaign_level_index(file) >= 0)
+			{
+				drawn = draw_picture("ui\\shell\\bitmaps\\sp_levels", (short)campaign_level_index(file), 140, 116,
+					x0, y0, x1, y1);
+			}
 		}
 #ifdef HALO_CUSTOM_EDITION
-		else if ((bitmap = ui_map_list_family_picture(family, file)) != NULL)
+		else if (family != _map_family_pack && !mcc_level_name(map))
 		{
-			draw_bitmap_picture(bitmap, 140, 116, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_X + MAP_PICTURE_WIDTH,
-				PICTURE_Y + PICTURE_HEIGHT);
-			return TRUE;
+			/* (Halo PC's picture of one of its own maps) */
+			struct bitmap_data *bitmap = ui_map_list_family_picture(family, file);
+
+			if (bitmap)
+			{
+				draw_bitmap_picture(bitmap, 140, 116, x0, y0, x1,
+					y1);
+				drawn = TRUE;
+			}
 		}
 #endif
-		have_path = family != _map_family_halomd &&
-			map_art_site_path(family == _map_family_xbox, file, art_path, sizeof(art_path));
-		if (!have_path && (family == _map_family_halomd || family == _map_family_custom_edition))
-			have_path = map_art_custom_site_path(family == _map_family_halomd, file, art_path, sizeof(art_path));
-		if (!have_path || map_art_get(art_path, &pixels, &width, &height, &serial) != MAP_ART_READY)
-			return FALSE;
+		/* (an MCC map: the site's picture of its Workshop item, else the
+		item's own, kept or Steam's, before it is downloaded too) */
+		if (!drawn && mcc_map_item(map, item_id, sizeof(item_id)))
+		{
+			unsigned char const *pixels;
+			int art_width, art_height, serial;
+			char site_path[48];
+
+			/* (the site's picture of it first, maps/mcc/<item id>; then Steam's) */
+			if (snprintf(site_path, sizeof(site_path), "maps/mcc/%s", item_id) < (int)sizeof(site_path) &&
+				map_art_get(site_path, &pixels, &art_width, &art_height, &serial) == MAP_ART_READY)
+			{
+				draw_art_picture(pixels, art_width, art_height, serial, x, y, width, height);
+				drawn = TRUE;
+			}
+			else if ((pixels = workshop_browser_picture_of(item_id, &art_width, &art_height, &serial)) != NULL)
+			{
+				draw_art_picture(pixels, art_width, art_height, serial, x, y, width, height);
+				drawn = TRUE;
+			}
+		}
+#ifdef HALO_HALO2
+		/* (a Halo 3 map: Halo 3's own picture of it, maps\images, as its
+		loading screen and pause show it) */
+		if (!drawn)
+		{
+			char halo3_file[BROWSER_MAP_LENGTH];
+			unsigned char const *pixels;
+			int art_width, art_height, serial;
+
+			if (halo3_map_file(map, halo3_file, sizeof(halo3_file)) &&
+				(pixels = h3_menu_basic_map_picture(halo3_file, &art_width, &art_height, &serial)) != NULL)
+			{
+				draw_art_picture(pixels, art_width, art_height, serial, x, y, width, height);
+				drawn = TRUE;
+			}
+		}
+#endif
+		/* (a map pack's or a custom map's: the site's own picture of it, if
+		it has one) */
+		if (!drawn && family != _map_family_pack && !mcc_level_name(map) &&
+			ui_map_list_site_path(family, file, art_path, (long)sizeof(art_path)))
+		{
+			unsigned char const *pixels;
+			int art_width, art_height, serial;
+
+			if (map_art_get(art_path, &pixels, &art_width, &art_height, &serial) == MAP_ART_READY)
+			{
+				draw_art_picture(pixels, art_width, art_height, serial, x, y, width, height);
+				drawn = TRUE;
+			}
+		}
+		/* (an MCC map's card says MCC, as its badge does, not its family's
+		word) */
+		if (!drawn)
+		{
+			char const *kind = mcc_level_name(map) ? MAP_FAMILY_TAG_MCC : map_family_kind(family);
+
+#ifdef HALO_HALO2
+			/* (a Halo 3 map without its picture, MCC's: Halo 3, not a map pack) */
+			{
+				char halo3_file[BROWSER_MAP_LENGTH];
+
+				if (halo3_map_file(map, halo3_file, sizeof(halo3_file)))
+				{
+					kind = "Halo 3";
+#ifdef HALO_REACH
+					/* (Reach's maps, read in Halo 3 mode: reach_level.h) */
+					if (reach_map_game(halo3_file))
+						kind = reach_map_game(halo3_file);
+#endif
+				}
+			}
+#endif
+			draw_card(map_label, kind, map_family_color(family), x, y, width, height);
+		}
 	}
-	draw_art_picture(pixels, width, height, serial, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_WIDTH, PICTURE_HEIGHT);
-	return TRUE;
+	ui_overlay_outline(x - 1, y - 1, width + 2, height + 2, 2, 1.0f, 0x4F9DFFC0);
 }
 
-/* the selected game's details: its pictures, its lines and who is in it */
+void browser_screen_map_picture(
+	char const *map,
+	float x,
+	float y,
+	float width,
+	float height)
+{
+	char map_name[64];
+
+	draw_map_picture(map, map_display_name(map, map_name, sizeof(map_name)), x, y, width, height);
+}
+
+/* a listed game's map's name as players know it (game_map_display_name:
+the host's word on a map this machine hasn't got), for the game lobby's
+preview */
+char const *browser_screen_game_map_name(
+	struct browser_game const *game,
+	char *text,
+	long size)
+{
+	char const *name = game_map_display_name(game, text, size);
+
+	if (name != text && size > 0)
+		snprintf(text, (size_t)size, "%s", name);
+	return text;
+}
+
+/* a map's name as players know it (map_display_name), for the game lobby */
+char const *browser_screen_map_name(
+	char const *map,
+	char *text,
+	long size)
+{
+	char const *name = map_display_name(map, text, size);
+
+	/* (a stock map's name is the table's own, not written into text) */
+	if (name != text && size > 0)
+		snprintf(text, (size_t)size, "%s", name);
+	return text;
+}
+
 static void draw_details(
 	struct browser_game const *selected)
 {
@@ -5445,10 +5612,7 @@ static void draw_details(
 	long index;
 
 	map_label = game_map_display_name(selected, map_name, sizeof(map_name));
-	if (!draw_map_preview(selected->map, family, file))
-		draw_card(map_label, map_family_kind(family), map_family_color(family), MAP_PICTURE_X, PICTURE_Y,
-			MAP_PICTURE_WIDTH, PICTURE_HEIGHT);
-	ui_overlay_outline(MAP_PICTURE_X - 1, PICTURE_Y - 1, MAP_PICTURE_WIDTH + 2, PICTURE_HEIGHT + 2, 2, 1.0f, 0x4F9DFFC0);
+	draw_map_picture(selected->map, map_label, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_WIDTH, PICTURE_HEIGHT);
 	/* (the game type's: a card with its name for one the menus have no
 	picture of) */
 	if (selected->engine <= 0 || selected->engine >= NUMBEROF(engine_picture) ||
