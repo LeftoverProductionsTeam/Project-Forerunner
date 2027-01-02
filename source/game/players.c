@@ -1665,7 +1665,7 @@ static boolean starting_location_taken(
 	return FALSE;
 }
 
-static long find_best_starting_location_index(long player_index, short spawn_bsp)
+static long find_best_starting_location_in_bsp(long player_index, short spawn_bsp)
 {
 	struct scenario *scenario;
 	struct encounter_definition *encounter;
@@ -1767,6 +1767,12 @@ static long find_best_starting_location_index(long player_index, short spawn_bsp
 	}
 
 	return best_starting_location_index;
+}
+
+long find_best_starting_location_index(long player_index)
+{
+	return find_best_starting_location_in_bsp(player_index,
+		scenario_uses_regional_gameplay(global_scenario_get()) ? global_structure_bsp_index_get() : NONE);
 }
 
 /* port: apply the profile after native tag permutations have initialized the
@@ -1889,7 +1895,7 @@ static void player_spawn_at_location(
 				mcc_cache_bsp_set_in_use(reference, TRUE);
 				respawn_structure = scenario_structure_bsp_try_and_get(owned);
 				if (respawn_structure)
-					starting_location_index = (short)find_best_starting_location_index(player_index, owned);
+					starting_location_index = (short)find_best_starting_location_in_bsp(player_index, owned);
 				if (starting_location_index != NONE)
 				{
 					respawn_bsp = owned;
@@ -1899,7 +1905,7 @@ static void player_spawn_at_location(
 					respawn_structure = NULL;
 			}
 			if (starting_location_index == NONE && (hub_bsp == NONE || hub_bsp == foreground))
-				starting_location_index = (short)find_best_starting_location_index(player_index, foreground);
+				starting_location_index = (short)find_best_starting_location_in_bsp(player_index, foreground);
 			/* port: a network co-op respawn starts behind its teammate
 			(players_coop_spawn_location) */
 			starting_location = hub_bsp == NONE ? players_coop_spawn_location(&spawn_location) : NULL;
@@ -7468,7 +7474,7 @@ void players_update_after_game(
 
 /* port: a character of a player's name as the host's ban command reads it
 (typed in ASCII): itself in ASCII, a Latin letter with a mark its plain
-letter (an English keyboard has no "Ã©"), else "?" */
+letter (an English keyboard has no "ÃƒÆ’Ã‚Â©"), else "?" */
 char player_name_character_ascii(
 	wchar_t character)
 {

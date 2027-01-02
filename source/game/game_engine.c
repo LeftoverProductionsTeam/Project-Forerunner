@@ -545,6 +545,8 @@ symbols in this file:
 #include "errors.h"
 #include "aim_assist.h"
 #include "game_engine.h"
+#include "game_engine_playlist.h"
+#include "headhunter.h"
 #include "objects/object_types.h"
 #include "game_engine_list.h"
 #include "game_engine_place.h"
@@ -758,6 +760,7 @@ enum goal_radar
 	_radar_motion_tracker = 0,
 	_radar_nav_point,
 	_radar_none,
+	_radar_nav_point_in_view,
 };
 
 enum game_engine_vehicles
@@ -6332,6 +6335,41 @@ static void game_engine_vehicle_home_track(
 		object_get(object_index)->object.vehicle_home_index = home;
 }
 
+void game_engine_vehicle_home_forget(
+	long object_index)
+{
+	short index;
+
+	for (index = 0; index < game_engine_vehicle_home_count; index++)
+	{
+		if (game_engine_vehicle_homes[index].object_index != object_index)
+			continue;
+		csmemmove(&game_engine_vehicle_homes[index], &game_engine_vehicle_homes[index + 1],
+			sizeof(game_engine_vehicle_homes[0]) * (size_t)(game_engine_vehicle_home_count - index - 1));
+		game_engine_vehicle_home_count--;
+		/* Forge can remove a home in the middle of the regional table. */
+		for (short moved = index; moved < game_engine_vehicle_home_count; moved++)
+		{
+			long occupant = game_engine_vehicle_homes[moved].object_index;
+			struct object_datum *object = occupant == NONE ? NULL : object_try_and_get_and_verify_type(occupant, _object_mask_vehicle);
+			if (object && object->object.vehicle_home_index == moved + 1)
+				object->object.vehicle_home_index = moved;
+		}
+		if (extraction_match_pools.initialized)
+		{
+			for (short row = 0; row < EXTRACTION_POOL_ROWS_MAXIMUM; row++)
+			{
+				short *home = &extraction_match_pools.vehicle_home[row];
+				if (*home == index)
+					*home = NONE;
+				else if (*home > index)
+					(*home)--;
+			}
+		}
+		return;
+	}
+}
+
 static void game_engine_vehicle_home_bind(short home, long object_index, real_point3d const *position, short bsp)
 {
 	struct object_datum const *object = object_get(object_index);
@@ -6737,10 +6775,10 @@ void game_engine_update(
 		game_engine_update_purge();
 		game_engine_update_weapons();
 		game_engine_update_item_spawn();
-		game_engine_update_vehicle_respawn();
+		game_engine_update_vehicle_respawn(); HALO2({ extern void h3_hud_messages_update(void); h3_hud_messages_update(); /* port: a Halo 3 level's event lines (h3_hud_messages.c) */ })
 
 		{
-			struct data_iterator player_iterator;
+			struct data_iterator player_iterator; HALO2(extern boolean h2_rules_update_teleporters(void); extern void h2_medals_update(void); extern void h3_medals_update(void); boolean h2_teleporters = h2_rules_update_teleporters(); h2_medals_update(); h3_medals_update(); { extern void h3_gametypes_update(void); h3_gametypes_update(); /* port: Halo 3's Infection and VIP, the host's (h3_gametypes.c) */ } { extern void h2_match_loadout_update(void); h2_match_loadout_update(); /* port: a Halo 2 or Halo 3 matchmaking game's battle rifle start, the host's (h2_match_loadout.c) */ })
 
 			data_iterator_new(&player_iterator, player_data);
 			while (data_iterator_next(&player_iterator))
@@ -7002,7 +7040,7 @@ void game_engine_player_killed(
 	/* the game list's statistics recorder (port/linux/game/game_stats.c):
 	who killed whom, as this machine's game has it; it changes nothing */
 	if (!team_change)
-		game_stats_player_killed(killing_player_index, dead_player_index, friendly_fire);
+		game_stats_player_killed(killing_player_index, dead_player_index, friendly_fire); HALO2({ extern void h3_gametypes_player_died(long dead_player_index); if (!team_change) h3_gametypes_player_died(dead_player_index); /* port: Halo 3's Infection (a human who dies comes back a zombie) and VIP (h3_gametypes.c) */ })
 #endif
 	/* the host's kill of a player who quit, ahead of this client's clock
 	(game_update_quit_players has not come to its time yet) */
@@ -8366,8 +8404,10 @@ short game_engine_player_get_custom_motion_sensor_positions(
 void game_engine_render_nav_points(
 	short local_player_index)
 {
+	/* port: and nav points in view only (Headhunter's hills) */
 	if (game_engine &&
-		global_variant.universal_variant.goal_radar == _radar_nav_point &&
+		(global_variant.universal_variant.goal_radar == _radar_nav_point ||
+			global_variant.universal_variant.goal_radar == _radar_nav_point_in_view) &&
 		local_player_index != NONE)
 	{
 		long player_index = local_player_get_player_index(local_player_index);
@@ -8391,13 +8431,19 @@ void game_engine_render_nav_points(
 							local_player_index,
 							&head_position,
 							&global_goal[goal_index].position,
-							NONE);
+							NONE); HALO2({ extern boolean territories_goal_color(long, long, unsigned long *); unsigned long h2_tint; h2_hud_nav_point_tint(territories_goal_color(player_index, goal_index, &h2_tint) ? (long)h2_tint : NONE); /* port: a territory's nav point in its holder's colour (h2_territories.c) */ h2_hud_nav_point_goal(player_index, global_goal[goal_index].ignore_player_index); /* port: Halo 2's arrow of its kind, red an enemy's (h2_hud.c) */ })
 
-						custom_render_nav_point(
+						/* port: nav points in view only have no arrow at the
+						screen's edge, and Headhunter's skull falls back to
+						King's crown in a view whose HUD has no skull */
+						HALO2(if (!__extension__ ({ extern int h3_hud_waypoints_goal(short, long, long, real_point3d const *, short, short, long, short); h3_hud_waypoints_goal(local_player_index, player_index, goal_index, &global_goal[goal_index].position, global_goal[goal_index].nav_index, global_goal[goal_index].team_index, global_goal[goal_index].player_index, render_type); /* port: a Halo 3 level's goals as its own waypoints (h3_hud_waypoints.c) */ })))
+						hud_render_nav_point(
 							local_player_index,
 							&global_goal[goal_index].position,
 							global_goal[goal_index].nav_index,
-							render_type);
+							render_type,
+							global_variant.universal_variant.goal_radar == _radar_nav_point_in_view,
+							headhunter_enabled() ? "crown_blue" : NULL); HALO2(h2_hud_nav_point_tint(NONE); h2_hud_nav_point_goal(NONE, NONE);)
 					}
 				}
 			}
@@ -9787,11 +9833,74 @@ struct game_variant *game_engine_get_variant_by_name(
 		result = *build_game_variant_grifball(&temporary);
 	else if (csstrcmp(name, "grifball_open_pitch") == 0)
 		result = *build_game_variant_grifball_open_pitch(&temporary);
+	/* (the game modes layer's: game_modes.c) */
+	else if (csstrcmp(name, "swat") == 0)
+		result = *build_game_variant_swat(&temporary);
+	else if (csstrcmp(name, "hardcore") == 0)
+		result = *build_game_variant_hardcore(&temporary);
+	else if (csstrcmp(name, "hc_ctf") == 0)
+		result = *build_game_variant_hc_ctf(&temporary);
+	else if (csstrcmp(name, "hc_oddball") == 0)
+		result = *build_game_variant_hc_oddball(&temporary);
+	else if (csstrcmp(name, "hc_king") == 0)
+		result = *build_game_variant_hc_king(&temporary);
+	else if (csstrcmp(name, "headhunter") == 0)
+		result = *build_game_variant_headhunter(&temporary);
+	else if (csstrcmp(name, "team_headhunter") == 0)
+		result = *build_game_variant_team_headhunter(&temporary);
+	else if (csstrcmp(name, "gun_game") == 0)
+		result = *build_game_variant_gun_game(&temporary);
+	/* (Halo 3 mode's own Infection takes the name there, below) */
+	else if (csstrcmp(name, "infection") == 0)
+		result = *build_game_variant_infection(&temporary);
 #endif
 
-	*variant = result;
+	HALO2(if (HALO2_MODE()) { extern struct game_variant *build_game_variant_territories(struct game_variant *); extern struct game_variant *build_game_variant_ffa_territories(struct game_variant *); if (csstrcmp(name, "territories") == 0) result = *build_game_variant_territories(&temporary); else if (csstrcmp(name, "ffa_territories") == 0) result = *build_game_variant_ffa_territories(&temporary); /* port: Halo 2's Territories (h2_territories.c) */ }) HALO2(if (HALO2_MODE()) { extern boolean h3_gametypes_variant_by_name(char const *name, struct game_variant *variant); h3_gametypes_variant_by_name(name, &result); /* port: Halo 3's Infection and VIP, and its Juggernaut and Territories times (h3_gametypes.c) */ }) *variant = result;
+	HALO2(if (HALO2_MODE()) { extern struct game_variant *build_game_variant_assault(struct game_variant *); extern struct game_variant *build_game_variant_single_bomb(struct game_variant *); extern struct game_variant *build_game_variant_neutral_bomb(struct game_variant *); if (csstrcmp(name, "assault") == 0 || csstrcmp(name, "multi_bomb") == 0) { result = *build_game_variant_assault(&temporary); *variant = result; } else if (csstrcmp(name, "single_bomb") == 0) { result = *build_game_variant_single_bomb(&temporary); *variant = result; } else if (csstrcmp(name, "neutral_bomb") == 0) { result = *build_game_variant_neutral_bomb(&temporary); *variant = result; } /* port: Halo 2's Assault (h2_assault.c) */ })
 
 	return variant;
+}
+
+long game_engine_port_player_goals(
+	long player_index,
+	real_point3d *positions,
+	long maximum)
+{
+	struct player_datum *player = player_try_and_get(player_index);
+	long goal_index;
+	long count = 0;
+
+	if (!player)
+		return 0; HALO2({ extern boolean territories_active(void); extern long territories_bot_goals(long, real_point3d *, long); if (territories_active()) return territories_bot_goals(player_index, positions, maximum); /* port: Territories (h2_territories.c): the territories the bot's side does not hold */ }) HALO2({ extern boolean assault_active(void); extern long assault_bot_goals(long, real_point3d *, long); if (assault_active()) return assault_bot_goals(player_index, positions, maximum); /* port: Assault (h2_assault.c): its bomb, the plates it arms at */ })
+	for (goal_index = 0; goal_index < (long)NUMBEROF(global_goal) && count < maximum; goal_index++)
+	{
+		if (goal_matches_player(player, player_index, goal_index))
+			positions[count++] = global_goal[goal_index].position;
+	}
+	return count;
+}
+
+void game_engine_unit_to_starting_location(
+	long unit_index,
+	struct player_starting_location const *location)
+{
+	struct object_datum *unit = object_get(unit_index);
+	real_point3d position = location->position;
+	real_vector3d forward;
+
+	vector3d_from_angle(&forward, location->facing);
+	position.z += 0.05f;
+	object_set_position(unit_index, &position, &forward, global_up3d);
+	unit->object.translational_velocity = *global_zero_vector3d;
+	unit->object.body_vitality = unit->object.maximum_body_vitality > 0.0f ? 1.0f : 0.0f;
+	if (unit->object.maximum_shield_vitality > 0.0f && unit->object.shield_vitality < 1.0f)
+		unit->object.shield_vitality = 1.0f;
+}
+
+long game_engine_random_item(
+	long item_collection_index)
+{
+	return random_item(item_collection_index);
 }
 
 boolean game_engine_get_goal_in_use(
@@ -9914,6 +10023,145 @@ boolean game_engine_allow_integrated_lights(
 
 	return allow_integrated_lights;
 }
+
+#ifdef HALO_GAME_BROWSER
+/* port: the game modes layer's built-ins (game_modes.c, docs/modes.md). The
+settings are OpenCE's built-ins' as our specification lists them; each one's
+PC options and further options are game_mode_builtin_options's */
+struct game_variant *build_game_variant_swat(
+	struct game_variant *variant)
+{
+	struct game_variant result;
+
+	/* team Slayer: no shields, no grenades, no vehicles, a 5-second
+	respawn, nobody on the motion sensor, goals by nav point */
+	build_game_variant_team_slayer(&result);
+	ustrncpy(result.human_readable_game_description, L"SWAT",
+		NUMBEROF(result.human_readable_game_description) - 1);
+	SET_FLAG(result.universal_variant.flags, _game_variant_no_shields_bit, TRUE);
+	SET_FLAG(result.universal_variant.flags, _game_variant_draw_object_in_motion_sensor_bit, FALSE);
+	result.universal_variant.goal_radar = _radar_nav_point;
+	result.universal_variant.respawn_time = 150;
+	result.universal_variant.weapon_set = _game_engine_weapons_no_grenades;
+	result.universal_variant.vehicle_set = _game_engine_vehicles_none;
+	*variant = result;
+	return variant;
+}
+
+/* (Gun Game: free for all Slayer, no grenades, no vehicles, a 3-second
+respawn, no suicide penalty; no weapons on the map is the PC options', and
+the score to win is the weapon list's length on the map: game_modes.c) */
+struct game_variant *build_game_variant_gun_game(
+	struct game_variant *variant)
+{
+	struct game_variant result;
+
+	build_game_variant_slayer(&result);
+	ustrncpy(result.human_readable_game_description, L"Gun Game",
+		NUMBEROF(result.human_readable_game_description) - 1);
+	result.universal_variant.respawn_time = 90;
+	result.universal_variant.suicide_penalty = 0;
+	result.universal_variant.weapon_set = _game_engine_weapons_no_grenades;
+	result.universal_variant.vehicle_set = _game_engine_vehicles_none;
+	*variant = result;
+	return variant;
+}
+
+/* (Infection: Team Slayer, no vehicles, a 5-second respawn, no suicide
+penalty; the 5-minute limit and friendly fire off are the PC options', and
+the round, the teams and the scores Infection's own: game_modes.c) */
+struct game_variant *build_game_variant_infection(
+	struct game_variant *variant)
+{
+	struct game_variant result;
+
+	build_game_variant_team_slayer(&result);
+	ustrncpy(result.human_readable_game_description, L"Infection",
+		NUMBEROF(result.human_readable_game_description) - 1);
+	result.universal_variant.respawn_time = 150;
+	result.universal_variant.suicide_penalty = 0;
+	result.universal_variant.vehicle_set = _game_engine_vehicles_none;
+	*variant = result;
+	return variant;
+}
+
+/* (Hardcore: the engine's team game type, nobody on the motion sensor,
+which Hardcore does not draw; friendly fire on is the PC options') */
+static struct game_variant *build_game_variant_hardcore_of(
+	struct game_variant *variant,
+	struct game_variant *(*build)(struct game_variant *variant),
+	wchar_t const *name)
+{
+	struct game_variant result;
+
+	build(&result);
+	ustrncpy(result.human_readable_game_description, name, NUMBEROF(result.human_readable_game_description) - 1);
+	SET_FLAG(result.universal_variant.flags, _game_variant_draw_object_in_motion_sensor_bit, FALSE);
+	*variant = result;
+	return variant;
+}
+
+struct game_variant *build_game_variant_hardcore(
+	struct game_variant *variant)
+{
+	return build_game_variant_hardcore_of(variant, build_game_variant_team_slayer, L"Hardcore");
+}
+
+struct game_variant *build_game_variant_hc_ctf(
+	struct game_variant *variant)
+{
+	return build_game_variant_hardcore_of(variant, build_game_variant_ctf, L"HC CTF");
+}
+
+struct game_variant *build_game_variant_hc_oddball(
+	struct game_variant *variant)
+{
+	return build_game_variant_hardcore_of(variant, build_game_variant_team_oddball, L"HC Oddball");
+}
+
+struct game_variant *build_game_variant_hc_king(
+	struct game_variant *variant)
+{
+	return build_game_variant_hardcore_of(variant, build_game_variant_team_king, L"HC King");
+}
+
+/* (Headhunter: King of the Hill whose dead drop skulls to bring to a hill,
+port/linux/game/headhunter.c; its mode is the further options', its
+loadout and time limit the PC options': game_mode_builtin_options. Skulls to
+win, a hill that moves each minute, its nav point only while in view, and a
+5-second respawn, as OpenCE's built-ins have them; theirs play two hills at
+once, ours one: docs/modes.md) */
+static struct game_variant *build_game_variant_headhunter_of(
+	struct game_variant *variant,
+	struct game_variant *(*build)(struct game_variant *variant),
+	wchar_t const *name,
+	long skulls_to_win)
+{
+	struct game_variant result;
+
+	build(&result);
+	csmemset(result.human_readable_game_description, 0, sizeof(result.human_readable_game_description));
+	ustrncpy(result.human_readable_game_description, name, NUMBEROF(result.human_readable_game_description) - 1);
+	result.universal_variant.score_to_win = skulls_to_win;
+	result.universal_variant.goal_radar = _radar_nav_point_in_view;
+	result.universal_variant.respawn_time = 5 * TICKS_PER_SECOND;
+	result.game_engine_variant.king.moving_hill = TRUE;
+	*variant = result;
+	return variant;
+}
+
+struct game_variant *build_game_variant_headhunter(
+	struct game_variant *variant)
+{
+	return build_game_variant_headhunter_of(variant, build_game_variant_king, L"Headhunter", 25);
+}
+
+struct game_variant *build_game_variant_team_headhunter(
+	struct game_variant *variant)
+{
+	return build_game_variant_headhunter_of(variant, build_game_variant_team_king, L"Team Hunter", 50);
+}
+#endif
 
 void game_engine_variant_cleanup(
 	struct game_variant *variant)
@@ -10118,7 +10366,7 @@ void game_engine_initialize(
 		global_variant = *variant;
 		game_engine_variant_cleanup(&global_variant);
 		/* port: the cleaned variant's (the one given may be any number) */
-		game_engine = game_engines[global_variant.game_engine_index];
+		game_engine = game_engines[global_variant.game_engine_index]; HALO2({ extern boolean territories_variant(struct game_variant const *); extern void territories_variant_clamp(struct game_variant *); extern struct game_engine *territories_engine_get(void); if (territories_variant(&global_variant)) { territories_variant_clamp(&global_variant); game_engine = territories_engine_get(); } /* port: a Territories game type plays King with Halo 2's Territories' rules over it (h2_territories.c) */ }) HALO2({ extern boolean assault_variant(struct game_variant const *); extern void assault_variant_clamp(struct game_variant *); extern struct game_engine *assault_engine_get(void); if (assault_variant(&global_variant)) { assault_variant_clamp(&global_variant); game_engine = assault_engine_get(); } /* port: an Assault game type plays CTF with Halo 2's Assault rules over it (h2_assault.c) */ })
 		/* port: an OpenCE gametype's mode's (port/linux/game/game_modes.c) */
 		game_engine = game_modes_engine(game_engine);
 	}
@@ -10130,10 +10378,10 @@ void game_engine_initialize_for_new_map(
 	void)
 {
 	if (game_engine)
-	{
+	{ HALO2({ extern boolean territories_variant(struct game_variant const *); extern struct game_engine *territories_engine_get(void); extern boolean h2_rules_level(void); extern boolean h3_gametypes_territories_level(void); if (territories_variant(&global_variant)) game_engine = h2_rules_level() || h3_gametypes_territories_level() ? territories_engine_get() : game_engines[game_engine_king]; /* port: Territories on a Halo 2 level, or a Halo 3 level that has territories (the map's own); on another map, King */ }) HALO2({ extern boolean assault_variant(struct game_variant const *); extern struct game_engine *assault_engine_get(void); extern boolean h2_rules_level(void); if (assault_variant(&global_variant)) game_engine = h2_rules_level() ? assault_engine_get() : game_engines[game_engine_ctf]; /* port: Assault on a Halo 2 level alone (its bombs and plates are the map's); on another map, CTF */ })
 		game_engine_verify_current_map();
 		game_engine_intialize_queued_sounds();
-		csmemset(global_goal, 0, sizeof(global_goal));
+		csmemset(global_goal, 0, sizeof(global_goal)); HALO2({ extern void h2_rules_variant_defaults(struct game_variant *variant); h2_rules_variant_defaults(&global_variant); /* port: a Halo 2 level's stock game types are Halo 2's default variants of them, on every machine alike (h2_rules.c) */ }) HALO2({ extern void h3_gameplay_variant_defaults(struct game_variant *variant); h3_gameplay_variant_defaults(&global_variant); /* port: and a Halo 3 level's, Halo 3's (h3_gameplay.c) */ })
 		game_engine_globals.next_team_index = 0;
 		csmemset(game_engine_betrayal_penalty, 0, sizeof(game_engine_betrayal_penalty));
 		game_engine_vehicle_home_count = NONE;
@@ -10726,6 +10974,7 @@ real game_engine_get_damage_multiplier(
 	if (damaging_player_index != NONE &&
 		damaged_player_index != NONE)
 	{
+		HALO2({ extern real h2_rules_spawn_protection_scale(long damaging_player_index, long damaged_player_index); result *= h2_rules_spawn_protection_scale(damaging_player_index, damaged_player_index); /* port: Halo 2's spawn protection (h2_rules.c) */ })
 		if (game_engine_test_trait(damaging_player_index, 2))
 		{
 			result *= 1.5f;
@@ -10735,6 +10984,7 @@ real game_engine_get_damage_multiplier(
 		{
 			result *= 0.5f;
 		}
+		HALO2({ extern real h2_rules_carrier_damage_scale(long damaging_player_index); if (damaging_player_index != damaged_player_index) result *= h2_rules_carrier_damage_scale(damaging_player_index); /* port: Halo 2's flag and ball carriers deal extra damage (h2_rules.c) */ }) HALO2({ extern real h3_gametypes_damage_scale(long damaging_player_index, long damaged_player_index); result *= h3_gametypes_damage_scale(damaging_player_index, damaged_player_index); /* port: Halo 3's juggernaut and VIP traits (h3_gametypes.c) */ })
 	}
 #ifdef HALO_GAME_BROWSER
 	/* port: a Bomb game type's player traits (game_engine_bomb.c) */
@@ -10747,9 +10997,9 @@ real game_engine_get_damage_multiplier(
 long game_engine_remap_vehicle(
 	long vehicle_definition_index)
 {
-	long result = vehicle_definition_index;
+	long result = vehicle_definition_index; HALO2(extern long halo2_mode_rules_vehicle_set_remap(long, int, int, int); long h2_remapped = game_engine ? halo2_mode_rules_vehicle_set_remap(result, global_variant.universal_variant.vehicle_set, game_variant_options_get()->vehicle_set[0], game_variant_options_get()->vehicle_set[1]) : -2; if (h2_remapped != -2) return h2_remapped;)
 
-	if (mcc_vehicle_placement_rules())
+	HALO2(HALO2_HOOK_VEHICLE_REMAP(result)) if (mcc_vehicle_placement_rules())
 		return result;
 
 #ifdef HALO_CUSTOM_EDITION
@@ -12807,13 +13057,13 @@ long game_engine_write_network_state(
 	size -= sizeof(postgame_state);
 	switch (game_engine_get_type())
 	{
-	case game_engine_ctf: written = game_engine_ctf_write_network_state(buffer, size); break;
+	case game_engine_ctf: HALO2({ extern boolean assault_active(void); extern long assault_write_network_state(byte *, long); if (assault_active()) { written = assault_write_network_state(buffer, size); break; } /* port: Assault's state in CTF's place (h2_assault.c) */ }) written = game_engine_ctf_write_network_state(buffer, size); break;
 	/* port: (Infection's own state: infection.c) */
 	case game_engine_slayer: written = infection_enabled() ? infection_write_network_state(buffer, size) :
 		game_engine_slayer_write_network_state(buffer, size);
 		break;
 	case game_engine_oddball: written = game_engine_oddball_write_network_state(buffer, size); break;
-	case game_engine_king: written = game_engine_king_write_network_state(buffer, size); break;
+	case game_engine_king: HALO2({ extern boolean territories_active(void); extern long territories_write_network_state(byte *, long); if (territories_active()) { written = territories_write_network_state(buffer, size); break; } /* port: Territories' state in King's place (h2_territories.c) */ }) written = game_engine_king_write_network_state(buffer, size); break;
 	case game_engine_race: written = game_engine_race_write_network_state(buffer, size); break;
 #ifdef HALO_GAME_BROWSER
 	case game_engine_bomb: written = game_engine_bomb_write_network_state(buffer, size); break;
@@ -12936,11 +13186,11 @@ void game_engine_read_network_state(
 	first = !game_engine_network_state_read;
 	switch (game_engine_get_type())
 	{
-	case game_engine_ctf: read = game_engine_ctf_read_network_state(buffer, size, first); break;
+	case game_engine_ctf: HALO2({ extern boolean assault_active(void); extern boolean assault_read_network_state(byte const *, long, boolean); if (assault_active()) { read = assault_read_network_state(buffer, size, first); break; } }) read = game_engine_ctf_read_network_state(buffer, size, first); break;
 	case game_engine_slayer: read = infection_enabled() ? infection_read_network_state(buffer, size, first) :
 		game_engine_slayer_read_network_state(buffer, size, first); break;
 	case game_engine_oddball: read = game_engine_oddball_read_network_state(buffer, size, first); break;
-	case game_engine_king: read = game_engine_king_read_network_state(buffer, size, first); break;
+	case game_engine_king: HALO2({ extern boolean territories_active(void); extern boolean territories_read_network_state(byte const *, long, boolean); if (territories_active()) { read = territories_read_network_state(buffer, size, first); break; } }) read = game_engine_king_read_network_state(buffer, size, first); break;
 	case game_engine_race: read = game_engine_race_read_network_state(buffer, size, first); break;
 #ifdef HALO_GAME_BROWSER
 	case game_engine_bomb: read = game_engine_bomb_read_network_state(buffer, size, first); break;
@@ -12990,10 +13240,10 @@ void game_engine_network_state_byte_swap(
 	size -= sizeof(long);
 	switch (game_engine_get_type())
 	{
-	case game_engine_ctf: game_engine_ctf_network_state_byte_swap(buffer, size); break;
+	case game_engine_ctf: HALO2({ extern boolean assault_active(void); extern void assault_network_state_byte_swap(byte *, long); if (assault_active()) { assault_network_state_byte_swap(buffer, size); break; } }) game_engine_ctf_network_state_byte_swap(buffer, size); break;
 	case game_engine_slayer: game_engine_slayer_network_state_byte_swap(buffer, size); break;
 	case game_engine_oddball: game_engine_oddball_network_state_byte_swap(buffer, size); break;
-	case game_engine_king: game_engine_king_network_state_byte_swap(buffer, size); break;
+	case game_engine_king: HALO2({ extern boolean territories_active(void); extern void territories_network_state_byte_swap(byte *, long); if (territories_active()) { territories_network_state_byte_swap(buffer, size); break; } }) game_engine_king_network_state_byte_swap(buffer, size); break;
 	case game_engine_race: game_engine_race_network_state_byte_swap(buffer, size); break;
 #ifdef HALO_GAME_BROWSER
 	case game_engine_bomb: game_engine_bomb_network_state_byte_swap(buffer, size); break;
