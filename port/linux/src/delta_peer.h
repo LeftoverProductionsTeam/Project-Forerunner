@@ -1092,6 +1092,10 @@ void delta_peer_set_host_number(struct delta_peer *peer, unsigned number);
 /* the client's: the host's number as HOST_NUMBER said it last, and the
 number raised each time it changed (0 if none heard) */
 delta_u32 delta_peer_host_number(const struct delta_peer *peer, unsigned *number);
+/* (the host's) the game modes a machine's HELLO said it plays (0 while this
+machine is not the host, the machine has no session, or its build said none:
+docs/modes.md) */
+delta_u32 delta_peer_machine_modes(const struct delta_peer *peer, int machine_index);
 /* the host's: whether a machine of its game lacks a capability: it speaks
 Delta and did not agree to it (at once), or it has said nothing for the
 handshake's window (DELTA_PEER_HANDSHAKE_TIME) since the host first saw it
@@ -1557,6 +1561,15 @@ int delta_peer_game_host_agreed_forge_guest_physics(void);
 delta_u32 delta_peer_game_host_rules(struct delta_wire_host_rules *rules);
 delta_u32 delta_peer_title_features_agreed(const struct delta_peer *peer, int machine_index);
 int delta_peer_game_ark_forge_92(int machine_index);
+/* (a client) whether the host's map, as its MAP names it, is map_name and this
+machine's file of it is the host's (size and hash): 1 yes, 2 no (another
+file, or none here), 0 not known yet (HELLO not answered, no MAP of that map
+yet, the file still being hashed), -1 no Delta with this host (a legacy
+host, or none) */
+int delta_peer_game_host_map_state(const char *map_name);
+/* ... and the game modes its HELLO said it plays (delta_peer_machine_modes;
+0 while this host has no Delta, or the machine no session) */
+unsigned delta_peer_game_machine_modes(int machine_index);
 int delta_peer_game_machine_lacks(int machine_index, int capability);
 /* whether a player's machine agreed to a capability with the host, as this
 machine knows it (its own, the host's, the roster's); none for a player

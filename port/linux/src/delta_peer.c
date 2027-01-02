@@ -3309,6 +3309,13 @@ delta_u32 delta_peer_title_features_agreed(const struct delta_peer *peer, int ma
 	return peer->peers[machine_index].title_features_agreed;
 }
 
+delta_u32 delta_peer_machine_modes(const struct delta_peer *peer, int machine_index)
+{
+	if (peer->mode != _mode_host || !valid_machine(machine_index) || !peer->peers[machine_index].used)
+		return 0;
+	return peer->peers[machine_index].hello.modes;
+}
+
 int delta_peer_machine_lacks(const struct delta_peer *peer, delta_u32 now, int machine_index, int capability)
 {
 	const struct delta_peer_game_machine *machine;

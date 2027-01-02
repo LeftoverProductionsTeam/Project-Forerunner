@@ -3187,6 +3187,11 @@ static void test_mode_handshake(void)
 	for (i = 0; i < 4; i++)
 		frame(1000 + 300 * i, 3, joined, 1);
 	CHECK(nodes[0].peer.peers[1].hello.modes == rules && nodes[1].peer.welcome.modes == rules);
+	CHECK(delta_peer_machine_modes(&nodes[0].peer, 1) == rules);
+	CHECK(!delta_peer_machine_modes(&nodes[0].peer, 2));
+	CHECK(!delta_peer_machine_modes(&nodes[1].peer, 1));
+	CHECK(!delta_peer_machine_modes(&nodes[0].peer, -1));
+	CHECK(!delta_peer_machine_modes(&nodes[0].peer, DELTA_PEER_MAXIMUM_MACHINES));
 	CHECK(nodes[1].peer.agreed & mode_bit);
 	CHECK(!nodes[0].peer.peers[2].hello.modes && !nodes[2].peer.welcome.modes);
 	CHECK(!(nodes[2].peer.agreed & mode_bit));
