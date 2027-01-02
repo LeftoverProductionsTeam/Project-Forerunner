@@ -2828,6 +2828,41 @@ static BOOL bg_back_buffer_size(int *width, int *height, int *pixel_width, int *
 }
 
 /* the color target last drawn into at this address, or NULL */
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+static void bg_draw_list_frame(int phase)
+{
+	const bgfx_stats_t *stats;
+	uint16_t index;
+
+	if (phase == 0)
+	{
+		bgfx_set_debug(BGFX_DEBUG_PROFILER, (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE, 0);
+		return;
+	}
+	if (phase == 1)
+	{
+		return;
+	}
+	stats = bgfx_get_stats();
+	fprintf(draw_list.file, "# bgfx frame: %u draws, %u views, cpu %.3f ms, gpu %.3f ms\n", stats->numDraw,
+		(unsigned)stats->numViews, stats->cpuTimerFreq ? (double)(stats->cpuTimeEnd - stats->cpuTimeBegin) * 1000.0 /
+		(double)stats->cpuTimerFreq : 0.0, stats->gpuTimerFreq ? (double)(stats->gpuTimeEnd - stats->gpuTimeBegin) *
+		1000.0 / (double)stats->gpuTimerFreq : 0.0);
+	for (index = 0; index < stats->numViews; index++)
+	{
+		const bgfx_view_stats_t *view = &stats->viewStats[index];
+		fprintf(draw_list.file, "# bgfx view %u %s: cpu %.3f ms", (unsigned)view->view,
+			view->name, stats->cpuTimerFreq ?
+			(double)(view->cpuTimeEnd - view->cpuTimeBegin) * 1000.0 / (double)stats->cpuTimerFreq : 0.0);
+		if (view->gpuFrameNum && stats->gpuTimerFreq)
+			fprintf(draw_list.file, ", gpu %.3f ms", (double)(view->gpuTimeEnd - view->gpuTimeBegin) * 1000.0 /
+				(double)stats->gpuTimerFreq);
+		fprintf(draw_list.file, "\n");
+	}
+	bgfx_set_debug(BGFX_DEBUG_NONE, (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE, 0);
+}
+#endif
+
 static struct bg_target *bg_target_find(DWORD data)
 {
 	struct bg_target *entry, *best = NULL;
@@ -5884,6 +5919,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		return;
 	if (vertex_count > 0xffff)
 	{
+		draw_list_skip("vertex limit");
 		bg.skipped++;
 		return;
 	}
@@ -5910,6 +5946,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 			(float)device.viewport.Height, rect))
 	{
 		bgfx_discard(BGFX_DISCARD_ALL);
+		draw_list_skip("target or viewport");
 		bg.skipped++;
 		return;
 	}
@@ -6035,6 +6072,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		!bg_enumerate_room(uniform_bytes, BGFX_HANDLE_IS_VALID(cached) ? 0 : vertex_count, generated))
 	{
 		bgfx_discard(BGFX_DISCARD_ALL);
+		draw_list_skip("enumeration budget");
 		bg.skipped++;
 		if (enumerate_pipeline) bg.enumerate_no_room++;
 		return;
@@ -6044,6 +6082,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		bg.uniform_bytes + uniform_bytes > BG_UNIFORM_BUDGET)
 	{
 		bgfx_discard(BGFX_DISCARD_ALL);
+		draw_list_skip("uniform budget");
 		bg.skipped++;
 		return;
 	}
@@ -6124,6 +6163,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 			bg.stat_starved++;
 			if (interface_geometry_active)
 				bg.stat_interface_starved++;
+			draw_list_skip("geometry budget");
 			bg.skipped++;
 			return;
 		}

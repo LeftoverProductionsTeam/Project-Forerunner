@@ -4321,6 +4321,12 @@ HRESULT WINAPI D3DDevice_GetDepthStencilSurface(D3DSurface **result)
 }
 
 static BOOL trace_frame(void);
+/* why the renderer left out the draw in hand, for the draw list (the
+tracing section below; NULL: drawn): each renderer notes it where it drops
+a draw */
+static const char *draw_list_skipped;
+#define draw_list_skip(reason) ((void)(draw_list_skipped = (reason)))
+
 
 void WINAPI D3DDevice_SetRenderTarget(D3DSurface *render_target, D3DSurface *depth_stencil)
 {
@@ -7204,6 +7210,782 @@ static struct program_entry *prepare_draw(BOOL immediate)
 }
 
 /* ---------- tracing (debug.gpu_trace_frame) */
+#include "draw_hash.h"
+#include <stdarg.h>
+#ifdef HALO_BGFX
+static void bg_draw_list_frame(int phase);
+static struct bg_target *bg_target_find(DWORD data);
+#endif
+#ifndef HALO_CONSOLE_NO_DRAW_HASH
+static struct
+{
+	/* each texture's pixels hashed once a frame: (data, format, size) to
+	the hash, for the frame it was made in */
+	struct
+	{
+		unsigned long data, format, size, frame;
+		uint64_t hash;
+	} textures[4096];
+} draw_hash;
+
+static uint64_t draw_hash_texture_pixels(const D3DBaseTexture *texture)
+{
+	unsigned long slot = (unsigned long)(((uint64_t)texture->Data * 0x9e3779b1u ^ texture->Format ^
+		(uint64_t)texture->Size * 31u) % (sizeof(draw_hash.textures) / sizeof(draw_hash.textures[0])));
+	struct xgpu_texture_description description;
+	unsigned long size;
+	uint64_t hash;
+
+	if (draw_hash.textures[slot].frame == device.frame + 1 && draw_hash.textures[slot].data == texture->Data &&
+		draw_hash.textures[slot].format == texture->Format && draw_hash.textures[slot].size == texture->Size)
+	{
+		return draw_hash.textures[slot].hash;
+	}
+	xgpu_texture_describe(texture->Format, texture->Size, &description);
+	/* (as xgpu_texture_get: no larger than the device takes) */
+	if (description.depth > 1 ? description.width > 512 || description.height > 512 || description.depth > 512 :
+		description.width > 4096 || description.height > 4096)
+	{
+		size = 0;
+	}
+	else
+		size = xgpu_texture_face_size(&description) * (description.cube_map ? 6 : 1);
+	hash = draw_hash_bytes(DRAW_HASH_SEED, PLATFORM_PHYSICAL_TO_VIRTUAL(texture->Data), size);
+	draw_hash.textures[slot].data = texture->Data;
+	draw_hash.textures[slot].format = texture->Format;
+	draw_hash.textures[slot].size = texture->Size;
+	draw_hash.textures[slot].frame = device.frame + 1;
+	draw_hash.textures[slot].hash = hash;
+	return hash;
+}
+
+#endif
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+/* ---------- the draw list (debug.gpu_draw_list's draw_list command, and
+debug.gpu_trace_frame)
+
+One frame's draws and clears, a line each, in the order the game handed
+them over, with what the renderer did with each: drawn, or left out and
+why. OpenGL and bgfx write it in the same form from the same Direct3D
+state, so two lists of the same camera spot (debug_camera_load) differ only
+where the renderers did, or where the game drew something else:
+
+    python3 tools/draw_hash.py lists draw-list-opengl.txt draw-list-bgfx.txt
+
+names the first draw that differs. A line:
+
+    <op> <kind> <primitive> prims <n> vs <id> <code> ps <combiners> t<stage> <format> <w>x<h> <pixels> ...
+    rt <format> <w>x<h> ds <w>x<h> vp <x>,<y> <w>x<h> z ... blend ... at ... cull ... fill ... -> drawn
+
+(one line). code, combiners and pixels are hashes of the vertex shader's
+instructions, the pixel shader's combiner stages without their constants
+(draw_hash.h's) and the texture's pixels (debug.draw_hash's), so two runs
+agree on them wherever their memory is laid out differently. Lines that
+start with # are a renderer's own notes (bgfx's views and their times) and
+are not compared. The list goes to the logs folder, draw-list-<name>.txt;
+nothing is done for it unless asked. */
+
+#ifndef HALO_CONSOLE_NO_DRAW_HASH
+static uint64_t draw_hash_texture_pixels(const D3DBaseTexture *texture);
+#endif
+/* (the game's: the list's tick) */
+unsigned char game_time_initialized(void);
+long game_time_get(void);
+
+static struct
+{
+	/* asked for (xgpu_draw_list_request): the next frame is written */
+	BOOL wanted;
+	/* its frame's draws are being written; the file stays open a frame more
+	for bgfx's times of it */
+	BOOL listing;
+	FILE *file;
+	char name[64];
+	char path[1024];
+	unsigned long frame, operations, skipped;
+	/* the draw in hand, described before the renderer has it */
+	char line[1536];
+	/* bgfx's view last noted (bg_view_set) */
+	long view;
+#ifdef HALO_HALO2
+	/* HALO_RENDER_DRAWLOG: the frame is described into memory (text
+	and JSON lines) and kept only if it is one asked for */
+	BOOL logging;
+	FILE *json;
+	char *text_buffer, *json_buffer;
+	size_t text_size, json_size;
+	char json_line[3072];
+#endif
+} draw_list;
+#ifdef HALO_HALO2
+static void draw_log_json_describe(const char *kind, D3DPRIMITIVETYPE type, unsigned long count);
+static BOOL draw_log_arm(void);
+static void draw_log_frame_start(void);
+static void draw_log_frame_end(void);
+/* the per-draw log's labels: set by the engine's draw code
+(HALO2_DRAW_LABEL) and kept until the next */
+static struct
+{
+	char pass[40];
+	const void *shader;
+	char shader_json[900];
+	char model_json[1600];
+	unsigned long pass_set_at;
+	char shot[72];
+	long armed_tick;
+} draw_log;
+#endif
+
+
+
+static const char *draw_list_renderer(void)
+{
+#ifdef HALO_BGFX
+	if (bg_active())
+		return "bgfx";
+#endif
+#ifdef HALO_VULKAN
+	if (vk_active())
+		return "vulkan";
+#endif
+#ifdef HALO_CONSOLE_NATIVE_RENDERER
+	if (cr_active())
+		return "native";
+#endif
+	return "opengl";
+}
+
+/* the draw_list command (hs.c): the next frame's list, to
+draw-list-<name>.txt in the logs folder (draw-list-<renderer>-<frame>.txt
+without a name); what to answer */
+const char *xgpu_draw_list_request(const char *name)
+{
+	static char answer[1200];
+	unsigned long length = 0;
+
+	if (!config_boolean("debug.gpu_draw_list"))
+		return "draw_list needs debug.gpu_draw_list = true in config.toml (or HALO_GPU_DRAW_LIST=1)";
+	for (; name && *name && length + 1 < sizeof(draw_list.name); name++)
+	{
+		char c = *name;
+
+		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')
+			draw_list.name[length++] = c;
+	}
+	draw_list.name[length] = 0;
+	draw_list.wanted = TRUE;
+	snprintf(answer, sizeof(answer), "the next frame's draws go to %s/draw-list-%s.txt",
+		platform_folder(_port_folder_logs), length ? draw_list.name : "<renderer>-<frame>");
+	return answer;
+}
+
+/* at a frame's start (D3DDevice_Present, after the last): the list opened
+if it is asked for, or debug.gpu_trace_frame names this frame */
+static void draw_list_frame_start(void)
+{
+	static long trace = -2;
+
+#ifdef HALO_HALO2
+	if (!draw_list.file && draw_log_arm())
+	{
+		draw_log_frame_start();
+		return;
+	}
+#endif
+
+	if (trace == -2)
+		trace = config_integer("debug.gpu_trace_frame");
+	if (draw_list.file || (!draw_list.wanted && !(trace >= 0 && device.frame == (unsigned long)trace)))
+		return;
+	draw_list.wanted = FALSE;
+	if (!*draw_list.name)
+		snprintf(draw_list.name, sizeof(draw_list.name), "%s-%lu", draw_list_renderer(), device.frame);
+	snprintf(draw_list.path, sizeof(draw_list.path), "%s/draw-list-%s.txt", platform_folder(_port_folder_logs),
+		draw_list.name);
+	*draw_list.name = 0;
+	draw_list.file = fopen(draw_list.path, "w");
+	if (!draw_list.file)
+	{
+		platform_log("draw list: cannot write %s", draw_list.path);
+		return;
+	}
+	draw_list.listing = TRUE;
+	draw_list.frame = device.frame;
+	draw_list.operations = draw_list.skipped = 0;
+	draw_list.view = -1;
+	fprintf(draw_list.file, "# draw list: frame %lu, tick %ld, renderer %s\n", device.frame,
+		(long)(game_time_initialized() ? game_time_get() : -1), draw_list_renderer());
+#ifdef HALO_BGFX
+	if (bg_active())
+		bg_draw_list_frame(0);
+#endif
+}
+
+/* at its end (D3DDevice_Present, once the renderer has the frame), and
+bgfx's a frame later (its times of a frame come with the next) */
+static void draw_list_frame_end(void)
+{
+	if (!draw_list.file)
+		return;
+#ifdef HALO_HALO2
+	if (draw_list.logging)
+	{
+		draw_log_frame_end();
+		return;
+	}
+#endif
+	if (draw_list.listing)
+	{
+		draw_list.listing = FALSE;
+		fprintf(draw_list.file, "# %lu operations, %lu left out\n", draw_list.operations, draw_list.skipped);
+#ifdef HALO_BGFX
+		if (bg_active())
+		{
+			bg_draw_list_frame(1);
+			return;
+		}
+#endif
+	}
+#ifdef HALO_BGFX
+	else if (bg_active())
+		bg_draw_list_frame(2);
+#endif
+	fclose(draw_list.file);
+	draw_list.file = NULL;
+	platform_log("draw list: frame %lu, %lu operations (%lu left out), in %s", draw_list.frame,
+		draw_list.operations, draw_list.skipped, draw_list.path);
+}
+
+static unsigned long draw_list_primitives(D3DPRIMITIVETYPE type, unsigned long count)
+{
+	switch (type)
+	{
+	case D3DPT_POINTLIST: return count;
+	case D3DPT_LINELIST: return count / 2;
+	case D3DPT_LINELOOP: return count;
+	case D3DPT_LINESTRIP: return count > 1 ? count - 1 : 0;
+	case D3DPT_TRIANGLELIST: return count / 3;
+	case D3DPT_TRIANGLESTRIP:
+	case D3DPT_TRIANGLEFAN:
+	case D3DPT_POLYGON: return count > 2 ? count - 2 : 0;
+	case D3DPT_QUADLIST: return count / 4;
+	case D3DPT_QUADSTRIP: return count > 3 ? (count - 2) / 2 : 0;
+	default: return 0;
+	}
+}
+
+static const char *draw_list_compare(DWORD function)
+{
+	static const char *const names[] = { "never", "less", "equal", "lessequal", "greater", "notequal",
+		"greaterequal", "always" };
+
+	return function >= D3DCMP_NEVER && function <= D3DCMP_ALWAYS ? names[function - D3DCMP_NEVER] : "?";
+}
+
+static int draw_list_print(int used, const char *format, ...)
+{
+	va_list arguments;
+	int written;
+
+	if (used < 0 || used >= (int)sizeof(draw_list.line))
+		return used;
+	va_start(arguments, format);
+	written = vsnprintf(draw_list.line + used, sizeof(draw_list.line) - (size_t)used, format, arguments);
+	va_end(arguments);
+	return written < 0 ? used : used + written;
+}
+
+/* the target, viewport and states, as the draw and clear lines end */
+static int draw_list_targets(int used)
+{
+	unsigned long width = 0, height = 0;
+	BOOL depth;
+
+	if (device.render_target)
+	{
+		surface_dimensions(device.render_target, &width, &height, &depth);
+		used = draw_list_print(used, " rt %02lx %lux%lu", (unsigned long)((device.render_target->Format >>
+			D3DFORMAT_FORMAT_SHIFT) & 0xff), width, height);
+	}
+	else
+		used = draw_list_print(used, " rt -");
+	if (device.depth_stencil)
+	{
+		surface_dimensions(device.depth_stencil, &width, &height, &depth);
+		used = draw_list_print(used, " ds %lux%lu", width, height);
+	}
+	else
+		used = draw_list_print(used, " ds -");
+	return draw_list_print(used, " vp %lu,%lu %lux%lu z %g-%g", (unsigned long)device.viewport.X,
+		(unsigned long)device.viewport.Y, (unsigned long)device.viewport.Width, (unsigned long)device.viewport.Height,
+		device.viewport.MinZ, device.viewport.MaxZ);
+}
+
+/* a draw, before the renderer has it: kind "draw", "indexed" or "immediate" */
+static void draw_list_describe(const char *kind, D3DPRIMITIVETYPE type, unsigned long count)
+{
+	static const char *const primitives[] = { "?", "points", "lines", "lineloop", "linestrip", "triangles",
+		"tristrip", "trifan", "quads", "quadstrip", "polygon" };
+	const struct vertex_shader_object *program = current_program();
+	DWORD *rs = D3D__RenderState;
+	uint32_t combiners[DRAW_HASH_PS_STATES];
+	uint64_t hash;
+	int used, stage;
+
+	draw_list_skipped = NULL;
+#ifdef HALO_HALO2
+	if (draw_list.logging)
+		draw_log_json_describe(kind, type, count);
+#endif
+	used = draw_list_print(0, "%04lu %s %s prims %lu", draw_list.operations, kind,
+		type > 0 && type < D3DPT_MAX ? primitives[type] : "?", draw_list_primitives(type, count));
+	if (program && program->instructions)
+		used = draw_list_print(used, " vs %lu %08lx", program->id, (unsigned long)(draw_hash_bytes(DRAW_HASH_SEED,
+			program->instructions, program->instruction_count * 4 * sizeof(DWORD)) & 0xffffffffUL));
+	else
+		used = draw_list_print(used, " vs -");
+	/* (the pixel shader: its combiner stages, the constants left out, which
+	are its inputs, as the renderers' keys leave them out) */
+	draw_hash_canonical_combiners((const uint32_t *)rs, combiners);
+	memset(&combiners[DRAW_HASH_PS_CONSTANT0], 0, 8 * sizeof(uint32_t));
+	memset(&combiners[DRAW_HASH_PS_CONSTANT1], 0, 8 * sizeof(uint32_t));
+	combiners[DRAW_HASH_PS_FINAL_CONSTANT0] = combiners[DRAW_HASH_PS_FINAL_CONSTANT1] = 0;
+	hash = draw_hash_word(draw_hash_bytes(DRAW_HASH_SEED, combiners, sizeof(combiners)), rs[D3DRS_PSTEXTUREMODES]);
+	used = draw_list_print(used, " ps %08lx", (unsigned long)(hash & 0xffffffffUL));
+	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+	{
+		const D3DBaseTexture *texture = device.textures[stage];
+		struct xgpu_texture_description description;
+		unsigned long mode = stage_texture_mode(stage);
+
+		if (!mode || !texture || !texture->Data)
+			continue;
+		xgpu_texture_describe(texture->Format, texture->Size, &description);
+		used = draw_list_print(used, " t%d %02lx %lux%lu", stage, (unsigned long)description.format,
+			description.width, description.height);
+		/* (a render target: each renderer keeps its own) */
+		if (xgpu_render_target_find(texture->Data)
+#ifdef HALO_BGFX
+			|| (bg_active() && bg_target_find(texture->Data))
+#endif
+			)
+		{
+			used = draw_list_print(used, " target");
+		}
+		else if (texture->Data == 0xffffffffUL)
+			used = draw_list_print(used, " mcc");
+#ifdef HALO_HALO2
+		/* (the per-draw log describes every frame: no pixel hash) */
+		else if (draw_list.logging)
+			used = draw_list_print(used, " @%08lx", (unsigned long)texture->Data);
+#endif
+		else
+#ifndef HALO_CONSOLE_NO_DRAW_HASH
+			used = draw_list_print(used, " %08lx", (unsigned long)(draw_hash_texture_pixels(texture) & 0xffffffffUL));
+#else
+			used = draw_list_print(used, " @%08lx", (unsigned long)texture->Data);
+#endif
+	}
+	used = draw_list_targets(used);
+	if (rs[D3DRS_ZENABLE])
+		used = draw_list_print(used, " depth %s%s", draw_list_compare(rs[D3DRS_ZFUNC]),
+			rs[D3DRS_ZWRITEENABLE] ? "+write" : "");
+	else
+		used = draw_list_print(used, " depth off");
+	if (rs[D3DRS_ALPHABLENDENABLE])
+		used = draw_list_print(used, " blend %lx/%lx/%lx", (unsigned long)rs[D3DRS_SRCBLEND],
+			(unsigned long)rs[D3DRS_DESTBLEND], (unsigned long)rs[D3DRS_BLENDOP]);
+	else
+		used = draw_list_print(used, " blend off");
+	if (rs[D3DRS_ALPHATESTENABLE])
+		used = draw_list_print(used, " at %s %lu", draw_list_compare(rs[D3DRS_ALPHAFUNC]),
+			(unsigned long)rs[D3DRS_ALPHAREF]);
+	else
+		used = draw_list_print(used, " at off");
+	if (rs[D3DRS_STENCILENABLE])
+		used = draw_list_print(used, " stencil %s %lu", draw_list_compare(rs[D3DRS_STENCILFUNC]),
+			(unsigned long)rs[D3DRS_STENCILREF]);
+	used = draw_list_print(used, " write %lx cull %s fill %s%s%s", (unsigned long)rs[D3DRS_COLORWRITEENABLE],
+		rs[D3DRS_CULLMODE] == D3DCULL_CW ? "cw" : rs[D3DRS_CULLMODE] == D3DCULL_CCW ? "ccw" : "none",
+		rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? "wire" : rs[D3DRS_FILLMODE] == D3DFILL_POINT ? "point" : "solid",
+		rs[D3DRS_SOLIDOFFSETENABLE] ? " offset" : "", rs[D3DRS_FOGENABLE] ? " fog" : "");
+	(void)used;
+}
+
+/* a clear, before the renderer has it */
+static void draw_list_describe_clear(DWORD count, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
+{
+	int used;
+
+	draw_list_skipped = NULL;
+	used = draw_list_print(0, "%04lu clear flags %lx color %08lx z %g stencil %lu rects %lu", draw_list.operations,
+		(unsigned long)flags, (unsigned long)color, z, (unsigned long)stencil, (unsigned long)count);
+	(void)draw_list_targets(used);
+}
+
+/* the line, with what the renderer did (empty: nothing to draw) */
+static void draw_list_finish(BOOL empty)
+{
+#ifdef HALO_HALO2
+	if (draw_list.logging)
+	{
+		fprintf(draw_list.json, "%s,\"result\":\"%s%s%s\"}\n", draw_list.json_line, empty ? "empty" : draw_list_skipped ? "skipped (" :
+			"drawn", !empty && draw_list_skipped ? draw_list_skipped : "", !empty && draw_list_skipped ? ")" : "");
+		fprintf(draw_list.file, "%s | %s %s\n", draw_list.line, draw_log.pass, draw_log.shader_json);
+		if (!empty && draw_list_skipped)
+			draw_list.skipped++;
+		draw_list.operations++;
+		return;
+	}
+#endif
+	fprintf(draw_list.file, "%s -> %s%s%s\n", draw_list.line, empty ? "empty" : draw_list_skipped ? "skipped (" :
+		"drawn", !empty && draw_list_skipped ? draw_list_skipped : "", !empty && draw_list_skipped ? ")" : "");
+	if (!empty && draw_list_skipped)
+		draw_list.skipped++;
+	draw_list.operations++;
+}
+
+#ifdef HALO_HALO2
+
+void h3_draw_shader_describe(void const *shader, char *out, size_t size);
+struct render_lighting;
+void h3_draw_model_describe(long model_index, struct render_lighting const *lighting, unsigned long flags, int first_person,
+	char *out, size_t size);
+
+void xgpu_draw_label(char const *pass, void const *shader)
+{
+	if (!draw_list.logging)
+		return;
+	snprintf(draw_log.pass, sizeof(draw_log.pass), "%s", pass ? pass : "");
+	draw_log.pass_set_at = draw_list.operations;
+	if (shader != draw_log.shader || !shader)
+	{
+		draw_log.shader = shader;
+		if (shader)
+			h3_draw_shader_describe(shader, draw_log.shader_json, sizeof(draw_log.shader_json));
+		else
+			snprintf(draw_log.shader_json, sizeof(draw_log.shader_json), "\"material\":null");
+	}
+	/* (an object's model stays named through its own draws: model, model_environment, transparent) */
+	if (pass && strcmp(pass, "model") && strcmp(pass, "model_environment") && strcmp(pass, "transparent"))
+		draw_log.model_json[0] = 0;
+}
+
+void xgpu_draw_label_model(long model_index, void const *lighting, unsigned long flags, int first_person)
+{
+	if (!draw_list.logging)
+		return;
+	h3_draw_model_describe(model_index, (struct render_lighting const *)lighting, flags, first_person, draw_log.model_json,
+		sizeof(draw_log.model_json));
+}
+
+/* a record that is not a draw: a pass the engine draws itself (h3_frame.c's composite), with its constants */
+void xgpu_draw_log_note(char const *pass, char const *members)
+{
+	if (!draw_list.logging)
+		return;
+	fprintf(draw_list.json, "{\"i\":%lu,\"kind\":\"note\",\"pass\":\"%s\",%s}\n", draw_list.operations, pass ? pass : "",
+		members ? members : "\"consts\":{}");
+	fprintf(draw_list.file, "%04lu note %s %s\n", draw_list.operations, pass ? pass : "", members ? members : "");
+}
+
+/* (d3d8_gl.c's Present, as a named test shot is written) */
+static void draw_log_shot(const char *name)
+{
+	if (draw_list.logging)
+		snprintf(draw_log.shot, sizeof(draw_log.shot), "%s", name ? name : "");
+}
+
+static const char *draw_log_format_name(unsigned long format)
+{
+	switch (format)
+	{
+	case 0: return "L8";
+	case 2: return "1555";
+	case 4: return "4444";
+	case 5: return "565";
+	case 6: return "8888";
+	case 7: return "x888";
+	case 11: return "P8";
+	case 12: return "DXT1";
+	case 14: return "DXT3";
+	case 15: return "DXT5";
+	case 18: return "LIN_8888";
+	case 25: return "A8";
+	case 26: return "A8L8";
+	case 30: return "LIN_x888";
+	case 40: return "V8U8";
+	default: return NULL;
+	}
+}
+
+static const char *draw_log_blend_factor(DWORD factor)
+{
+	switch (factor)
+	{
+	case D3DBLEND_ZERO: return "zero";
+	case D3DBLEND_ONE: return "one";
+	case D3DBLEND_SRCCOLOR: return "src";
+	case D3DBLEND_INVSRCCOLOR: return "1-src";
+	case D3DBLEND_SRCALPHA: return "srcA";
+	case D3DBLEND_INVSRCALPHA: return "1-srcA";
+	case D3DBLEND_DESTALPHA: return "dstA";
+	case D3DBLEND_INVDESTALPHA: return "1-dstA";
+	case D3DBLEND_DESTCOLOR: return "dst";
+	case D3DBLEND_INVDESTCOLOR: return "1-dst";
+	default: return "?";
+	}
+}
+
+/* HALO_RENDER_DRAWLOG: "shots" (every frame that writes a named test shot, @shot NAME) or ticks "T[,T...]" (the
+first frame drawn once the game's update count reaches each); at a frame's start: whether this frame is described */
+static BOOL draw_log_arm(void)
+{
+	static int mode = -1;
+	static long ticks[64];
+	static int tick_count, next;
+	const char *value;
+	long now;
+
+	if (mode < 0)
+	{
+		value = getenv("HALO_RENDER_DRAWLOG");
+		mode = 0;
+		if (value && !strcmp(value, "shots"))
+			mode = 1;
+		else if (value && *value)
+		{
+			const char *p = value;
+
+			mode = 2;
+			while (*p && tick_count < 64)
+			{
+				char *end;
+				long t = strtol(p, &end, 10);
+
+				if (end == p)
+					break;
+				ticks[tick_count++] = t;
+				p = *end ? end + 1 : end;
+			}
+		}
+	}
+	if (mode == 1)
+	{
+		draw_log.armed_tick = -1;
+		return TRUE;
+	}
+	if (mode != 2 || next >= tick_count || !game_time_initialized())
+		return FALSE;
+	now = (long)game_time_get();
+	if (now < ticks[next])
+		return FALSE;
+	draw_log.armed_tick = ticks[next];
+	while (next < tick_count && ticks[next] <= now)
+		next++;
+	return TRUE;
+}
+
+#ifdef _WIN32
+/* (Windows has no open_memstream: a temporary file, read back into the
+buffer when it closes) */
+static FILE *draw_log_stream_open(char **buffer, size_t *size)
+{
+	(void)buffer;
+	(void)size;
+	return tmpfile();
+}
+
+static void draw_log_stream_close(FILE *file, char **buffer, size_t *size)
+{
+	long length;
+
+	*buffer = NULL;
+	*size = 0;
+	if (!file)
+		return;
+	fflush(file);
+	length = ftell(file);
+	if (length > 0 && (*buffer = malloc((size_t)length)) != NULL)
+	{
+		rewind(file);
+		*size = fread(*buffer, 1, (size_t)length, file);
+	}
+	fclose(file);
+}
+#else
+#define draw_log_stream_open open_memstream
+
+static void draw_log_stream_close(FILE *file, char **buffer, size_t *size)
+{
+	(void)buffer;
+	(void)size;
+	if (file)
+		fclose(file);
+}
+#endif
+
+static void draw_log_frame_start(void)
+{
+	draw_list.text_buffer = draw_list.json_buffer = NULL;
+	draw_list.text_size = draw_list.json_size = 0;
+	draw_list.file = draw_log_stream_open(&draw_list.text_buffer, &draw_list.text_size);
+	draw_list.json = draw_log_stream_open(&draw_list.json_buffer, &draw_list.json_size);
+	if (!draw_list.file || !draw_list.json)
+	{
+		draw_log_stream_close(draw_list.file, &draw_list.text_buffer, &draw_list.text_size);
+		draw_log_stream_close(draw_list.json, &draw_list.json_buffer, &draw_list.json_size);
+		free(draw_list.text_buffer);
+		free(draw_list.json_buffer);
+		draw_list.file = draw_list.json = NULL;
+		return;
+	}
+	draw_list.logging = TRUE;
+	draw_list.listing = TRUE;
+	draw_list.frame = device.frame;
+	draw_list.operations = draw_list.skipped = 0;
+	draw_list.view = -1;
+	draw_log.pass[0] = draw_log.shot[0] = draw_log.model_json[0] = 0;
+	draw_log.shader = NULL;
+	snprintf(draw_log.shader_json, sizeof(draw_log.shader_json), "\"material\":null");
+	fprintf(draw_list.file, "# draw log: frame %lu, tick %ld, renderer %s\n", device.frame,
+		(long)(game_time_initialized() ? game_time_get() : -1), draw_list_renderer());
+	fprintf(draw_list.json, "{\"format\":\"chupa-drawlog 1\",\"frame\":%lu,\"tick\":%ld,\"renderer\":\"%s\"}\n", device.frame,
+		(long)(game_time_initialized() ? game_time_get() : -1), draw_list_renderer());
+}
+
+static void draw_log_frame_end(void)
+{
+	char name[128];
+	BOOL keep;
+
+	draw_list.listing = FALSE;
+	draw_list.logging = FALSE;
+	fprintf(draw_list.file, "# %lu operations, %lu left out\n", draw_list.operations, draw_list.skipped);
+	draw_log_stream_close(draw_list.file, &draw_list.text_buffer, &draw_list.text_size);
+	draw_log_stream_close(draw_list.json, &draw_list.json_buffer, &draw_list.json_size);
+	draw_list.file = draw_list.json = NULL;
+	keep = draw_log.shot[0] || draw_log.armed_tick >= 0;
+	if (draw_log.shot[0])
+		snprintf(name, sizeof(name), "%s", draw_log.shot);
+	else
+		snprintf(name, sizeof(name), "tick%ld", draw_log.armed_tick);
+	if (keep)
+	{
+		const char *folder = getenv("HALO_RENDER_DRAWLOG_DIR");
+		char path[1100];
+		FILE *out;
+		int k;
+
+		if (!folder || !*folder)
+			folder = platform_folder(_port_folder_logs);
+		for (k = 0; k < 2; k++)
+		{
+			snprintf(path, sizeof(path), "%s/drawlog-%s.%s", folder, name, k ? "jsonl" : "txt");
+			out = fopen(path, "w");
+			if (out)
+			{
+				fwrite(k ? draw_list.json_buffer : draw_list.text_buffer, 1, k ? draw_list.json_size : draw_list.text_size, out);
+				fclose(out);
+			}
+		}
+		platform_log("draw log: frame %lu, %lu operations, in %s/drawlog-%s.{txt,jsonl}", draw_list.frame, draw_list.operations,
+			folder, name);
+	}
+	free(draw_list.text_buffer);
+	free(draw_list.json_buffer);
+	draw_list.text_buffer = draw_list.json_buffer = NULL;
+	draw_log.armed_tick = -1;
+}
+
+/* the draw's JSON line (draw_list_describe's state), the Xbox 360 game's draw log's keys (under Xenia) where they exist */
+static void draw_log_json_describe(const char *kind, D3DPRIMITIVETYPE type, unsigned long count)
+{
+	static const char *const primitives[] = { "?", "points", "lines", "lineloop", "linestrip", "triangles",
+		"tristrip", "trifan", "quads", "quadstrip", "polygon" };
+	static const char *const compare[] = { "never", "<", "=", "<=", ">", "!=", ">=", "always" };
+	DWORD *rs = D3D__RenderState;
+	char *line = draw_list.json_line;
+	size_t size = sizeof(draw_list.json_line);
+	int used, stage, first = 1;
+	char blend[64], depth[48], alpha_test[40];
+	unsigned long width = 0, height = 0;
+	BOOL target_depth;
+
+	if (!rs[D3DRS_COLORWRITEENABLE])
+		snprintf(blend, sizeof(blend), "no colour write");
+	else if (!rs[D3DRS_ALPHABLENDENABLE] || (rs[D3DRS_SRCBLEND] == D3DBLEND_ONE && rs[D3DRS_DESTBLEND] == D3DBLEND_ZERO))
+		snprintf(blend, sizeof(blend), "opaque");
+	else if (rs[D3DRS_SRCBLEND] == D3DBLEND_SRCALPHA && rs[D3DRS_DESTBLEND] == D3DBLEND_INVSRCALPHA)
+		snprintf(blend, sizeof(blend), "alpha blend");
+	else if (rs[D3DRS_SRCBLEND] == D3DBLEND_ONE && rs[D3DRS_DESTBLEND] == D3DBLEND_ONE)
+		snprintf(blend, sizeof(blend), "additive");
+	else if (rs[D3DRS_SRCBLEND] == D3DBLEND_SRCALPHA && rs[D3DRS_DESTBLEND] == D3DBLEND_ONE)
+		snprintf(blend, sizeof(blend), "additive (x alpha)");
+	else if ((rs[D3DRS_SRCBLEND] == D3DBLEND_DESTCOLOR && rs[D3DRS_DESTBLEND] == D3DBLEND_ZERO) ||
+		(rs[D3DRS_SRCBLEND] == D3DBLEND_ZERO && rs[D3DRS_DESTBLEND] == D3DBLEND_SRCCOLOR))
+		snprintf(blend, sizeof(blend), "multiply");
+	else
+		snprintf(blend, sizeof(blend), "%s*src %s %s*dst", draw_log_blend_factor(rs[D3DRS_SRCBLEND]),
+			rs[D3DRS_BLENDOP] == 0x8006 ? "+" : rs[D3DRS_BLENDOP] == 0x800a ? "-" : rs[D3DRS_BLENDOP] == 0x800b ? "rev-" :
+			rs[D3DRS_BLENDOP] == 0x8007 ? "min" : rs[D3DRS_BLENDOP] == 0x8008 ? "max" : "?",
+			draw_log_blend_factor(rs[D3DRS_DESTBLEND]));
+	if (rs[D3DRS_ZENABLE])
+		snprintf(depth, sizeof(depth), "depth test %s%s",
+			rs[D3DRS_ZFUNC] >= D3DCMP_NEVER && rs[D3DRS_ZFUNC] <= D3DCMP_ALWAYS ? compare[rs[D3DRS_ZFUNC] - D3DCMP_NEVER] : "?",
+			rs[D3DRS_ZWRITEENABLE] ? ", write" : "");
+	else
+		snprintf(depth, sizeof(depth), "depth off");
+	if (rs[D3DRS_STENCILENABLE])
+		snprintf(depth + strlen(depth), sizeof(depth) - strlen(depth), ", stencil");
+	if (rs[D3DRS_ALPHATESTENABLE])
+		snprintf(alpha_test, sizeof(alpha_test), "alpha test %s %.2f",
+			rs[D3DRS_ALPHAFUNC] >= D3DCMP_NEVER && rs[D3DRS_ALPHAFUNC] <= D3DCMP_ALWAYS ? compare[rs[D3DRS_ALPHAFUNC] - D3DCMP_NEVER] : "?",
+			(double)rs[D3DRS_ALPHAREF] / 255.0);
+	else
+		alpha_test[0] = 0;
+	used = snprintf(line, size, "{\"i\":%lu,\"kind\":\"%s\",\"prim\":\"%s\",\"n\":%lu,\"prims\":%lu,\"pass\":\"%s\",\"labelled_at\":%lu,%s%s%s",
+		draw_list.operations, kind, type > 0 && type < D3DPT_MAX ? primitives[type] : "?", count, draw_list_primitives(type, count),
+		draw_log.pass, draw_log.pass_set_at, draw_log.shader_json, draw_log.model_json[0] ? "," : "", draw_log.model_json);
+	if (used < 0 || (size_t)used >= size)
+		return;
+	used += snprintf(line + used, size - (size_t)used, ",\"textures\":[");
+	for (stage = 0; stage < D3DTSS_MAXSTAGES && used > 0 && (size_t)used < size; stage++)
+	{
+		const D3DBaseTexture *texture = device.textures[stage];
+		struct xgpu_texture_description description;
+		const char *name;
+
+		if (!stage_texture_mode(stage) || !texture || !texture->Data)
+			continue;
+		xgpu_texture_describe(texture->Format, texture->Size, &description);
+		{
+			char format[16];
+
+			name = draw_log_format_name((unsigned long)description.format);
+			if (name)
+				snprintf(format, sizeof(format), "%s", name);
+			else
+				snprintf(format, sizeof(format), "fmt%02lx", (unsigned long)description.format);
+			used += snprintf(line + used, size - (size_t)used, "%s\"%lux%lu %s %s%s\"", first ? "" : ",", description.width,
+				description.height, format, description.cube_map ? "cube" : description.depth > 1 ? "3d" : "2d",
+				xgpu_render_target_find(texture->Data) ? " target" : "");
+		}
+		first = 0;
+	}
+	if (used < 0 || (size_t)used >= size)
+		return;
+	if (device.render_target)
+		surface_dimensions(device.render_target, &width, &height, &target_depth);
+	snprintf(line + used, size - (size_t)used,
+		"],\"blend\":\"%s\",\"depth\":\"%s\",\"alpha_test\":\"%s\",\"cull\":\"%s\",\"colour_write\":\"%08lx\",\"target\":\"%lux%lu\",\"viewport\":[%lu,%lu,%lu,%lu],\"fog\":%d",
+		blend, depth, alpha_test, rs[D3DRS_CULLMODE] == D3DCULL_CW ? "cw" : rs[D3DRS_CULLMODE] == D3DCULL_CCW ? "ccw" : "none",
+		(unsigned long)rs[D3DRS_COLORWRITEENABLE], width, height, (unsigned long)device.viewport.X, (unsigned long)device.viewport.Y,
+		(unsigned long)device.viewport.Width, (unsigned long)device.viewport.Height, rs[D3DRS_FOGENABLE] ? 1 : 0);
+}
+#endif
+#endif
+
 
 static BOOL trace_frame(void)
 {
@@ -9132,7 +9914,15 @@ static BOOL index_cache_get(const WORD *indices, unsigned long count, unsigned l
 void WINAPI D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive_type, UINT start_vertex, UINT vertex_count)
 {
 	RENDER_TIME_BEGIN();
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_describe("draw", primitive_type, vertex_count);
+#endif
 	draw_vertices_untimed(primitive_type, start_vertex, vertex_count);
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_finish(!vertex_count);
+#endif
 	RENDER_TIME_END();
 }
 
@@ -9273,7 +10063,15 @@ static void draw_indexed_vertices_untimed(D3DPRIMITIVETYPE primitive_type, UINT 
 void WINAPI D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive_type, UINT vertex_count, CONST WORD *index_data)
 {
 	RENDER_TIME_BEGIN();
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_describe("indexed", primitive_type, vertex_count);
+#endif
 	draw_indexed_vertices_untimed(primitive_type, vertex_count, index_data);
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_finish(!vertex_count || !index_data);
+#endif
 	RENDER_TIME_END();
 }
 
@@ -9690,7 +10488,18 @@ static void end_untimed(void)
 void WINAPI D3DDevice_End(void)
 {
 	RENDER_TIME_BEGIN();
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	/* (the count before end_untimed takes it) */
+	BOOL draw_list_empty = !device.immediate_count;
+
+	if (draw_list.listing)
+		draw_list_describe("immediate", device.immediate_type, device.immediate_count);
+#endif
 	end_untimed();
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_finish(draw_list_empty);
+#endif
 	RENDER_TIME_END();
 }
 
@@ -9861,7 +10670,15 @@ static void clear_untimed(DWORD count, CONST D3DRECT *rectangles, DWORD flags, D
 void WINAPI D3DDevice_Clear(DWORD count, CONST D3DRECT *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
 	RENDER_TIME_BEGIN();
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_describe_clear(count, flags, color, z, stencil);
+#endif
 	clear_untimed(count, rectangles, flags, color, z, stencil);
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	if (draw_list.listing)
+		draw_list_finish(FALSE);
+#endif
 	RENDER_TIME_END();
 }
 
@@ -11001,6 +11818,21 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 #endif
 		if (screenshot_due && !screenshot_window)
 			write_screenshot(back_buffer);
+#if defined(HALO_HALO2) && !defined(HALO_CONSOLE_NO_GPU_TRACE)
+		{
+			extern char halo_screenshot_name[64];
+			if (halo_screenshot_name[0])
+			{
+				char shot[72];
+				snprintf(shot, sizeof(shot), "%s_", halo_screenshot_name);
+				draw_log_shot(halo_screenshot_name);
+				halo_screenshot_name[0] = 0;
+				glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_get(back_buffer->target.texture, 0));
+				write_screenshot_from(shot, back_buffer->target.gl_width, back_buffer->target.gl_height,
+					TRUE, back_buffer->target.format == GL_RGBA16F);
+			}
+		}
+#endif
 #if !defined(HALO_GLES) && !defined(HALO_SERVER)
 		if (platform_screenshot_take_request())
 			write_key_screenshot(back_buffer);
@@ -11263,7 +12095,13 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 #ifdef HALO_SHADER_PREP
 	prep_present();
 #endif
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	draw_list_frame_end();
+#endif
 	device.frame++;
+#ifndef HALO_CONSOLE_NO_GPU_TRACE
+	draw_list_frame_start();
+#endif
 	#ifdef HALO_BROWSER
 	web_stream_cache_expire();
 	#endif
