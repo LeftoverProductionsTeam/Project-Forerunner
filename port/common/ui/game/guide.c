@@ -3339,6 +3339,13 @@ static void match_ticket_clear(void)
 	delta_peer_game_set_match_ticket(0, NULL);
 }
 
+void guide_match_resume(const char *id, const char *invite)
+{
+	if (id && invite && guide.match_joining[0] && !guide.match_joined && !strcmp(guide.match_joining, id) &&
+		!strcmp(guide.match_invite, invite))
+		guide.match_join_time = system_milliseconds();
+}
+
 static void match_join(void)
 {
 	boolean browser_screen_join_match(struct social_match const *);

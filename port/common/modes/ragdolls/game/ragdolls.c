@@ -1,7 +1,7 @@
 /*
 RAGDOLLS.C
 
-Ragdolls (display.ragdolls, off by default; Video Setup's RAGDOLLS): a
+Ragdolls (game.ragdolls, off by default; Gameplay's RAGDOLLS): a
 character killed goes limp and falls as a body falls - knocked by the blow
 that killed it, its arms and legs thrown apart by a grenade's blast - and
 comes to rest on the ground, the steps or the rocks it lands on, instead of
@@ -447,7 +447,7 @@ struct ragdoll
 	seconds, the last tick: the game's body thrown further than its own) */
 	real_point3d body;
 	/* the tick it started on (ragdoll_ticks) */
-	unsigned long started_tick;
+	unsigned long started_tick, last_walk_tick;
 	/* the cluster its middle is in (NONE: none): the render finds it there */
 	short drawn_cluster;
 	/* the frame it was last drawn in (ragdoll_frames) */
@@ -580,7 +580,9 @@ struct ragdoll_falling_damage
 /* ---------- globals */
 
 static struct ragdoll ragdolls[RAGDOLL_SLOTS];
-static struct ragdoll_rig ragdoll_rigs[RAGDOLL_SLOTS];
+/* Rig construction runs once at a time on the game tick. */
+static struct ragdoll ragdoll_candidate;
+static struct ragdoll_rig ragdoll_candidate_rig;
 /* by an object's absolute index, its ragdoll's slot plus one (0: none) */
 static unsigned char ragdoll_slot_by_object[MAXIMUM_OBJECTS_PER_MAP];
 static struct ragdoll_pending ragdoll_pending[RAGDOLL_PENDING];
@@ -676,7 +678,7 @@ static boolean ragdolls_enabled(
 	if (read_at != config_changes())
 	{
 		read_at = config_changes();
-		enabled = config_boolean("display.ragdolls") != 0;
+		enabled = config_boolean("game.ragdolls") != 0;
 		if (!enabled)
 			ragdolls_stopped = FALSE;
 	}
@@ -2702,7 +2704,7 @@ static struct ragdoll *ragdoll_of_object(
 
 /* a slot for a new ragdoll: a free one, else the one asleep and not drawn
 for longest (the oldest of them), else the oldest asleep, else the oldest */
-static short ragdoll_slot_new(
+static short ragdoll_slot_for_start(
 	void)
 {
 	short slot, chosen = NONE;
@@ -2727,8 +2729,6 @@ static short ragdoll_slot_new(
 				chosen = slot;
 		}
 	}
-	if (chosen != NONE)
-		ragdoll_release(chosen, _ragdoll_released_replaced);
 	return chosen;
 }
 
@@ -2792,10 +2792,12 @@ to that; or, from a death animation that played a tick at least (from),
 from its pose the tick before, each part moving and turning as the
 animation moved it, so that this tick's step lands it on the pose the game
 has now */
-static boolean ragdoll_start(
+static void ragdoll_start(
 	long object_index,
 	struct object_datum *object,
-	struct ragdoll_pending const *from)
+	struct ragdoll_pending const *from,
+	short room,
+	short *awake)
 {
 	struct ragdoll_damage_note const *note = ragdoll_note_find(object_index);
 	long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
@@ -2804,8 +2806,8 @@ static boolean ragdoll_start(
 	short node_count = (short)(object->object.node_matrices.size / (short)sizeof(real_matrix4x3));
 	boolean animated = from && from->have_previous && from->node_count == node_count;
 	boolean same_animation = animated && from->previous_animation == object->object.animation.state.index;
-	struct ragdoll *ragdoll;
-	struct ragdoll_rig *rig;
+	struct ragdoll *ragdoll = &ragdoll_candidate;
+	struct ragdoll_rig *rig = &ragdoll_candidate_rig;
 	short slot;
 	short index;
 	real_vector3d velocity = object->object.translational_velocity;
@@ -2813,12 +2815,10 @@ static boolean ragdoll_start(
 	boolean made;
 
 	if (!VALID_INDEX(absolute_index, MAXIMUM_OBJECTS_PER_MAP) || ragdoll_of_object(object_index) || !ragdoll_world_ready())
-		return FALSE;
-	slot = ragdoll_slot_new();
+		return;
+	slot = ragdoll_slot_for_start();
 	if (slot == NONE)
-		return FALSE;
-	ragdoll = &ragdolls[slot];
-	rig = &ragdoll_rigs[slot];
+		return;
 	/* (one that took over from the death animation: the blow that killed
 	it was long before, and its throw is in the animation) */
 	if (from && RAGDOLL_HANDOFF_ANIMATED(from->handoff))
@@ -2892,19 +2892,24 @@ static boolean ragdoll_start(
 		}
 		if (note)
 			ragdoll_apply_note(ragdoll, note, TRUE);
+		/* The world reserves physics bodies for the existing slot budget. */
+		if (ragdolls[slot].state == _ragdoll_awake)
+			--*awake;
+		ragdoll_release(slot, _ragdoll_released_replaced);
 		made = ragdoll_jolt_start(ragdoll, rig);
 	}
 	if (!made)
 	{
-		memset(ragdoll, 0, sizeof(*ragdoll));
-		ragdoll->state = _ragdoll_free;
-		ragdoll->object_index = NONE;
-		ragdoll->jolt = NONE;
 		ragdoll_stats.rejected++;
 		if (ragdolls_debug())
-			platform_log("ragdolls: %08lx (%s) no ragdoll: no body to make one of", (unsigned long)object_index,
+			platform_log("ragdolls: %08lx (%s) could not build or start a rig", (unsigned long)object_index,
 				ragdoll_object_name(object_index));
-		return FALSE;
+		return;
+	}
+	if (room != NONE && room != slot && *awake >= RAGDOLL_ACTIVE)
+	{
+		ragdoll_sleep(&ragdolls[room], "made room");
+		--*awake;
 	}
 	ragdoll->generation = ragdoll_generation;
 	ragdoll->state = _ragdoll_awake;
@@ -2912,9 +2917,12 @@ static boolean ragdoll_start(
 	ragdoll->started = ragdoll->woken = ++ragdoll_sequence;
 	ragdoll->body = object->object.position;
 	ragdoll->started_tick = ragdoll_ticks;
+	ragdoll->last_walk_tick = ragdoll_ticks;
 	ragdoll->drawn_frame = ragdoll_frames;
 	ragdoll_pose_make(ragdoll);
+	ragdolls[slot] = *ragdoll;
 	ragdoll_slot_by_object[absolute_index] = (unsigned char)(slot + 1);
+	++*awake;
 	ragdoll_stats.started++;
 	ragdoll_stats.start_ms += ragdoll_ms_since(started);
 	if (ragdolls_debug())
@@ -2927,7 +2935,6 @@ static boolean ragdoll_start(
 			"from its pose the tick before, moving as it last moved",
 			ragdoll->drive_ticks ? ", pulled toward the animation" : "");
 	}
-	return TRUE;
 }
 
 /* a tick of an awake ragdoll: its bodies where Jolt has them, the pose;
@@ -3431,6 +3438,14 @@ void ragdolls_new_map(
 	physics_jolt_forget_meshes();
 }
 
+/* The native Jolt world owns the foreground BSP's collision. */
+static boolean ragdolls_body_in_world(long object_index)
+{
+	struct scenario const *scenario = global_scenario_try_and_get();
+	return !scenario || !scenario_uses_regional_gameplay(scenario) ||
+		object_get_regional_bsp(object_index) == global_structure_bsp_index_get();
+}
+
 void ragdolls_unit_died(
 	long unit_index)
 {
@@ -3440,7 +3455,7 @@ void ragdolls_unit_died(
 		return;
 	object = object_try_and_get(unit_index);
 	/* (a body the game lays limp: ragdoll_build) */
-	if (!object || object->object.type != _object_type_biped ||
+	if (!object || object->object.type != _object_type_biped || !ragdolls_body_in_world(unit_index) ||
 		!TEST_FLAG(biped_definition_get(object->definition_index)->biped.flags, _biped_uses_limp_body_physics_bit))
 	{
 		return;
@@ -3485,7 +3500,7 @@ void ragdolls_note_damage(
 	if (!damage || damage->definition_index == NONE || !ragdolls_enabled())
 		return;
 	object = object_try_and_get(object_index);
-	if (!object || object->object.type != _object_type_biped)
+	if (!object || object->object.type != _object_type_biped || !ragdolls_body_in_world(object_index))
 		return;
 	definition = object_definition_get(object->definition_index);
 	effect = damage_effect_definition_get(damage->definition_index);
@@ -3587,8 +3602,155 @@ static boolean ragdolls_out_of_memory(
 	ragdoll_world_release();
 	physics_jolt_forget_meshes();
 	ragdolls_stopped = TRUE;
-	platform_log("ragdolls: out of memory: off until display.ragdolls is turned off and on again");
+	platform_log("ragdolls: out of memory: off until game.ragdolls is turned off and on again");
 	return TRUE;
+}
+
+static boolean ragdoll_contact_ready(struct ragdoll const *ragdoll)
+{
+	short reason;
+
+	return ragdoll->state != _ragdoll_free && ragdoll->generation == ragdoll_generation &&
+		ragdoll->jolt != NONE && ragdoll->jolt_generation == physics_jolt_generation() &&
+		ragdoll_body(ragdoll, &reason) && ragdolls_body_in_world(ragdoll->object_index);
+}
+
+static boolean ragdoll_contact_clear(long attacker, real_point3d const *origin, real_point3d const *point)
+{
+	struct collision_result collision;
+	real_vector3d ray;
+
+	ragdoll_between(origin, point, &ray);
+	return !collision_test_bsp_vector(object_get_regional_bsp(attacker),
+		FLAG(_collision_test_front_facing_surfaces_bit) | FLAG(_collision_test_structure_bit) |
+		FLAG(_collision_test_objects_bit) | _collision_test_objects_sight_blocking_flags,
+		origin, &ray, attacker, &collision);
+}
+
+static void ragdoll_player_contact(struct ragdoll *ragdoll, real_vector3d const *direction,
+	real metres_per_second, boolean melee)
+{
+	float velocity[3] = {direction->i * metres_per_second, direction->j * metres_per_second,
+		direction->k * metres_per_second};
+	short index;
+
+	/* Keep player contact in the local Jolt world. The native corpse, hit
+	   tests, game state and network simulation still use Halo's own pose. */
+	if (ragdoll->state == _ragdoll_asleep)
+	{
+		ragdoll->state = _ragdoll_awake;
+		ragdoll->still_ticks = 0;
+		ragdoll->awake_ticks = 0;
+		ragdoll->woken = ++ragdoll_sequence;
+		ragdoll_stats.woken++;
+	}
+	ragdoll->drive_ticks = 0;
+	/* Move the rig together. A shove on a single foot mostly disappears
+	   into the joint constraints before the torso starts sliding. */
+	for (index = 0; index < ragdoll->particle_count; index++)
+		physics_jolt_rig_add_velocity(ragdoll->jolt, index, velocity);
+	if (ragdolls_debug())
+		platform_log("ragdolls: %08lx (%s) %s by player", (unsigned long)ragdoll->object_index,
+			ragdoll_object_name(ragdoll->object_index), melee ? "struck" : "pushed");
+}
+
+void ragdolls_player_melee(long attacker, real_point3d const *origin, real_vector3d const *facing, real reach)
+{
+	struct ragdoll *hit = NULL;
+	short slot, part;
+	real nearest = reach;
+
+	if (!ragdolls_enabled() || !ragdoll_local_player_body(attacker) || !ragdolls_body_in_world(attacker))
+		return;
+
+	for (slot = 0; slot < RAGDOLL_SLOTS; slot++)
+	{
+		struct ragdoll *ragdoll = &ragdolls[slot];
+
+		if (!ragdoll_contact_ready(ragdoll))
+			continue;
+		for (part = 0; part < ragdoll->particle_count; part++)
+		{
+			struct ragdoll_particle const *particle = &ragdoll->particles[part];
+			real_vector3d to_part;
+			real along, radius;
+
+			ragdoll_between(origin, &particle->position, &to_part);
+			along = dot_product3d(&to_part, facing);
+			radius = particle->radius + 0.10f;
+			if (along > 0.f && along < nearest &&
+				dot_product3d(&to_part, &to_part) - along * along <= radius * radius &&
+				ragdoll_contact_clear(attacker, origin, &particle->position))
+			{
+				hit = ragdoll;
+				nearest = along;
+			}
+		}
+	}
+	if (hit)
+		ragdoll_player_contact(hit, facing, 5.f, TRUE);
+}
+
+static void ragdoll_walk_contacts(short *awake)
+{
+	short local, slot, part;
+
+	for (local = 0; local < MAXIMUM_LOCAL_PLAYERS; local++)
+	{
+		long player_index = local_player_get_player_index(local);
+		struct player_datum const *player = player_index != NONE ? player_get(player_index) : NULL;
+		struct biped_datum const *biped = player ? biped_try_and_get(player->unit_index) : NULL;
+		real_point3d base;
+		real_vector3d motion;
+		real height, radius, speed;
+
+		if (!biped || biped->object.parent_object_index != NONE ||
+			TEST_FLAG(biped->object.damage_flags, _object_dead_bit) || !ragdolls_body_in_world(player->unit_index))
+			continue;
+		motion = biped->object.translational_velocity;
+		motion.k = 0.f;
+		speed = ragdoll_normalize(&motion) * RAGDOLL_JOLT_METRES * TICKS_PER_SECOND;
+		if (speed < 0.25f)
+			continue;
+		biped_get_physics_pill(player->unit_index, &base, &height, &radius);
+		for (slot = 0; slot < RAGDOLL_SLOTS; slot++)
+		{
+			struct ragdoll *ragdoll = &ragdolls[slot];
+			boolean sleeping = ragdoll->state == _ragdoll_asleep;
+
+			/* One short nudge per stride, including overlapping local players. */
+			if (ragdoll_ticks - ragdoll->last_walk_tick < TICKS_PER_SECOND / 3 ||
+				(sleeping && *awake >= RAGDOLL_ACTIVE) || !ragdoll_contact_ready(ragdoll))
+				continue;
+			for (part = 0; part < ragdoll->particle_count; part++)
+			{
+				struct ragdoll_particle const *particle = &ragdoll->particles[part];
+				real_point3d center = base;
+				real_vector3d delta;
+				real reach = radius + particle->radius;
+
+				center.z = PIN(particle->position.z, base.z, base.z + MAX(0.f, height));
+				ragdoll_between(&center, &particle->position, &delta);
+				if (dot_product3d(&delta, &delta) > reach * reach || dot_product3d(&motion, &delta) <= 0.f ||
+					!ragdoll_contact_clear(player->unit_index, &center, &particle->position))
+					continue;
+				real push = MIN(0.8f, speed * 0.3f);
+				if (!sleeping)
+				{
+					/* Do not add speed to a body already sliding away. */
+					struct ragdoll_particle const *root = &ragdoll->particles[0];
+					real_vector3d step;
+					ragdoll_between(&root->previous, &root->position, &step);
+					push -= MAX(0.f, dot_product3d(&step, &motion) * RAGDOLL_JOLT_METRES * TICKS_PER_SECOND);
+					if (push <= 0.f) break;
+				}
+				ragdoll->last_walk_tick = ragdoll_ticks;
+				ragdoll_player_contact(ragdoll, &motion, push, FALSE);
+				*awake += sleeping;
+				break;
+			}
+		}
+	}
 }
 
 void ragdolls_tick(
@@ -3640,6 +3802,7 @@ void ragdolls_tick(
 		boolean done = TRUE;
 
 		if (object && object->object.type == _object_type_biped &&
+			ragdolls_body_in_world(pending->object_index) &&
 			TEST_FLAG(object->object.damage_flags, _object_dead_bit) && unit->unit.feign_death_timer <= 0)
 		{
 			short room = awake < RAGDOLL_ACTIVE ? NONE : ragdoll_room();
@@ -3662,12 +3825,7 @@ void ragdolls_tick(
 			else if (object->object.parent_object_index == NONE && (awake < RAGDOLL_ACTIVE || room != NONE))
 			{
 				starts++;
-				if (room != NONE)
-				{
-					ragdoll_sleep(&ragdolls[room], "made room");
-					awake--;
-				}
-				awake += ragdoll_start(pending->object_index, object, pending);
+				ragdoll_start(pending->object_index, object, pending, room, &awake);
 			}
 			else if (ragdoll_ticks - pending->due_tick < RAGDOLL_PENDING_TICKS)
 				done = FALSE;
@@ -3699,6 +3857,8 @@ void ragdolls_tick(
 	/* (what moves in the world where the game has it, then Jolt's step:
 	two collision steps a tick, the joints and contacts solved at 60 a
 	second) */
+	if (ragdoll_ticks % 4 == 0 && physics_jolt_exists())
+		ragdoll_walk_contacts(&awake);
 	starts_ms = ragdoll_ms_since(started);
 	if (awake && physics_jolt_exists())
 	{

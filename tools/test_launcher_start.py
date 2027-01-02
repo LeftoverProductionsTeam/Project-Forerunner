@@ -17,7 +17,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-LAUNCHER = (ROOT / "port/linux/src/launcher.c").read_text()
+LAUNCHER = (ROOT / "port/linux/src/launcher.c").read_text().replace(
+    '#include "ark_inventory.inl"', (ROOT / "port/linux/src/ark_inventory.inl").read_text())
 
 
 def body(signature):

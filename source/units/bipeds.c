@@ -490,6 +490,11 @@ static void biped_snap_facing(
 
 boolean debug_biped_physics = FALSE;
 boolean debug_biped_skip_update = FALSE;
+/* port: TRUE while a Custom Edition server's correction runs our biped's
+ticks again (port/linux/game/ce_replay.c): its movement only, none of what
+it did to the world (footsteps, falling damage, bumps, melee), as the
+retail Custom Edition client's replay does */
+boolean biped_replaying = FALSE;
 boolean debug_biped_skip_collision = FALSE;
 boolean debug_biped_limp_body_disable = FALSE;
 boolean rider_ejection = TRUE;
@@ -820,6 +825,10 @@ static void biped_falling_damage(
 	/* port: relative to the deck while riding or falling from it (vehicle_riding.c) */
 	real falling_velocity = biped_riding_falling_velocity(biped);
 
+	/* (port: a replay's landing hurts no one: the server's did) */
+	if (biped_replaying)
+		return;
+	HALO2({ long h2_player_physics_fall_rule(void); /* port: Halo 2's falls: no landing damage; none at all in multiplayer (h2_player_physics.c) */ long h2_falls = h2_player_physics_fall_rule(); if (h2_falls == 2) return; if (h2_falls == 1) collision_velocity = 0.0f; })
 	/* port: MCC clients predict only the effect received from the host. */
 	if (!(cheat.jetpack || mcc_script_effect_enabled(MCC_EFFECT_JETPACK)) || biped->unit.player_index == NONE)
 	{
@@ -2067,6 +2076,9 @@ static void biped_make_footstep(
 	struct biped_datum *biped = biped_get(biped_index);
 	struct biped_definition *definition = biped_definition_get(biped->definition_index);
 
+	/* (port: a replay's steps make none) */
+	if (biped_replaying)
+		return;
 	match_assert("c:\\halo\\SOURCE\\units\\bipeds.c", 3965, global_current_collision_user_depth < MAXIMUM_COLLISION_USER_STACK_DEPTH);
 	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_bipeds;
 
@@ -4308,7 +4320,8 @@ static void biped_update_moving(
 		if (!TEST_FLAG(out_flags, _biped_physics_out_cannot_stand_bit))
 			biped_update_jumping(biped_index, animation);
 
-		if (biped->unit.melee_attack_state == _unit_melee_attack_impact &&
+		if (!biped_replaying &&
+			biped->unit.melee_attack_state == _unit_melee_attack_impact &&
 			biped->biped.impact_target_object_index != NONE)
 		{
 			struct object_datum *target = object_get(
@@ -4387,10 +4400,13 @@ static void biped_update_moving(
 			--global_current_collision_user_depth;
 		}
 
-		biped_bumped_object(
-			biped_index,
-			physics.bumped_object_index,
-			&physics.velocity);
+		if (!biped_replaying)
+		{
+			biped_bumped_object(
+				biped_index,
+				physics.bumped_object_index,
+				&physics.velocity);
+		}
 		biped_falling_damage(biped_index, physics.landing_velocity);
 
 		SET_FLAG(
@@ -4658,7 +4674,11 @@ boolean biped_update(
 
 		biped_verify_object_vectors(biped_index, "post-dead/air/land/slip");
 
-		if (!biped->biped.player_melee_ticks)
+		/* (port: not in a replay: its melee, footsteps and danger were the
+		first run's) */
+		if (biped_replaying)
+			goto movement_done;
+		if (!biped->biped.player_melee_ticks HALO2(|| __extension__ ({ boolean h2_spec_play_melee_ready(long); /* port: Halo 2's next strike from the last one's end frame (h2_spec_play.c) */ h2_spec_play_melee_ready(biped_index); })))
 		{
 			if (biped->unit.player_index!=NONE &&
 				(TEST_FLAG(biped->unit.control_flags, _unit_control_use_equipment_bit) ||
@@ -4763,7 +4783,13 @@ boolean biped_update(
 		biped_try_to_make_footsteps(biped_index);
 		biped_falling_danger(biped_index);
 		biped_check_discard(biped_index);
+	movement_done:;
 	}
+
+	/* port: a seated player's melee from a seat that allows it, OpenSauce's
+	(only on an OpenSauce map: port/linux/game/opensauce_units.c) */
+	if (!biped_replaying)
+		opensauce_units_biped_seated_melee(biped_index);
 
 	if (unit_update_animation(biped_index, &animation)==1)
 		biped_jump(biped_index);

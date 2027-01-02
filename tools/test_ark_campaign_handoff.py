@@ -8,7 +8,7 @@ from test_ark_firefight import PATCHES, compiler, patched_function
 
 
 def test_direct_mcc_identity(compiler, tmp_path):
-    launcher = (PATCHES.parents[1] / "port/linux/src/launcher.c").read_text(encoding="utf-8")
+    launcher = (PATCHES.parents[1] / "port/linux/src/ark_inventory.inl").read_text(encoding="utf-8")
     start = launcher.index("static int ark_mcc_file_matches(")
     function = launcher[start:launcher.index("\n}", start) + 2]
     source, exe = tmp_path / "cache_identity.c", tmp_path / "cache_identity.exe"
@@ -219,7 +219,7 @@ int main(void){
 
 def test_mcc_menu_level_headers(compiler, tmp_path):
     from harness import function
-    launcher = (PATCHES.parents[1] / "port/linux/src/launcher.c").read_text(encoding="utf-8")
+    launcher = (PATCHES.parents[1] / "port/linux/src/ark_inventory.inl").read_text(encoding="utf-8")
     source, exe = tmp_path / "levels.c", tmp_path / "levels.exe"
     source.write_text(r"""
 #include <assert.h>
@@ -282,7 +282,7 @@ int main(void) {
 
 def test_direct_mcc_inventory(compiler, tmp_path):
     src = PATCHES.parents[1] / "port/linux/src"
-    launcher = (src / "launcher.c").read_text(encoding="utf-8")
+    launcher = (src / "ark_inventory.inl").read_text(encoding="utf-8")
     functions = []
     for declaration in ("static const char *ark_mcc_folder_problem(",
                         "static const char *ark_mcc_level_problem(",
@@ -2266,7 +2266,7 @@ def test_native_campaign_route_matrix(compiler, tmp_path):
     src = Path(__file__).resolve().parents[1] / "port/linux/src"
     code = (src / "server_mode.c").read_text(encoding="utf-8")
     block = code[code.index("const char *ark_base = SDL_GetBasePath();"):code.index('#endif\n\tserver_json_array_begin(&json, "process_entrypoints")')]
-    launcher = (src / "launcher.c").read_text(encoding="utf-8")
+    launcher = (src / "ark_inventory.inl").read_text(encoding="utf-8")
     present = launcher[launcher.index("int ark_companion_present("):launcher.index("const char *ark_package_problem(")]
     source, exe = tmp_path / "route_matrix.c", tmp_path / "route_matrix.exe"
     source.write_text(r"""

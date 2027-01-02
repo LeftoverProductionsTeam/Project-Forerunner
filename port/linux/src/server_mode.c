@@ -61,6 +61,15 @@ extern char const *mcc_skull_name(short skull);
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef SPARK_PAIR_CHECK
+/* Read-only inventory of installed games and transitional Ark packages.
+ * The native capability query must work without the legacy menu. */
+#include "playlist_manifest.h"
+#define PATH_SIZE 1024
+#include "ark_inventory.inl"
+#undef PATH_SIZE
+#endif
+
 #ifndef HALO_BUILD_NUMBER
 #define HALO_BUILD_NUMBER 0
 #endif
