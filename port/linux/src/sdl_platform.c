@@ -4642,6 +4642,128 @@ void platform_clipboard_set(const char *text)
 	SDL_SetClipboardText(text);
 }
 
+/* a text field's typing from the system's own keyboard (the phone's, the
+Steam Deck's, a desktop's IME): text input on for the window, as a name,
+as a password (hidden, never learned by the phone's keyboard) or as a code
+(capitals, no autocorrect), and
+the text typed since, wiped here once taken. secret -1: off */
+static pthread_mutex_t platform_text_lock = PTHREAD_MUTEX_INITIALIZER;
+static char platform_text[256];
+static int platform_text_on;
+
+static void platform_text_wipe(void)
+{
+	volatile char *at = platform_text;
+	size_t index;
+
+	for (index = 0; index < sizeof(platform_text); index++)
+		at[index] = 0;
+}
+
+/* (a field's text input started: its keyboard's kind) */
+static void platform_text_start(int secret)
+{
+	SDL_PropertiesID properties = SDL_CreateProperties();
+
+	SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
+		secret == 1 ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : secret == 2 ? SDL_TEXTINPUT_TYPE_TEXT :
+		SDL_TEXTINPUT_TYPE_TEXT_USERNAME);
+	/* (a code: capitals, as Steam Guard shows it) */
+	SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER,
+		secret == 2 ? SDL_CAPITALIZE_LETTERS : SDL_CAPITALIZE_NONE);
+	SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+	SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
+	if (!SDL_StartTextInputWithProperties(platform_window, properties))
+		platform_log("could not start text input: %s", SDL_GetError());
+	SDL_DestroyProperties(properties);
+}
+
+/* one field's text input given way to another's: the next started a
+moment after the first stopped, once the phone's keyboard has gone (a
+start while it is still going leaves it hidden) */
+static int platform_text_next = -1;
+static Uint64 platform_text_next_ticks;
+
+void platform_text_input(int secret)
+{
+	if (!platform_window)
+		return;
+	platform_text_next = -1;
+	pthread_mutex_lock(&platform_text_lock);
+	platform_text_wipe();
+	platform_text_on = secret >= 0;
+	pthread_mutex_unlock(&platform_text_lock);
+	if (SDL_TextInputActive(platform_window))
+	{
+		SDL_StopTextInput(platform_window);
+		if (secret >= 0)
+		{
+			platform_text_next = secret;
+			platform_text_next_ticks = SDL_GetTicks() + 150;
+		}
+		return;
+	}
+	if (secret >= 0)
+		platform_text_start(secret);
+}
+
+/* (each frame: the next field's text input, its moment come) */
+static void platform_text_follow(void)
+{
+	if (platform_text_next >= 0 && platform_window && SDL_GetTicks() >= platform_text_next_ticks)
+	{
+		int secret = platform_text_next;
+
+		platform_text_next = -1;
+		platform_text_start(secret);
+	}
+}
+
+int platform_text_keyboard_shown(void)
+{
+	return platform_window && SDL_ScreenKeyboardShown(platform_window);
+}
+
+int platform_text_take(char *out, int size)
+{
+	int length;
+
+	if (!out || size <= 0)
+		return 0;
+	pthread_mutex_lock(&platform_text_lock);
+	snprintf(out, (size_t)size, "%s", platform_text);
+	length = (int)strlen(out);
+	platform_text_wipe();
+	pthread_mutex_unlock(&platform_text_lock);
+	return length;
+}
+
+/* (the event loop's: text typed, kept for platform_text_take) */
+static void platform_text_event(const char *text)
+{
+	size_t used, more;
+
+	if (!text)
+		return;
+	pthread_mutex_lock(&platform_text_lock);
+	if (platform_text_on)
+	{
+		used = strlen(platform_text);
+		more = strlen(text);
+		if (used + more < sizeof(platform_text))
+			memcpy(platform_text + used, text, more + 1);
+	}
+	pthread_mutex_unlock(&platform_text_lock);
+}
+
+#ifndef HALO_RELEASE
+/* (debug.delta_test's "type=": text as if typed, for the screenshot runs) */
+void platform_text_debug_type(const char *text)
+{
+	platform_text_event(text);
+}
+#endif
+
 #ifndef HALO_GAME_BROWSER
 /* (with the game list, HALO_GAME_BROWSER, the window's thread opens it:
 platform_game_list_requests) */
@@ -5310,7 +5432,11 @@ void platform_pump_events(void)
 	/* (Settings > Audio's output device, as it changes: dsound_sdl.c) */
 	dsound_sdl_output_device_check();
 #endif
-	screen_keyboard_update();
+	/* Workshop fields own SDL text input until the form closes. The
+	legacy key-based keyboard would otherwise stop it on the next pump. */
+	platform_text_follow();
+	if (!platform_text_on)
+		screen_keyboard_update();
 	map_torrents_poll();
 	pthread_mutex_lock(&input_lock);
 	gamepad_pumps++;
@@ -5367,6 +5493,9 @@ void platform_pump_events(void)
 #endif
 			pthread_mutex_unlock(&input_lock);
 			platform_exit_window_closed();
+		case SDL_EVENT_TEXT_INPUT:
+			platform_text_event(event.text.text);
+			break;
 		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP:
 #ifdef _WIN64
