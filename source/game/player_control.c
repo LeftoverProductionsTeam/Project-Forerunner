@@ -1617,7 +1617,11 @@ static void get_local_player_input_blob(
 						(controls_enable_crouch ||
 						TEST_FLAG(biped->biped.flags, _biped_airborne_bit) ||
 						magnitude_squared2d(&input->throttle) < 0.98f * 0.98f ||
+#ifdef HALO_HALO2
+						input_abstraction_port_crouch(gamepad_index) HALO2(|| __extension__ ({ boolean h3_anim_spec(void); /* port: Halo 3 crouches at a full stick (crouch-walk 0.90 wu/s) */ h3_anim_spec(); })) HALO2(|| __extension__ ({ boolean h2_spec_crouch_full_stick(void); /* port: Halo 2 crouches at a full stick too (0.90 wu/s, h2_spec_play.c) */ h2_spec_crouch_full_stick(); }))))
+#else
 						input_abstraction_port_crouch(gamepad_index)))
+#endif
 					{
 						SET_FLAG(
 							input->unit_control_flags,
@@ -1668,7 +1672,11 @@ static void get_local_player_input_blob(
 					input->unit_control_flags,
 					_unit_control_swap_weapons_bit,
 					effective_buttons[_button_action_reload] >=
+#ifdef HALO_HALO2
+						constants->minimum_weapon_swap_ticks HALO2(+ __extension__ ({ short h3_anim_swap_ticks_extra(long, short, short); /* port: Halo 3 swaps in the 12th update after RB */ h3_anim_swap_ticks_extra(player->unit_index, constants->minimum_weapon_swap_ticks, effective_buttons[_button_action_reload]); })));
+#else
 						constants->minimum_weapon_swap_ticks);
+#endif
 				SET_FLAG(
 					input->unit_control_flags,
 					_unit_control_integrated_light_bit,
@@ -1693,10 +1701,16 @@ static void get_local_player_input_blob(
 					input->player_control_flags,
 					_player_control_rotate_weapons_bit,
 					effective_buttons[_button_switch_weapon] == TRUE);
+#ifdef HALO_HALO2
+				HALO2({ boolean h3_anim_switch_on_release(short gamepad_index, byte held, boolean *rotate); boolean h3_rotate = FALSE; /* port: spec h3/animation.md AN-9: Halo 3's switch begins on Y's release */ if (h3_anim_switch_on_release((short)gamepad_index, effective_buttons[_button_switch_weapon], &h3_rotate)) SET_FLAG(input->player_control_flags, _player_control_rotate_weapons_bit, h3_rotate); }) HALO2({ boolean h2_dual_wield_switch_button(long, short, byte, boolean *, boolean *, boolean *); boolean h2_rotate = FALSE, h2_take = FALSE, h2_drop = FALSE; /* port: Halo 2's Y while dual wielding: held over a weapon that pairs it asks the take in the action, else it drops the left weapon on its release (h2_dual_wield.c) */ if (h2_dual_wield_switch_button(player->unit_index, (short)gamepad_index, effective_buttons[_button_switch_weapon], &h2_rotate, &h2_take, &h2_drop)) SET_FLAG(input->player_control_flags, _player_control_rotate_weapons_bit, h2_rotate); SET_FLAG(input->unit_control_flags, _unit_control_dual_wield_bit, h2_take); SET_FLAG(input->unit_control_flags, _unit_control_drop_left_bit, h2_drop); })
+#endif
 				SET_FLAG(
 					input->player_control_flags,
 					_player_control_rotate_grenades_bit,
 					effective_buttons[_button_switch_grenade] == TRUE);
+#ifdef HALO_HALO2
+				HALO2({ boolean h3_level_direct_loaded(void); boolean h3_dual_wield_bumpers(long, short, byte, byte, boolean *); boolean h3_take = FALSE; /* port: a Halo 3 level's pad: the left bumper held over a weapon that pairs takes it into the left hand, and each bumper reloads its own hand's weapon while two are held (h2_dual_wield.c) */ if (h3_level_direct_loaded() && h3_dual_wield_bumpers(player->unit_index, (short)gamepad_index, effective_buttons[_button_switch_grenade], effective_buttons[_button_action_reload], &h3_take)) { SET_FLAG(input->player_control_flags, _player_control_rotate_grenades_bit, FALSE); if (h3_take) SET_FLAG(input->unit_control_flags, _unit_control_dual_wield_bit, TRUE); } })
+#endif
 
 				if (!TEST_FLAG(
 					control->inhibited_button_bit_vector,

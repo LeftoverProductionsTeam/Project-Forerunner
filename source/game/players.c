@@ -5597,6 +5597,9 @@ static void player_reset_action_result(
 	return;
 }
 
+#ifdef HALO_HALO2
+HALO2(boolean h2_dual_wield_ready_right(long unit_index, long weapon_index);)
+#endif
 /* Reuse the usual held-action offer and the existing campaign team matrix.
  * A distributed client has no actor datums. The host revalidates the actor
  * and exact weapon at execution before moving either inventory item. */
@@ -5680,15 +5683,24 @@ static boolean player_handle_weapon_swap(
 		the Xbox (mid-switch, the one still being put away); another
 		machine's player the one they selected, whose choice reaches the host
 		before its copy of them has finished switching */
+#ifdef HALO_HALO2
+		if ((HALO2(h2_dual_wield_ready_right(player->unit_index, player->action_object_index) ||) (player->local_player_index != NONE ?
+				unit_drop_current_weapon(player->unit_index, TRUE) :
+				unit_drop_selected_weapon(player->unit_index))) &&
+#else
 		if ((player->local_player_index != NONE ?
 				unit_drop_current_weapon(player->unit_index, TRUE) :
 				unit_drop_selected_weapon(player->unit_index)) &&
+#endif
 			unit_add_weapon_to_inventory(
 				player->unit_index,
 				player->action_object_index,
 				TRUE))
 		{
 			weapon = weapon_get(player->action_object_index);
+#ifdef HALO_HALO2
+			HALO2({ void h3_anim_pickup_swapped(long, long); /* port: the new weapon's first round */ h3_anim_pickup_swapped(player->unit_index, player->action_object_index); })
+#endif
 			hud_picked_up_weapon(
 				player->local_player_index,
 				weapon->definition_index);
@@ -5699,6 +5711,9 @@ static boolean player_handle_weapon_swap(
 		break;
 
 	case _player_action_result_add_weapon_to_inventory:
+#ifdef HALO_HALO2
+		HALO2((void)h2_dual_wield_ready_right(player->unit_index, player->action_object_index); /* port: Halo 2's hands made ready for it */)
+#endif
 		if (unit_add_weapon_to_inventory(
 			player->unit_index,
 			player->action_object_index,
@@ -6875,7 +6890,11 @@ void players_update_before_game(
 				unit = unit_get(player->unit_index);
 				if (!players_globals->input_disabled)
 				{
+#ifdef HALO_HALO2
+					network_player_log_idle_action(iterator.datum_index, action->control_flags); HALO2({ void h2_spec_player_action(long, long, void *); /* port: a Halo 2 player's action (h2_spec_play.c) */ h2_spec_player_action(iterator.datum_index, player->unit_index, action); }) HALO2({ void h2_dual_wield_player_action(long, long, unsigned long); /* port: the left-hand take asked in the action (h2_dual_wield.c) */ h2_dual_wield_player_action(iterator.datum_index, player->unit_index, action->control_flags); })
+#else
 					network_player_log_idle_action(iterator.datum_index, action->control_flags);
+#endif
 					/* port: native movement/physics remain active; medical input
 					   and held-action treatment are host-owned co-op extensions. */
 					extraction_medical_control(iterator.datum_index, action);

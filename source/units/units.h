@@ -119,6 +119,15 @@ enum
 	_unit_control_throw_grenade_bit,
 	_unit_control_swap_weapons_bit,
 	NUMBER_OF_UNIT_CONTROL_FLAGS,
+#ifdef HALO_HALO2
+	/* port: (Halo 2's dual wielding, h2_dual_wield.c) the player takes the
+	weapon nearby in his left hand: a player's action's only (player_control.c
+	sets it, players.c reads it; the unit's controls are a word and never see
+	it). Bit 16: 15 is UNIT_CONTROL_PORT_ACTION_ONLY_BIT */
+	_unit_control_dual_wield_bit = NUMBER_OF_UNIT_CONTROL_FLAGS + 1,
+	/* port: (the same) he drops the weapon in his left hand */
+	_unit_control_drop_left_bit,
+#endif
 
 	UNIT_CONTROL_DRIVER_MASK =
 		FLAG(_unit_control_crouch_modifier_bit) |

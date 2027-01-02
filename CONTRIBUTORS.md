@@ -598,3 +598,9 @@ by BirchWoodGod (958c23faf76a, 94741319d3b4, e803b84a0ff9) and Milenko
 (e8e7efa1cc2f, 1ae5311eeebf, 7f2144ecda91 #3498, 2cb49d1d63fd #3499,
 9ef1cbd835d2 #3104), with original vehicle recovery by Jonas Volman
 (77296510437d). GPL-3.0-or-later.
+
+Ark animation playback, poses, hit and death reactions, player controls and
+dual-wield actions adapted from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source)
+by BirchWoodGod (ff8e17a93a61, b3b05b0d069a, c4951826c0ac, 20ba3439ba10
+PR #3169, dd8e467c79ec PR #3529) and Milenko (4a6072d061d8, a44843be41fc,
+23bd91880c3a, 7f7f3fc19aa0). GPL-3.0-or-later.
