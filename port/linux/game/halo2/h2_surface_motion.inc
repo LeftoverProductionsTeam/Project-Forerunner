@@ -212,7 +212,7 @@ static struct
 	real_point3d spawn, position;
 	real velocity, height, radius, eye, jump, floor_k;
 	boolean grounded;
-	unsigned equipped;
+	unsigned equipped, trigger_down;
 	struct h2_flight
 	{
 		struct h2_ballistics shot;
@@ -390,6 +390,7 @@ unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *avail
 	if (h2_walk.equipped)
 	{
 		weapons[h2_walk.equipped-1].reload_ticks=0;
+		weapons[h2_walk.equipped-1].remaining=0;
 		float *v=weapons[h2_walk.equipped-1].position;
 		v[0]=h2_walk.position.x;
 		v[1]=h2_walk.position.y;
@@ -456,9 +457,12 @@ void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int t
 {
 	memset(events,0,sizeof(*events));
 	struct h2_weapon_spawn *w=h2_walk.equipped ? &weapons[h2_walk.equipped-1] : NULL;
+	int pressed=trigger && !h2_walk.trigger_down;
+	h2_walk.trigger_down=trigger;
 	if (w && w->capacity)
 	{
 		if (w->cooldown>0) w->cooldown-=1;
+		if (w->reload_wait) --w->reload_wait;
 		if (w->reload_ticks)
 		{
 			if (!--w->reload_ticks)
@@ -470,9 +474,9 @@ void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int t
 				events->reloaded=amount;
 			}
 		}
-		else if ((reload || (trigger && w->loaded<w->cost)) && w->reserve && w->loaded<w->capacity)
+		else if (!w->remaining && !w->reload_wait && (reload || w->loaded<w->cost) && w->reserve && w->loaded<w->capacity)
 			w->reload_ticks=(unsigned)(w->reload_seconds*TICKS_PER_SECOND+.99999f);
-		else if (trigger && w->loaded>=w->cost && w->cooldown<=0)
+		else if ((w->remaining || (w->latched ? pressed : trigger)) && w->loaded>=w->cost && w->cooldown<=0)
 		{
 			for (unsigned n=0; n<32; n++)
 			{
@@ -487,7 +491,14 @@ void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int t
 				f->distance=f->fall=0;
 				f->life=30*TICKS_PER_SECOND;
 				w->loaded-=w->cost;
-				w->cooldown+=TICKS_PER_SECOND/w->rate;
+				if (!w->remaining) w->remaining=w->burst;
+				--w->remaining;
+				if (w->loaded<w->cost) w->remaining=0;
+				/* Retail burst reload delay, h2_burst.c 05c894f7c5. */
+				if (w->burst>1) w->reload_wait=13;
+				if (!w->remaining && w->burst>1 && w->recovery>0)
+					w->cooldown=TICKS_PER_SECOND*w->recovery;
+				else w->cooldown+=TICKS_PER_SECOND/w->rate;
 				events->fired=1;
 				break;
 			}

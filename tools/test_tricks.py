@@ -268,6 +268,14 @@ def run_tricks(binary, maps, work, names, game_map=DEFAULT_MAP, trace=False):
 
 
 def test_native_lockout_view(tmp_path):
+    _native_lockout_route(tmp_path, "1")
+
+
+def test_native_lockout_burst(tmp_path):
+    _native_lockout_route(tmp_path, "burst")
+
+
+def _native_lockout_route(tmp_path, route):
     """Exercise the native world without a CE match or a child Ark runtime."""
     from pathlib import Path
     import re
@@ -283,7 +291,7 @@ def test_native_lockout_view(tmp_path):
     with net_compare.qa_batch(tmp_path, "gameplay"), \
             forerunner_build.scratch_admission(Path(ROOT), 700 * 1024**2):
         env = test_determinism.copy_environment(str(tmp_path / "view"), maps, test_determinism.loopback_address())
-        env.update(FORERUNNER_H2_WALK_CHECK="1", FORERUNNER_H2_VIEW="lockout",
+        env.update(FORERUNNER_H2_WALK_CHECK=route, FORERUNNER_H2_VIEW="lockout",
                    SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
                    HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
@@ -292,6 +300,20 @@ def test_native_lockout_view(tmp_path):
                                   stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        if route == "burst":
+            assert re.search(r"H2 item: 0 .*\\battle_rifle\\battle_rifle ", output)
+            assert "H2 pickup: tick 101 row 0 " in output
+            records = re.findall(r"H2 shot: (\d+) fired (\d+) loaded (\d+) spare (\d+) reload (\d+) "
+                                 r"added (\d+) hits (\d+) invalid (\d+)", output)
+            # One tap, one long hold and another tap. Reload during the first
+            # burst and right before the recovery boundary must be ignored.
+            shots = [(int(r[0]), int(r[2])) for r in records if r[1]=="1"]
+            assert shots == list(zip([110,112,114,140,142,144,201,203,205],range(35,26,-1))), records
+            assert sum(int(r[6]) for r in records)==9 and all(r[7]=="0" for r in records), records
+            assert [r[:6] for r in records if r[4]!="0" or r[5]!="0"] == [
+                ("218","0","27","72","57","0"),("275","0","36","63","0","9")], records
+            print("Lockout BR tap, hold, release and tap:", shots)
+            return
         for tick, pitch in [(3, .44), (7, -.44), (11, 0)]:
             assert f"H2 view: look {tick} pitch {pitch:.4f}" in output, output[-1200:]
         assert re.search(r"H2 item: 7 .*\\needler\\needler ", output)

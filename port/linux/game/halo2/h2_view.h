@@ -13,7 +13,8 @@ struct h2_ballistics
 struct h2_weapon_spawn
 {
 	struct h2_ballistics shot;
-	float rate, reload_seconds, cooldown;
+	float rate, reload_seconds, cooldown, recovery;
+	unsigned burst, remaining, latched, reload_wait;
 	unsigned capacity, loaded, reserve, cost, reload_ticks;
 	float position[3], rotation[3];
 	long definition, scenario_index;

@@ -200,7 +200,8 @@ static void bg_h2_view(void)
 		h2v.row[0] = bgfx_create_uniform("h2_x",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.row[1] = bgfx_create_uniform("h2_y",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.row[2] = bgfx_create_uniform("h2_z",BGFX_UNIFORM_TYPE_VEC4,1);
-		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
+		const char *route=getenv("FORERUNNER_H2_WALK_CHECK");
+		h2v.scripted = route && !strcmp(route,"burst") ? 2 : route && !strcmp(route,"1");
 		h2v.placed = h2v.copies = 1;
 		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
 		h2v.contact = bgfx_create_uniform("h2_contact",BGFX_UNIFORM_TYPE_VEC4,1);
@@ -258,7 +259,20 @@ static void bg_h2_view(void)
 		float r = keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A];
 		int jump = keys[SDL_SCANCODE_SPACE] && !h2v.held;
 		h2v.held = keys[SDL_SCANCODE_SPACE];
-		if (h2v.scripted)
+		if (h2v.scripted==2)
+		{
+			if (!h2v.weapon_count) { bg_h2_finish(); return; }
+			struct h2_weapon_spawn *item=&h2v.weapons[0];
+			float dx=item->position[0]-h2v.camera[0], dy=item->position[1]-h2v.camera[1];
+			h2v.camera[3]=atan2f(dy,dx);
+			h2v.pitch=-.85f;
+			jump=0;
+			r=0;
+			f=t<100 && dx*dx+dy*dy>.09f;
+			if (t==1) platform_log("H2 burst: start %.3f %.3f %.3f capacity %u rate %.2f shots %u recovery %.3f latch %u",
+				h2v.camera[0],h2v.camera[1],h2v.camera[2],item->capacity,item->rate,item->burst,item->recovery,item->latched);
+		}
+		else if (h2v.scripted)
 		{
 			f = (t>65 && t<=85) || (t>86 && t<=150);
 			r = (t>86 && t<=150) ? .36f : 0;
@@ -292,8 +306,8 @@ static void bg_h2_view(void)
 		float step = f && r ? .05f/sqrtf(f*f+r*r) : .05f;
 		int state = h2_view_step(h2v.camera,f*step,r*step,jump);
 		if (!state) { platform_log("H2 view: invalid contacts at tick %d",t); bg_h2_finish(); return; }
-		int take=h2v.scripted ? t==12 || t==164 || t==181 || t==251 : keys[SDL_SCANCODE_E];
-		int drop=h2v.scripted ? t==172 || t==245 : keys[SDL_SCANCODE_G];
+		int take=h2v.scripted==2 ? t==101 : h2v.scripted ? t==12 || t==164 || t==181 || t==251 : keys[SDL_SCANCODE_E];
+		int drop=h2v.scripted==2 ? 0 : h2v.scripted ? t==172 || t==245 : keys[SDL_SCANCODE_G];
 		unsigned previous=h2v.equipped;
 		h2v.equipped=h2_view_use(h2v.weapons,h2v.visible,h2v.weapon_count,
 			take && !h2v.use_held,drop && !h2v.drop_held);
@@ -313,9 +327,9 @@ static void bg_h2_view(void)
 			}
 		}
 		struct h2_fire_events events;
-		int trigger=h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
+		int trigger=h2v.scripted==2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
 			(SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_LMASK)!=0 && SDL_GetKeyboardFocus()!=NULL;
-		int reload=h2v.scripted ? t==209 : keys[SDL_SCANCODE_R];
+		int reload=h2v.scripted==2 ? t==111 || t==212 || t==218 : h2v.scripted ? t==209 : keys[SDL_SCANCODE_R];
 		h2v.pitch=fminf(1.55f,fmaxf(-1.55f,h2v.pitch));
 		h2_view_fire(h2v.weapons,h2v.camera[3],h2v.pitch,trigger,reload,&events);
 		h2v.kick=events.fired ? 1.f : fmaxf(0,h2v.kick-.4f);
@@ -325,7 +339,7 @@ static void bg_h2_view(void)
 			memcpy(h2v.impact,events.contact,12);
 			h2v.impact[3]=1;
 		}
-		if (h2v.scripted && h2v.equipped && (events.fired || events.reloaded || events.impacts || events.invalid || t==209))
+		if (h2v.scripted && h2v.equipped && (events.fired || events.reloaded || events.impacts || events.invalid || reload))
 		{
 			const struct h2_weapon_spawn *w=&h2v.weapons[h2v.equipped-1];
 			platform_log("H2 shot: %d fired %u loaded %u spare %u reload %u added %u hits %u invalid %u z %.3f speed %.2f",t,

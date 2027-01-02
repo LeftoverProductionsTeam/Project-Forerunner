@@ -502,6 +502,15 @@ static void h2_weapon_load(struct h2_cache *cache, struct h2_cache_tag weapon, s
 	unsigned cost=h2_cache_read32(cache,barrel+0x28)>>16;
 	unsigned initial=h2_cache_read32(cache,m+4)>>16;
 	float rate=h2_weapon_float(cache,barrel+4);
+	unsigned behavior=h2_cache_read32(cache,triggers+4)>>16;
+	unsigned burst=h2_cache_read32(cache,barrel+0x1c)&65535;
+	float recovery=h2_weapon_float(cache,barrel+0x20);
+	/* BirchWoodGod, h2_weapons.c trigger conversion (#3017). */
+	if (!(recovery>=0 && recovery<=60)) return;
+	if (rate<=0 && burst<=1 && recovery>0) rate=1.f/recovery;
+	item->latched=behavior==1 || behavior==4 || behavior==5;
+	item->burst=burst>1 && burst<=15 ? burst : 1;
+	item->recovery=recovery;
 	float reload=h2_weapon_float(cache,m+0x10);
 	struct h2_ballistics shot;
 	shot.initial=h2_weapon_float(cache,a+0x17c);
@@ -511,6 +520,11 @@ static void h2_weapon_load(struct h2_cache *cache, struct h2_cache_tag weapon, s
 	shot.gravity=h2_weapon_float(cache,a+0x164);
 	shot.range=h2_weapon_float(cache,a+0xe0);
 	if (shot.range==0) shot.range=h2_weapon_float(cache,a+0x16c);
+	/* Retail BR reload timing from BirchWoodGod's h2_burst.c,
+	 * ChupathingyCE/chupathingyce 05c894f7c5fe4ea791e1a658062052bce5e28958.
+	 * Don't replace a creator-specified duration or infer other weapons. */
+	if (reload==0 && burst==3 && !strcmp(h2_cache_tag_name(cache,item->definition),
+		"objects\\weapons\\rifle\\battle_rifle\\battle_rifle")) reload=57.f/30.f;
 	if (!cost || cost>capacity || capacity>32767 || initial>32767 ||
 		!(rate>0 && rate<=30 && reload>0 && reload<60 &&
 		  shot.initial>0 && shot.initial<=3000 && shot.final>=0 && shot.final<=3000 &&
@@ -551,11 +565,12 @@ static void h2_view_weapons(struct h2_view_source *source, struct h2_cache_tag s
 		unsigned char const *pose=h2_cache_at(cache,row+0x40,24);
 		if (!pose || !h2_world_finite(pose,6)) continue;
 		memset(&items[used],0,sizeof(items[used]));
+		items[used].definition=id;
 		h2_weapon_load(cache,weapon,&items[used]);
 		memcpy(items[used].position,pose,12);
 		memcpy(items[used].rotation,pose+12,12);
 		items[used].scenario_index=i;
-		items[used++].definition=id;
+		used++;
 	}
 	/* Upload once per definition, retaining each independent placement. */
 	for (unsigned cursor=0; cursor<used;)
@@ -579,6 +594,32 @@ static void h2_view_weapons(struct h2_view_source *source, struct h2_cache_tag s
 	}
 }
 
+/* The alternate check walks from an authored player start to the first
+ * item, without moving that item or adding it to the inventory. */
+static unsigned long h2_view_item_start(struct h2_cache *cache, struct h2_cache_tag scenario,
+	unsigned long starts, long count)
+{
+	unsigned long rows, selected=starts;
+	long items;
+	float target[3], best=1.e9f;
+	if (scenario.size<0x128 || !h2_cache_block(cache,scenario.address+0x120,0x90,&items,&rows) || !items)
+		return starts;
+	const unsigned char *at=h2_cache_at(cache,rows+0x40,12);
+	if (!at || !h2_world_finite(at,3)) return starts;
+	memcpy(target,at,12);
+	for (long i=0; i<count; i++)
+	{
+		const unsigned char *row=h2_cache_at(cache,starts+0x34*i,16);
+		float v[3];
+		if (!row || !h2_world_finite(row,4)) continue;
+		memcpy(v,row,12);
+		float x=v[0]-target[0], y=v[1]-target[1], z=v[2]-target[2];
+		float distance=x*x+y*y+4*z*z;
+		if (distance<best) { best=distance; selected=starts+0x34*i; }
+	}
+	return selected;
+}
+
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink)
 {
 	struct h2_view_source source = {0};
@@ -597,6 +638,8 @@ int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *
 	if (h2_cache_is_mcc(cache) && h2_cache_tag_get(cache,h2_cache_scenario_tag(cache),&scenario) &&
 		scenario.size>=0x108 && h2_cache_block(cache,scenario.address+0x100,0x34,&count,&starts) && count>0)
 	{
+		const char *route=getenv("FORERUNNER_H2_WALK_CHECK");
+		if (route && !strcmp(route,"burst")) starts=h2_view_item_start(cache,scenario,starts,count);
 		const unsigned char *start = h2_cache_at(cache,starts,16);
 		if (start && h2_world_finite(start,4))
 		{
