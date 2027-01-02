@@ -71,7 +71,10 @@ types only) */
 #include "server_config.h"
 #include "server_moderation.h"
 #include "server_matchmaking.h"
-#include "server_names.h"
+#include "../../../linux/src/server_names.h"
+#include "../../../linux/game/content_map_header.h"
+#include "../../../linux/game/game_assets.h"
+#include "lua_sapp.h"
 #include "host_evidence.h"
 /* (the Steam link and Workshop downloads: plain types) */
 #include "../../../linux/src/steam_client_bridge.h"

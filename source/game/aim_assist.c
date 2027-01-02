@@ -552,7 +552,7 @@ boolean aim_assist(
 	short bsp;
 
 	/* port: Hardcore has no aim assist: no autoaim, no magnetism */
-	if (game_modes_aim_assist_off())
+	if (game_mode_no_aim_assist())
 		return FALSE;
 	HALO2({ int h2_aim_find(struct aim_assist_parameters const *parameters, real_point3d const *position, real_vector3d const *direction, long ignore_object_index, short ignore_team_index, long *object_index, real_point3d *point, real *autoaim_level, real *magnetism_level); /* port: on a Halo 2 level Halo 2's search: capsule and model targets, three scores (h2_aim.c) */ int found= h2_aim_find(parameters, position, direction, ignore_object_index, ignore_team_index, &target->object_index, &target->position, &target->autoaim_level, &target->magnetism_level); if (found>=0) { if (found) { vector_from_points3d(position, &target->position, &target->vector); target->direction= target->vector; target->distance= normalize3d(&target->direction); target->angle= arccosine(PIN(dot_product3d(direction, &target->direction), -1.f, 1.f)); } return found!=0; } })
 	if (scenario_uses_regional_gameplay(global_scenario_get()))

@@ -24,6 +24,7 @@ enum
 
 /* (made once, by the first thread to log an address: 0 none, 1 being made,
 2 made. Not pthread_once, which the Android guest's C library cannot link) */
+static int masked;
 static volatile int salt_state;
 static unsigned char salt[SALT_SIZE];
 
@@ -113,9 +114,14 @@ static const char *write_address(const unsigned char *bytes, int length, int por
 	whole = local_whole ? local_address(bytes, length) : own_address(bytes, length);
 	if (whole || config_boolean("debug.log_addresses"))
 	{
-		if (!local_address(bytes, length))
+		if (!whole)
 			say_whole();
-		if (length == 4)
+		/* (masked: written whole only to its last part, which is "x") */
+		int shown = masked && !own_address(bytes, length);
+
+		if (length == 4 && shown)
+			snprintf(address, sizeof(address), "%u.%u.%u.x", bytes[0], bytes[1], bytes[2]);
+		else if (length == 4)
 		{
 			snprintf(address, sizeof(address), "%u.%u.%u.%u", bytes[0], bytes[1], bytes[2], bytes[3]);
 		}
@@ -213,13 +219,13 @@ const char *log_address_name(const char *name, char *text, int size)
 	if (!strcmp(name, "localhost") || config_boolean("debug.log_addresses"))
 	{
 		if (strcmp(name, "localhost"))
-			pthread_once(&whole_once, say_whole);
+			say_whole();
 		snprintf(text, (size_t)size, "%s", name);
 		return text;
 	}
 	if (length > 256)
 		length = 256;
-	pthread_once(&salt_once, make_salt);
+	make_salt();
 	memcpy(data, salt, SALT_SIZE);
 	/* (a name's tag apart from an address's of the same bytes) */
 	data[SALT_SIZE] = 0xFF;

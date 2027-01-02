@@ -857,9 +857,7 @@ static void lens_flare_markers_follow_structure_bsp(
 #endif
 #ifndef HALO_CONSOLE_WAITED_VISIBILITY_TESTS
 	memset(local_lens_flare_occlusion_test_results2, 0, sizeof(local_lens_flare_occlusion_test_results2));
-	memset(lens_flare_test_slots, 0, sizeof(lens_flare_test_slots));
-	memset(lens_flare_test_buckets, 0, sizeof(lens_flare_test_buckets));
-	lens_flare_test_cursor = 0;
+	memset(lens_flare_occlusion_slots, 0, sizeof(lens_flare_occlusion_slots));
 #endif
 }
 

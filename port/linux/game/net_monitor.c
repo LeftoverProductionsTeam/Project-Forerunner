@@ -58,13 +58,24 @@ gamepads, keyboard and mouse out of a monitor's run.
 #include "networking/network_game_manager.h"
 #include "networking/network_client_manager.h"
 #include "../src/browser.h"
-#include "../src/map_share_files.h"
 #include "network_distributed.h"
 
 #include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+
+/* Milenko, ChupathingyCE 90ef300816. The monitor is also built without map transfer. */
+static int map_share_append_line(const char *path, const char *line)
+{
+	FILE *file = fopen(path, "a");
+	int ok;
+
+	if (!file)
+		return 0;
+	ok = fputs(line, file) >= 0 && fputc('\n', file) != EOF;
+	return fclose(file) == 0 && ok;
+}
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
