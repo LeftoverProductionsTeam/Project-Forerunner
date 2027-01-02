@@ -3006,10 +3006,11 @@ void launcher_title_return(void);
 void launcher_title_return_name(char *text, size_t size);
 #endif
 
-boolean halo2_mode_switch_to_title(
+static boolean switch_to_title(
 	int title,
 	char const *link,
-	unsigned long address)
+	unsigned long address,
+	unsigned short port)
 {
 #if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
 	char text[24];
@@ -3021,6 +3022,8 @@ boolean halo2_mode_switch_to_title(
 	{
 		snprintf(text, sizeof(text), "%lu.%lu.%lu.%lu", (address >> 24) & 0xFF, (address >> 16) & 0xFF,
 			(address >> 8) & 0xFF, address & 0xFF);
+		if (port)
+			snprintf(text + strlen(text), sizeof(text) - strlen(text), ":%u", (unsigned int)port);
 	}
 	return launcher_switch_title(title == 3 ? HALO3_MODE_PACK_ID : HALO2_MODE_PACK_ID, link,
 		text[0] ? text : NULL) != 0;
@@ -3028,8 +3031,24 @@ boolean halo2_mode_switch_to_title(
 	(void)title;
 	(void)link;
 	(void)address;
+	(void)port;
 	return FALSE;
 #endif
+}
+
+boolean halo2_mode_switch_to_title(int title, char const *link, unsigned long address)
+{
+	return switch_to_title(title, link, address, 0);
+}
+
+boolean halo2_mode_switch_to_endpoint(int title, unsigned long address, unsigned short port)
+{
+	#if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
+	/* A redirected host must not cause another automatic restart. */
+	if (launcher_title_switched())
+		return FALSE;
+#endif
+	return address && switch_to_title(title, NULL, address, port);
 }
 
 #ifdef HALO_HALO2

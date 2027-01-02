@@ -867,15 +867,15 @@ static struct
 	/* a console's build: the host takes players, but on more machines than
 	this build has room for (add_advertised_game) */
 	boolean over_console_limit;
-#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#ifdef HALO_GAME_BROWSER
 	unsigned long source_ip;
 	word source_port;
 #endif
 } network_game_client_advertised_versions[MAXIMUM_NETWORK_ADVERTISED_GAMES];
 
-#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
-/* ChupathingyCE 0b622670a6 Direct IP. Search only while the Direct
- * Link list is visible. Record the actual responder outside the wire. */
+#ifdef HALO_GAME_BROWSER
+/* ChupathingyCE 0b622670a6 Direct IP. Search while Direct IP or the
+ * Direct Link list owns the target. Record the actual responder outside the wire. */
 static unsigned long direct_search_ip, direct_search_seen;
 static word direct_search_port;
 
@@ -3309,7 +3309,7 @@ static boolean add_advertised_game(
 		{
 			long game_index = advertised_game - available_games;
 
-#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#ifdef HALO_GAME_BROWSER
 			boolean ipv4 = source && source->address_length == IPV4_ADDRESS_LENGTH;
 			network_game_client_advertised_versions[game_index].source_ip = ipv4 ? source->address.long_words[0] : 0;
 			network_game_client_advertised_versions[game_index].source_port = ipv4 ? source->port : 0;
@@ -3641,7 +3641,7 @@ static boolean network_game_client_idle_searching(
 				broadcast_address.address_length = IPV4_ADDRESS_LENGTH;
 				broadcast_address.address.long_words[0] = BROADCAST_IPV4_ADDRESS;
 				broadcast_address.port = NETWORK_GAME_SERVER_PORT;
-#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#ifdef HALO_GAME_BROWSER
 				/* An explicit destination needs no LAN broadcast, including
 				 * on adapters that cannot send one. Keep one search per tick. */
 				if (direct_search_ip && now - direct_search_seen < 500)
@@ -4495,6 +4495,39 @@ short network_game_client_map_fetch_rejection(
 	return rejection;
 }
 
+/* Prefer the observed endpoint over a host's private XNADDR. A different
+port on the same machine must not lend its version or title to this join. */
+static boolean network_game_client_address_matches(struct network_advertised_game const *game,
+	long index, unsigned long address, word port)
+{
+	byte const *ina = game->xnaddr.data + 8;
+	if (!address)
+		return FALSE;
+	if (network_game_client_advertised_versions[index].source_ip)
+		return network_game_client_advertised_versions[index].source_ip == address &&
+			network_game_client_advertised_versions[index].source_port == (port ? port : NETWORK_GAME_SERVER_PORT);
+	return (!port || port == NETWORK_GAME_SERVER_PORT) &&
+		(((unsigned long)ina[0] << 24) | ((unsigned long)ina[1] << 16) | ((unsigned long)ina[2] << 8) |
+			(unsigned long)ina[3]) == address;
+}
+
+boolean network_game_client_address_advertised(unsigned long address, word port)
+{
+	struct network_game_client *client = global_network_game_client_get();
+	long index;
+
+	if (!client)
+		return FALSE;
+	for (index = 0; index < MAXIMUM_NETWORK_ADVERTISED_GAMES; index++)
+	{
+		struct network_advertised_game *game = &client->available_games[index];
+		if (network_game_client_advertised_game_is_valid(game) &&
+			network_game_client_address_matches(game, index, address, port))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /* joins the game of the host at address (IPv4, first byte highest): the one
 it advertises, once heard (as picking it in the system link list does), or
 with direct, the host at that address and port without its advertisement
@@ -4508,6 +4541,7 @@ boolean network_game_client_join_address(
 	struct network_join_parameters join_parameters;
 	long game_index;
 
+	network_game_client_refusal_text[0] = 0;
 	if (!client || client->state != _network_game_client_state_searching || client->join_in_progress ||
 		!client->connection || network_connection_connected(client->connection))
 	{
@@ -4517,23 +4551,40 @@ boolean network_game_client_join_address(
 	{
 		struct network_advertised_game *game = &client->available_games[game_index];
 		struct transport_address game_address = { { { 0 } } };
-		byte const *ina;
-
-		if (!network_game_client_advertised_game_is_valid(game) || game->platform != network_game_get_local_platform())
+		if (!network_game_client_advertised_game_is_valid(game) ||
+			!network_game_client_address_matches(game, game_index, address, port))
 			continue;
-		/* (the XNADDR's ina, after its size, flags and abEnet: the host's
-		system link address, first byte first) */
-		ina = game->xnaddr.data + 8;
-		if ((((unsigned long)ina[0] << 24) | ((unsigned long)ina[1] << 16) | ((unsigned long)ina[2] << 8) |
-				(unsigned long)ina[3]) != address)
+		if (game->platform != network_game_get_local_platform())
 		{
-			continue;
+			csprintf(network_game_client_refusal_text, "This host uses a different platform.");
+			return FALSE;
 		}
+#ifdef HALO_HALO2
+		/* Only an explicit Direct IP target can hand off this way. Invites
+		and match tickets retain their own admission and ownership checks. */
+		if (!network_game_client_advertised_game_own_title(client, game))
+		{
+			int title = network_game_client_advertised_title((long)game->engine_type,
+				network_game_client_advertised_versions[game_index].reserved, game->map.name);
+			if (network_game_client_advertised_versions[game_index].source_ip == address &&
+				halo2_mode_title_playable(title))
+				halo2_mode_switch_to_endpoint(title, address, port);
+			csprintf(network_game_client_refusal_text, "This is a %s game.", titles_name(title));
+			return FALSE;
+		}
+#endif
 		if (!network_game_client_advertised_game_compatible(client, game, TRUE))
 			return FALSE;
 		csmemset(&join_parameters, 0, sizeof(join_parameters));
 		transport_client_start((XNADDR const *)&game->xnaddr, (XNKEY const *)&game->key,
 			(XNKID const *)&game->key_id, port ? port : NETWORK_GAME_SERVER_PORT, &game_address);
+		/* (where it was heard from, not the address it says it has) */
+		if (network_game_client_advertised_versions[game_index].source_ip)
+		{
+			game_address.address.long_words[0] = address;
+			game_address.port = port ? port : NETWORK_GAME_SERVER_PORT;
+			game_address.address_length = IPV4_ADDRESS_LENGTH;
+		}
 		if (!game_address.address.long_words[0] || !game_address.port)
 			return FALSE;
 		network_game_generate_join_game_token(join_parameters.join_token);

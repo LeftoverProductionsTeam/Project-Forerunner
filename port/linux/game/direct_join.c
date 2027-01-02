@@ -672,8 +672,12 @@ void direct_join_update(
 	case _direct_join_looking:
 	{
 		void *client = global_network_game_client_get();
-		boolean heard = network_game_client_address_advertised(direct_join.ipv4);
-		boolean direct = !heard && !direct_join.direct_tried && now - direct_join.started > DIRECT_JOIN_AFTER;
+		boolean heard, direct;
+
+		/* Keep the bounded search alive until the join finishes or is cancelled. */
+		network_game_client_search_address(direct_join.ipv4, direct_join.address.port);
+		heard = network_game_client_address_advertised(direct_join.ipv4, direct_join.address.port);
+		direct = !heard && !direct_join.direct_tried && now - direct_join.started > DIRECT_JOIN_AFTER;
 
 		if (!client)
 		{

@@ -134,6 +134,7 @@ int halo2_mode_title_playable(int title);
 (host order; 0 for none): this copy started again in that title's mode to
 join it (launcher.c); FALSE when it can't be */
 boolean halo2_mode_switch_to_title(int title, char const *link, unsigned long address);
+boolean halo2_mode_switch_to_endpoint(int title, unsigned long address, unsigned short port);
 
 /* (cache_files_windows.c) the header of the Halo 2 level map_name, prepared
 by its resolve (halo2_mode_map_path) and made in memory as it loads: no

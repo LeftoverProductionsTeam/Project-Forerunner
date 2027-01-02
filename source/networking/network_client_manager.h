@@ -94,6 +94,9 @@ game, one short line ("" before any refusal): what a console's Online Games
 screen shows the player */
 char const *network_game_client_refusal(void);
 #ifdef HALO_GAME_BROWSER
+void network_game_client_search_address(unsigned long ip, word port);
+boolean network_game_client_address_advertised(unsigned long address, word port);
+boolean network_game_client_join_address(unsigned long address, word port, boolean direct);
 /* the advertisement of the game an invite's host advertises (the game
 list's probe, port/common/server/host/probe.c) */
 struct network_invite_advertisement

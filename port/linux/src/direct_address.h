@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Direct IP parser by Milenko, ChupathingyCE 0b622670a6.
  * https://github.com/ChupathingyCE/chupathingyce/blob/0b53ca82180a/port/linux/src/direct_address.h
- * Forerunner uses the parser only. The launcher never displays the clipboard. */
+ * Forerunner retains stricter host validation. The launcher never displays the clipboard. */
 /*
 DIRECT_ADDRESS.H
 
@@ -338,6 +338,60 @@ static inline enum direct_address_result direct_address_parse(const char *text, 
 		address->port = (unsigned short)port;
 	}
 	return _direct_address_ok;
+}
+
+/* whether a typed text may be shown again once entered: only a host name
+(its port may be a bad one). An address is never shown, nor anything that
+is not a host name: a link ("http://203.0.113.45"), an address with a port
+too many ("1.2.3.4:5:6"), text too long to be one; each may hold an
+address */
+static inline int direct_address_shown_as_typed(const char *text)
+{
+	struct direct_address address;
+	enum direct_address_result result = direct_address_parse(text, &address);
+
+	return (result == _direct_address_ok || result == _direct_address_bad_port) &&
+		address.kind == _direct_address_name;
+}
+
+/* text as a field shows it once entered: a host name as it is (its port
+too), anything else a star for each character (as a password's).
+Writes shown (size bytes) and returns it */
+static inline const char *direct_address_shown(const char *text, char *shown, size_t size)
+{
+	size_t index, length;
+
+	if (!size)
+		return shown;
+	if (!text || !*text)
+	{
+		shown[0] = 0;
+		return shown;
+	}
+	if (direct_address_shown_as_typed(text))
+	{
+		snprintf(shown, size, "%s", text);
+		return shown;
+	}
+	length = strlen(text);
+	for (index = 0; index < length && index + 1 < size; index++)
+		shown[index] = text[index] == ' ' ? ' ' : '*';
+	shown[index] = 0;
+	return shown;
+}
+
+/* a saved address's name in a list: the name its player gave it, else a
+host name as it is, else "Saved server <number>" (1 the first) */
+static inline const char *direct_address_saved_name(const char *name, const char *text, int number, char *shown,
+	size_t size)
+{
+	if (name && *name)
+		snprintf(shown, size, "%s", name);
+	else if (text && *text && direct_address_shown_as_typed(text))
+		snprintf(shown, size, "%s", text);
+	else
+		snprintf(shown, size, "Saved server %d", number);
+	return shown;
 }
 
 #endif

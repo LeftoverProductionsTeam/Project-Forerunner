@@ -44,6 +44,7 @@ FIRE too.
 #include "rasterizer/xbox/rasterizer_xbox_hardware_bitmaps.h"
 
 #include "halo_menus.h"
+#include "halo_menu_screens.h"
 #ifdef HALO_CUSTOM_EDITION
 #include "halo_ui_map_list.h"
 #endif
@@ -550,6 +551,13 @@ static struct
 	/* (display.menus "chupathingy": its main menu, the Xbox's screens after a
 	network game) */
 	boolean chupathingy;
+#ifdef HALO_GAME_BROWSER
+	/* System Link's list, which ends with a DIRECT IP row, and the screen
+	that row opens (system_link_direct_ip_patch) */
+	boolean system_link_direct_ip;
+	long system_link_list;
+	long system_link_direct_ip_screen;
+#endif
 	char root[300];
 #ifdef HALO_64BIT
 	/* the name of an empty reference, inside the Xbox address space as the
@@ -2904,6 +2912,189 @@ lobby, which its START GAME opens. */
 #define HOST_LOBBY "ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen"
 #define HOST_SETUP PC_MENU_TAG_PREFIX "chupathingy\\host\\setup_screen"
 
+#ifdef HALO_GAME_BROWSER
+/* ---------- the Chupathingy menus' System Link: DIRECT IP
+
+System Link's list ends with a DIRECT IP row, and X opens it too: the
+Custom Edition menus' DIRECT IP screen, a game joined by its address
+(port/linux/game/direct_join.c). X's prompt, "X =DIRECT IP"
+(chupathingy/prompts.xml), sits left of CREATE GAME's in the screen's
+button bar where the list has no DIRECT IP row (where it has, the row says
+it, and a fourth prompt ran off a 4:3 screen with the keyboard's key caps).
+A handler, and that child, are added to the Xbox's screen as it loads; the
+Xbox menus keep it as it is (display.menus "xbox"). The handler goes where
+the screen's Y (CREATE GAME) is handled. The row is the list's code, for
+the list pc_menus_direct_ip_list names: its text and place
+(ui_widget_game_data_input_functions.c, server_list_menu_update) and its A
+(ui_widget_event_handler_functions.c). */
+
+#define SYSTEM_LINK_SCREEN "ui\\shell\\main_menu\\multiplayer_type_select\\connected\\server_list\\server_list_screen"
+#define SYSTEM_LINK_DIRECT_IP PC_MENU_TAG_PREFIX "main_menu\\multiplayer_type_select\\direct_ip\\direct_ip_screen"
+#define SYSTEM_LINK_DIRECT_IP_PROMPT PC_MENU_TAG_PREFIX "chupathingy\\system_link\\direct_ip"
+/* (the event types' places: menu_tags' EVENTS, x and y) */
+#define SYSTEM_LINK_EVENT_X 2
+#define SYSTEM_LINK_EVENT_Y 3
+/* where the prompt goes (the menus' 640x480), left of CREATE GAME's */
+#define SYSTEM_LINK_PROMPT_X 40
+#define SYSTEM_LINK_PROMPT_Y 414
+/* the list's message while it looks for games, and how far apart its rows
+are */
+#define SYSTEM_LINK_MESSAGE "\\looking_for_servers_text"
+#define SYSTEM_LINK_ROW 32
+
+static boolean handles_event(struct ui_widget_definition const *definition, short event_type)
+{
+	struct ui_widget_event_handler_reference const *handlers = xbox_pointer(definition->event_handlers.address);
+	long index;
+
+	for (index = 0; index < definition->event_handlers.count; index++)
+	{
+		if (handlers[index].event_type == event_type)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* definition's handler of event_type opens the widget widget_tag */
+static boolean handler_opens(struct ui_widget_definition const *definition, short event_type, long widget_tag)
+{
+	struct ui_widget_event_handler_reference const *handlers = xbox_pointer(definition->event_handlers.address);
+	long index;
+
+	for (index = 0; index < definition->event_handlers.count; index++)
+	{
+		if (handlers[index].event_type == event_type && handlers[index].widget_tag.index == widget_tag)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static void system_link_direct_ip_patch(void)
+{
+	long screen_tag = tag_loaded(UI_WIDGET_DEFINITION_TAG, SYSTEM_LINK_SCREEN);
+	long direct_ip = tag_loaded(UI_WIDGET_DEFINITION_TAG, SYSTEM_LINK_DIRECT_IP);
+	long prompt = tag_loaded(UI_WIDGET_DEFINITION_TAG, SYSTEM_LINK_DIRECT_IP_PROMPT);
+	struct ui_widget_definition *screen, *handler_owner;
+	struct ui_widget_child_reference const *children;
+	struct ui_widget_child_reference *grown_children;
+	struct ui_widget_event_handler_reference const *handlers;
+	struct ui_widget_event_handler_reference *grown_handlers;
+	long index, list = NONE;
+
+	if (screen_tag == NONE || direct_ip == NONE || prompt == NONE)
+	{
+		platform_log("menus: System Link's DIRECT IP not added (its screens are not as expected)");
+		return;
+	}
+	screen = tag_get(UI_WIDGET_DEFINITION_TAG, screen_tag);
+	children = xbox_pointer(screen->child_widgets.address);
+	/* the handler beside Y's: the screen's, else its first child's that
+	has it (the list of games, which gets the DIRECT IP row) */
+	handler_owner = screen;
+	if (!handles_event(screen, SYSTEM_LINK_EVENT_Y))
+	{
+		for (index = 0; index < screen->child_widgets.count; index++)
+		{
+			struct ui_widget_definition *child;
+
+			if (children[index].widget_tag.index == NONE)
+				continue;
+			child = tag_get(UI_WIDGET_DEFINITION_TAG, children[index].widget_tag.index);
+			if (handles_event(child, SYSTEM_LINK_EVENT_Y))
+			{
+				handler_owner = child;
+				list = children[index].widget_tag.index;
+				break;
+			}
+		}
+	}
+	if (list != NONE && handler_owner->type == _widget_type_column_list)
+	{
+		menu_tags.system_link_direct_ip = TRUE;
+		menu_tags.system_link_list = list;
+		menu_tags.system_link_direct_ip_screen = direct_ip;
+	}
+	/* (added already: this map's tags were patched) */
+	if (handler_opens(handler_owner, SYSTEM_LINK_EVENT_X, direct_ip))
+		return;
+	/* "Looking for games..." a row lower, under the DIRECT IP row, which is
+	the list's first while no game is found */
+	if (menu_tags.system_link_direct_ip && handler_owner->extended_description_widget.index != NONE)
+	{
+		struct ui_widget_definition *description =
+			tag_get(UI_WIDGET_DEFINITION_TAG, handler_owner->extended_description_widget.index);
+		struct ui_widget_child_reference *parts = xbox_pointer(description->child_widgets.address);
+
+		for (index = 0; index < description->child_widgets.count; index++)
+		{
+			char const *name = parts[index].widget_tag.index != NONE ? tag_get_name(parts[index].widget_tag.index) : NULL;
+
+			if (name && strstr(name, SYSTEM_LINK_MESSAGE))
+				parts[index].vertical_offset += SYSTEM_LINK_ROW;
+		}
+	}
+	if (handles_event(handler_owner, SYSTEM_LINK_EVENT_X))
+	{
+		platform_log("menus: System Link's DIRECT IP not added (its X is taken)");
+		return;
+	}
+	handlers = xbox_pointer(handler_owner->event_handlers.address);
+	grown_handlers = allocate((handler_owner->event_handlers.count + 1) * (long)sizeof(*grown_handlers));
+	if (!grown_handlers)
+		return;
+	if (handler_owner->event_handlers.count)
+		memcpy(grown_handlers, handlers, handler_owner->event_handlers.count * sizeof(*grown_handlers));
+	{
+		struct ui_widget_event_handler_reference *added = &grown_handlers[handler_owner->event_handlers.count];
+
+		memset(added, 0, sizeof(*added));
+		added->event_type = SYSTEM_LINK_EVENT_X;
+		SET_FLAG(added->flags, _event_handler_open_widget_bit, TRUE);
+		reference_set(&added->widget_tag, UI_WIDGET_DEFINITION_TAG, direct_ip);
+		reference_clear(&added->sound_effect, SOUND_TAG);
+	}
+	handler_owner->event_handlers.address = XBOX_ADDRESS(grown_handlers);
+	handler_owner->event_handlers.count++;
+	/* (the prompt: only without the row) */
+	if (menu_tags.system_link_direct_ip)
+	{
+		platform_log("menus: System Link has DIRECT IP (its row and X)");
+		return;
+	}
+	grown_children = allocate((screen->child_widgets.count + 1) * (long)sizeof(*grown_children));
+	if (!grown_children)
+		return;
+	memcpy(grown_children, children, screen->child_widgets.count * sizeof(*grown_children));
+	{
+		struct ui_widget_child_reference *added = &grown_children[screen->child_widgets.count];
+
+		memset(added, 0, sizeof(*added));
+		reference_set(&added->widget_tag, UI_WIDGET_DEFINITION_TAG, prompt);
+		strncpy(added->name, "direct_ip", sizeof(added->name) - 1);
+		added->horizontal_offset = SYSTEM_LINK_PROMPT_X;
+		added->vertical_offset = SYSTEM_LINK_PROMPT_Y;
+	}
+	screen->child_widgets.address = XBOX_ADDRESS(grown_children);
+	screen->child_widgets.count++;
+	platform_log("menus: System Link has DIRECT IP (X and its prompt)");
+}
+
+/* System Link's list that ends with a DIRECT IP row (the Chupathingy menus'),
+NONE for none */
+long pc_menus_direct_ip_list(
+	void)
+{
+	return menu_tags.loaded && menu_tags.system_link_direct_ip ? menu_tags.system_link_list : NONE;
+}
+
+/* the DIRECT IP screen that row opens */
+long pc_menus_direct_ip_screen(
+	void)
+{
+	return menu_tags.loaded && menu_tags.system_link_direct_ip ? menu_tags.system_link_direct_ip_screen : NONE;
+}
+#endif
+
 static void host_setup_patch(void)
 {
 	long select = tag_loaded(UI_WIDGET_DEFINITION_TAG, HOST_GAMETYPE_SELECT);
@@ -3138,6 +3329,10 @@ mcc_settings:
 	menu_tags.chupathingy = menus_chosen() == _menus_chupathingy;
 	if (menu_tags.chupathingy && !game_map)
 		host_setup_patch();
+#ifdef HALO_GAME_BROWSER
+	if (!game_map)
+		system_link_direct_ip_patch();
+#endif
 	if (menus_chosen() == _menus_pc && !game_map)
 	{
 		main_menu_delta_patch();
@@ -3728,4 +3923,187 @@ void pc_menu_widget_text_bounds(long tag, rectangle2d *bounds, short *text_offse
     struct ui_widget_definition const *definition = tag_get(UI_WIDGET_DEFINITION_TAG, tag);
     *bounds = definition->bounds;
     *text_offset = definition->horizontal_offset;
+}
+
+/* ---------- a widget's look, for the screens drawn on the overlay
+
+menu_screens.c and the screens in its table draw what a screen of widgets
+drew from its widgets' own definitions: their bounds, pictures, fonts,
+colors and offsets (halo_menu_screens.h's menu_widget_look). */
+
+real_argb_color get_ui_argb_white(void);
+
+/* the widgets looked up last, by their names' hash: tag_loaded compares the
+name with every tag's, and the overlay's screens ask for each of their rows'
+widgets every frame (#2749: a settings screen's rows, 6 ms a frame). A slot
+is only a hint, which tag_loaded_near checks (another map's tags since) */
+enum
+{
+	LOOK_HINTS = 64,
+	LOOK_HINT_NAME_SIZE = 128
+};
+static struct
+{
+	char name[LOOK_HINT_NAME_SIZE];
+	long tag;
+} look_hints[LOOK_HINTS];
+
+static struct ui_widget_definition *look_definition(
+	char const *name)
+{
+	unsigned int hash = 2166136261u;
+	char const *character;
+	long tag;
+	short slot;
+
+	if (!name)
+		return NULL;
+	/* (FNV-1a) */
+	for (character = name; *character; character++)
+		hash = (hash ^ (unsigned char)*character) * 16777619u;
+	slot = (short)(hash % LOOK_HINTS);
+	if (look_hints[slot].name[0] && !strcmp(look_hints[slot].name, name))
+		tag = tag_loaded_near(UI_WIDGET_DEFINITION_TAG, name, look_hints[slot].tag);
+	else
+		tag = tag_loaded(UI_WIDGET_DEFINITION_TAG, name);
+	if (tag != NONE && strlen(name) < sizeof(look_hints[slot].name))
+	{
+		strcpy(look_hints[slot].name, name);
+		look_hints[slot].tag = tag;
+	}
+	return tag != NONE ? (struct ui_widget_definition *)tag_get(UI_WIDGET_DEFINITION_TAG, tag) : NULL;
+}
+
+/* (the game's 0..1 color as the overlay's RGBA) */
+static unsigned int look_color(
+	real_argb_color const *color)
+{
+	real const parts[4] = { color->red, color->green, color->blue, color->alpha };
+	unsigned int rgba = 0;
+	short part;
+
+	for (part = 0; part < 4; part++)
+	{
+		real value = parts[part] < 0.0f ? 0.0f : parts[part] > 1.0f ? 1.0f : parts[part];
+
+		rgba = (rgba << 8) | (unsigned int)(value * 255.0f + 0.5f);
+	}
+	return rgba;
+}
+
+static char const *look_tag_name(
+	long tag_index)
+{
+	return tag_index != NONE ? tag_get_name(tag_index) : NULL;
+}
+
+/* (wide text as UTF-8) */
+static void look_utf8(
+	wchar_t const *text,
+	char *out,
+	int size)
+{
+	int length = 0;
+
+	while (text && *text && length < size - 4)
+	{
+		unsigned long code = (unsigned long)*text++;
+
+		if (code < 0x80)
+			out[length++] = (char)code;
+		else if (code < 0x800)
+		{
+			out[length++] = (char)(0xC0 | (code >> 6));
+			out[length++] = (char)(0x80 | (code & 0x3F));
+		}
+		else
+		{
+			out[length++] = (char)(0xE0 | (code >> 12));
+			out[length++] = (char)(0x80 | ((code >> 6) & 0x3F));
+			out[length++] = (char)(0x80 | (code & 0x3F));
+		}
+	}
+	if (size > 0)
+		out[length] = 0;
+}
+
+boolean pc_menu_widget_string(
+	char const *name,
+	short index,
+	char *text,
+	int size)
+{
+	struct ui_widget_definition const *definition = look_definition(name);
+
+	if (size > 0)
+		text[0] = 0;
+	if (!definition || definition->text_label_string_list.index == NONE || index < 0)
+		return FALSE;
+	look_utf8(unicode_string_list_get_string(definition->text_label_string_list.index, index), text, size);
+	return TRUE;
+}
+
+boolean pc_menu_widget_look(
+	char const *name,
+	struct menu_widget_look *look)
+{
+	struct ui_widget_definition const *definition = look_definition(name);
+
+	memset(look, 0, sizeof(*look));
+	if (!definition)
+		return FALSE;
+	look->x0 = definition->bounds.x0;
+	look->y0 = definition->bounds.y0;
+	look->x1 = definition->bounds.x1;
+	look->y1 = definition->bounds.y1;
+	look->bitmap = look_tag_name(definition->background_bitmap.index);
+	look->font = look_tag_name(definition->text_font.index);
+	/* (as ui_widget.c draws a text: white is its menus' white, as is the
+	text of the widget with the focus) */
+	{
+		real_argb_color white = get_ui_argb_white();
+
+		white.alpha = definition->text_color.alpha;
+		look->focus_color = look_color(&white);
+		look->text_color = definition->text_color.red == 1.0f && definition->text_color.green == 1.0f &&
+			definition->text_color.blue == 1.0f ? look->focus_color : look_color(&definition->text_color);
+	}
+	look->justification = definition->justification;
+	look->text_x = definition->horizontal_offset;
+	look->text_y = definition->vertical_offset;
+	look->header_bitmap = look_tag_name(definition->list_header_bitmap.index);
+	look->footer_bitmap = look_tag_name(definition->list_footer_bitmap.index);
+	look->header[0] = definition->list_header_bounds.x0;
+	look->header[1] = definition->list_header_bounds.y0;
+	look->header[2] = definition->list_header_bounds.x1;
+	look->header[3] = definition->list_header_bounds.y1;
+	look->footer[0] = definition->list_footer_bounds.x0;
+	look->footer[1] = definition->list_footer_bounds.y0;
+	look->footer[2] = definition->list_footer_bounds.x1;
+	look->footer[3] = definition->list_footer_bounds.y1;
+	look->child_count = (short)definition->child_widgets.count;
+	look->text[0] = 0;
+	if (definition->text_label_string_list.index != NONE)
+		look_utf8(unicode_string_list_get_string(definition->text_label_string_list.index,
+			MAX(definition->string_list_index, 0)), look->text, (int)sizeof(look->text));
+	return TRUE;
+}
+
+boolean pc_menu_widget_child(
+	char const *name,
+	short index,
+	char const **child,
+	short *x,
+	short *y)
+{
+	struct ui_widget_definition const *definition = look_definition(name);
+	struct ui_widget_child_reference const *reference;
+
+	if (!definition || index < 0 || index >= definition->child_widgets.count)
+		return FALSE;
+	reference = TAG_BLOCK_GET_ELEMENT(&definition->child_widgets, index, struct ui_widget_child_reference);
+	*child = look_tag_name(reference->widget_tag.index);
+	*x = reference->horizontal_offset;
+	*y = reference->vertical_offset;
+	return *child != NULL;
 }
