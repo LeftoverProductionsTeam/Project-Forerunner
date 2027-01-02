@@ -294,7 +294,11 @@ struct _object_datum
 	long body_damage_decay_timer;
 	short shield_stun_ticks;
 	word damage_flags;
+#ifdef HALO_HALO2
+	union { long vehicle_home_index; long scenery_idx; };
+#else
 	long vehicle_home_index;
+#endif
 	long first_cluster_reference_index;
 	long next_garbage_object_index;
 	long next_object_index;

@@ -656,6 +656,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
     # port/linux/src/server_http.c), in each target that has its server_*.c
     embedded_assets += server_ui_build(n, prefix, build / "generated" / "server_ui_assets.c")
     # the server's: its web admin page's files (tools/embed_webui.py)
+    use_halo2 = target is WINDOWS64 and getattr(sln, "halo2", False)
     server_native_sources: List[Path] = []
     if target.server:
         server_native_sources = [
@@ -673,6 +674,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
     # overrun nobody has met cannot end a game)
     abi = " ".join(target.abi_flags + [march_flag(sln)] + configuration_defines(sln)
                    + ([] if getattr(sln, "port_release", False) else ["-fstack-protector-strong"])
+                   + (["-DHALO_HALO2"] if use_halo2 else [])
                    + game_browser_defines(sln))
     sdl_include = SDL_DIR / "include"
     # the movies' FFmpeg (port/linux/src/bink_ffmpeg.c), static, built with
@@ -757,6 +759,13 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 variables={"cflags": f"{cflags} {unit_extra}"},
             )
 
+        # ChupathingyCE 245c9bff3c tools/linux_build.py and windows_build.py.
+        # Share the actual title source paths with the native readers.
+        game_root = Path(linux_config["game_sources"])
+        titles = game_root / "titles"
+        native = Path("port/common/native/game")
+        ark_dirs = (game_root / "halo2", game_root / "halo3", titles, native)
+        ark_includes = " ".join(f"-iquote {folder}" for folder in ark_dirs)
         game_cflags = " ".join([
             abi,
             " ".join(target.game_flags),
@@ -771,6 +780,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             # the headers of the port's own game units (port/linux/game), for
             # the game sources that call them
             f"-iquote {Path(linux_config['game_sources'])}",
+            *([ark_includes, "-iquote port/third_party/rukus/include"] if use_halo2 else []),
             game_defines_and_includes(linux_config),
             # the Xbox SDK declarations (port/include/xdk) come before the
             # Windows SDK, which has headers of the same names
@@ -816,6 +826,10 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 tracing_menu_flag = "-DHALO_OPENREMIX_SDK"
                 provider_flags += [*bgfx_include_flags(), tracing_menu_flag, f"-I{_quote(sdk_include)}"]
         for source in sorted(Path(linux_config["game_sources"]).glob("*.c")):
+            if source.name in ("halo2_mode.c", "titles.c"):
+                if use_halo2:
+                    add_object(source, f"{game_cflags} {ark_includes} -I{posix_include}")
+                continue
             if source.name == "pathtrace_provider.c" and provider_flags:
                 add_object(source, f"{game_cflags} {' '.join(provider_flags)}")
             elif source.name == "menu_functions.c" and tracing_menu_flag:
@@ -826,10 +840,26 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             else:
                 add_object(source, game_unit_flags(source))
         if target is WINDOWS64:
-            for name in ("h2_cache.c", "h2_map_source.c", "h2_xbox_tags.c", "h2_materials.c", "h2_animation.c", "h2_caps.c",
-                         "native_tags.c", "h3_tags.c", "h3_x360.c", "h2_workshop_maps.c", "h3_cache.c", "h3_animation.c", "h3_spartan.c"):
-                add_object(Path(linux_config["game_sources"]) / "halo2" / name,
-                           f"{game_cflags} -I{posix_include}")
+            delta = Path(linux_config["platform_sources"]) / "delta_services"
+            if use_halo2:
+                wma = Path("port/third_party/ffmpeg-wma")
+                celt = Path("port/third_party/celt")
+                flags = (f"{game_cflags} {ark_includes} -I{posix_include} -DHALO2_UNIT "
+                         f"-DHALO_H2_WMA -I{wma} -include {titles / 'h2_port.h'} " + " ".join(ffmpeg_cflags))
+                sources = [src for directory in ark_dirs for src in sorted(directory.glob("*.c"))
+                           if src.name != "fsb_celt.c"]
+                sources.extend(sorted((delta / "adapters").glob("ark_*.c")))
+                for source in sources:
+                    add_object(source, flags, ffmpeg_inputs)
+                add_object(wma / "wma_decoder.c", f"{abi} -std=gnu11 -O2 -w")
+                audio = [celt / row.strip() for row in (celt / "sources.txt").read_text().splitlines() if row.strip()]
+                for source in [*audio, titles / "fsb_celt.c"]:
+                    add_object(source, f"{abi} -I{posix_include} -std=gnu11 -O2 -include {celt / 'celt_port.h'} -I{celt / 'libcelt'} -w")
+            else:
+                for name in ("h2_cache.c", "h2_map_source.c", "h2_xbox_tags.c", "h2_materials.c", "h2_animation.c", "h2_caps.c",
+                             "native_tags.c", "h3_tags.c", "h3_x360.c", "h2_workshop_maps.c", "h3_cache.c", "h3_animation.c", "h3_spartan.c"):
+                    source = next(folder / name for folder in ark_dirs if (folder / name).is_file())
+                    add_object(source, f"{game_cflags} {ark_includes} -I{posix_include}")
         # the dedicated server's director, with the game browser (server/)
         if getattr(sln, "game_browser", False):
             for source in sorted(Path("server/src").glob("*.c")):
@@ -871,7 +901,13 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
         ])
         replaced = set(config.get("replaced_platform_sources", []))
         mbedtls_include = " ".join([f"-I{MBEDTLS_DIR / 'include'}", *WINDOWS_MBEDTLS_DEFINES])
+        if use_halo2:
+            for source in sorted(delta.rglob("*.c")):
+                if not source.name.startswith("ark_"):
+                    add_object(source, f"{platform_cflags} {ark_includes}")
         for source in sorted(linux_platform.glob("*.c")):
+            if source.name == "halo2_files.c" and not use_halo2:
+                continue
             if source.name in replaced or source.as_posix() in excluded:
                 continue
             if source.name in ("posix_mcc_preview.c", "posix_mcc_share.c"):
@@ -994,6 +1030,9 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             for unit in units:
                 if unit not in omitted:
                     add_object(jolt / "Jolt" / unit, jolt_flags)
+            if use_halo2:
+                jolt_flags += " -DHALO_HALO2 -Iport/third_party/rukus/include"
+                add_object(game_root / "halo2/h2_physics_jolt.cpp", jolt_flags)
             add_object(Path(linux_config["game_sources"]) / "physics_jolt.cpp", jolt_flags)
 
         n.build(

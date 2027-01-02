@@ -1154,6 +1154,9 @@ void main_script_map_name(
 void main_lost_map(
 	void)
 {
+#ifdef HALO_HALO2
+	HALO2_HOOK_LOST_MAP();
+#endif
 	main_script_map_name_clear(); /* port: a loss cannot retain a scripted win destination. */
 	if (!main_globals.lost_map)
 	{
@@ -4387,6 +4390,9 @@ static boolean main_waiting_for_player_view(long connection)
 static boolean main_loop_iteration(
 	void)
 {
+#ifdef HALO_HALO2
+	HALO2_HOOK_MAIN_LOOP();
+#endif
 	boolean render_frame;
 	long connection;
 #if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)

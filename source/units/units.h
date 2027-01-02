@@ -311,6 +311,62 @@ enum
 	NUMBER_OF_UNIT_WEAPON_CLASS_ANIMATIONS,
 };
 
+#ifdef HALO_HALO2
+#if defined(HALO_HALO2)
+/* port: Halo 2's gestures, which its vocalizations play (the dialogue
+globals' vocalization "animation impulse": shakefist, cheer, taunt, point,
+hold, wave, advance, fallback) - slots after this engine's, which only a
+made Halo 2 level's graphs have (port/linux/game/h2_animation.c); units.c
+plays them as animation impulses 14.. (h2_ai.c h2_ai_vocalization_animation) */
+enum
+{
+	_unit_weapon_class_animation_h2_shakefist = NUMBER_OF_UNIT_WEAPON_CLASS_ANIMATIONS,
+	_unit_weapon_class_animation_h2_cheer,
+	_unit_weapon_class_animation_h2_taunt,
+	_unit_weapon_class_animation_h2_point,
+	_unit_weapon_class_animation_h2_hold,
+	_unit_weapon_class_animation_h2_wave,
+	_unit_weapon_class_animation_h2_advance,
+	_unit_weapon_class_animation_h2_fallback,
+	NUMBER_OF_UNIT_WEAPON_CLASS_ANIMATIONS_H2,
+
+	/* (the animation impulses that play them, after this engine's 14) */
+	_unit_animation_impulse_h2_first_gesture = 14,
+	NUMBER_OF_UNIT_ANIMATION_IMPULSES_H2 = _unit_animation_impulse_h2_first_gesture +
+		(NUMBER_OF_UNIT_WEAPON_CLASS_ANIMATIONS_H2 - NUMBER_OF_UNIT_WEAPON_CLASS_ANIMATIONS),
+};
+#endif
+
+/* port: Halo 2's overlays a weapon type has after this engine's ten (only a
+made Halo 2 level's graphs have them: port/linux/game/h2_animation.c), and
+the seat's grip in its unused slot; units.c plays them */
+enum
+{
+	_unit_weapon_type_animation_h2_grip = 10,
+	_unit_weapon_type_animation_h2_fire_left,
+	_unit_weapon_type_animation_h2_reload_left,
+	_unit_weapon_type_animation_h2_arm_offsets,
+	_unit_weapon_type_animation_h2_chamber_left,
+	_unit_weapon_type_animation_h2_overheated_exit,
+	_unit_weapon_type_animation_h2_overcharged,
+	_unit_weapon_type_animation_h2_overheating,
+	_unit_weapon_type_animation_h2_ready_left,
+	/* (Halo 2's class actions a type may have of its own, the plasma
+	rifle's: the grenade throw as Halo 2's replacement - the type's or its
+	class's - and the type's own ready, put away, idle and aim overlays,
+	read before the class's) */
+	_unit_weapon_type_animation_h2_throw_grenade,
+	_unit_weapon_type_animation_h2_ready,
+	_unit_weapon_type_animation_h2_put_away,
+	_unit_weapon_type_animation_h2_idle,
+	_unit_weapon_type_animation_h2_aiming_still,
+	_unit_weapon_type_animation_h2_aiming_moving,
+	NUMBER_OF_UNIT_WEAPON_TYPE_ANIMATIONS_H2,
+
+	_unit_seat_animation_h2_grip = _unit_seat_animation_unused3,
+};
+
+#endif
 
 enum
 {
@@ -1095,4 +1151,7 @@ void unit_set_animation_external(
 	long unit_index,
 	long animation_graph_index,
 	short animation_index);
+#ifdef HALO_HALO2
+short unit_seat_boarding_target(long vehicle_index, short seat_index);
+#endif
 #endif // __UNITS_H

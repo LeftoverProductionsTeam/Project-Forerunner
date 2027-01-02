@@ -183,6 +183,7 @@ enum
 
 /* ---------- structures */
 
+#ifndef HALO_HALO2
 struct cache_file_tag_instance
 {
 	long group_tag;
@@ -193,6 +194,7 @@ struct cache_file_tag_instance
 	XPTR(void) base_address;
 	unsigned long unused[2];
 };
+#endif
 
 struct cache_file_tag_header
 {

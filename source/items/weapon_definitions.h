@@ -42,6 +42,35 @@ enum
 	_weapon_enables_unit_integrated_night_vision_bit,
 	_weapon_non_players_use_melee_damage_bit,
 	NUMBER_OF_WEAPON_DEFINITION_FLAGS,
+#ifdef HALO_HALO2
+
+	/* port: (Halo 2's weapons, port/linux/game/h2_weapons.c) its
+	first-person model has its own arms, which its first-person animations
+	move: the globals' hands are not drawn with it */
+	_weapon_first_person_model_has_hands_bit = 30,
+	/* port: (Halo 2's sword) its melee lunges at an enemy in range
+	(port_lunge_range, port_lunge_angle) and its primary trigger melees
+	(units/bipeds.c) */
+	_weapon_melee_lunges_bit = 29,
+	/* port: (Halo 2's SMG, magnum, plasma rifle, plasma pistol, needler) it
+	can be held in the left hand beside another (units/dual_wield.c); its
+	first-person graph's second set of first-person animations its
+	dual-wielded ones */
+	_weapon_can_be_dual_wielded_bit = 28,
+	/* port: (Halo 2's weapons, h2_weapons.c) its melee is Halo 2's
+	(units/units.c, units/bipeds.c): its strike reaches over its
+	port_melee_pyramid, its damage scaled by the striker's speed as Halo 2's,
+	its lunge (_weapon_melee_lunges_bit) does port_lunge_damage, and its
+	strike's length is its first-person animation's */
+	_weapon_h2_melee_bit = 27,
+};
+
+enum
+{
+	/* port: a trigger's burst (its port_burst_tag when it has one) */
+	WEAPON_TRIGGER_BURST_TAG = 'brst',
+	MAXIMUM_WEAPON_TRIGGER_BURST_SHOTS = 15,
+#endif
 };
 
 enum weapon_trigger_definition_flags
@@ -73,7 +102,15 @@ struct weapon_interface_definition
 {
 	struct tag_reference first_person_model;
 	struct tag_reference first_person_animations;
+#ifdef HALO_HALO2
+	/* port: (Halo 2's weapons, h2_weapons.c) the first-person weapon's
+	turning sway - Halo 2's "max turning acceleration" (low half) and
+	"max turning velocity" (high half), in hundredths; 0: the engine's own
+	(first_person_weapons.c) - in what was an unused word */
+	unsigned long port_first_person_sway_turning;
+#else
 	long unused[1];
+#endif
 	struct tag_reference hud_interface;
 };
 
@@ -109,6 +146,10 @@ struct weapon_magazine_definition
 	struct tag_block ammunition_objects;
 };
 
+#ifdef HALO_HALO2
+#define PORT_BARREL_FLAGS_MADE 0x80000000UL
+
+#endif
 struct weapon_trigger_definition
 {
 	unsigned long flags;
@@ -139,7 +180,15 @@ struct weapon_trigger_definition
 	short projectile_distribution_function;
 	short projectiles_per_shot;
 	real projectile_distribution_angle;
+#ifdef HALO_HALO2
+	/* port: (a Halo 3 weapon, h3_weapons.c) its barrel's flags, with
+	PORT_BARREL_FLAGS_MADE: bit 3 it fires from every marker of its name,
+	else from one; bit 12 from one a shot, in turn; 0: none made - in what
+	was an unused word */
+	unsigned long port_barrel_flags;
+#else
 	real projectile_unused0[1];
+#endif
 	real projectile_error_inner_cone_angle;
 	real projectile_error_angle_lower_bound;
 	real projectile_error_angle_upper_bound;
@@ -151,10 +200,38 @@ struct weapon_trigger_definition
 	real ejection_port_unused[3];
 	real heat_generated_per_round;
 	real age_generated_per_round;
+#ifdef HALO_HALO2
+	/* port: (a Halo 3 weapon, h3_weapons.c) the updates after a fire of
+	this trigger whose heat the weapon holds - no heat lost, no overheat
+	begun - while its heat is at its overheated threshold: Halo 3's weapon of
+	reload interrupt mode 7 (the Spartan laser) holds it while a barrel that
+	heats fires; 0: none - in what was an unused word */
+	real port_heat_hold;
+#else
 	real heat_unused[1];
+#endif
 	real overloading_time;
 	long overloading_unused[2];
+#ifdef HALO_HALO2
+	/* port: (Halo 2's weapons, port/linux/game/h2_weapons.c) a burst, when
+	port_burst_tag is WEAPON_TRIGGER_BURST_TAG: a pull fires burst_shots
+	shots at the trigger's rate of fire, then the trigger recovers for
+	burst_recovery_time seconds (items/weapons.c) - in what were unused
+	words */
+	unsigned long port_burst_tag;
+	short burst_shots;
+	word burst_pad;
+	real burst_recovery_time;
+	/* port: (Halo 2's weapons) its tracking, when port_tracking_tag is
+	'h2tr' (port/linux/game/h2_projectiles.h: the rocket's lock-on, the
+	plasma pistol's biped tracking) - in what were unused words */
+	unsigned long port_tracking_tag;
+	short port_tracking_type;
+	word port_tracking_pad;
+	long unused[3];
+#else
 	long unused[8];
+#endif
 	real runtime_illumination_recovery_time;
 	real runtime_ejection_port_recovery_time;
 	real runtime_rate_of_fire_acceleration_time;
@@ -179,12 +256,30 @@ struct _weapon_definition
 	real overheated_explosion_fraction;
 	real heat_loss_per_second;
 	real heat_illumination;
+#ifdef HALO_HALO2
+	/* port: (_weapon_h2_melee_bit) Halo 2's damage pyramid: its width and
+	height (radians, about the aim) and its depth (world units) - and its
+	lunge's damage (a jpt! tag index, NONE: its melee's) - in what were
+	unused words */
+	real port_melee_pyramid[3];
+	long port_lunge_damage;
+#else
 	real heat_unused[4];
+#endif
 	struct tag_reference overheated_effect;
 	struct tag_reference detonation_effect;
 	struct tag_reference melee_attack_damage;
 	struct tag_reference melee_attack_response;
+#ifdef HALO_HALO2
+	/* port: (Halo 2's weapons, h2_weapons.c) the first-person model and
+	animation graph an Elite holds it with (Halo 2's dervish set; tag
+	indices, 0 or NONE: none - first_person_weapons.c) - in what were unused
+	words */
+	long port_elite_first_person_model;
+	long port_elite_first_person_animations;
+#else
 	unsigned long unused_sabine_women[2];
+#endif
 	struct tag_reference ai_firing_parameters;
 	real near_reticle_range;
 	real far_reticle_range;
@@ -198,10 +293,26 @@ struct _weapon_definition
 	word pad1;
 	real forward_movement_penalty;
 	real sideways_movement_penalty;
+#ifdef HALO_HALO2
+	/* port: (Halo 2's weapons, h2_weapons.c) the first-person weapon's
+	movement sway - Halo 2's "max movement acceleration" (low half) and
+	"max movement velocity" (high half), in hundredths; 0: the engine's own
+	(first_person_weapons.c) - in what was an unused word */
+	unsigned long port_first_person_sway_movement;
+#else
 	real properties_unused;
+#endif
 	real ai_minimum_target_range;
 	real ai_idle_look_time_modifier;
+#ifdef HALO_HALO2
+	/* port: (a melee weapon's) the
+	explosion its strike makes where it lands - a jpt! tag index, its
+	area damage and acceleration done from the strike's point (units/units.c);
+	0 or NONE: none - in what was an unused word */
+	long port_melee_area_damage;
+#else
 	real ai_unused;
+#endif
 	real integrated_light_poweron_time;
 	real integrated_light_poweroff_time;
 	struct tag_reference integrated_light_on_effect;
@@ -210,7 +321,14 @@ struct _weapon_definition
 	real age_rate_of_fire_penalty;
 	real age_misfire_start;
 	real age_misfire_chance;
+#ifdef HALO_HALO2
+	/* port: (Halo 2's weapons, h2_weapons.c) the first-person weapon's place
+	off the view - forward, left, up (Halo 2's "first person weapon offset",
+	first_person_weapons.c) - in what were unused words */
+	real port_first_person_offset[3];
+#else
 	real age_unused[3];
+#endif
 	struct weapon_interface_definition interface_definition;
 	struct tag_reference pickup_sound;
 	struct tag_reference zoom_in_sound;
@@ -218,7 +336,18 @@ struct _weapon_definition
 	struct tag_block unused_block;
 	real active_camo_ding;
 	real active_camo_regrowth_rate;
+#ifdef HALO_HALO2
+	/* port: (_weapon_melee_lunges_bit) how far an enemy a melee lunges at
+	may be, and how far off the aim (radians) - in what were unused words */
+	real port_lunge_range;
+	real port_lunge_angle;
+	/* port: (_weapon_h2_melee_bit) its lunge's self damage (a jpt! tag
+	index, NONE none: Halo 2's weap 0x1F4, the melee's melee_attack_response
+	its strikes') - in what was an unused word */
+	long port_lunge_response;
+#else
 	long unused4[3];
+#endif
 	short unused5;
 	short weapon_type;
 	struct tag_block predicted_resources;

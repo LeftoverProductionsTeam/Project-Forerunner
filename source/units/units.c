@@ -13480,3 +13480,27 @@ void unit_set_animation_external(
 {
 	unit_set_animation(unit_index, animation_graph_index, animation_index);
 }
+
+#ifdef HALO_HALO2
+short unit_seat_boarding_target(
+	long vehicle_index,
+	short seat_index)
+{
+	struct unit_definition *definition = unit_definition_get(object_get(vehicle_index)->definition_index);
+	short target = NONE;
+
+	if (seat_index >= 0 && seat_index < definition->unit.seats.count)
+	{
+		struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(&definition->unit.seats, seat_index, struct unit_seat);
+		unsigned long word = (unsigned long)seat->unused[0];
+
+		if (((word & 0xFFFFFF00UL) == UNIT_SEAT_BOARDING_MAGIC || (word & 0xFFFFFF00UL) == UNIT_SEAT_BEATING_MAGIC) &&
+			(short)(word & 0xFF) < definition->unit.seats.count && (short)(word & 0xFF) != seat_index)
+		{
+			target = (short)(word & 0xFF);
+		}
+	}
+
+	return target;
+}
+#endif

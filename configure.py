@@ -226,6 +226,8 @@ add_console_arguments(parser)
 for port in console_ports:
     if hasattr(port.module, "add_arguments"):
         port.module.add_arguments(parser.add_argument_group(f"{port.name} ({port.root})"))
+parser.add_argument("--halo2", action="store_true",
+                    help="include the upstream Ark title engine in the Win64 client (integration build)")
 args = parser.parse_args()
 try:
     check_profile_options(args.profile, args.pgo)
@@ -246,6 +248,7 @@ sln = SimpleNamespace(
     port_release=args.release,
     port_profile=args.profile,
     game_browser=args.game_browser,
+    halo2=args.halo2,
     web_cc=args.web_cc,
     console_limits=args.console_limits,
     window_rebase=args.window_rebase,

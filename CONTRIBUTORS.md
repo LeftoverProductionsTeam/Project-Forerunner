@@ -458,3 +458,19 @@ under the upstream GPL. Forerunner binds the primary mask from the packed Sparta
 Model lighting uses BirchWoodGod's ChupathingyCE [BSP irradiance conversion](https://github.com/ChupathingyCE/chupathingyce/blob/245c9bff3cee5126653f16de5f2b6330d070bbf7/port/linux/game/halo2/h2_lighting.c)
 (f8265a563fad02f6bc78d92fd7433265883630d0, #3017) and derivative tangent frame and Phong response
 from h3_obj8.inc (991f82dcb7812e30d9fe9bcbef55d70bc61172e0). Forerunner maps these into the Win64 Vulkan view.
+
+## Native title subsystem sources
+
+Forerunner adapts the build, shared hooks and readers from [ChupathingyCE 245c9bff3cee5126653f16de5f2b6330d070bbf7](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7).
+Lord BirchWood (BirchWoodGod) authored Project Ark and authorized GPL-3.0-or-later use
+([permissions](https://github.com/ChupathingyCE/chupathingyce/blob/245c9bff3cee5126653f16de5f2b6330d070bbf7/docs/permissions.md)).
+Title mode c94bb62fd74c9a147f6f3be2fac6e39d876824ca, f8265a563fad02f6bc78d92fd7433265883630d0 (#3017), WMA 5179a734445f3d5bc7b53578bf9e25c92b898bde.
+
+Milenko contributed title layout 351eb17e27f73d06bd70a966c9c42c3385e9e3e0 (#4783),
+Delta services 641878a4ba8dbebc5a6bac2d95cb3c77aea10ec1, Win64 hooks 75228034d4fc6e792a26abb6eafd163c53458706,
+CELT 78699734f65769b7ae8d83e8cbbc7b246a507e6c (#4450) and Rukus ca4092cdba2dae82f00c5ff2f1ed426709660ee3 (#3528).
+Scarlet-Noble contributed pause FOV 44be1ee5f6efcf6028c5ba51e59ca6762a58ceb1 and ipkpjersi contributed mixed bots 6269052c3cfc6b7d03e3f02f749ef3839aea2d7a.
+
+Research includes Kirk (kirklandsig/halo2-decompiled), XboxChaos Assembly and Ben Vanik's Xenia.
+Rukus builds on Jorrit Rouwe's work with contributions from Milenko x Horrible Dev.
+See port/third_party and port/notices for component licenses and original notices.

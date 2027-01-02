@@ -746,6 +746,8 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
     # Port-specific units that must see the game exactly as its own
     # sources do (port/linux/game).
     for source in sorted(Path(config["game_sources"]).glob("*.c")):
+        if source.name in ("halo2_mode.c", "titles.c"):
+            continue  # Ark title adapters are currently wired into Win64 only.
         add_object(source, game_cflags)
     for source in units.game_unit_sources:
         add_object(source, game_cflags)
@@ -778,7 +780,7 @@ def linux32_objects(n: Writer, units: Linux32Units, obj_dir: Path, extra_cflags:
                             + units.extra_flags + units.include_flags)
     mbedtls_include = " ".join([f"-I{MBEDTLS_DIR / 'include'}", *MBEDTLS_DEFINES])
     for source in sorted(platform_dir.glob("*.c")):
-        if source.as_posix() in units.excluded:
+        if source.name == "halo2_files.c" or source.as_posix() in units.excluded:
             continue
         if source.name in ("posix_update.c", "posix_browser.c", "posix_dtls.c"):
             add_object(source, f"{posix_cflags} {mbedtls_include}", posix=True)
