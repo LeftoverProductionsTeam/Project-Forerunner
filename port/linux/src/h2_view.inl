@@ -7,7 +7,7 @@ extern void halo_mouse_angles(float x, float y, float *yaw, float *pitch);
 
 static struct
 {
-	int enabled, frames, textures, parts, ticks, scripted, held;
+	int requested, enabled, frames, textures, parts, ticks, scripted, held;
 	Uint64 start;
 	unsigned bytes, triangles, draws, first, copies, placed;
 	float rows[4097][3][4];
@@ -208,6 +208,16 @@ static void bg_h2_finish(void)
 	h2v.enabled = -1;
 }
 
+/* Called by the Win64 game selector before control returns to the game.
+ * A launcher frame may already have disabled the environment-only path. */
+int bg_h2_request_practice(void)
+{
+	if (!bg_vulkan || h2v.start || h2v.parts || h2v.textures) return 0;
+	h2v.requested=1;
+	h2v.enabled=0;
+	return 1;
+}
+
 static void bg_h2_view(void)
 {
 	static const struct h2_view_sink sink = {bg_h2_target,bg_h2_weapons,bg_h2_placements,bg_h2_texture,bg_h2_triangles};
@@ -244,7 +254,7 @@ static void bg_h2_view(void)
 	if (h2v.enabled < 0) return;
 	if (!h2v.enabled)
 	{
-		const char *name = getenv("FORERUNNER_H2_VIEW");
+		const char *name = h2v.requested ? "lockout" : getenv("FORERUNNER_H2_VIEW");
 		h2v.enabled = -1;
 		if (!name || !*name || !bg_vulkan) return;
 		h2v.row[0] = bgfx_create_uniform("h2_x",BGFX_UNIFORM_TYPE_VEC4,1);
@@ -266,7 +276,8 @@ static void bg_h2_view(void)
 		bgfx_vertex_layout_end(&h2v.layout);
 		if (!BGFX_HANDLE_IS_VALID(h2v.score) || !BGFX_HANDLE_IS_VALID(h2v.contact) || !BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[0]) || !BGFX_HANDLE_IS_VALID(h2v.row[1]) ||
-			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
+			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.requested,h2v.camera,&sink) || !h2v.parts ||
+			(h2v.requested && (!h2v.opponent_parts || !h2v.weapon_count)))
 		{
 			platform_log("H2 view: load failed after %d parts",h2v.parts);
 			bg_h2_finish();

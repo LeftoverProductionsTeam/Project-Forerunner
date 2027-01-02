@@ -717,7 +717,7 @@ static unsigned long h2_view_item_start(struct h2_cache *cache, struct h2_cache_
 	return selected;
 }
 
-int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink)
+int h2_view_load(const char *name, int practice_requested, float eye_yaw[4], const struct h2_view_sink *sink)
 {
 	struct h2_view_source source = {0};
 	struct h2_cache_tag scenario;
@@ -737,7 +737,7 @@ int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *
 	{
 		const char *route=getenv("FORERUNNER_H2_WALK_CHECK");
 		const char *practice=getenv("FORERUNNER_H2_TRAINING");
-		int training=(route && (!strcmp(route,"combat") || !strcmp(route,"defeat") || !strcmp(route,"match"))) || (!route && practice && !strcmp(practice,"1"));
+		int training=practice_requested || (route && (!strcmp(route,"combat") || !strcmp(route,"defeat") || !strcmp(route,"match"))) || (!route && practice && !strcmp(practice,"1"));
 		if (training || (route && !strcmp(route,"burst"))) starts=h2_view_item_start(cache,scenario,starts,count);
 		const unsigned char *start = h2_cache_at(cache,starts,16);
 		if (start && h2_world_finite(start,4))

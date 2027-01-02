@@ -307,11 +307,19 @@ def _native_lockout_route(tmp_path, route):
                    SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
                    HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="54" if route=="match" else "18" if route in ("combat","defeat") else "11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
+        command=[os.path.abspath(binary)]
+        if route=="match":
+            command.append("--setup")
+            env.pop("FORERUNNER_H2_VIEW")
+            env.pop("FORERUNNER_H2_TRAINING",None)
+            env["HALO_LAUNCHER_TEST"]="focus:lockout,a,wait:500,quit"
         with (tmp_path / "view.log").open("wb") as log:
-            net_compare.run_owned([os.path.abspath(binary)], cwd=tmp_path / "view/data", env=env,
+            net_compare.run_owned(command, cwd=tmp_path / "view/data", env=env,
                                   stdout=log, stderr=subprocess.STDOUT, timeout=75 if route=="match" else 35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
-        assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        if route=="match":
+            assert "launcher: native Lockout practice selected" in output,[line for line in output.splitlines() if "launcher:" in line][-10:]
+        assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output,[line for line in output.splitlines() if "H2 view:" in line][-5:]
         if route == "match":
             results=re.findall(r"H2 round: (\d-\d) tick (\d+)",output)
             assert results==[("1-0","392"),("1-1","413"),("2-1","392")],(results,[line for line in output.splitlines() if "H2 " in line][-10:])

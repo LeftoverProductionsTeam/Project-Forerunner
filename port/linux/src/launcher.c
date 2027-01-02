@@ -170,6 +170,7 @@ enum
 	_action_none,
 	_action_play,
 	_action_play_mode,
+	_action_native_lockout,
 	_action_inspect_halo2,
 	_action_play_ark,
 	_action_h2_campaign,
@@ -1716,6 +1717,12 @@ static void build_rows(void)
 				snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "HALO 2" : "CLASSIC");
 				row->cycles = 1;
 				snprintf(row->help, sizeof(row->help), "Local CE only. Halo 2 uses jump and slope data from MCC Lockout. Missing data keeps Classic physics.");
+#if defined(HALO_BGFX) && HALO_MCC
+				row = row_add(_action_native_lockout, "HALO 2 LOCKOUT PRACTICE");
+				snprintf(row->tag, sizeof(row->tag), "BETA");
+				snprintf(row->value, sizeof(row->value), "Native");
+				snprintf(row->help, sizeof(row->help), "MCC Halo 2 + Vulkan. First to two. WASD move, Space jump, E take, G drop, click fire, R reload, F10 exit.");
+#endif
 				if (launcher.ark_missing)
 				{
 					row = row_add(_action_none, launcher.ark_available ? "ARK COMPANION" : "ARK PACKAGE");
@@ -4343,6 +4350,34 @@ static void act(const struct row *row)
 		play();
 		break;
 #ifdef _WIN64
+#if defined(HALO_BGFX) && HALO_MCC
+	case _action_native_lockout:
+	{
+		extern int bg_h2_request_practice(void);
+		char folder[PATH_SIZE], path[PATH_SIZE];
+		if (!xbox_maps_ready() || launcher.restart_needed)
+		{
+			set_status(COLOR_AMBER, "Finish base map setup and restart before starting practice.");
+			break;
+		}
+		if (!steam_workshop_mcc_folder("halo2/h2_maps_win64_dx11", folder, sizeof(folder)) ||
+			snprintf(path, sizeof(path), "%s/lockout.map", folder) >= (int)sizeof(path) ||
+			!SDL_GetPathInfo(path, NULL))
+		{
+			set_status(COLOR_AMBER, "Install Halo 2 multiplayer in Steam MCC to play Lockout.");
+			break;
+		}
+		if (!bg_h2_request_practice())
+		{
+			set_status(COLOR_AMBER, "Lockout practice requires Vulkan. Change renderer and restart.");
+			break;
+		}
+		platform_log("launcher: native Lockout practice selected");
+		mode_apply(0, 1);
+		launcher.done = 1;
+		break;
+	}
+#endif
 	case _action_h2_campaign:
 	case _action_ark_mission:
 	case _action_ark_arena:
@@ -5285,6 +5320,18 @@ static void script_step(void)
 		}
 	}
 #ifdef _WIN64
+	if (!strcmp(step, "focus:lockout"))
+	{
+		build_rows();
+		for (int i=0; i<launcher.row_count; ++i)
+			if (launcher.rows[i].action==_action_native_lockout)
+			{
+				launcher.selected=i;
+				return;
+			}
+		platform_log("launcher: native practice unavailable");
+		return;
+	}
 	if (!strcmp(step, "focus:h2join") || !strcmp(step, "focus:h2campaign"))
 	{
 		build_rows();
