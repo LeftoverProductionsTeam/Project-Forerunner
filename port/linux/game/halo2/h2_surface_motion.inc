@@ -219,7 +219,7 @@ static struct
 		real_point3d position;
 		real_vector3d direction;
 		real distance, fall;
-		unsigned life;
+		unsigned life, incoming;
 	} flights[32];
 } h2_walk;
 
@@ -550,19 +550,19 @@ static int h2_flight_tick(struct h2_flight *f, struct h2_target *target, struct 
 	return f->distance<f->shot.range && --f->life;
 }
 
-void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
-	int reload, struct h2_fire_events *events)
+static void h2_shield_tick(struct h2_target *target)
 {
-	memset(events,0,sizeof(*events));
 	if (target && target->body>0)
 	{
 		if (target->stunned) --target->stunned;
 		else if (target->recharge>0)
 			target->shield=MIN(target->maximum,target->shield+target->maximum/(TICKS_PER_SECOND*target->recharge));
 	}
-	struct h2_weapon_spawn *w=h2_walk.equipped ? &weapons[h2_walk.equipped-1] : NULL;
-	int pressed=trigger && !h2_walk.trigger_down;
-	h2_walk.trigger_down=trigger;
+}
+
+static void h2_trigger_tick(struct h2_weapon_spawn *w, real_point3d origin, float yaw, float pitch,
+	int trigger, int pressed, int reload, int incoming, struct h2_fire_events *events)
+{
 	if (w && w->capacity)
 	{
 		if (w->cooldown>0) w->cooldown-=1;
@@ -575,7 +575,7 @@ void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, flo
 				if (amount>w->reserve) amount=w->reserve;
 				w->reserve-=amount;
 				w->loaded+=amount;
-				events->reloaded=amount;
+				if (!incoming) events->reloaded=amount;
 			}
 		}
 		else if (!w->remaining && !w->reload_wait && (reload || w->loaded<w->cost) && w->reserve && w->loaded<w->capacity)
@@ -587,7 +587,8 @@ void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, flo
 				struct h2_flight *f=&h2_walk.flights[n];
 				if (f->life) continue;
 				f->shot=w->shot;
-				f->position=h2_walk.position;
+				f->position=origin;
+				f->incoming=incoming;
 				f->position.z+=h2_walk.eye-h2_walk.radius;
 				f->direction.i=cosf(yaw)*cosf(pitch);
 				f->direction.j=sinf(yaw)*cosf(pitch);
@@ -603,12 +604,95 @@ void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, flo
 				if (!w->remaining && w->burst>1 && w->recovery>0)
 					w->cooldown=TICKS_PER_SECOND*w->recovery;
 				else w->cooldown+=TICKS_PER_SECOND/w->rate;
-				events->fired=1;
+				if (incoming) events->incoming=1;
+				else events->fired=1;
 				break;
 			}
 		}
 	}
+}
+
+/* Local practice uses an independent magazine and the same authored barrel
+ * as the player's pickup. Acquire only with a clear line to the player. */
+static int h2_line_clear(real_point3d from, real_vector3d delta)
+{
+	struct collision_feature_list features;
+	struct collision_plane hit;
+	real length=sqrtf(dot_product3d(&delta,&delta));
+	int count=1+(int)(length*2);
+	scale_vector3d(&delta,1.f/count,&delta);
+	for (int n=0; n<count; n++)
+	{
+		if (!h2_swept_features(from,length/count+.002f,0,.001f,&features) ||
+			collision_features_test_vector(&features,&from,&delta,&hit)) return 0;
+		from.x+=delta.i;
+		from.y+=delta.j;
+		from.z+=delta.k;
+	}
+	return 1;
+}
+
+static void h2_return_fire(struct h2_duel *duel, struct h2_target *target, struct h2_fire_events *events)
+{
+	real_point3d origin;
+	memcpy(&origin,target->position,12);
+	origin.z+=h2_walk.radius;
+	real_point3d eye=origin;
+	eye.z+=h2_walk.eye-h2_walk.radius;
+	real_vector3d delta;
+	delta.i=h2_walk.position.x-eye.x;
+	delta.j=h2_walk.position.y-eye.y;
+	delta.k=h2_walk.position.z+.5f*h2_walk.height-eye.z;
+	real horizontal=sqrtf(delta.i*delta.i+delta.j*delta.j);
+	duel->pitch=atan2f(delta.k,horizontal);
+	int fire=0;
+	if (duel->reaction) --duel->reaction;
+	else if (horizontal<duel->rifle.shot.range && h2_line_clear(eye,delta))
+	{
+		fire=1;
+		duel->reaction=44;
+	}
+	else duel->reaction=5;
+	h2_trigger_tick(&duel->rifle,origin,target->yaw,duel->pitch,fire,fire,0,1,events);
+}
+
+void h2_view_fire(struct h2_duel *duel, struct h2_target *target, struct h2_weapon_spawn *weapons,
+	float yaw, float pitch, int trigger, int reload, struct h2_fire_events *events)
+{
+	memset(events,0,sizeof(*events));
+	h2_shield_tick(target);
+	struct h2_weapon_spawn *w=h2_walk.equipped ? &weapons[h2_walk.equipped-1] : NULL;
+	int pressed=trigger && !h2_walk.trigger_down;
+	h2_walk.trigger_down=trigger;
+	h2_trigger_tick(w,h2_walk.position,yaw,pitch,trigger,pressed,reload,0,events);
+	if (duel && target)
+	{
+		if (!duel->active && w && w->shot.damage>0)
+		{
+			duel->active=1;
+			duel->slot=h2_walk.equipped;
+			duel->rifle=*w;
+			duel->rifle.cooldown=0;
+			duel->rifle.remaining=duel->rifle.reload_ticks=duel->rifle.reload_wait=0;
+			duel->reaction=TICKS_PER_SECOND+10;
+		}
+		memcpy(duel->player.position,&h2_walk.position,12);
+		duel->player.position[2]-=h2_walk.radius;
+		h2_shield_tick(&duel->player);
+		if (duel->active && target->body>0 && duel->player.body>0)
+			h2_return_fire(duel,target,events);
+	}
 	for (unsigned i=0; i<32; i++)
-		if (h2_walk.flights[i].life && !h2_flight_tick(&h2_walk.flights[i],target,events))
-			h2_walk.flights[i].life=0;
+	{
+		struct h2_flight *flight=&h2_walk.flights[i];
+		if (!flight->life) continue;
+		if (flight->incoming)
+		{
+			struct h2_fire_events other={0};
+			if (!duel || !h2_flight_tick(flight,&duel->player,&other)) flight->life=0;
+			events->hit_player+=other.strikes;
+			events->invalid+=other.invalid;
+		}
+		else if (!h2_flight_tick(flight,target,events)) flight->life=0;
+	}
 }

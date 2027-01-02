@@ -43,12 +43,19 @@ int h2_view_strafe(struct h2_target *target, float step);
 int h2_view_step(float eye_yaw[4], float forward, float strafe, int jump);
 unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *available, unsigned count,
 	int take, int drop);
+struct h2_duel
+{
+	struct h2_target player;
+	struct h2_weapon_spawn rifle;
+	unsigned slot, reaction, active;
+	float pitch;
+};
 struct h2_fire_events
 {
-	unsigned fired, impacts, reloaded, invalid, strikes;
+	unsigned fired, impacts, reloaded, invalid, strikes, incoming, hit_player;
 	float contact[3];
 };
-void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
+void h2_view_fire(struct h2_duel *duel, struct h2_target *target, struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
 	int reload, struct h2_fire_events *events);
 void h2_view_leave(void);
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink);

@@ -279,6 +279,10 @@ def test_native_lockout_combat(tmp_path):
     _native_lockout_route(tmp_path, "combat")
 
 
+def test_native_lockout_defeat(tmp_path):
+    _native_lockout_route(tmp_path, "defeat")
+
+
 def _native_lockout_route(tmp_path, route):
     """Exercise the native world without a CE match or a child Ark runtime."""
     from pathlib import Path
@@ -297,13 +301,24 @@ def _native_lockout_route(tmp_path, route):
         env = test_determinism.copy_environment(str(tmp_path / "view"), maps, test_determinism.loopback_address())
         env.update(FORERUNNER_H2_WALK_CHECK=route, FORERUNNER_H2_VIEW="lockout",
                    SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
-                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="18" if route == "combat" else "11",
+                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="18" if route in ("combat","defeat") else "11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
         with (tmp_path / "view.log").open("wb") as log:
             net_compare.run_owned([os.path.abspath(binary)], cwd=tmp_path / "view/data", env=env,
                                   stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        if route in ("combat", "defeat"):
+            duel = re.findall(r"H2 duel: tick (\d+) fired 1 hit 1 loaded (\d+) shield ([\d.]+) body ([\d.]+)", output)
+            assert len(duel) == (20 if route == "defeat" else 18), output[-2200:]
+            assert duel[0] == ("141","35","64.000","45.000"), duel
+            assert duel[17] == ("370","18","0.000","7.000"), duel
+            if route == "defeat":
+                assert "H2 pickup: tick 101 row 0 " in output and "H2 target: tick" not in output
+                assert duel[-1] == ("413","16","0.000","0.000"), duel
+                assert "H2 defeat: tick 413" in output and output.count("H2 duel:") == 20
+                return
+            assert "H2 defeat:" not in output and output.count("H2 duel:") == 18
         if route == "combat":
             assert "H2 pickup: tick 101 row 0 " in output
             assert "body 45.000 shield 70.000 delay 5.00 recharge 2.00 bullet 6.000" in output
