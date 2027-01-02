@@ -415,7 +415,7 @@ static void bg_h2_view(void)
 			}
 		}
 		struct h2_fire_events events;
-		int trigger=(h2v.scripted==4 || (h2v.scripted==5 && h2v.wins+h2v.losses==1)) ? 0 : h2v.scripted==3 ? t==110 || t==138 || (t>=300 && t<=435 && (t-300)%15==0) : h2v.scripted>=2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
+		int trigger=(h2v.scripted==4 || (h2v.scripted==5 && h2v.wins+h2v.losses==1)) ? 0 : h2v.scripted>=3 ? t==110 || t==138 || (t>=300 && t<=435 && (t-300)%15==0) : h2v.scripted>=2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
 			(SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_LMASK)!=0 && SDL_GetKeyboardFocus()!=NULL;
 		int reload=h2v.scripted>=3 ? 0 : h2v.scripted>=2 ? t==111 || t==212 || t==218 : h2v.scripted ? t==209 : keys[SDL_SCANCODE_R];
 		h2v.pitch=fminf(1.55f,fmaxf(-1.55f,h2v.pitch));

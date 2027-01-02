@@ -314,7 +314,7 @@ def _native_lockout_route(tmp_path, route):
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
         if route == "match":
             results=re.findall(r"H2 round: (\d-\d) tick (\d+)",output)
-            assert results==[("1-0","392"),("1-1","413"),("2-1","392")],output[-1200:]
+            assert results==[("1-0","392"),("1-1","413"),("2-1","392")],(results,[line for line in output.splitlines() if "H2 " in line][-10:])
             assert "H2 match complete: 2-1" in output
             assert output.count("H2 pickup: tick 101 row 0 ")==3
             assert output.count("H2 duel: tick 141 fired 1 hit 1 loaded 35 shield 64.000 body 45.000")==3
