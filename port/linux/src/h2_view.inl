@@ -16,7 +16,12 @@ static struct
 	struct h2_target opponent;
 	struct h2_duel duel;
 	float hurt;
-	int defeated;
+	int defeated, round_start, round_end, match;
+	unsigned wins, losses;
+	struct h2_target initial_target;
+	struct h2_weapon_spawn initial_items[256];
+	float initial_camera[4];
+	bgfx_uniform_handle_t score;
 	unsigned opponent_row, opponent_parts, opponent_active;
 	unsigned lit, weapon_first, weapon_count, equipped;
 	int use_held, drop_held;
@@ -170,6 +175,24 @@ static void bg_h2_held_rows(float rows[3][4])
 	}
 }
 
+static void bg_h2_next_round(void)
+{
+	h2_view_restart();
+	memcpy(h2v.camera,h2v.initial_camera,sizeof(h2v.camera));
+	memset(&h2v.duel,0,sizeof(h2v.duel));
+	h2v.duel.player=h2v.opponent=h2v.initial_target;
+	h2v.opponent_active=h2v.equipped=0;
+	for (unsigned i=0;i<h2v.weapon_count;i++)
+	{
+		h2v.weapons[i]=h2v.initial_items[i];
+		for (int k=0;k<3;k++)
+			h2v.rows[h2v.weapon_first+i][k][3]=h2v.weapons[i].position[k];
+	}
+	h2v.pitch=h2v.hurt=h2v.kick=h2v.impact[3]=0;
+	h2v.round_start=h2v.ticks;
+	h2v.round_end=0;
+}
+
 static void bg_h2_finish(void)
 {
 	platform_h2_look(0,NULL,NULL);
@@ -177,6 +200,7 @@ static void bg_h2_finish(void)
 	for (int i=0; i<3; i++) if (BGFX_HANDLE_IS_VALID(h2v.row[i])) bgfx_destroy_uniform(h2v.row[i]);
 	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
 	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	if (BGFX_HANDLE_IS_VALID(h2v.score)) bgfx_destroy_uniform(h2v.score);
 	if (BGFX_HANDLE_IS_VALID(h2v.contact)) bgfx_destroy_uniform(h2v.contact);
 	if (BGFX_HANDLE_IS_VALID(h2v.lighting)) bgfx_destroy_uniform(h2v.lighting);
 	if (BGFX_HANDLE_IS_VALID(h2v.eye)) bgfx_destroy_uniform(h2v.eye);
@@ -206,14 +230,17 @@ static void bg_h2_view(void)
 	 * product in the material pass, preserving highlights on dark albedo. */
 	static const char fragment[] =
 		"in vec4 xT0;\nin vec4 xT1;\nuniform vec4 h2_contact;\nuniform sampler2D tex0;\nuniform sampler2D tex1;\n"
-		"uniform vec4 h2_light;\nlayout(location = 0) out vec4 fragment_color;\n"
+		"uniform vec4 h2_score;\nuniform vec4 h2_light;\nlayout(location = 0) out vec4 fragment_color;\n"
 		"void main()\n{\n"
 		"vec3 diffuse=texture(tex0,xT0.xy).rgb;\n"
 		"vec3 light=texture(tex1,xT0.zw).rgb*2.0;\n"
 		"float flash=h2_contact.w*xT1.w*(1.0-smoothstep(0.0,0.05,distance(xT1.xyz,h2_contact.xyz)));\n"
 		"fragment_color=vec4(diffuse*mix(vec3(1.0),light,h2_light.w)+vec3(flash),1.0);\n"
 		"vec2 edge=gl_FragCoord.xy*h2_light.yz*2.0-1.0;\n"
-		"fragment_color.rgb=mix(fragment_color.rgb,vec3(0.65,0.01,0.01),h2_light.x*smoothstep(0.35,1.25,length(edge)));\n}\n";
+		"fragment_color.rgb=mix(fragment_color.rgb,vec3(0.65,0.01,0.01),h2_light.x*smoothstep(0.35,1.25,length(edge)));\n"
+		"if (h2_score.z>0.0 && abs(edge.y+0.88)<0.013) {\n"
+		"float x=abs(edge.x); float n=edge.x<0.0?h2_score.x:h2_score.y;\n"
+		"if(abs(x-0.04)<0.02 || abs(x-0.09)<0.02) fragment_color.rgb=n>floor(x*16.0)?(edge.x<0.0?vec3(0.1,0.7,1.0):vec3(1.0,0.2,0.1)):vec3(0.12);\n}\n}\n";
 	if (h2v.enabled < 0) return;
 	if (!h2v.enabled)
 	{
@@ -224,9 +251,11 @@ static void bg_h2_view(void)
 		h2v.row[1] = bgfx_create_uniform("h2_y",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.row[2] = bgfx_create_uniform("h2_z",BGFX_UNIFORM_TYPE_VEC4,1);
 		const char *route=getenv("FORERUNNER_H2_WALK_CHECK");
-		h2v.scripted = route && !strcmp(route,"defeat") ? 4 : route && !strcmp(route,"combat") ? 3 : route && !strcmp(route,"burst") ? 2 : route && !strcmp(route,"1");
+		int series=route && !strcmp(route,"match");
+		h2v.scripted = series ? 5 : route && !strcmp(route,"defeat") ? 4 : route && !strcmp(route,"combat") ? 3 : route && !strcmp(route,"burst") ? 2 : route && !strcmp(route,"1");
 		h2v.placed = h2v.copies = 1;
 		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
+		h2v.score = bgfx_create_uniform("h2_score",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.contact = bgfx_create_uniform("h2_contact",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.lighting = bgfx_create_uniform("h2_light",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.eye = bgfx_create_uniform("h2_eye",BGFX_UNIFORM_TYPE_VEC4,1);
@@ -235,13 +264,20 @@ static void bg_h2_view(void)
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_POSITION,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_NORMAL,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_end(&h2v.layout);
-		if (!BGFX_HANDLE_IS_VALID(h2v.contact) || !BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
+		if (!BGFX_HANDLE_IS_VALID(h2v.score) || !BGFX_HANDLE_IS_VALID(h2v.contact) || !BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[0]) || !BGFX_HANDLE_IS_VALID(h2v.row[1]) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
 		{
 			platform_log("H2 view: load failed after %d parts",h2v.parts);
 			bg_h2_finish();
 			return;
+		}
+		h2v.match=h2v.opponent_row && (!h2v.scripted || series);
+		if (h2v.match)
+		{
+			memcpy(h2v.initial_camera,h2v.camera,sizeof(h2v.camera));
+			memcpy(h2v.initial_items,h2v.weapons,h2v.weapon_count*sizeof(*h2v.weapons));
+			h2v.initial_target=h2v.opponent;
 		}
 		h2v.vs = bg_shader_get(vertex,FALSE,0,"H2 native world",TRUE);
 		h2v.fs = bg_shader_get(fragment,TRUE,0,"H2 native lightmaps",TRUE);
@@ -263,7 +299,7 @@ static void bg_h2_view(void)
 	if (!h2v.start) h2v.start = SDL_GetTicksNS();
 	Uint64 elapsed = SDL_GetTicksNS()-h2v.start;
 	const bool *keys = SDL_GetKeyboardState(NULL);
-	if (elapsed>(h2v.scripted>=3 ? 15500000000ULL : h2v.scripted ? 9400000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
+	if (elapsed>(h2v.match ? (h2v.scripted ? 52000000000ULL : 300000000000ULL) : h2v.scripted>=3 ? 15500000000ULL : h2v.scripted ? 9400000000ULL : 60000000000ULL) || keys[SDL_SCANCODE_F10]) { bg_h2_finish(); return; }
 	int due = (int)(elapsed*30/1000000000ULL);
 	if (due-h2v.ticks>8) due = h2v.ticks+8;
 	int capture_tick = 0;
@@ -277,7 +313,20 @@ static void bg_h2_view(void)
 	}
 	while (h2v.ticks < due)
 	{
-		int t = ++h2v.ticks;
+		++h2v.ticks;
+		if (h2v.round_end)
+		{
+			if (h2v.ticks-h2v.round_end<60) continue;
+			if (h2v.wins==2 || h2v.losses==2)
+			{
+				platform_log("H2 match complete: %u-%u",h2v.wins,h2v.losses);
+				bg_h2_finish();
+				return;
+			}
+			bg_h2_next_round();
+			continue;
+		}
+		int t=h2v.ticks-h2v.round_start;
 		if (h2v.defeated)
 		{
 			if (t-h2v.defeated>=30) { bg_h2_finish(); return; }
@@ -366,7 +415,7 @@ static void bg_h2_view(void)
 			}
 		}
 		struct h2_fire_events events;
-		int trigger=h2v.scripted==4 ? 0 : h2v.scripted==3 ? t==110 || t==138 || (t>=300 && t<=435 && (t-300)%15==0) : h2v.scripted>=2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
+		int trigger=(h2v.scripted==4 || (h2v.scripted==5 && h2v.wins+h2v.losses==1)) ? 0 : h2v.scripted==3 ? t==110 || t==138 || (t>=300 && t<=435 && (t-300)%15==0) : h2v.scripted>=2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
 			(SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_LMASK)!=0 && SDL_GetKeyboardFocus()!=NULL;
 		int reload=h2v.scripted>=3 ? 0 : h2v.scripted>=2 ? t==111 || t==212 || t==218 : h2v.scripted ? t==209 : keys[SDL_SCANCODE_R];
 		h2v.pitch=fminf(1.55f,fmaxf(-1.55f,h2v.pitch));
@@ -400,6 +449,16 @@ static void bg_h2_view(void)
 		if (h2v.scripted && (events.incoming || events.hit_player))
 			platform_log("H2 duel: tick %d fired %u hit %u loaded %u shield %.3f body %.3f",t,
 				events.incoming,events.hit_player,h2v.duel.rifle.loaded,h2v.duel.player.shield,h2v.duel.player.body);
+		if (h2v.match && h2v.duel.active && (h2v.duel.player.body<=0 || h2v.opponent.body<=0))
+		{
+			if (h2v.duel.player.body>0) ++h2v.wins;
+			else if (h2v.opponent.body>0) ++h2v.losses;
+			h2v.round_end=h2v.ticks;
+			h2v.hurt=h2v.duel.player.body<=0 ? 1 : 0;
+			platform_log("H2 round: %u-%u tick %d",h2v.wins,h2v.losses,t);
+			if (h2v.scripted) capture_tick=h2v.ticks;
+			break;
+		}
 		if (h2v.duel.active && h2v.duel.player.body<=0)
 		{
 			h2v.defeated=t;
@@ -484,6 +543,8 @@ static void bg_h2_view(void)
 		float chart[4] = {h2v.hurt,1.f/rect[2],1.f/rect[3],light>=0 ? 1.f : 0.f};
 		bgfx_set_texture(1,bg.samplers[1],h2v.texture[light>=0 ? light : h2v.part[p].slot].handle,
 			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+		float score[4]={h2v.wins,h2v.losses,h2v.match,0};
+		bgfx_set_uniform(h2v.score,score,1);
 		bgfx_set_uniform(h2v.contact,h2v.impact,1);
 		bgfx_set_uniform(h2v.lighting,chart,1);
 		bgfx_set_uniform(h2v.eye,eye,1);
@@ -497,7 +558,7 @@ static void bg_h2_view(void)
 	target->written = ++bg.write_serial;
 	if (h2v.enabled==1) platform_log("H2 view: submitted %ux%u",rect[2],rect[3]);
 	h2v.enabled = 2;
-	if (capture_tick && *config_string("debug.screenshot_directory"))
+	if (capture_tick && (!h2v.match || h2v.round_end) && *config_string("debug.screenshot_directory"))
 	{
 		char path[1024];
 		int len = snprintf(path,sizeof(path),"%s/h2-view-%d.bmp",config_string("debug.screenshot_directory"),capture_tick);

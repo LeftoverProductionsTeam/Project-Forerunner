@@ -223,6 +223,16 @@ static struct
 	} flights[32];
 } h2_walk;
 
+/* Keep the decoded world and placement collision across rounds. */
+void h2_view_restart(void)
+{
+	h2_walk.position=h2_walk.spawn;
+	h2_walk.velocity=0;
+	h2_walk.grounded=FALSE;
+	h2_walk.equipped=h2_walk.trigger_down=0;
+	memset(h2_walk.flights,0,sizeof(h2_walk.flights));
+}
+
 void h2_view_leave(void)
 {
 	while (h2_walk.groups)

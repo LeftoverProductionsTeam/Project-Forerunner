@@ -57,6 +57,7 @@ struct h2_fire_events
 };
 void h2_view_fire(struct h2_duel *duel, struct h2_target *target, struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
 	int reload, struct h2_fire_events *events);
+void h2_view_restart(void);
 void h2_view_leave(void);
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink);
 #endif

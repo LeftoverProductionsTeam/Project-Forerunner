@@ -283,6 +283,10 @@ def test_native_lockout_defeat(tmp_path):
     _native_lockout_route(tmp_path, "defeat")
 
 
+def test_native_lockout_match(tmp_path):
+    _native_lockout_route(tmp_path, "match")
+
+
 def _native_lockout_route(tmp_path, route):
     """Exercise the native world without a CE match or a child Ark runtime."""
     from pathlib import Path
@@ -301,13 +305,31 @@ def _native_lockout_route(tmp_path, route):
         env = test_determinism.copy_environment(str(tmp_path / "view"), maps, test_determinism.loopback_address())
         env.update(FORERUNNER_H2_WALK_CHECK=route, FORERUNNER_H2_VIEW="lockout",
                    SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
-                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="18" if route in ("combat","defeat") else "11",
+                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="54" if route=="match" else "18" if route in ("combat","defeat") else "11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
         with (tmp_path / "view.log").open("wb") as log:
             net_compare.run_owned([os.path.abspath(binary)], cwd=tmp_path / "view/data", env=env,
-                                  stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
+                                  stdout=log, stderr=subprocess.STDOUT, timeout=75 if route=="match" else 35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        if route == "match":
+            results=re.findall(r"H2 round: (\d-\d) tick (\d+)",output)
+            assert results==[("1-0","392"),("1-1","413"),("2-1","392")],output[-1200:]
+            assert "H2 match complete: 2-1" in output
+            assert output.count("H2 pickup: tick 101 row 0 ")==3
+            assert output.count("H2 duel: tick 141 fired 1 hit 1 loaded 35 shield 64.000 body 45.000")==3
+            for tick,expected in [(392,".B.."),(865,".BR."),(1317,"BBR.")]:
+                data=(tmp_path/f"h2-view-{tick}.bmp").read_bytes()
+                def scores(y):
+                    result=""
+                    for x in (437,461,499,523):
+                        i=54+4*(y*960+x)
+                        b,g,r=data[i:i+3]
+                        result+="B" if b>r+100 else "R" if r>b+100 else "."
+                    return result
+                assert expected in (scores(32),scores(507)), (tick,scores(32),scores(507))
+            print("Native Lockout match",results)
+            return
         if route in ("combat", "defeat"):
             duel = re.findall(r"H2 duel: tick (\d+) fired 1 hit 1 loaded (\d+) shield ([\d.]+) body ([\d.]+)", output)
             assert len(duel) == (20 if route == "defeat" else 18), output[-2200:]
