@@ -286,9 +286,10 @@ static void bg_h2_view(void)
 			h2v.pitch=-.85f;
 			if (h2v.scripted==3 && t>=104)
 			{
-				float tx=h2v.opponent.position[0]-h2v.camera[0], ty=h2v.opponent.position[1]-h2v.camera[1];
+				const float *aim=t>=120 && t<200 ? h2v.opponent.home : h2v.opponent.position;
+				float tx=aim[0]-h2v.camera[0], ty=aim[1]-h2v.camera[1];
 				h2v.camera[3]=atan2f(ty,tx);
-				h2v.pitch=atan2f(h2v.opponent.position[2]+.36f-h2v.camera[2],sqrtf(tx*tx+ty*ty));
+				h2v.pitch=atan2f(aim[2]+.36f-h2v.camera[2],sqrtf(tx*tx+ty*ty));
 				if (t==104) capture_tick=t;
 			}
 			if (h2v.scripted==3 && t==1)
@@ -355,7 +356,7 @@ static void bg_h2_view(void)
 			}
 		}
 		struct h2_fire_events events;
-		int trigger=h2v.scripted==3 ? t==110 || (t>=300 && t<=435 && (t-300)%15==0) : h2v.scripted>=2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
+		int trigger=h2v.scripted==3 ? t==110 || t==138 || (t>=300 && t<=435 && (t-300)%15==0) : h2v.scripted>=2 ? t==110 || (t>=140 && t<190) || t==201 : h2v.scripted ? (t>=188 && t<207) || t==218 || t==258 :
 			(SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_LMASK)!=0 && SDL_GetKeyboardFocus()!=NULL;
 		int reload=h2v.scripted==3 ? 0 : h2v.scripted>=2 ? t==111 || t==212 || t==218 : h2v.scripted ? t==209 : keys[SDL_SCANCODE_R];
 		h2v.pitch=fminf(1.55f,fmaxf(-1.55f,h2v.pitch));
@@ -363,6 +364,26 @@ static void bg_h2_view(void)
 		{
 			float dx=h2v.camera[0]-h2v.opponent.position[0], dy=h2v.camera[1]-h2v.opponent.position[1];
 			if (dx*dx+dy*dy>1.f) h2v.opponent_active=1;
+		}
+		if (h2v.opponent_active && h2v.opponent.body>0)
+		{
+			float step=h2v.scripted && (t<120 || t>=365) ? 0 : .025f;
+			if (!h2_view_strafe(&h2v.opponent,step))
+			{
+				platform_log("H2 view: invalid target contacts at tick %d",t);
+				bg_h2_finish();
+				return;
+			}
+			float (*rows)[4]=h2v.rows[h2v.opponent_row];
+			rows[0][0]=rows[1][1]=cosf(h2v.opponent.yaw);
+			rows[1][0]=sinf(h2v.opponent.yaw);
+			rows[0][1]=-rows[1][0];
+			for (int axis=0; axis<3; axis++) rows[axis][3]=h2v.opponent.position[axis];
+			if (h2v.scripted && (t==120 || t==137 || t==142 || t==300 || t==330 || t==380))
+			{
+				platform_log("H2 strafe: tick %d xyz %.4f %.4f %.4f",t,rows[0][3],rows[1][3],rows[2][3]);
+				capture_tick=t;
+			}
 		}
 		h2_view_fire(h2v.opponent_active ? &h2v.opponent : NULL,h2v.weapons,h2v.camera[3],h2v.pitch,trigger,reload,&events);
 		if (h2v.scripted==3 && (t==264 || t==272 || t==299 || t==429))

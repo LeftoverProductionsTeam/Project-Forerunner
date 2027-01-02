@@ -24,6 +24,8 @@ struct h2_target
 	float position[3], yaw;
 	float body, shield, maximum, recharge, delay;
 	unsigned stunned;
+	float home[3], across[2], velocity;
+	int direction;
 };
 struct h2_view_sink
 {
@@ -37,6 +39,7 @@ struct h2_view_sink
 struct h2_cache;
 int h2_view_spawn(struct h2_cache *cache, unsigned long bsp, float eye_yaw[4]);
 int h2_view_collision(struct h2_cache *cache, unsigned long collision, const struct h2_placement *items, unsigned count);
+int h2_view_strafe(struct h2_target *target, float step);
 int h2_view_step(float eye_yaw[4], float forward, float strafe, int jump);
 unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *available, unsigned count,
 	int take, int drop);

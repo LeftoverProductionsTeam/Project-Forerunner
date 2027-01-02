@@ -315,16 +315,26 @@ def _native_lockout_route(tmp_path, route):
             assert hits[14]==("349","0.000","43.000") and hits[-1]==("392","0.000","0.000"), hits
             assert "H2 recovery: tick 429 shield 0.000 body 0.000" in output
             assert "H2 shot: 435 fired 1" in output and "invalid 1" not in output
-            # Fixed aim. The target must disappear on death without a camera cut.
+            positions = {int(t): tuple(map(float,(x,y,z))) for t,x,y,z in re.findall(
+                r"H2 strafe: tick (\d+) xyz ([-.\d]+) ([-.\d]+) ([-.\d]+)",output)}
+            assert math.dist(positions[120],positions[137]) > .4
+            assert math.dist(positions[300],positions[330]) > .65
+            assert max(v[2] for v in positions.values())-min(v[2] for v in positions.values()) < .01
+            # Fire into the old position, then track the moving capsule.
+            assert all(f"H2 shot: {t} fired 1" in output for t in (138,140,142))
+            assert not any(138<=int(t)<=142 for t,_,_ in hits)
+            assert all(any(int(t)==tick for t,_,_ in hits) for tick in (300,315,330))
+            # Compare both sides of the move, then death, with fixed aim in each pair.
             def crop(t, x):
                 data=(tmp_path/f"h2-view-{t}.bmp").read_bytes()
                 assert len(data)==54+960*540*4
                 return [data[i:i+3] for y in range(150,385,3) for col in range(x,x+80,3)
                         for i in (54+4*(y*960+col),)]
-            for x in (160,440):
-                before,after=crop(299,x),crop(429,x)
-                delta=sum(a!=b for a,b in zip(before,after))/len(before)
-                assert (delta<.02 if x==160 else delta>.35), (x,delta)
+            for first,last,columns in [(120,137,(160,440,620)),(380,429,(160,440))]:
+                for x in columns:
+                    before,after=crop(first,x),crop(last,x)
+                    delta=sum(a!=b for a,b in zip(before,after))/len(before)
+                    assert (delta<.02 if x==160 else delta>.35), (first,last,x,delta)
             print("Lockout battle rifle shield recovery, overflow and lethal hit:",hits[-1])
             return
         if route == "burst":

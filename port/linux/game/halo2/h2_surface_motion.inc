@@ -335,33 +335,83 @@ static int h2_swept_features(real_point3d position, real extent, real height, re
 	return 1;
 }
 
-int h2_view_step(float camera[4], float forward, float strafe, int jump)
+static int h2_capsule_move(real_point3d position, real_vector3d velocity, real_point3d *result, real *fall)
 {
 	struct collision_feature_list features;
 	struct collision_plane contacts[16];
 	real_point3d next;
-	real_vector3d velocity, clipped;
-	real x = cosf(camera[3]), y = sinf(camera[3]);
-	velocity.i = x*forward+y*strafe;
-	velocity.j = y*forward-x*strafe;
-	velocity.k = (jump && h2_walk.grounded ? h2_walk.jump : h2_walk.velocity)-h2_motion_gravity();
+	real_vector3d clipped;
+	int grounded=0;
 	real extent = h2_walk.radius+sqrtf(dot_product3d(&velocity,&velocity))+.001f;
-	if (!h2_swept_features(h2_walk.position,extent,h2_walk.height,h2_walk.radius,&features)) return 0;
-	int hits = collision_move_point(&h2_walk.position,&velocity,&features,&next,&clipped,16,contacts);
+	if (!h2_swept_features(position,extent,h2_walk.height,h2_walk.radius,&features)) return 0;
+	int hits = collision_move_point(&position,&velocity,&features,&next,&clipped,16,contacts);
 	if (!h2_point_valid(next)) return 0;
 	int placed_wall = 0;
-	h2_walk.grounded = FALSE;
 	for (int i=0; i<hits; i++)
 	{
 		if (contacts[i].surface_index>=65536 && fabsf(contacts[i].plane.n.k)<.1f)
 			placed_wall = 4;
-		if (contacts[i].plane.n.k>=h2_walk.floor_k) h2_walk.grounded = TRUE;
+		if (contacts[i].plane.n.k>=h2_walk.floor_k) grounded = 1;
 	}
-	h2_walk.position = next;
-	h2_walk.velocity = h2_walk.grounded ? 0 : clipped.k;
-	memcpy(camera,&next,12);
+	*result=next;
+	*fall=grounded ? 0 : clipped.k;
+	return placed_wall | (grounded ? 2 : 1);
+}
+
+int h2_view_step(float camera[4], float forward, float strafe, int jump)
+{
+	real_vector3d velocity;
+	real x = cosf(camera[3]), y = sinf(camera[3]);
+	velocity.i = x*forward+y*strafe;
+	velocity.j = y*forward-x*strafe;
+	velocity.k = (jump && h2_walk.grounded ? h2_walk.jump : h2_walk.velocity)-h2_motion_gravity();
+	int state=h2_capsule_move(h2_walk.position,velocity,&h2_walk.position,&h2_walk.velocity);
+	if (!state) return 0;
+	h2_walk.grounded=(state&2)!=0;
+	memcpy(camera,&h2_walk.position,12);
 	camera[2] += h2_walk.eye-h2_walk.radius;
-	return placed_wall | (h2_walk.grounded ? 2 : 1);
+	return state;
+}
+
+/* Local drill movement. Retain a fixed lateral axis even when the player
+ * circles the target. Turn back at a wall or before walking off a ledge. */
+int h2_view_strafe(struct h2_target *target, float step)
+{
+	real_point3d base,next;
+	real_vector3d velocity;
+	real dx=h2_walk.position.x-target->position[0], dy=h2_walk.position.y-target->position[1];
+	if (!target->direction)
+	{
+		real length=sqrtf(dx*dx+dy*dy);
+		if (length<.001f) return 0;
+		target->direction=1;
+		target->across[0]=-dy/length;
+		target->across[1]=dx/length;
+		memcpy(target->home,target->position,12);
+	}
+	memcpy(&base,target->position,12);
+	base.z+=h2_walk.radius;
+	real offset=(base.x-target->home[0])*target->across[0]+(base.y-target->home[1])*target->across[1];
+	if (offset*target->direction>=.6f) target->direction=-target->direction;
+	velocity.i=step*target->direction*target->across[0];
+	velocity.j=step*target->direction*target->across[1];
+	velocity.k=target->velocity-h2_motion_gravity();
+	real fall;
+	int state=h2_capsule_move(base,velocity,&next,&fall);
+	if (!state) return 0;
+	if (next.z<h2_walk.radius+target->home[2]-.10f ||
+		(step>0 && (next.x-base.x)*velocity.i+(next.y-base.y)*velocity.j<.25f*step*step))
+	{
+		target->direction=-target->direction;
+		target->velocity=0;
+		return 1;
+	}
+	target->position[0]=next.x;
+	target->position[1]=next.y;
+	target->position[2]=next.z-h2_walk.radius;
+	target->velocity=fall;
+	target->yaw=atan2f(h2_walk.position.y-next.y,h2_walk.position.x-next.x);
+	return 1;
 }
 
 /* Slot zero means empty. A grounded swap moves the old instance back to
