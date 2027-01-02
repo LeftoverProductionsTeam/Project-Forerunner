@@ -34,12 +34,16 @@ table, its blocks and data with it; a tag of a group the tables do not know
 #undef free
 #undef realloc
 #undef calloc
+#ifndef HALO2_UNIT
 #undef fopen
+#endif
 #undef malloc
 #undef realloc
 #undef free
 #undef calloc
-/* Forerunner Win64 uses process allocations. */
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#endif
 
 
 #define H3X_ALIGN __attribute__((force_align_arg_pointer))

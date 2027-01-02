@@ -3279,13 +3279,48 @@ boolean scenario_structure_bsp_load(
 	own, and may be more than the Xbox's holds) */
 	if (!map_kind_is(MAP_KIND_HALO_PC))
 #endif
-	{
-		byte *clear = tag_cache_base_address + cache_file_globals.header.tag_data_size;
-		unsigned long remaining = TAG_CACHE_SIZE - cache_file_globals.header.tag_data_size;
 #ifdef HALO_HALO2
-		if (!halo3_mode_tag_cache_fill(tag_cache_base_address, clear, remaining))
+	/* port: (a Halo 2 mode level's tags may be more than the Xbox's 22 MB:
+	the rest of its tag cache, port/linux/game/halo2_mode.c) */
+	if (halo2_mode_active())
+	{
+		/* (all but the BSP's own bytes, which its read fills: a Halo 3 mode
+		level made from an MCC map has its BSP made there already, in place,
+		and its read leaves it as it lies - cleared, it read as 0xCD and the
+		level was refused as a damaged structure BSP) */
+		byte *clear = tag_cache_base_address + cache_file_globals.header.tag_data_size;
+		byte *clear_end = tag_cache_base_address + TAG_CACHE_SIZE;
+		byte *bsp = xbox_pointer(reference->base_address);
+		byte *bsp_end = bsp + reference->file_size;
+
+		if (bsp >= clear && bsp_end <= clear_end && bsp_end > bsp)
+		{
+			TAG_CACHE_FILL(tag_cache_base_address, clear, (unsigned long)(bsp - clear));
+			TAG_CACHE_FILL(tag_cache_base_address, bsp_end, (unsigned long)(clear_end - bsp_end));
+		}
+		else
+			TAG_CACHE_FILL(tag_cache_base_address, clear, (unsigned long)(clear_end - clear));
+	}
+	else
 #endif
-			csmemset(clear, 0xCD, remaining);
+	{
+		byte *fill = tag_cache_base_address + cache_file_globals.header.tag_data_size + CACHE_FILES_RESERVED_AFTER_TAGS;
+
+#ifdef HALO_XBOX_CONSOLE
+		/* port: not the memory lent to the texture cache: its textures
+		are there (texture_cache_lend). Based on Halo 1 Unlimited by Llama
+		Juice (AnthonyChester3D), CC0, commit e2990206 */
+		{
+			byte *lent_end = texture_cache_lent_end();
+
+			if (lent_end && lent_end > fill)
+				fill = lent_end;
+		}
+#endif
+		csmemset(
+			fill,
+			0xCD,
+			(tag_cache_base_address + cache_file_tag_cache_size()) - fill);
 	}
 	{
 		boolean read_complete;

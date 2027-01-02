@@ -44,7 +44,9 @@ written as the primary.
 
 #undef malloc
 #undef free
-/* Forerunner uses the process heap, as in h2_cache.c. */
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#endif
 
 /* (see h2_level.c: this file's SSE moves want a 16 byte stack) */
 #define H2_ALIGN __attribute__((force_align_arg_pointer))

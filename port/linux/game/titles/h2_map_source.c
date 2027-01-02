@@ -24,10 +24,17 @@ made and played from them (DUMP/H2-CHUPATHINGY.md's table).
 texture reads it frees and the images it gives the makers, who free them:
 h2_build_heap.h) */
 /* Read-only PC host paths, not the game virtual D: drive. */
+#ifndef HALO2_UNIT
 #undef fopen
+#endif
 #undef malloc
 #undef free
 #undef realloc
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#define H2_BUILD_HEAP_WRAP
+#include "h2_build_heap.h"
+#endif
 
 
 void platform_log(const char *format, ...);

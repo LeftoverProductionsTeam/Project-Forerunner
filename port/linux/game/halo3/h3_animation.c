@@ -30,6 +30,11 @@ checked allocator, whose free refuses what it did not give) */
 #undef free
 #undef realloc
 #undef calloc
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#define H2_BUILD_HEAP_WRAP
+#include "h2_build_heap.h"
+#endif
 /* Win64 content paths are physical. Resolve the same MCC directory as the selector. */
 extern int steam_workshop_mcc_folder(const char *, char *, unsigned long);
 boolean h3_spartan_maps_directory(char *out, unsigned long size)

@@ -46,7 +46,14 @@ Every count and offset is checked: the file is anyone's.
 #undef free
 #undef realloc
 #undef calloc
+#ifndef HALO2_UNIT
 #undef fopen
+#endif
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#define H2_BUILD_HEAP_WRAP
+#include "h2_build_heap.h"
+#endif
 #define H3_ALIGN __attribute__((force_align_arg_pointer))
 
 void platform_log(char const *format, ...);

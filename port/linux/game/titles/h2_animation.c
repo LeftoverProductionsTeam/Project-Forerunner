@@ -50,8 +50,11 @@ Variants (Halo 2's next variant sibling) are this engine's permutations.
 #undef malloc
 #undef free
 #undef realloc
-/* Forerunner Win64: retain the host allocator and the upstream
- * h2_port.h environment cache without replacing CE's engine headers. */
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#define H2_BUILD_HEAP_WRAP
+#include "h2_build_heap.h"
+#endif
 #define strtok_r strtok_s
 #define HALO_ENV_ONCE(name) (__extension__ ({ \
 	static int halo_env_read_; \

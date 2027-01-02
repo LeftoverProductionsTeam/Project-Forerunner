@@ -47,10 +47,17 @@ mode has zlib alone for now (HALO_H2_LIBDEFLATE) */
 /* (the C library's allocator, not cseries.h's debug one, whose free takes
 no NULL and which calloc is not: this file's memory is all its own) */
 /* Read-only PC host paths, not the game virtual D: drive. */
+#ifndef HALO2_UNIT
 #undef fopen
+#endif
 #undef malloc
 #undef free
 #undef realloc
+#ifdef HALO2_UNIT
+#include "h2_heap.h" /* (64-bit: the C heap in the Xbox address space) */
+#define H2_BUILD_HEAP_WRAP
+#include "h2_build_heap.h"
+#endif
 #define strcasecmp _stricmp
 
 
