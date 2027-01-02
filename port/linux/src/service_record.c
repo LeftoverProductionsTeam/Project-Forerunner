@@ -319,6 +319,8 @@ int service_record_parse(struct service_record *record, char const *text)
 }
 
 /* 1 for a record read, 0 for a file that is not one, -1 for no file */
+/* 1 valid, 0 malformed, -1 absent, -2 unreadable or oversized.
+   A failed read must never initiate replacement of player data. */
 static int service_record_load_file(char const *path, struct service_record *record)
 {
 	FILE *file;
@@ -329,19 +331,19 @@ static int service_record_load_file(char const *path, struct service_record *rec
 	service_record_clear(record);
 	file = fopen(path, "rb");
 	if (!file)
-		return errno == ENOENT;
+		return errno == ENOENT ? -1 : -2;
 	text = (char *)malloc(SERVICE_RECORD_MAXIMUM_FILE + 1);
 	if (!text)
 	{
 		fclose(file);
-		return 0;
+		return -2;
 	}
 	length = fread(text, 1, SERVICE_RECORD_MAXIMUM_FILE + 1, file);
 	if (ferror(file) || length > SERVICE_RECORD_MAXIMUM_FILE)
 	{
 		fclose(file);
 		free(text);
-		return 0;
+		return -2;
 	}
 	fclose(file);
 	text[length] = 0;
@@ -352,7 +354,38 @@ static int service_record_load_file(char const *path, struct service_record *rec
 
 int service_record_load(char const *path, struct service_record *record)
 {
-	return service_record_load_file(path, record) != 0;
+	int state = service_record_load_file(path, record);
+	return state == 1 || state == -1;
+}
+
+int service_record_load_or_start_over(char const *path, struct service_record *record)
+{
+	char other[1024];
+	int state = service_record_load_file(path, record);
+	int length;
+	if (state == 1 || state == -2)
+		return state == 1;
+	length = snprintf(other, sizeof(other), "%s.%s", path, state == -1 ? "tmp" : "bad");
+	if (length < 0 || length >= (int)sizeof(other))
+		return 0;
+	if (state == -1)
+	{
+		int pending = service_record_load_file(other, record);
+		if (pending == 1)
+			return posix_replace_file(other, path) == 0;
+		service_record_clear(record);
+		return pending != -2;
+	}
+	/* Quarantine malformed data. Never unlink the original on failure. */
+	state = service_record_load_file(other, record);
+	if (state == 1 || state == -2)
+		return 0;
+	if (state == 0 && remove(other) != 0)
+		return 0;
+	if (posix_replace_file(path, other) != 0)
+		return 0;
+	service_record_clear(record);
+	return 2;
 }
 
 int service_record_save(char const *path, struct service_record const *record)

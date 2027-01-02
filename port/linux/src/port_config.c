@@ -342,6 +342,14 @@ static const struct config_setting config_settings[] =
 #if defined(HALO_HALO2)
 	/* (Halo 2 mode's HUD SIZE: h2_hud.c's h2_hud_user_scale, h2_menu.c's
 	Video Setup) */
+	{ "display.hud_safe_zone", _config_string, "\"xbox\"", "HALO_HUD_SAFE_ZONE", _environment_value,
+		_platform_all | _platform_xbox,
+		"How far the HUD sits from the screen's edges: \"xbox\" (48 and 36\n"
+		"in, as on the Xbox), \"pc\" (8 in, as Halo PC), \"auto\" (the Xbox's\n"
+		"alone, Halo PC's in split screen) or two numbers, \"24 18\" (8 to\n"
+		"48 across, 8 to 36 down). As Chimera's chimera_safe_zones. Other\n"
+		"than \"xbox\", each split screen view's crosshair and aim are in\n"
+		"its middle." },
 	{ "display.hud_scale", _config_real, "1.0", "HALO_HUD_SCALE", _environment_value,
 		_platform_all | _platform_when_used,
 		"Halo 2 mode only: the HUD's size, 0.5 to 2. 1 is Halo 2's own. The\n"
@@ -7502,6 +7510,7 @@ static void config_apply_server_mode(void)
 		{ "display.vsync", "false" },
 		{ "display.interpolation", "false" },
 		{ "display.high_res_hud", "false" },
+		{ "display.hud_safe_zone", "xbox" },
 		{ "display.high_res_text", "false" },
 		{ "display.high_res_text_fields", "false" },
 		{ "display.anti_aliasing", "off" },

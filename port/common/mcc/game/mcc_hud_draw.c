@@ -438,6 +438,34 @@ void mcc_hud_title_bounds(rectangle2d *bounds, short justification, unsigned lon
     }
 }
 
+/* An MCC title's text as MCC lays it out: a line break that follows
+ * another, with nothing between them, starts no new line. Workshop
+ * campaigns break their titles' lines with "\r\n\r\n" (Lumoria, Crash
+ * Site, Combat Revolved), and make a blank line with a space between two
+ * breaks; read as one line each, their text ran past its box and the
+ * bottom of the screen. Each run of breaks ('\r', '\n' or "|n") is one
+ * '\r' here. Any other map's text is given back as it is. */
+wchar_t const *mcc_hud_title_text(wchar_t const *text)
+{
+    static wchar_t collapsed[4096];
+    long in, out = 0;
+    boolean breaking = FALSE;
+    if (!mcc_cache_tags_loaded() || !text) return text;
+    for (in = 0; text[in]; in++) {
+        boolean line_break = text[in] == L'\r' || text[in] == L'\n' || (text[in] == L'|' && text[in + 1] == L'n');
+        if (out >= (long)NUMBEROF(collapsed) - 1) return text;
+        if (line_break) {
+            if (text[in] == L'|') in++;
+            if (!breaking) collapsed[out++] = L'\r';
+            breaking = TRUE;
+            continue;
+        }
+        breaking = FALSE;
+        collapsed[out++] = text[in];
+    }
+    collapsed[out] = 0;
+    return collapsed;
+}
 /* An MCC title whose last line would fall past the bottom of the 480-line
  * interface is moved up until it fits (never above the top). Some Workshop
  * campaigns place titles lower than the screen holds; the text is shown

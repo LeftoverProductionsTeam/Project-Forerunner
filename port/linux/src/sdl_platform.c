@@ -114,6 +114,16 @@ static struct
 #endif
 
 static struct platform_input_state input_state;
+/* another window took the focus, and it hasn't come back (FALSE before the
+first focus event: a window shown without the focus, a test's hidden one) */
+static BOOL window_unfocused;
+
+/* whether the game's window lost the focus to another (attract_mode.c:
+its countdown waits while the player is away) */
+BOOL platform_window_unfocused(void)
+{
+	return window_unfocused;
+}
 /* keys pressed since the last read, so a press and release between two
 reads still counts as a press (input injected on Android, or a slow frame) */
 static unsigned char keys_pressed[SDL_SCANCODE_COUNT];
@@ -5467,6 +5477,13 @@ static void platform_pump_events_headless(void)
 void console_performance_update(void);
 #endif
 
+/* whether this is the thread that has the window and its events (the
+halt screen draws only there: halt_screen.c) */
+int platform_on_event_thread(void)
+{
+	return platform_window && SDL_GetCurrentThreadID() == platform_event_thread;
+}
+
 void platform_pump_events(void)
 {
 	SDL_Event event;
@@ -5837,6 +5854,7 @@ void platform_pump_events(void)
 			memset(input_state.mouse_buttons, 0, sizeof(input_state.mouse_buttons));
 			memset(mouse_buttons_pressed, 0, sizeof(mouse_buttons_pressed));
 			gamepad_presses_clear();
+			window_unfocused = TRUE;
 			input_state.focused = FALSE;
 			/* (the scoreboard's pointer goes; the mouse is taken back for
 			the aim as the window has the focus again) */
@@ -5854,6 +5872,7 @@ void platform_pump_events(void)
 #endif
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			window_unfocused = FALSE;
 			input_state.focused = TRUE;
 			look_at_clipboard = TRUE;
 #if !defined(HALO_ANDROID) || defined(HALO_BROWSER)
@@ -6419,6 +6438,7 @@ void platform_input_read(struct platform_input_state *state, BOOL consume_motion
 	if (!input_state.focused && platform_window_focused_now())
 	{
 		platform_log("input: the window has the focus, though no focus event said so");
+		window_unfocused = FALSE;
 		input_state.focused = TRUE;
 	}
 	*state = input_state;

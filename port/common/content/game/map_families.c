@@ -569,6 +569,14 @@ static struct map_family_place const resource_places[] =
 	{ _place_data_root, "custom_maps\\", "" },
 	{ _place_custom_edition_folder, "", "" },
 };
+/* where Halo PC retail's own resource maps (bitmaps.map, sounds.map) are,
+which HaloMD's and Halo PC's maps read their stock bitmaps and sounds from
+when a player has them: Halo PC's maps folder */
+static struct map_family_place const halo_pc_resource_places[] =
+{
+	{ _place_data_root, "maps_pc\\", "" },
+};
+
 
 /* ---------- prototypes */
 
@@ -1415,19 +1423,21 @@ boolean map_families_playable(
 	return TRUE;
 }
 
-boolean map_family_resource(
+static boolean find_resource_map(
+	struct map_family_place const *places,
+	long count,
 	char const *name,
 	char *path,
 	long size)
 {
 	long index;
 
-	for (index = 0; index < NUMBEROF(resource_places); index++)
+	for (index = 0; index < count; index++)
 	{
 		char folder[256];
 		HANDLE file;
 
-		if (!place_folder(&resource_places[index], folder, sizeof(folder)))
+		if (!place_folder(&places[index], folder, sizeof(folder)))
 			continue;
 		snprintf(path, (size_t)size, "%s%s.map", folder, name);
 		file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -1438,8 +1448,24 @@ boolean map_family_resource(
 		}
 	}
 	/* (where it goes: the first place) */
-	snprintf(path, (size_t)size, "d:\\%s%s.map", resource_places[0].folder, name);
+	snprintf(path, (size_t)size, "d:\\%s%s.map", places[0].folder, name);
 	return FALSE;
+}
+
+boolean map_family_resource(
+	char const *name,
+	char *path,
+	long size)
+{
+	return find_resource_map(resource_places, NUMBEROF(resource_places), name, path, size);
+}
+
+boolean map_family_halo_pc_resource(
+	char const *name,
+	char *path,
+	long size)
+{
+	return find_resource_map(halo_pc_resource_places, NUMBEROF(halo_pc_resource_places), name, path, size);
 }
 
 boolean map_family_resources_ready(
@@ -1753,6 +1779,14 @@ void map_family_list_campaigns(
 	void *context)
 {
 	family_list(family, family_cache_version(family), CACHE_TYPE_SOLO, found, context);
+}
+
+void map_family_list_campaign(
+	short family,
+	void (*found)(char const *file, void *context),
+	void *context)
+{
+	map_family_list_campaigns(family, found, context);
 }
 
 boolean map_family_campaign(

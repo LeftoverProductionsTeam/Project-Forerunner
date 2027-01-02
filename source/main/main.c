@@ -1789,6 +1789,8 @@ static void compute_subframe_counts(
 	return;
 }
 
+boolean hud_safe_zone_centers_windows(void);
+
 void compute_window_bounds(
 	long player_index,
 	long num_players,
@@ -1869,6 +1871,25 @@ void compute_window_bounds(
 		pixel_bounds->y0 = rasterizer_globals.reserved04.screen_bounds.y0;
 	if (vertical_index+1==vertical_count)
 		pixel_bounds->y1 = rasterizer_globals.reserved04.screen_bounds.y1;
+
+	/* port: display.hud_safe_zone other than the Xbox's margins ("pc", or
+	"auto" in split screen): the window, its size kept, in the middle of
+	its view, where the Xbox's sits off it (the frame's share, 4 pixels from
+	the lines between views). Its crosshair, aim, weapon and HUD are in the
+	view's middle, and every view alike. Drawing only: the window is the
+	view's projection's, not the game's (hud_draw.c) */
+	if (num_players>1 && hud_safe_zone_centers_windows())
+	{
+		short dx = (short)(((pixel_bounds->x0+pixel_bounds->x1)-
+			(safe_frame_bounds->x0+safe_frame_bounds->x1))/2);
+		short dy = (short)(((pixel_bounds->y0+pixel_bounds->y1)-
+			(safe_frame_bounds->y0+safe_frame_bounds->y1))/2);
+
+		safe_frame_bounds->x0 += dx;
+		safe_frame_bounds->x1 += dx;
+		safe_frame_bounds->y0 += dy;
+		safe_frame_bounds->y1 += dy;
+	}
 
 	return;
 }
@@ -3897,9 +3918,17 @@ static void screenshot_render(
 	return;
 }
 
-/* port: when the main menu's build number box (set_textbox_to_build_number,
-empty) was last drawn: the main menu's screen is up while it is */
-unsigned long main_version_box_shown;
+/* port: the frame (render.frame_index) in which the main menu's build
+number box (set_textbox_to_build_number, empty) was last drawn: the main
+menu's screen is up in a frame that draws it, and the menus are drawn before
+the version (interface_draw_fullscreen_overlays) */
+static long main_version_box_frame = NONE;
+
+void main_version_box_drawn(
+	void)
+{
+	main_version_box_frame = render.frame_index;
+}
 
 /* port: this build's version (build_identity_watermark), small and faint
 in the bottom right corner, where the Xbox's build number was, clear of the
@@ -3920,7 +3949,7 @@ static void main_version_watermark_render(
 
 	if (main_menu_is_active())
 	{
-		shown = system_milliseconds() - main_version_box_shown < 250;
+		shown = main_version_box_frame == render.frame_index;
 #ifdef HALO_HALO2
 		extern int halo2_mode_shell_hidden(void);
 		extern int halo2_mode_version_shown(void);

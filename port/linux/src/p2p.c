@@ -4273,6 +4273,16 @@ int p2p_peer_reached(const unsigned char *peer_identifier, unsigned long *addres
 	return result;
 }
 
+int p2p_hosting_internet(void)
+{
+	int result;
+
+	pthread_mutex_lock(&p2p_lock);
+	result = !p2p.hosting_lan_only;
+	pthread_mutex_unlock(&p2p_lock);
+	return result;
+}
+
 void p2p_set_hosting_allowed(int allowed)
 {
 	pthread_mutex_lock(&p2p_lock);
