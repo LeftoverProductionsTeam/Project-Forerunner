@@ -629,3 +629,6 @@ Ark campaign BSP handoff, water volumes, light probes and post-tick physics
 from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/scenario)
 by BirchWoodGod (bee1feb096d2, 156422c5c194, bc215ad99936) and Milenko
 (aa45be34cff6 PR #3155, 9ef1cbd835d2 PR #3104). GPL-3.0-or-later.
+
+Native title menu loading and return to lobby from [Milenko's ChupathingyCE work](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/main)
+(d16d4c557deb, 8debff90d77e, 369de6aacedb, 24acb5e796ec), GPL-3.0-or-later.

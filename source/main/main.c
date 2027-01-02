@@ -1350,6 +1350,9 @@ void main_goto_main_menu(
 {
 	main_script_map_name_clear(); /* port: abandon any queued campaign destination. */
 	main_menu_credits_pending = FALSE;
+#ifdef HALO_HALO2
+	HALO2(if (__extension__ ({ boolean halo2_mode_shell_note(char const *, void const *, boolean); halo2_mode_shell_note("the main menu", __builtin_return_address(0), main_globals.main_menu_scenario_loaded && !main_globals.defer_map_change); })) { main_globals.switch_to_structure_bsp_index = NONE; main_globals.saving_map = FALSE; return; })
+#endif
 	main_globals.switch_to_structure_bsp_index = NONE;
 	main_globals.saving_map = FALSE;
 	main_globals.want_to_be_at_main_menu = TRUE;
@@ -1380,7 +1383,11 @@ void main_menu_precache_resources(
 	void)
 {
 	struct scenario *scenario = global_scenario_get();
+#ifdef HALO_HALO2
+	if (scenario HALO2(&& /* port: Halo 2 mode's main menu, a level of its own with no menu resources to predict (halo2_mode.c's shell) */ scenario->type == _scenario_type_main_menu))
+#else
 	if (scenario)
+#endif
 	{
 		match_assert("c:\\halo\\SOURCE\\main\\main.c", 0x46d, scenario->type==_scenario_type_main_menu);
 		predicted_resources_precache(&scenario->predicted_ui_resources);
@@ -2388,12 +2395,23 @@ void main_load_ui_scenario(
 	boolean precache_resources)
 {
 	struct game_options options;
+#ifdef HALO_HALO2
+	HALO2({ boolean halo2_mode_shell_note(char const *, void const *, boolean); halo2_mode_shell_note("the main menu's map", __builtin_return_address(0), FALSE); })
+#endif
 
+#ifdef HALO_HALO2
+	game_precache_new_map(HALO2_SHELL_MAP("levels\\ui\\ui"), TRUE);
+#else
 	game_precache_new_map("levels\\ui\\ui", TRUE);
+#endif
 	match_assert("c:\\halo\\SOURCE\\main\\main.c", 1092,
 		!main_globals.main_menu_scenario_loaded);
 	game_options_new(&options);
+#ifdef HALO_HALO2
+	csstrncpy(options.map_name, HALO2_SHELL_MAP("levels\\ui\\ui"), NUMBEROF(options.map_name) - 1);
+#else
 	csstrncpy(options.map_name, "levels\\ui\\ui", NUMBEROF(options.map_name) - 1);
+#endif
 	options.map_name[NUMBEROF(options.map_name) - 1] = 0;
 	game_precache_new_map(options.map_name, TRUE);
 	game_dispose_from_old_map();
@@ -2403,6 +2421,10 @@ void main_load_ui_scenario(
 	main_globals.main_menu_scenario_loaded = TRUE;
 	main_new_map(&options);
 	director_script_camera(TRUE);
+#ifdef HALO_HALO2
+	/* port: Halo 3 mode's main menu's map with no ui.map, bloodgulch.map (halo2_mode.c's shell), has no camera point */
+	HALO2(if (!HALO2_MODE() || global_scenario_get()->cutscene_camera_points.count > 0))
+#endif
 	scripted_camera_set(0, 0, NONE);
 	main_menu_active(TRUE);
 	main_globals.load_last_solo_level = TRUE;
@@ -3173,6 +3195,9 @@ static void main_won_map_private(
 void main_set_map_name(
 	char const *map_name)
 {
+#ifdef HALO_HALO2
+	HALO2(if (__extension__ ({ boolean halo2_mode_shell_map_name(char const *, void const *); halo2_mode_shell_map_name(map_name, __builtin_return_address(0)); })) { main_goto_main_menu(); return; })
+#endif
 #ifdef HALO_MAP_LIST
 	/* port: with a map pack's own menus (game.pack_menus), a level only the
 	pack has is the pack's: its menus name cex_museum, which is
