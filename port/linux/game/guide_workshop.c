@@ -755,6 +755,33 @@ static boolean link_needed(void)
 	return workshop_browser_link_offered() && !steam_link_linked(NULL, 0);
 }
 
+static void form_close(void);
+static void form_open(void);
+
+/* a phone or a handheld (Android's app, a Steam Deck): the account's name
+and password first, the QR only when asked for (no second device needed) */
+static boolean link_password_first(void)
+{
+#if defined(HALO_PORT_ANDROID_STEAM)
+	return TRUE;
+#elif defined(__linux__) && !defined(__ANDROID__)
+	return steam_deck_model() != STEAM_DECK_NONE;
+#else
+	return FALSE;
+#endif
+}
+
+/* the QR window's first focus: OPEN STEAM APP or COPY LINK (0), or SIGN IN
+WITH PASSWORD (2) on a phone without the Steam app */
+static short link_first_option(void)
+{
+#ifdef HALO_PORT_ANDROID_STEAM
+	return workshop_view.link_steam_app ? 0 : 2;
+#else
+	return 0;
+#endif
+}
+
 /* Steam's sign-in window over whatever shows, its QR up at once; get:
 the item fetched once the scan links Steam (NULL: none) */
 static void link_begin(char const *get, boolean update)
@@ -2471,7 +2498,7 @@ static void row_press(void)
 			char get[WORKSHOP_BROWSER_ID_SIZE];
 
 			snprintf(get, sizeof(get), "title:%d", title);
-			link_begin(get);
+			link_begin(get, FALSE);
 		}
 		else
 			workshop_browser_title_press(title);

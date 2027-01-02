@@ -19,6 +19,12 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "../../../linux/game/mcc_resources.h"
 #include "../../../linux/game/mcc_identity.h"
 #include "../../../linux/game/content_sha256.h"
+#include "../../../linux/game/mcc_sha256.h"
+static uint32_t mcc_resource_word(unsigned char const *p)
+{
+    return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
+}
+
 #include "../../../linux/game/mcc_package.h"
 #include "../../../linux/game/mcc_errors.h"
 #include "cseries.h"
@@ -126,28 +132,30 @@ static int mcc_resource_open(struct mcc_resource_file *file,unsigned type,char c
     content_resource_header_read(header,&map);
     names=map.paths_offset;index=map.table_offset;count=map.count;
     if (map.type!=type || names<CONTENT_RESOURCE_HEADER_SIZE || !count ||
-        count>MCC_RESOURCE_METADATA_LIMIT/sizeof(*file->table.entries) ||
+        count>MCC_RESOURCE_METADATA_LIMIT/sizeof(*file->items) ||
         !content_resource_header_within(&map,(uint32_t)length)) goto failed;
     names_bytes=index-names;
     if (!names_bytes || names_bytes>MCC_RESOURCE_METADATA_LIMIT) goto failed;
-    file->table.paths=malloc(names_bytes+1);file->table.entries=malloc(count*sizeof(*file->table.entries));
-    if (!file->table.paths || !file->table.entries) {
+    file->names=malloc(names_bytes+1);file->items=malloc(count*sizeof(*file->items));
+    if (!file->names || !file->items) {
         if (reason && reason_size) snprintf(reason,reason_size,"Not enough memory to inspect MCC resources. Close other applications.");
         goto failed;
     }
     if (fseek(file->stream,(long)names,SEEK_SET) ||
-        fread(file->table.paths,1,names_bytes,file->stream)!=names_bytes) goto failed;
-    file->table.paths[names_bytes]=0;
-    file->table.paths_size=names_bytes;
+        fread(file->names,1,names_bytes,file->stream)!=names_bytes) goto failed;
+    file->names[names_bytes]=0;
+
     for (i=0;i<count;i++) {
-        struct content_resource_entry *item=&file->table.entries[i];
+        struct content_resource_entry decoded;
+        struct mcc_resource_item *item=&file->items[i];
         if (fread(entry,1,sizeof(entry),file->stream)!=sizeof(entry)) goto failed;
-        content_resource_entry_read(entry,item);
-        if (item->path_offset>=names_bytes || !memchr(file->table.paths+item->path_offset,0,
-            names_bytes-item->path_offset<320 ? names_bytes-item->path_offset : 320) ||
+        content_resource_entry_read(entry,&decoded);
+        item->name=decoded.path_offset;item->size=decoded.size;item->offset=decoded.offset;
+        if (item->name>=names_bytes || !memchr(file->names+item->name,0,
+            names_bytes-item->name<320 ? names_bytes-item->name : 320) ||
             item->offset<16 || item->offset>names || item->size>names-item->offset) goto failed;
     }
-    file->table.count=count;
+    file->count=count;
     file->data_bytes=names;
     file->package_owned=mcc_package_resource_path(level,type,companion) &&
         mcc_package_resource_path("mcc_maps/root",type,root) &&

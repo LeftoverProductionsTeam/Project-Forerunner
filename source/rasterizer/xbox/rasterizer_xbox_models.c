@@ -2683,11 +2683,6 @@ render device's caches) */
 	_rd_blend_operation_bit)
 /* (the maps' samplers: wrapped, or clamped (a cube map's three ways), and
 linear) */
-static struct rd_sampler const models_wrap_linear =
-{
-	RD_SIZE(struct rd_sampler), { 0 }, { _rd_address_wrap, _rd_address_wrap, 0 },
-	_rd_filter_linear, _rd_filter_linear, _rd_filter_linear, 0, 0, 0, 0.0f, 0
-};
 #include "h2_materials.h"
 
 extern boolean h2_material_model_pass_cinematic, h2_material_model_pass_cinematic_hull;

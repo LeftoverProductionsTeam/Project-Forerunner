@@ -462,30 +462,6 @@ static short cached_map_files_find_map(
 /* ---------- globals */
 
 static struct cache_file_runtime_globals cache_file_globals;
-#ifdef HALO_HALO2
-#include "ark_direct.h"
-#endif
-#ifdef ARK_DIRECT_LEVELS
-/* port: a Project Ark level (Halo 3's) is made in memory as it loads, from
-the player's own map read in place (port/linux/game/halo2_mode.c): its slot holds the
-header the mode made, and no file of it - nothing is copied into the slot's
-cache file, nor read from it. Its reads are the mode's (the level's virtual
-file); its tags are made into the tag cache (cache_files.c) */
-static boolean direct_slots[NUMBER_OF_CACHED_MAP_FILES];
-/* (a precache that took a direct level: over at once, nothing copied) */
-static boolean direct_precache;
-
-/* the slot no longer holds a direct level (another map is copied into it) */
-static void direct_slot_release(
-	short map_file_index)
-{
-	if (map_file_index < 0 || map_file_index >= NUMBER_OF_CACHED_MAP_FILES || !direct_slots[map_file_index])
-		return;
-	ark_direct_unload(cached_map_file_get(map_file_index)->header.name);
-	direct_slots[map_file_index] = FALSE;
-	memset(&cached_map_file_get(map_file_index)->header, 0, sizeof(struct cache_file_header));
-}
-#endif
 
 #if defined(HALO_HALO2)
 #include "ark_direct.h" /* port: Halo 2 mode's levels made as they load */
@@ -533,6 +509,16 @@ platform.h) */
 
 static struct cached_map_file ce_map_file;
 static char ce_map_name[64];
+/* the file of the map the game has open in that slot (cache_file_open), kept
+open until it closes: a host checks the map it will play before it loads it
+(ce_map_open), which takes the slot from the menus' map. When that game never
+starts, the menus' map is still the one loaded, and its reads stay in its own
+file (an OpenSauce mod's menus are a map of the slot too: SPV3's ui.yelo) */
+static HANDLE ce_loaded_map_file;
+/* and its version: a check of another map (ce_map_open) sets
+ce_map_cache_version to that map's while it reads it, then back to this
+while the map loaded is still the one in use */
+static long ce_loaded_map_version;
 /* The network revision is independent of the cache format version. */
 static unsigned long ce_open_revision;
 static unsigned long ce_refused_revision;
@@ -575,8 +561,26 @@ boolean ce_map_check(HANDLE file, char const *map_name, long file_length, long t
 char const *ce_map_refusal(void);
 void ce_map_refused_verify(char const *map_name, char const *path, unsigned long header_checksum, char *verdict,
 	long size);
+boolean ce_map_check_stale(void);
+long ce_map_header_file_length(long version, long file_length, long tag_data_offset, long tag_data_size,
+	unsigned long file_size);
+/* the map open's checksum as Halo PC computes it (port/common/content/game/ce_map_checks.c) */
+boolean ce_map_checked_crc32(unsigned long *crc);
+void ce_map_checked_crc32_forget(void);
 /* the version of the map checked or loaded (port/linux/game/ce_resources.c) */
 extern long ce_map_cache_version;
+
+/* ce_map_cache_version once a check is over: the loaded map's while one is
+in use (ce_loaded_map_file), else the version of the map in the slot */
+static void ce_map_version_restore(
+	void)
+{
+	if (ce_loaded_map_file)
+		ce_map_cache_version = ce_loaded_map_version;
+	else if (ce_map_file.file)
+		ce_map_cache_version = ce_map_file.header.version;
+}
+static char ce_lengthened_map_name[64];
 /* the last map refused (ce_map_check), its size and checksum, and why,
 with whether its file is the one it should be (ce_map_refused_verify:
 cache_files_ce_map_refused) */
@@ -1721,27 +1725,6 @@ void cache_file_close(
 
 	return;
 }
-#ifdef ARK_DIRECT_LEVELS
-/* (port, cache_files.c) whether the open map is a Project Ark level made as
-it loads: its tags are made, not read */
-boolean cache_file_open_is_direct(
-	void)
-{
-	return cache_file_globals.open_map_file_index >= 0 &&
-		cache_file_globals.open_map_file_index < NUMBER_OF_CACHED_MAP_FILES &&
-		direct_slots[cache_file_globals.open_map_file_index];
-}
-
-/* (port, cache_files.c) the open direct level's header, made whole by its
-make: its slot's too */
-void cache_file_open_direct_header_set(
-	struct cache_file_header const *header)
-{
-	if (cache_file_open_is_direct())
-		memcpy(&cached_map_file_get(cache_file_globals.open_map_file_index)->header, header,
-			sizeof(struct cache_file_header));
-}
-#endif
 
 #ifdef ARK_DIRECT_LEVELS
 /* (port, cache_files.c) whether the open map is a Project Ark level made as

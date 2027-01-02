@@ -36,7 +36,6 @@ static struct {
     DWORD last_frame, hold_start, hold;
     real progress;
     /* the least time the screen stays up, from when it began (mcc_loading_hold) */
-    DWORD hold, hold_start;
 } mcc_loading;
 
 /* the next load's hold, taken by mcc_loading_begin */
@@ -156,8 +155,6 @@ static int mcc_loading_start_screen(char const *name)
         config_boolean("debug.null_renderer") || progress_bar_is_active()) return 0;
     memset(&mcc_loading, 0, sizeof(mcc_loading));
     mcc_loading.active = 1;
-    mcc_loading.hold = hold;
-    mcc_loading.hold_start = GetTickCount();
     mcc_loading.stage = -1;
 #if defined(_WIN32) && defined(HALO_DESKTOP_LOADING_FALLBACK)
     mcc_loading.joining =

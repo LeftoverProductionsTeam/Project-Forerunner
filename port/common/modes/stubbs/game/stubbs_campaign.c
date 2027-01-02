@@ -149,14 +149,6 @@ char const *stubbs_campaign_help_screen(
 	return level != NONE ? stubbs_help_screens[level] : NULL;
 }
 
-char const *stubbs_campaign_help_screen(
-	char const *scenario_name)
-{
-	short level = stubbs_campaign_level_from_name(scenario_name, NONE);
-
-	return level != NONE ? stubbs_help_screens[level] : NULL;
-}
-
 /* ---------- the profiles' finished levels */
 
 static struct
