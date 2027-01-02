@@ -439,10 +439,9 @@ void rasterizer_text_draw_character(
 				rasterizer_text_flush();
 			return;
 		}
-		success = IDirect3DDevice8_Begin(
-			global_d3d_device,
-			D3DPT_TRIANGLEFAN) >= 0;
-		for (vertex_index = 0; vertex_index < 4; vertex_index++)
+		/* (the color, the texture coordinates, then the position, as the
+		game's immediate mode had them) */
+		static struct rd_vertex_element const elements[3] =
 		{
 			{ 9, 0, _rd_vertex_color, 0, offsetof(struct rasterizer_text_vertex, color), 0 },
 			{ 4, 0, _rd_vertex_float2, 0, offsetof(struct rasterizer_text_vertex, u), 0 },

@@ -503,7 +503,6 @@ static struct vertex_shader_object *prep_key_here(const struct xgpu_program_key 
 	struct nv2a_pixel_shader_key *key, BOOL *lit_out, BOOL *plasma_out)
 {
 	struct vertex_shader_object *object = prep_vertex_program(recorded);
-	struct nv2a_pixel_shader_key key = recorded->pixel;
 	BOOL immediate = (recorded->flags & _xgpu_key_immediate_bit) != 0;
 	BOOL lit = (recorded->flags & _xgpu_key_lit_bit) != 0;
 	BOOL plasma = (recorded->flags & _xgpu_key_plasma_bit) != 0;
@@ -513,7 +512,7 @@ static struct vertex_shader_object *prep_key_here(const struct xgpu_program_key 
 	*key = recorded->pixel;
 	if (key->alpha_test_samples)
 		key->alpha_test_samples = prep_screen_samples();
-	if (!hdr_active())
+	if (!hdr.active && key->hdr < NUMBER_OF_XGPU_HDR_TAGS)
 		key->hdr = 0;
 #ifndef HALO_GL_ES
 	key->count_samples = 0;
@@ -682,7 +681,25 @@ static BOOL prep_in_parallel(void)
 	return xgpu_parallel_compile;
 }
 
+static BOOL prep_wait_over(double now)
+{
+#ifdef HALO_CONSOLE_SHADER_PREP
+	/* (from the loading screen's first wait; none while the map's file is
+	read, unless no wait ever comes) */
+	if (prep.waiting < 0.0)
+		return now - prep.started > 600.0;
+	return now - prep.waiting > HALO_CONSOLE_SHADER_PREP_WAIT_SECONDS;
+#else
+	return now - prep.started > PREP_WAIT_SECONDS;
+#endif
+}
+
 #ifdef HALO_BGFX
+static BOOL prep_pipelines_left(void)
+{
+	return prep.pipelines.count && prep.pipelines_done < prep.pipelines.count;
+}
+
 static int prep_pipeline_order(const void *a, const void *b)
 {
 	return memcmp(a, b, sizeof(struct xgpu_pipeline_key));

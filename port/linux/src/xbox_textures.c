@@ -405,9 +405,10 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 
 		if (!x_offsets)
 			return FALSE;
+		content_swizzle_masks(width, height, depth, masks);
 		/* Swizzled row and tile paths adapted from chestahh, OpenCE d16b99f1c7 (AGPL-3.0). */
 		for (x = 0; x < width; x++)
-			x_offsets[x] = spread(masks.x, x);
+			x_offsets[x] = content_swizzle_spread(masks[0], x);
 		/* The low four address bits describe a 4 by 4 tile of a 2D texture. Read all
 		   four rows together while its sixteen texels are in cache. */
 		if (depth == 1 && !(width & 3) && !(height & 3) &&
@@ -416,7 +417,7 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 		{
 			for (y = 0; y < height; y += 4)
 			{
-				unsigned long y_offset = spread(masks.y, y);
+				unsigned long y_offset = content_swizzle_spread(masks[1], y);
 				for (x = 0; x < width; x += 4)
 				{
 					const unsigned char *tile = source + (x_offsets[x] | y_offset) * information.bytes;
@@ -456,7 +457,7 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 
 			for (y = 0; y < height; y++)
 			{
-				unsigned long y_offset = spread(masks.y, y) | z_offset;
+				unsigned long y_offset = content_swizzle_spread(masks[1], y) | z_offset;
 				unsigned long *row = destination + (z * height + y) * width;
 
 				/* port: the commonest kinds a row at a time, without
@@ -863,7 +864,7 @@ BOOL xgpu_texture_decode_level(const struct xgpu_texture_description *descriptio
 	case _texel_dxt1:
 	case _texel_dxt3:
 	case _texel_dxt5:
-		dxt_decode_level(kind, source, width, height, depth, destination);
+		dxt_decode_level(kind, source, width, height, depth, dxt_rounding(description), destination);
 		return TRUE;
 	default:
 		return !description->compressed && decode_level(description, level, source, palette, destination);

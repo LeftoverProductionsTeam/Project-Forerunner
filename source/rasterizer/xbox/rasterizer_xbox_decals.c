@@ -279,6 +279,9 @@ static long rasterizer_decal_cached_bitmap_group_index = 0;
 static short rasterizer_decal_cached_bitmap_index = 0;
 static short local_framebuffer_blend_function = 0;
 static rd_buffer local_vertex_buffer = { 0 };
+/* rd_buffer_register wraps this game-state allocation in place. Batches
+   read it after unmap, never retaining a transient mapping. */
+static byte const *decal_cache_vertices;
 static struct lruv_cache *local_vertex_cache = NULL;
 static boolean locked_decal_reported = FALSE;
 static boolean permanent_decal_reported = FALSE;
@@ -516,6 +519,7 @@ void _rasterizer_decals_initialize(
 			96,
 			vertices);
 		local_vertex_buffer = rd_buffer_register(_rd_buffer_vertices, vertices, DECAL_VERTEX_CACHE_SIZE);
+		decal_cache_vertices = local_vertex_buffer.id ? (byte const *)vertices : NULL;
 		match_assert(
 			"c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_decals.c",
 			92,
@@ -567,6 +571,7 @@ void _rasterizer_decals_dispose(
 	{
 		rd_buffer_free(local_vertex_buffer);
 		local_vertex_buffer.id = 0;
+		decal_cache_vertices = NULL;
 	}
 #ifdef HALO_CONSOLE_FEWER_WALKS
 	lruv_set_search_window(local_vertex_cache, 0);
@@ -846,9 +851,7 @@ void _rasterizer_decals_draw(
 		/* port: batched (decal_batch), in place of
 		SetVertexData4ub(9, color) and DrawPrimitive(D3DPT_QUADLIST) */
 		{
-			byte *vertex_data;
-
-			IDirect3DVertexBuffer8_Lock(local_d3d_vertex_buffer, 0, 0, &vertex_data, D3DLOCK_READONLY);
+			byte const *vertex_data = decal_cache_vertices;
 			if (vertex_data)
 			{
 				if (decal_batch_count == DECAL_BATCH_MAXIMUM_DECALS)

@@ -208,6 +208,7 @@ void rasterizer_plasma_energy_draw(
 	real vertex_constants[6][4];
 	real color_constants[3][4];
 	short source;
+	struct rd_sampler sampler;
 	real_rgb_color perpendicular_color; /* port: (shield_color.c) */
 	real_rgb_color parallel_color;
 	real_rgb_color chosen;
@@ -259,6 +260,14 @@ void rasterizer_plasma_energy_draw(
 			}
 		}
 
+		/* each stage wraps in u, v and w and filters linearly */
+		sampler.size = RD_SIZE(struct rd_sampler);
+		sampler.address[0] = _rd_address_wrap;
+		sampler.address[1] = _rd_address_wrap;
+		sampler.address[2] = _rd_address_wrap;
+		sampler.magnify = _rd_filter_linear;
+		sampler.minify = _rd_filter_linear;
+		sampler.mip = _rd_filter_linear;
 		/* port: a local player's shield in the color chosen for it
 		(port/linux/game/shield_color.c) */
 		perpendicular_color = plasma->perpendicular_color;

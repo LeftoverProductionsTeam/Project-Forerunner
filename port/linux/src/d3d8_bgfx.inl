@@ -8431,6 +8431,16 @@ static const char *bg_renderer_name(void)
 }
 
 #ifndef __APPLE__
+static struct
+{
+	/* the driver Vulkan names for the GPU it chose, and that GPU's most
+	anisotropy (maxSamplerAnisotropy; 0 where it has no samplerAnisotropy,
+	and bgfx then leaves it out of its samplers), where known
+	(bgfx_vulkan_check.inl) */
+	char driver[200];
+	BOOL anisotropy_known;
+	float anisotropy;
+} bg_telemetry;
 #include "bgfx_vulkan_check.inl"
 #endif
 

@@ -122,11 +122,8 @@ boolean rasterizer_vertex_buffer_new(
 	void const *vertices,
 	long buffer_size)
 {
-	/* port: NULL, the Xbox's bug fixed: a failed CreateVertexBuffer returns
-	without writing it (January 0x5de713..0x5de719), and the test below read
-	it uninitialised */
-	D3DVertexBuffer *d3d_vertex_buffer = NULL;
-	byte *locked_vertices;
+	rd_buffer d3d_vertex_buffer = { 0 };
+	void *locked_vertices = NULL;
 	boolean success;
 	short vertex_size;
 
@@ -165,21 +162,12 @@ boolean rasterizer_vertex_buffer_new(
 		else
 		{
 			csmemcpy(locked_vertices, vertices, buffer_size);
-			result = IDirect3DVertexBuffer8_Unlock(d3d_vertex_buffer);
-			if (result >= 0)
-			{
-				success = TRUE;
+			/* (a failed unlock's line logged by the backend) */
+			success = rd_buffer_unmap(d3d_vertex_buffer, _rd_buffer_vertices) ? TRUE : FALSE;
 #if defined(HALO_ANDROID) && defined(HALO_ARM64_GUEST)
-				xgpu_static_buffer_add(d3d_vertex_buffer, (unsigned long)buffer_size, 0);
+			if (success)
+				xgpu_static_buffer_add(xbox_pointer(d3d_vertex_buffer.id), (unsigned long)buffer_size, 0);
 #endif
-			}
-			else
-			{
-				success = FALSE;
-				rasterizer_error(
-					result,
-					"IDirect3DVertexBuffer8_Unlock(d3d_vertex_buffer)");
-			}
 
 			vertex_buffer->count = count;
 			vertex_buffer->offset = 0;
@@ -282,21 +270,12 @@ boolean rasterizer_triangle_buffer_new(
 		if (success)
 		{
 			csmemcpy(locked_triangles, triangles, buffer_size);
-			result = IDirect3DIndexBuffer8_Unlock(d3d_index_buffer);
-			if (result >= 0)
-			{
-				success = TRUE;
+			/* (a failed unlock's line logged by the backend) */
+			success = rd_buffer_unmap(d3d_index_buffer, _rd_buffer_indices16) ? TRUE : FALSE;
 #if defined(HALO_ANDROID) && defined(HALO_ARM64_GUEST)
-				xgpu_static_buffer_add(d3d_index_buffer, (unsigned long)buffer_size, 1);
+			if (success)
+				xgpu_static_buffer_add(xbox_pointer(d3d_index_buffer.id), (unsigned long)buffer_size, 1);
 #endif
-			}
-			else
-			{
-				success = FALSE;
-				rasterizer_error(
-					result,
-					"IDirect3DIndexBuffer8_Unlock(d3d_index_buffer)");
-			}
 
 			triangle_buffer->type = triangle_type;
 			triangle_buffer->count = count;

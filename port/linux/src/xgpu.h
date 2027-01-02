@@ -292,6 +292,7 @@ struct xgpu_texture_description
 	BOOL compressed;
 	unsigned long pitch; /* linear textures */
 	BOOL hires;         /* a high-res HUD texture drawn in the texture's place (hud_hires.h) */
+	BOOL hires_fields;  /* the high-res text's atlas of distance fields (text_hires.h) */
 	BOOL hires_coverage; /* ... whose green is its coverage (a meter's) */
 	BOOL hires_point_threshold; /* ... whose red holds discrete segment data */
 	BOOL ce_meter_channels; /* a mixed-use CE meter's draw (halo_custom_edition_hud_meter) */
