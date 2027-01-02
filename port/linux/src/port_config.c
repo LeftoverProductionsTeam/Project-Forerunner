@@ -3999,6 +3999,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"and goes, its path, target and weapon; 0 never." },
 	{ "debug.ragdolls", _config_integer, "0", "HALO_RAGDOLLS_DEBUG", _environment_value, _platform_desktop,
 		"Log ragdoll activity and timing. 2 also logs each rig." },
+	{ "debug.campaign_checkpoint", _config_boolean, "false", "HALO_CAMPAIGN_CHECKPOINT", _environment_value, _platform_all,
+		"With debug.determinism, start from u:\\bench\\savegame.bin. Record from real devices." },
 	{ "debug.determinism", _config_string, "\"\"", "HALO_DETERMINISM", _environment_value, _platform_all,
 		"The input replay check (tools/test_determinism.py). \"record:<file>\"\n"
 		"writes each tick's player actions to the file. \"replay:<file>\" plays\n"

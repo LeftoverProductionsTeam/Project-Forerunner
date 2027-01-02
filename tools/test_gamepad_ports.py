@@ -96,6 +96,13 @@ int main(void)
 	poll("pair-listed-late", moved, 7, 0, TRUE);
 	/* back to four or fewer listed: the list's order again */
 	poll("fewer", fewer, 4, 0, FALSE);
+	first_gamepad_id = 13;
+	poll("lead-pad", four, 4, 0, FALSE);
+	first_gamepad_id = 0;
+	first_keyboard = TRUE;
+	poll("lead-keys", four, 4, 0, FALSE);
+	first_keyboard = FALSE;
+	poll("reset", four, 4, 0, FALSE);
 	return 0;
 }
 """
@@ -151,3 +158,9 @@ def test_every_listed_gamepad_is_looked_at():
     body = function("sdl_gamepads")
     assert "found < PORT_COUNT" not in body
     assert "gamepads_choose(" in body
+
+
+def test_player_one_can_lead_with_a_pad_or_keyboard_then_reset(output):
+    assert output["lead-pad"] == "4: 13 11 12 14"
+    assert output["lead-keys"] == "4: 0 11 12 13"
+    assert output["reset"] == "4: 11 12 13 14"

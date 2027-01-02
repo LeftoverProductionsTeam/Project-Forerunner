@@ -146,6 +146,9 @@ their handlers open opens.
 #endif
 /* (its games on Halo PC maps: server_browser.c) */
 #include "halo_map_families.h"
+#ifdef HALO_GUIDE
+#include "halo_menu_screens.h"
+#endif
 #ifdef HALO_CUSTOM_EDITION
 /* (the Halo PC maps of the map lists' CUSTOM SINGLEPLAYER and CUSTOM
 MULTIPLAYER) */
@@ -1201,7 +1204,7 @@ static void level_description(struct widget_instance *description, char const *p
 /* player 1's profile's name (the active one, else the one used last: the
 main menu clears the active ones), on the descriptions'
 current_profile_name */
-static void profile_name_show(struct widget_instance *description)
+static struct player_profile const *current_profile(void)
 {
 	/* (the profile read from its file at most once a second) */
 	static struct player_profile profile;
@@ -1210,15 +1213,13 @@ static void profile_name_show(struct widget_instance *description)
 	static boolean read_good;
 	long index = player_ui_get_active_player_profile_index(0);
 
-	if (!description)
-		return;
 	if (index != NONE)
 	{
 		player_ui_get_active_player_profile(0, &profile);
 		read_index = NONE;
 	}
 	else if ((index = player_ui_get_player1_last_used_profile_index()) == NONE)
-		return;
+		return NULL;
 	else
 	{
 		/* (one that cannot be read too: tried again a second later) */
@@ -1229,9 +1230,30 @@ static void profile_name_show(struct widget_instance *description)
 			read_time = system_milliseconds();
 		}
 		if (!read_good)
-			return;
+			return NULL;
 	}
-	text_set(named(description, "current_profile_name", 0), profile.player_name);
+	return &profile;
+}
+
+static void profile_name_show(struct widget_instance *description)
+{
+	struct player_profile const *profile = current_profile();
+
+	if (description && profile)
+		text_set(named(description, "current_profile_name", 0), profile->player_name);
+}
+
+/* the same name for a screen drawn on the overlay (menu_screens.c's), in
+ASCII ("" with none) */
+void pc_menu_current_profile_name(char *text, int size)
+{
+	struct player_profile const *profile = current_profile();
+	int index = 0;
+
+	for (; profile && index < size - 1 && profile->player_name[index]; index++)
+		text[index] = profile->player_name[index] < 0x80 ? (char)profile->player_name[index] : '?';
+	if (size > 0)
+		text[index] = '\0';
 }
 
 /* (Campaign's menu) "campaign menu init": player 1's profile and saved
@@ -15450,6 +15472,18 @@ boolean pc_menu_delta_profile_open(void)
 	return TRUE;
 }
 
+#ifdef HALO_GUIDE
+/* the screen on the overlay closed: back to Online Games if it opened it */
+boolean pc_menu_delta_profile_close(void)
+{
+	if (!delta_menus.from_online_games)
+		return FALSE;
+	delta_menus.from_online_games = FALSE;
+	browser_screen_open();
+	return TRUE;
+}
+#endif
+
 /* "port delta profile back": back, to Online Games if it opened it */
 static void delta_profile_back(struct widget_instance *widget, boolean *widget_deleted)
 {
@@ -15653,6 +15687,238 @@ static short forerunner_operation_mode(char const *action)
 		!strcmp(action, "port forerunner host zombies local")) return 0;
 	return NONE;
 }
+
+/* the Multiplayer menu's ONLINE CO-OP (ui_widget.c): network co-op, through
+the host flow Online Games' CREATE GAME opens (Select Map, GAME SETUP, the
+lobby), with Select Map on the campaign's levels alone, the first chosen
+(ui_widget_port_map_select_over_coop: the Multiplayer menu on ONLINE CO-OP
+under it). #1252 */
+boolean pc_menus_coop_online(void)
+{
+	/* (not on the original Xbox, which hosts no network co-op: Delta's
+	platform policy, xbox_coop.c) */
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_XBOX_CONSOLE)
+	boolean browser_screen_create_coop_game(void);
+
+	if (browser_screen_create_coop_game())
+		return TRUE;
+#endif
+	return campaign_fail();
+}
+
+/* ---------- the Chupathingy menus' CONTROLS SETUP on the overlay
+(menu_controls.c): the profile's rows read and written as "port setting
+load" and "port setting save" do (config.toml's rows are settings_rows.c's),
+and a profile edited for it, as the pause menu's CONTROLS begins one
+(controls_open), saved when it is accepted ("port controls accept") and let
+go of when it closes ("port controls closed") */
+boolean pc_menu_setting_text(char const *name, char *text, unsigned int size, boolean default_value)
+{
+	return setting_text(name, text, size, default_value);
+}
+
+boolean pc_menu_setting_write(char const *name, char const *value)
+{
+	return setting_write(name, value);
+}
+
+/* (a profile being edited: SETTINGS', else player 1's edited for it) */
+boolean pc_menu_controls_overlay_begin(void)
+{
+	if (player_ui_get_edit_player_profile())
+		return TRUE;
+	if (!pc_menu_profile_edit_begin())
+		return FALSE;
+	controls_page.own_edit = TRUE;
+	return TRUE;
+}
+
+void pc_menu_controls_overlay_end(boolean accepted)
+{
+	if (!controls_page.own_edit)
+		return;
+	if (accepted && player_ui_edit_profile_is_dirty() && !profile_save_edited())
+		platform_log("menus: could not save the profile's changes");
+	player_ui_end_editing_profile();
+	controls_page.own_edit = FALSE;
+}
+
+#ifdef HALO_GUIDE
+/* ---------- Profiles drawn on the overlay (menu_profiles.c): the same
+list, rows and card as the widgets' */
+
+void game_report_utf8(const unsigned short *name, int length, char *text, int size);
+
+void pc_menu_profiles_open(void)
+{
+	long active = player_ui_get_active_player_profile_index(0);
+	short index;
+
+	profile_list_read(TRUE);
+	if (active == NONE)
+		active = player_ui_get_player1_last_used_profile_index();
+	profile_list.chosen = 0;
+	profile_list.to_delete = NONE;
+	profile_list.list = NULL;
+	for (index = 0; index < profile_list.count; index++)
+	{
+		if (profile_list.indices[index] == active)
+			profile_list.chosen = index;
+	}
+}
+
+/* the rows: the profiles, Create New Profile, and DELTA (where it shows);
+the profiles read again first when they changed */
+short pc_menu_profiles_items(void)
+{
+	profile_list_read(FALSE);
+	return profile_list_items();
+}
+
+short pc_menu_profiles_chosen(void)
+{
+	return profile_list.chosen;
+}
+
+void pc_menu_profiles_choose(short item)
+{
+	profile_list.chosen = (short)PIN(item, 0, profile_list_items() - 1);
+}
+
+/* a row's text, in UTF-8 */
+void pc_menu_profiles_row(short item, char *text, int size)
+{
+	wchar_t wide[ROW_TEXT_LENGTH + 1];
+	short first = profile_list.first;
+
+	profile_list.first = 0;
+	memset(wide, 0, sizeof(wide));
+	profile_row_text(item, wide);
+	profile_list.first = first;
+	game_report_utf8((unsigned short const *)wide, ROW_TEXT_LENGTH, text, size);
+}
+
+short pc_menu_profiles_row_kind(short item)
+{
+	return item < profile_list.count ? _menu_profile_row_profile :
+		item == profile_list.count ? _menu_profile_row_new : _menu_profile_row_delta;
+}
+
+short pc_menu_profiles_row_color(short item)
+{
+	if (item < 0 || item >= profile_list.count)
+		return NONE;
+	return (short)PIN(profile_list.profiles[item].primary_color_index, 0, COLOR_COUNT - 1);
+}
+
+/* the card of the row chosen */
+void pc_menu_profiles_card(struct menu_profile_card *card)
+{
+	short chosen = profile_list.chosen;
+
+	memset(card, 0, sizeof(*card));
+	card->color = NONE;
+	card->level = NONE;
+	card->difficulty = NONE;
+	card->kind = pc_menu_profiles_row_kind(chosen);
+	if (card->kind == _menu_profile_row_profile)
+	{
+		struct player_profile *profile = &profile_list.profiles[chosen];
+		short level, difficulty;
+
+		game_report_utf8((unsigned short const *)profile->player_name, MAXIMUM_PLAYER_PROFILE_NAME_LENGTH, card->name,
+			sizeof(card->name));
+		card->color = (short)PIN(profile->primary_color_index, 0, COLOR_COUNT - 1);
+		card->level = (short)PIN(profile->last_single_player_map_played, 0, NUMBER_OF_SINGLE_PLAYER_LEVELS - 1);
+		card->inverted = profile->controller_settings.invert_look != 0;
+		card->button_preset = profile->controller_settings.button_preset;
+		player_profile_get_highest_completed_solo_level(profile, &level, &difficulty);
+		if (level != NONE)
+			card->difficulty = difficulty;
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+		if (!profile_screen_delta_line(card->delta_line, sizeof(card->delta_line)))
+			card->delta_line[0] = 0;
+#endif
+	}
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+	else if (card->kind == _menu_profile_row_delta)
+	{
+		struct profile_line lines[8];
+		short count = profile_screen_summary(lines, NUMBEROF(lines)), index;
+
+		/* (the Spartan of player 1's profile; none chosen yet, the first's,
+		as the widgets' picture kept the last profile's) */
+		if (player_ui_get_active_player_profile_index(0) != NONE)
+		{
+			struct player_profile active;
+
+			player_ui_get_active_player_profile(0, &active);
+			card->color = (short)PIN(active.primary_color_index, 0, COLOR_COUNT - 1);
+		}
+		else
+			card->color = profile_list.count ? (short)PIN(profile_list.profiles[0].primary_color_index, 0, COLOR_COUNT - 1) : 0;
+		for (index = 0; index < count; index++)
+		{
+			char const *label, *value;
+
+			if (lines[index].style == _profile_line_title)
+			{
+				snprintf(card->delta_title, sizeof(card->delta_title), "%s", lines[index].text);
+				continue;
+			}
+			if (card->delta_rows >= MENU_PROFILE_DELTA_ROWS)
+				break;
+			delta_split(lines[index].text, &label, &value);
+			snprintf(card->delta_label[card->delta_rows], sizeof(card->delta_label[0]), "%s", label);
+			snprintf(card->delta_value[card->delta_rows], sizeof(card->delta_value[0]), "%s", value);
+			card->delta_rows++;
+		}
+	}
+#endif
+}
+
+/* the profile chosen made player 1's ("profile manager select"); FALSE
+for a row that isn't one */
+boolean pc_menu_profiles_select(short controller)
+{
+	return profile_choose(controller);
+}
+
+/* "request del player profile" and "final del player profile" for the row
+chosen, and the question's CANCEL */
+boolean pc_menu_profiles_delete_request(void)
+{
+	return profile_delete_request();
+}
+
+boolean pc_menu_profiles_delete(void)
+{
+	return profile_delete();
+}
+
+void pc_menu_profiles_delete_cancel(void)
+{
+	profile_list.to_delete = NONE;
+}
+
+/* the DELTA row's A: Delta Profile's screen over the main menu, as the
+row's widget opened it; Profiles comes back when it closes */
+boolean pc_menu_profiles_delta_open(void)
+{
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+	if (!profile_list_delta_row())
+		return FALSE;
+	delta_menus.from_online_games = FALSE;
+	delta_menus.section = 0;
+	profile_screen_refresh();
+	/* (on the overlay too, menu_delta_profile.c, and PROFILES back after
+	it; else its widgets) */
+	return menu_screens_open_in_place_of(DELTA_PROFILE_SCREEN_NAME) || menu_screens_open_widget(DELTA_PROFILE_SCREEN_NAME);
+#else
+	return FALSE;
+#endif
+}
+#endif
 
 /* ---------- public code */
 
