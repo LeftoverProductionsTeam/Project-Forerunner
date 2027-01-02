@@ -6704,3 +6704,15 @@ Pending after streaming: guarded compile and link, Delta ticket and title negoti
 through one process, campaign recovery, native peer and Forge sessions, Spark Direct Play,
 MegaWorld, Extraction, OpenXR and traced rendering regressions. Require independent operation
 without the external executable before changing the installed release or retiring the fallback.
+
+### Unified Win64 private four-title gameplay
+
+After 4f1096dcb3 and the upstream sampler correction, native halo.exe SHA-256
+d16180eb54f59c6c0bd9cd4cc5083964f8704a324cb9dfc5e81244899de55665 ran
+Blood Gulch, Lockout and Valhalla local Slayer and Tayari Plaza (sc100) solo
+campaign via separate direct starts. Hidden 1280x720 D3D11, bot 7, player
+movement, tick 180 exit 0 each, no logged shader compilation failures.
+Valhalla and sc100 wrote films. Peak process commit 4448.3 MiB on Valhalla.
+Open gates include menu switching (Guardian request loaded Riverworld),
+campaign progression, peer play, Spark and installed operation without Ark.
+No visual parity or release claim.

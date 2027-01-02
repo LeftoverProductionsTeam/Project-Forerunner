@@ -369,21 +369,21 @@ static void sample(struct xgpu_text *text, const struct nv2a_pixel_shader_key *k
 	switch (key->sampler_type[stage])
 	{
 	case _xgpu_sampler_3d:
-		xgpu_text_append(text, "texture(tex%d, (%s).xyz" SAMPLE_BIAS ")", stage, coordinates
+		xgpu_text_append(text, "texture(tex%d, (%s).xyz" SAMPLE_BIAS, stage, coordinates
 #ifdef HALO_GLES
 			, stage
 #endif
 			);
 		break;
 	case _xgpu_sampler_cube:
-		xgpu_text_append(text, "texture(tex%d, (%s).xyz" SAMPLE_BIAS ")", stage, coordinates
+		xgpu_text_append(text, "texture(tex%d, (%s).xyz" SAMPLE_BIAS, stage, coordinates
 #ifdef HALO_GLES
 			, stage
 #endif
 			);
 		break;
 	default:
-		xgpu_text_append(text, "texture(tex%d, (%s).xy * texture_scale[%d].xy" SAMPLE_BIAS ")", stage, coordinates, stage
+		xgpu_text_append(text, "texture(tex%d, (%s).xy * texture_scale[%d].xy" SAMPLE_BIAS, stage, coordinates, stage
 #ifdef HALO_GLES
 			, stage
 #endif
