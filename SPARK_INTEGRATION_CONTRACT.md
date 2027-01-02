@@ -11674,3 +11674,14 @@ Map checks inspect header identity, footer and chunk table bounds. Updated disco
 Refresh after installation. No writes, live edits, network authority or map build.
 Local and Xbox sets remain independent. This inventory alone cannot establish
 campaign readiness, component selection or support for a specific level.
+
+### Native MCC title selection
+
+For v1, require both --mode in process_entrypoints and the corresponding
+game_runtimes[].native_mode on the reviewed executable. Accept only halo2
+= halo2_mcc, halo3 = halo3_mcc and halo3odst = halo3odst. Use --mode=<value>
+and the same HALO_PACK_MENUS in the isolated child. The legacy inspection_only
+label still describes check_map. The selector identifies engine support only.
+Verify the selected map and its dependencies before play and the loaded map
+after launch. Never infer an installed map, network parity or a compiler from
+the selector. Without it retain the existing compatibility checks.

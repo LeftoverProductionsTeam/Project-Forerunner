@@ -44,6 +44,7 @@ without a display to wait for, and its exits.
 #include "ark_component.h"
 #ifdef HALO_HALO2
 #include "halo2_files.h"
+#include "launcher.h"
 #endif
 #include "steam_workshop.h"
 #include "mcc_manifest.h"
@@ -259,16 +260,25 @@ static void print_spark_capabilities(void)
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "id", "halo2");
 	server_json_string(&json, "support", "inspection_only");
+#if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
+	server_json_string(&json, "native_mode", HALO2_FILES_MODE_ID_MCC);
+#endif
 	server_json_string(&json, "check_map", "--halo2-check-map");
 	server_json_object_end(&json);
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "id", "halo3");
 	server_json_string(&json, "support", "inspection_only");
+#if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
+	server_json_string(&json, "native_mode", HALO3_FILES_MODE_ID_MCC);
+#endif
 	server_json_string(&json, "check_map", "--halo3-check-map");
 	server_json_object_end(&json);
 	server_json_object_begin(&json, NULL);
 	server_json_string(&json, "id", "halo3odst");
 	server_json_string(&json, "support", "inspection_only");
+#if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
+	server_json_string(&json, "native_mode", HALO3ODST_FILES_MODE_ID);
+#endif
 	server_json_string(&json, "check_map", "--halo3-check-map");
 	server_json_object_end(&json);
 	server_json_object_begin(&json, NULL);
@@ -744,6 +754,11 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "--probe");
 #ifdef SPARK_PAIR_CHECK
 #ifdef _WIN64
+#if defined(HALO_HALO2) && defined(HALO_LAUNCHER)
+	/* v1 readers require inspection_only for check_map. The native
+	 * selector is independent of inspection and component availability. */
+	server_json_string(&json, NULL, "--mode");
+#endif
 	server_json_string(&json, NULL, "--halo2-check-map");
 	server_json_string(&json, NULL, "--halo3-check-map");
 #endif

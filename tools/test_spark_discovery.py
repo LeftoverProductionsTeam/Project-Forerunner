@@ -371,6 +371,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
     if "--halo2-check-map" in features["process_entrypoints"]:
         games = {entry["id"]: entry for entry in features["game_runtimes"]}
         assert games["halo2"]["support"] == "inspection_only"
+        modes = {name: row["native_mode"] for name, row in games.items() if "native_mode" in row}
+        expected = {"halo2": "halo2_mcc", "halo3": "halo3_mcc", "halo3odst": "halo3odst"}
+        assert modes == (expected if "--mode" in features["process_entrypoints"] else {})
         assert games["halo2"]["check_map"] == "--halo2-check-map"
         assert games["halo1"]["check_map"] == "--spark-check-map"
         assert games["stubbs"]["support"] == "experimental_pack"

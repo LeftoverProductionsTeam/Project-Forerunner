@@ -6724,3 +6724,9 @@ accepted --setup with --mode halo2, --mode=halo3_mcc and --mode=halo3odst.
 Scripted Play ran Lockout, Guardian and sc100 to tick 180. Reach, generic
 ark and absent halo3_xbox360 stopped before play. In-session switching,
 Spark handoff and installed acceptance remain open.
+
+Spark discovery v1 on private unified Win64 8f44ef9e returned native modes.
+Using those values, --mode and HALO_PACK_MENUS reached tick 180 with movement
+in Lockout Slayer and HALO_H3_START_MISSION campaigns 010_jungle and sc100.
+Sierra 117 saved scripts at checkpoint tick 173. Editor-driven map selection,
+checkpoint restoration and installed acceptance remain separate.
