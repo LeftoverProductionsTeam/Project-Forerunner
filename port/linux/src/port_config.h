@@ -47,6 +47,26 @@ int config_chosen(const char *name);
 /* Effective MAP DOWNLOADS policy for a verified playlist. */
 const char *config_playlist_downloads(void);
 int config_setting_set(const char *name);
+const char *config_section_name(int index);
+
+/* whether the setup screen asks each time */
+int config_launcher_mode_asks(void);
+/* the mode to start in without asking, as written ("" for none: the pack
+whose menus game.pack_menus names, else vanilla): launcher.mode's, or
+while it asks, an older file's launcher.default_mode, which Steam Deck
+Game Mode plays and Play shows first */
+const char *config_launcher_mode_named(void);
+/* whether the player answered how to start (launcher.mode set, or an
+older file's launcher.mode_choice) */
+int config_launcher_mode_answered(void);
+/* whether the player chose "ask each time" (launcher.mode written "ask"),
+not only left it at its default */
+int config_launcher_mode_asks_chosen(void);
+/* a choice made ("ask", or a mode's id): launcher.mode written, and an
+older file's launcher.mode_choice commented out where it is (nothing
+added); and with a mode, its launcher.default_mode too. Whether it was
+written */
+int config_launcher_mode_choose(const char *mode);
 /* a setting's default, as text; 0 if there is no such setting */
 int config_default(const char *name, char *text, size_t size);
 /* in a packaged install (platform_packaged), where update.auto is off: the

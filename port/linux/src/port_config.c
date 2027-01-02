@@ -2679,6 +2679,18 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "launcher.menu_entry", _config_boolean, "true", "HALO_LAUNCHER_MENU_ENTRY", _environment_value, _platform_desktop,
 		"SETUP in the menus' settings, which starts Chupathingy again on the\n"
 		"setup screen. false leaves it out." },
+	{ "launcher.mode", _config_string, "\"ask\"", "HALO_LAUNCHER_MODE", _environment_value, _platform_desktop,
+		"How Forerunner starts when there is more than one way to play, like a\n"
+		"map pack with its own menus. \"ask\" lets you pick on the setup screen\n"
+		"each time. Or the way to start in: \"vanilla\", or a pack's id like\n"
+		"\"cex\" for Halo CE+ Xbox. The --play and --mode <id> options skip the\n"
+		"question." },
+	{ "launcher.game_list", _config_string, "\"list\"", "HALO_LAUNCHER_GAME_LIST", _environment_value,
+		_platform_desktop,
+		"How the setup screen's PLAY shows the ways to play: \"list\" (rows) or\n"
+		"\"shelf\" (a banner for the one picked, and a row of banners for the\n"
+		"rest). A picture of your own for a banner: banners/<id>.png (or\n"
+		".jpg, and <id>_hero for the wide one) in the game data folder." },
 	{ "launcher.mode_choice", _config_string, "\"ask\"", "HALO_LAUNCHER_MODE_CHOICE", _environment_value,
 		_platform_desktop,
 		"What to do when there is more than one way to play, like a map pack\n"
@@ -6505,6 +6517,7 @@ static const struct
 	{ "launcher.halo2_materials", { "ark_default", "full", "cheap", NULL }, "\"ark_default\"" },
 #endif
 	{ "launcher.show_at_start", { "when_needed", "always", NULL }, "\"when_needed\"" },
+	{ "launcher.game_list", { "list", "shelf", NULL }, "\"list\"" },
 	{ "launcher.mode_choice", { "ask", "default", NULL }, "\"ask\"" },
 #ifndef HALO_CONSOLE_NO_UPDATER
 	{ "update.channel", { "release", "testing", "nightly", NULL }, "\"release\"" },
@@ -7914,6 +7927,86 @@ int config_setting_set(const char *name)
 	pthread_mutex_unlock(&config_lock);
 	return set;
 }
+
+const char *config_section_name(int index)
+{
+	return index >= 0 && (size_t)index < NUMBER_OF_CONFIG_SECTIONS ? config_sections[index].name : NULL;
+}
+
+/* whether launcher.mode is set (and not empty) */
+static int config_launcher_mode_set(void)
+{
+	return config_setting_set("launcher.mode") && config_string("launcher.mode")[0];
+}
+
+/* whether launcher.mode asks (its word, "ask", in any case) */
+static int config_launcher_mode_word_asks(void)
+{
+	return !SDL_strncasecmp(config_string("launcher.mode"), "ask", 4);
+}
+
+/* (the older two's environment variables, the tools' runs, each decide its
+own part over the file's launcher.mode while HALO_LAUNCHER_MODE isn't set:
+HALO_LAUNCHER_MODE_CHOICE whether it asks, HALO_LAUNCHER_DEFAULT_MODE the
+mode it names) */
+static int config_launcher_older_environment(const char *environment)
+{
+#ifndef HALO_XBOX_CONSOLE
+	return !config_getenv("HALO_LAUNCHER_MODE") && config_getenv(environment);
+#else
+	(void)environment;
+	return 0;
+#endif
+}
+
+int config_launcher_mode_asks(void)
+{
+	if (!config_launcher_older_environment("HALO_LAUNCHER_MODE_CHOICE") && config_launcher_mode_set())
+		return config_launcher_mode_word_asks();
+	/* (an older file's, or its variable's: anything but "default" asks, as
+	before) */
+	return strcmp(config_string("launcher.mode_choice"), "default") != 0;
+}
+
+const char *config_launcher_mode_named(void)
+{
+	if (config_launcher_older_environment("HALO_LAUNCHER_DEFAULT_MODE"))
+		return config_string("launcher.default_mode");
+	if (config_launcher_mode_set() && !config_launcher_mode_word_asks())
+		return config_string("launcher.mode");
+	/* (while it asks, or before launcher.mode: an older file's
+	launcher.default_mode, as it was read) */
+	if (config_setting_set("launcher.default_mode"))
+		return config_string("launcher.default_mode");
+	return "";
+}
+
+int config_launcher_mode_asks_chosen(void)
+{
+	return !config_launcher_older_environment("HALO_LAUNCHER_MODE_CHOICE") && config_launcher_mode_set() &&
+		config_launcher_mode_word_asks();
+}
+
+int config_launcher_mode_answered(void)
+{
+	return config_launcher_mode_set() || config_chosen("launcher.mode_choice");
+}
+
+int config_launcher_mode_choose(const char *mode)
+{
+	int ask = !SDL_strncasecmp(mode, "ask", 4);
+
+	if (!*mode || !config_write("launcher.mode", ask ? "ask" : mode))
+		return 0;
+	/* (the older lines commented out where they are, nothing added: the
+	choice decides from now on. While it asks, an older file's
+	launcher.default_mode stays the one Play shows first) */
+	config_reset("launcher.mode_choice");
+	if (!ask)
+		config_reset("launcher.default_mode");
+	return 1;
+}
+
 
 /* Milenko, ChupathingyCE #2504. An explicit per-session playlist
  * override still wins. A commented default is not a saved choice. */

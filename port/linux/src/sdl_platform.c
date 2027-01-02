@@ -21,6 +21,9 @@ and the debug keyboard that the game's console reads.
 #include "port_config.h"
 #include "p2p.h"
 #include "posix.h"
+#ifdef HALO_HALO2
+#include "halo2_files.h"
+#endif
 #include "port_mods.h"
 #include "server_mode.h"
 #include "server_master.h"
@@ -472,6 +475,100 @@ void console_setup_start(void);
 void console_setup_after_data(const char *data_root);
 #endif
 
+#ifdef HALO_HALO2
+/* whether this run starts in Halo 2 mode, asked before the launcher sets
+game.pack_menus for it: --mode, else HALO_PACK_MENUS, else launcher.mode
+(launcher.c's mode_default and mode_apply, in their order), else
+game.pack_menus */
+static int halo2_mode_is_id(const char *id)
+{
+	/* (a pick by its set, halo2_xbox ..., or the bare id: halo2_files.h;
+	and ODST's, which Halo 3 mode plays) */
+	if (!id)
+		return 0;
+	if (!SDL_strcasecmp(id, HALO3ODST_FILES_MODE_ID))
+		return 3;
+	return halo2_files_pick(id, NULL);
+}
+
+/* 2 for Halo 2 mode, 3 for Halo 3 mode, 0 for another */
+static int halo2_mode_wanted(void)
+{
+#ifdef HALO_LAUNCHER
+	char argument[512];
+	int index;
+	const char *named;
+
+	for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
+	{
+		if (!strncmp(argument, "--mode=", 7))
+			return halo2_mode_is_id(argument + 7);
+		if (!strcmp(argument, "--mode"))
+			return posix_command_line_argument(index + 1, argument, sizeof(argument)) ? halo2_mode_is_id(argument) : 0;
+	}
+	named = config_launcher_mode_named();
+	if (!getenv("HALO_PACK_MENUS") && named && named[0])
+		return halo2_mode_is_id(named);
+#endif
+	return halo2_mode_is_id(config_string("game.pack_menus"));
+}
+
+/* the maps folder (d:\maps) a Halo 2 or Halo 3 pick plays with, made empty
+when the data root has none: the game's cache stops with "no valid map
+directory exists" without one (cache_files.c), though neither mode reads
+Halo's maps from it. Made where it is not there only: an existing folder is
+left as it is. FALSE when it isn't there and can't be made (a data root
+that can't be written to), folder saying where */
+static BOOL title_maps_folder_make(int title, char *where, size_t where_size)
+{
+	struct posix_file_information information;
+	char folder[1100], *slash;
+
+	platform_translate_path("d:\\maps", folder, sizeof(folder));
+	if (where && where_size)
+		snprintf(where, where_size, "%s", folder);
+	if (posix_stat(folder, &information) == 0)
+		return TRUE;
+	if ((slash = strrchr(folder, '/')) && slash > folder)
+	{
+		*slash = 0;
+		if (posix_stat(folder, &information) != 0)
+			posix_make_directory(folder);
+		*slash = '/';
+	}
+	if (posix_make_directory(folder) != 0 && posix_stat(folder, &information) != 0)
+	{
+		platform_log("maps folder: %s could not be made: Halo %d mode needs it, even empty", folder, title);
+		return FALSE;
+	}
+	platform_log("maps folder: %s made, empty (Halo %d mode needs none of its maps but the kit's)", folder, title);
+	return TRUE;
+}
+
+/* once the run's pick is final - after the setup screen, where it may be
+picked; title switching, --mode and HALO_PACK_MENUS start the game again
+with it set, data_check_maps -, a Halo 2 or Halo 3 pick's maps folder made
+(title_maps_folder_make). Halo: Combat Evolved's picks need the Xbox maps
+there, the setup screen's MAPS says so: none made for them. One that can't
+be made is said plainly, rather than the cache's halt */
+static void title_maps_folder_ready(void)
+{
+	char folder[1100], message[1400];
+	int title = halo2_mode_is_id(config_string("game.pack_menus"));
+
+	if (!title || title_maps_folder_make(title, folder, sizeof(folder)))
+		return;
+	snprintf(message, sizeof(message),
+		"Forerunner can't make the folder %s. Halo %d needs it there, even empty.\n\n"
+		"Make that folder, or let Forerunner write to its game folder, then start it again.",
+		folder, title);
+	platform_log("maps folder: quitting: %s", message);
+	if (!platform_run_is_quiet())
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", message, NULL);
+	exit(EXIT_FAILURE);
+}
+#endif
+
 /* Milenko, ChupathingyCE PR #4090 (f3d9991086c4522515ea744c693bdc163440bad6).
  * Follow this launcher's --mode, environment and saved pack order.
  * It accepts both a pack ID and a maps_<id> folder name. */
@@ -494,8 +591,12 @@ static int stubbs_mode_wanted(void)
 	}
 	if (*mode)
 		named = mode;
-	else if (!getenv("HALO_PACK_MENUS") && config_chosen("launcher.default_mode"))
-		named = config_string("launcher.default_mode");
+	else if (!getenv("HALO_PACK_MENUS"))
+	{
+		const char *saved = config_launcher_mode_named();
+		if (saved && *saved)
+			named = saved;
+	}
 #endif
 	return named && (!SDL_strcasecmp(named, "stubbs") || !SDL_strcasecmp(named, "maps_stubbs"));
 }
@@ -530,6 +631,43 @@ static void data_check_maps(void)
 		exit(EXIT_FAILURE);
 	}
 	platform_maps_folder_check(&maps);
+#ifdef HALO_HALO2
+	/* (Halo 2 mode never loads Halo's ui.map: with the player's Halo 2 files
+	it needs only a bloodgulch.map for its kit (the Xbox's, Custom Edition's
+	or MCC's: halo2_files_kit_source, h2_level.c's kit_open). Halo 3 mode
+	likewise with Halo 3's: with no ui.map its main menu's map is the maps
+	folder's bloodgulch.map, else one of Halo 3's own levels, halo2_mode.c's
+	halo3_mode_without_ui_map) */
+	{
+		int title = maps.state != _maps_folder_xbox ? halo2_mode_wanted() : 0;
+		const char *needed = title == 3 ? HALO3_FILES_HALO_NEEDED("maps") :
+			HALO2_FILES_KIT_NEEDED("maps");
+
+		if (title && (title == 3 ? halo3_files_folder(NULL, 1024) : halo2_files_folder(NULL, 1024)))
+		{
+			/* (no maps folder at all - a data root with only Halo 2's or Halo 3's files -: an empty one made.
+			One that can't be made is said once the pick is final: title_maps_folder_ready) */
+			title_maps_folder_make(title, NULL, 0);
+			if (halo2_files_kit_source())
+			{
+				platform_log("maps folder: %s/maps is not the Xbox maps, but Halo %d mode doesn't need them", maps.root,
+					title);
+				return;
+			}
+			platform_log("maps folder: Halo %d mode: %s", title, needed);
+#ifdef HALO_LAUNCHER
+			if (!quiet)
+			{
+				launcher_open_on_maps_saying(needed);
+				return;
+			}
+#endif
+			if (!quiet)
+				SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", needed, NULL);
+			exit(EXIT_FAILURE);
+		}
+	}
+#endif
 	snprintf(where, sizeof(where),
 		"Put the Xbox maps from your Halo: Combat Evolved disc image in %s/maps. "
 		"Custom Edition maps go in maps_ce, HaloMD maps in maps_md, Halo PC disc maps in maps_pc.",
@@ -3429,6 +3567,10 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	{
 		platform_event_thread = SDL_GetCurrentThreadID();
 		platform_log("renderer: vulkan (the window is made; the backend starts with the device)");
+#if defined(HALO_HALO2) && !defined(HALO_ANDROID)
+		/* (the pick final now: a Halo 2 or Halo 3 pick's maps folder) */
+		title_maps_folder_ready();
+#endif
 		return TRUE;
 	}
 #endif
@@ -3441,6 +3583,10 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 #ifdef HALO_LAUNCHER
 		/* (the launcher starts bgfx itself to draw: xgpu_bgfx_launcher_frame) */
 		launcher_at_start();
+#endif
+#if defined(HALO_HALO2) && !defined(HALO_ANDROID)
+		/* (the pick final now: a Halo 2 or Halo 3 pick's maps folder) */
+		title_maps_folder_ready();
 #endif
 		return TRUE;
 	}
@@ -3558,6 +3704,10 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	/* the launcher, before the game draws or loads anything, when it was
 	asked for (--setup, a key held, the maps not right) */
 	launcher_at_start();
+#endif
+#if defined(HALO_HALO2) && !defined(HALO_ANDROID)
+	/* (the pick final now: a Halo 2 or Halo 3 pick's maps folder) */
+	title_maps_folder_ready();
 #endif
 	return TRUE;
 }
