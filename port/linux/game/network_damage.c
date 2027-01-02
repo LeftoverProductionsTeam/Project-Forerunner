@@ -80,6 +80,10 @@ being hit looks and feels like on the clients).
 #include "network_fairplay.h"
 #include "network_recording.h"
 #include "network_rules.h"
+#include "network_damage_checks.h"
+#include "physics/collision_models.h"
+#include "physics/collision_bsp.h"
+#include "objects/damage_resistances.h"
 #include "network_coop.h"
 #include "line_of_sight.h"
 #include "mcc_grenades.h"
@@ -88,6 +92,16 @@ being hit looks and feels like on the clients).
 #endif
 
 #include <math.h>
+#ifdef HALO_HALO2
+#include <stdlib.h>
+#include "tag_files/tag_files.h"
+void platform_log(char const *format, ...);
+boolean halo3_mode_active(void);
+boolean h3_equipment_net_refuses_hit(long unit_index, boolean area, real_point3d const *point,
+	real_point3d const *target);
+static boolean h3_hitreg_host_deals(struct damage_data const *damage, long object_index);
+static short h3_effect_damage_depth;
+#endif
 
 /* damage.c's */
 void damage_replay_player_effect(long player_index, struct damage_data *damage, real total_damage);
@@ -132,12 +146,23 @@ enum
 	so this is more than a player throws in it, infinite grenades and all
 	(a throw takes most of a second); past it the oldest gives way */
 	MAXIMUM_GRENADE_THROWS = 32,
-	/* a player's hits: a bucket of this many seconds of fire, filling at a
-	second a second, a hit taking what one of its weapon's projectiles
-	takes to fire (at twice the weapon's fastest rate: a shotgun's
-	pellets, a spray); an explosion's hits are one, however many it hits */
-	HIT_REPORT_BURST_SECONDS = 3,
-	HIT_REPORT_RATE_MARGIN = 2,
+	SHOT_FLIGHT_SLACK_TICKS = 2,
+	/* (hit_shot_check) the shots the host saw each player fire, kept (a
+	trigger's pull each, however many projectiles: a few seconds of the
+	fastest fire), the hits each projectile pays for (one passing through
+	two, a needle's impact and its detonation), and how long a hit that
+	came before its shot waits for it (the report and the shot's input in
+	one packet: the report is handled first) */
+	MAXIMUM_SEEN_SHOTS = 64,
+	SHOT_HITS_PER_PROJECTILE = 2,
+	SHOT_WAIT_TICKS = 10,
+	MAXIMUM_PENDING_REPORTS = 64,
+	/* (hit_explosion_check) each player's projectiles the host had of late
+	(the oldest's place given to a new one), and the points of each one's
+	path kept (a tick apart, its first besides) */
+	MAXIMUM_TRACKED_PROJECTILES = 16,
+	MAXIMUM_IMPACT_OBJECTS = 8,
+	PROJECTILE_TRACK_POINTS = 16,
 	/* the hits a second of what no trigger's rate says: melee, a
 	grenade, a vehicle, a weapon's own detonation */
 	MELEE_HITS_PER_SECOND = 4,
@@ -444,8 +469,28 @@ fires is carried at its firer's own speed (a grenade thrown on the run); a
 distance below 0 where the tags do not bound it; and (port, this fork:
 network_fairplay.c) whether what it fires may bend off the line it was
 aimed along: guided, or falling */
+/* (hit_aim_cone) how far off the line of the shooter's aim a shot's impact
+may be at any distance (their sight points are the host's, not the
+client's), world units */
+#define REPORT_AIM_TOLERANCE 1.5f
+/* (hit_region_check) how far off the impact a head the client says it hit
+may be found (a hit on its edge), world units */
+#define REPORT_REGION_TOLERANCE 0.05f
+#define REPORT_REGION_PILL_RADIUS 0.25f
+/* (hit_explosion_check) how far an explosion's epicenter may be from the
+path the host had of the projectile (the client's own is fired from where
+it had the player), world units; and how far past where the host's went
+off, or is now, the client's may have gone (its target further on), at
+most */
+#define REPORT_PROJECTILE_PATH_TOLERANCE 3.0f
+#define REPORT_PROJECTILE_PATH_EXTENSION 20.0f
+/* ... and how far one goes in a tick, at most, for one that went off before
+the host saw it in flight */
+#define REPORT_PROJECTILE_TICK_MAXIMUM 4.0f
+
 struct damage_reach
 {
+	real projectile_speed;
 	real distance;
 	real ticks;
 	real carried_ticks;
@@ -492,7 +537,7 @@ struct damage_stuck_projectile
 	boolean spent;
 };
 
-static struct
+static struct damage_player
 {
 	long definition_indices[MAXIMUM_RECENT_WEAPONS];
 	long times[MAXIMUM_RECENT_WEAPONS];
@@ -507,6 +552,22 @@ static struct
 	long unarmed_time;
 	real hit_seconds;
 	long hit_seconds_time;
+	/* (hit_shot_check) the shots the host saw them fire: when (NONE for
+	none), and the hits each has left to pay for */
+	long shot_times[MAXIMUM_SEEN_SHOTS];
+	short shot_hits[MAXIMUM_SEEN_SHOTS];
+	short shot_next;
+	/* the last hit at a point taken: its tick, damage, impact and the
+	object it hit's outermost parent (the same impact's damage to more than
+	one object, a vehicle and its riders, a report each, is paid for once
+	that tick: its rate and its shot), and the objects it hit (each once: a
+	second report on one is refused; past as many as kept, each pays) */
+	long impact_time;
+	long impact_definition_index;
+	real_point3d impact_point;
+	long impact_parent_index;
+	long impact_objects[MAXIMUM_IMPACT_OBJECTS];
+	short impact_object_count;
 } damage_players[MAXIMUM_TRACKED_PLAYERS];
 /* ... the explosions whose hits came this tick, each paid for once, and
 the objects each hit (each once), each player's */
@@ -524,6 +585,7 @@ static struct
 /* where a player could see and fire from (MAXIMUM_SIGHT_POINTS) */
 struct damage_sight
 {
+	real_vector3d aim;
 	short count;
 	real_point3d points[MAXIMUM_SIGHT_POINTS];
 };
@@ -575,13 +637,27 @@ struct damage_rate_cache_entry
 (network_damage_host_tables_allocate, from network_game_server_create), so
 that a machine that only joins (most consoles, most of the time) doesn't
 carry them; NULL otherwise (about 400 KB) */
+struct damage_projectile_track
+{
+	long object_index;
+	long first_time;
+	long last_time;
+	real speed;
+	short count;
+	short next;
+	real_point3d first;
+	real_point3d points[PROJECTILE_TRACK_POINTS];
+};
+
 static struct damage_host_tables
 {
+	struct damage_projectile_track projectiles[MAXIMUM_TRACKED_PLAYERS][MAXIMUM_TRACKED_PROJECTILES];
 	struct damage_history_tick history[TARGET_HISTORY_TICKS];
 	struct damage_trail_point trails[MAXIMUM_TRACKED_PLAYERS][PLAYER_TRAIL_POINTS];
 	struct damage_rate_cache_entry rate_cache[DAMAGE_RATE_CACHE_SIZE];
 } *damage_host;
 static boolean damage_host_missing_logged;
+#define damage_projectiles (damage_host->projectiles)
 #define damage_history (damage_host->history)
 #define damage_trails (damage_host->trails)
 #define damage_rate_cache (damage_host->rate_cache)
@@ -620,6 +696,25 @@ static long damage_malformed_reports;
 /* ... of which for want of a line of sight (network.hit_line_of_sight) */
 static long damage_line_of_sight_reports;
 static boolean damage_report_refused_line_of_sight;
+/* the host's stricter checks (network_damage_checks.h: a dedicated
+server's settings), all off unless set */
+static struct network_damage_checks damage_checks = { 0, 0, NETWORK_DAMAGE_RATE_PERCENT_DEFAULT,
+	NETWORK_DAMAGE_BURST_MILLISECONDS_DEFAULT, 0, 0, 0 };
+/* ... the last report refused only for want of its shot (it may wait) */
+static boolean damage_report_waits_for_shot;
+static struct
+{
+	long machine_index;
+	long queued_time;
+	struct distributed_hit_report report;
+} damage_pending[MAXIMUM_PENDING_REPORTS];
+static short damage_pending_count;
+#ifdef HALO_HALO2
+static boolean h3_report_quiet;
+static void h3_hitreg_new_game(void);
+static int h3_hitreg_report(short player_index, struct distributed_hit_report const *report,
+	boolean area, boolean grenade, struct distributed_hit_report *refired, char const **reason);
+#endif
 /* ... and whether OpenCE's check below saw the report's target only from a
 hand its client said (distributed_report_line_of_sight) */
 static boolean damage_report_seen_by_hand;
@@ -945,7 +1040,9 @@ void network_damage_from_effect(
 
 	vehicle_effect_damage = network_damage_vehicle_effect(attached_object_index, damage->owner_object_index,
 		damage->definition_index) ? damage : NULL;
+	HALO2(h3_effect_damage_depth++;)
 	area_of_effect_cause_damage_in_bsp(bsp, damage);
+	HALO2(h3_effect_damage_depth--;)
 	vehicle_effect_damage = previous;
 }
 
@@ -1100,7 +1197,8 @@ boolean network_damage_deals(
 		ChupathingyCE 0.8.0e's, whose HELLO says 32) */
 		boolean network_game_server_port_machine_is_virtual(long machine_index);
 		HALO2(boolean h3_film_machine_is_client(long machine_index);)
-		if (owner && !owner->quit_out_of_game && (HALO2(h3_film_machine_is_client(owner->network_player_data.machine_index) ||)
+		if (owner && !owner->quit_out_of_game HALO2(&& !h3_hitreg_host_deals(damage, object_index)) &&
+			(HALO2(h3_film_machine_is_client(owner->network_player_data.machine_index) ||)
 				(owner_machine != NONE && !network_game_server_port_machine_is_virtual(owner->network_player_data.machine_index))) &&
 			!(static_target_damage(damage) && !network_game_server_machine_reports_static_damage(owner_machine)))
 		{
@@ -1310,6 +1408,7 @@ static void distributed_reach_combine(
 	struct damage_reach *reach,
 	struct damage_reach const *other)
 {
+	reach->projectile_speed = MAX(reach->projectile_speed, other->projectile_speed);
 	reach->bent = reach->bent || other->bent;
 	/* (and what it deals at a point, the most a path bends of either) */
 	reach->fall = MAX(reach->fall, other->fall);
@@ -1345,6 +1444,7 @@ static void distributed_projectile_flight(
 		projectile->projectile.timer_upper_bound * TICKS_PER_SECOND : 0.0f;
 	short response_index;
 
+	flight->projectile_speed = slowest > 0.0f && fastest < REPORT_WORLD_BOUND ? fastest : 0.0f;
 	flight->distance = -1.0f;
 	flight->ticks = (real)PLAYER_TRAIL_TICKS;
 	flight->carried_ticks = 0.0f;
@@ -1832,7 +1932,7 @@ static real distributed_player_deals(
 	if (rate > 0.0f)
 		*grenade_type = NONE;
 	rate = MAX(rate, grenade_rate);
-	return rate * HIT_REPORT_RATE_MARGIN;
+	return rate * (real)damage_checks.rate_percent / 100.0f;
 }
 
 /* the distance between the points, squared */
@@ -1908,6 +2008,7 @@ static void distributed_note_sight(
 	{
 		return;
 	}
+	sight->aim = unit->unit.aiming_vector;
 	object_get_origin(unit_index, &origin);
 	unit_get_camera_position(unit_index, &point);
 	if (distributed_point_near(&point, &origin, REPORT_VEHICLE_TOLERANCE + REPORT_HISTORY_TOLERANCE))
@@ -2530,7 +2631,7 @@ static boolean distributed_report_paid(
 	}
 	if (!paid)
 	{
-		*hit_seconds = MIN((real)HIT_REPORT_BURST_SECONDS, *hit_seconds + (real)elapsed / TICKS_PER_SECOND);
+		*hit_seconds = MIN(((real)damage_checks.burst_milliseconds / 1000.0f), *hit_seconds + (real)elapsed / TICKS_PER_SECOND);
 		damage_players[player_index].hit_seconds_time = game_time_get();
 		if (*hit_seconds < 1.0f / rate)
 			return FALSE;
@@ -2796,6 +2897,538 @@ static struct damage_sight const *distributed_sight_at(
 	return point->sight.count > 0 ? &point->sight : NULL;
 }
 
+/* ---------- the host's stricter checks (network_damage_checks.h) */
+
+void network_damage_checks_default(
+	struct network_damage_checks *checks)
+{
+	csmemset(checks, 0, sizeof(*checks));
+	checks->rate_percent = NETWORK_DAMAGE_RATE_PERCENT_DEFAULT;
+	checks->burst_milliseconds = NETWORK_DAMAGE_BURST_MILLISECONDS_DEFAULT;
+}
+
+void network_damage_set_checks(
+	struct network_damage_checks const *checks)
+{
+	damage_checks.region = checks->region != 0;
+	damage_checks.shots = checks->shots != 0;
+	damage_checks.rate_percent = PIN(checks->rate_percent, NETWORK_DAMAGE_RATE_PERCENT_MINIMUM,
+		NETWORK_DAMAGE_RATE_PERCENT_MAXIMUM);
+	damage_checks.burst_milliseconds = PIN(checks->burst_milliseconds, NETWORK_DAMAGE_BURST_MILLISECONDS_MINIMUM,
+		NETWORK_DAMAGE_BURST_MILLISECONDS_DEFAULT);
+	damage_checks.aim_degrees = PIN(checks->aim_degrees, 0, NETWORK_DAMAGE_AIM_DEGREES_MAXIMUM);
+	damage_checks.explosions = checks->explosions != 0;
+	damage_checks.melee = checks->melee != 0;
+}
+
+struct network_damage_checks const *network_damage_get_checks(
+	void)
+{
+	return &damage_checks;
+}
+
+/* the player (absolute index, NONE for none) whose the object is: a
+unit's, else a vehicle's gunner's, else its driver's */
+static short distributed_player_of_object(
+	long object_index)
+{
+	struct unit_datum *unit = object_index != NONE ?
+		(struct unit_datum *)object_try_and_get_and_verify_type(object_index, _object_mask_unit) : NULL;
+	long player_index = NONE;
+
+	if (!unit)
+		return NONE;
+	player_index = unit->unit.player_index;
+	if (player_index == NONE && unit->unit.gunner_object_index != NONE)
+	{
+		struct unit_datum *gunner = (struct unit_datum *)object_try_and_get_and_verify_type(
+			unit->unit.gunner_object_index, _object_mask_unit);
+
+		player_index = gunner ? gunner->unit.player_index : NONE;
+	}
+	if (player_index == NONE && unit->unit.driver_object_index != NONE)
+	{
+		struct unit_datum *driver = (struct unit_datum *)object_try_and_get_and_verify_type(
+			unit->unit.driver_object_index, _object_mask_unit);
+
+		player_index = driver ? driver->unit.player_index : NONE;
+	}
+	if (player_index == NONE || DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index) >= MAXIMUM_TRACKED_PLAYERS)
+		return NONE;
+	return (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+}
+
+/* (game_events.c) a trigger of the owner's made count projectiles: the
+host notes the shot for its player, in a free place, else the oldest's */
+void network_damage_note_shots(
+	long owner_object_index,
+	short count)
+{
+	struct damage_player *player;
+	short player_index;
+
+	if (game_connection() != _game_connection_network_server || !damage_host || count <= 0)
+		return;
+	player_index = distributed_player_of_object(owner_object_index);
+	if (player_index == NONE)
+		return;
+	player = &damage_players[player_index];
+	player->shot_times[player->shot_next] = game_time_get();
+	player->shot_hits[player->shot_next] = (short)MIN(count * SHOT_HITS_PER_PROJECTILE, 30000);
+	player->shot_next = (short)((player->shot_next + 1) % MAXIMUM_SEEN_SHOTS);
+}
+
+/* the earliest host tick what the player hit with could have been fired
+at: the report's stamp, or that machine's round trip and a little more
+before now if earlier (a report sent again), less the flight's ticks and a
+few more (at most the trail's) */
+static long distributed_fired_earliest(
+	long machine_index,
+	long host_time,
+	struct damage_reach const *reach)
+{
+	real ticks = reach->ticks;
+	long latest_made = game_time_get() - (long)distributed_machine_round_trip_ticks(machine_index) -
+		PLAYER_TRAIL_REPORT_SLACK_TICKS;
+
+	if (host_time > latest_made)
+		host_time = latest_made;
+	if (!(ticks >= 0.0f && ticks <= (real)PLAYER_TRAIL_TICKS))
+		ticks = (real)PLAYER_TRAIL_TICKS;
+	return MAX(host_time - (long)ticks - TARGET_HISTORY_SLACK_TICKS - SHOT_FLIGHT_SLACK_TICKS,
+		game_time_get() - PLAYER_TRAIL_TICKS);
+}
+
+/* the object already hit by the impact a hit's report shares with the
+player's last this tick (one projectile hits an object once: the same
+report sent twice is refused) */
+static boolean distributed_impact_object_hit(
+	short player_index,
+	long object_index)
+{
+	struct damage_player const *impact = &damage_players[player_index];
+	short index;
+
+	for (index = 0; index < impact->impact_object_count; index++)
+	{
+		if (impact->impact_objects[index] == object_index)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* (hit_shot_check) the oldest shot the host saw the player fire since the
+earliest tick with a hit left to pay for, NONE for none */
+static short distributed_shot_seen(
+	short player_index,
+	long earliest)
+{
+	struct damage_player const *player = &damage_players[player_index];
+	short index;
+	short oldest = NONE;
+
+	for (index = 0; index < MAXIMUM_SEEN_SHOTS; index++)
+	{
+		if (player->shot_times[index] != NONE && player->shot_times[index] >= earliest &&
+			player->shot_hits[index] > 0 &&
+			(oldest == NONE || player->shot_times[index] < player->shot_times[oldest]))
+		{
+			oldest = index;
+		}
+	}
+	return oldest;
+}
+
+/* (hit_aim_cone) whether the impact was within the cone of where the host
+had the shooter aiming, from a point they could fire from, at a tick since
+it could have been fired (the line of their aim, the cone's width at the
+impact's distance, REPORT_AIM_TOLERANCE at the least, and how far what
+they fire falls over it) */
+static boolean distributed_shot_aimed(
+	long machine_index,
+	short player_index,
+	struct distributed_hit_report const *report,
+	struct damage_reach const *reach)
+{
+	real spread = (real)tan((real)damage_checks.aim_degrees * 3.14159265f / 180.0f);
+	long earliest = distributed_fired_earliest(machine_index, report->host_time, reach);
+	long time;
+
+	for (time = game_time_get(); time >= MAX(0, earliest); time--)
+	{
+		struct damage_sight live;
+		struct damage_sight const *sight = distributed_sight_at(player_index, time);
+		short index;
+
+		if (!sight && time == game_time_get())
+		{
+			distributed_note_sight(distributed_living_unit(distributed_player(player_index)), &live);
+			sight = &live;
+		}
+
+		if (!sight)
+			continue;
+		for (index = 0; index < sight->count; index++)
+		{
+			real dx = report->damage.origin.x - sight->points[index].x;
+			real dy = report->damage.origin.y - sight->points[index].y;
+			real dz = report->damage.origin.z - sight->points[index].z;
+			real along = dx * sight->aim.i + dy * sight->aim.j + dz * sight->aim.k;
+			real off_squared = dx * dx + dy * dy + dz * dz - along * along;
+			real allowed;
+
+			if (along < -REPORT_AIM_TOLERANCE)
+				continue;
+			allowed = MAX(REPORT_AIM_TOLERANCE, MAX(along, 0.0f) * spread) + reach->fall * along * along;
+			if (off_squared <= allowed * allowed)
+				return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/* (hit_explosion_check) each player's projectiles this tick, noted: where
+each is, in its track (a new one in a free place, else the one the host
+last had longest ago) */
+static void distributed_note_projectiles(
+	void)
+{
+	struct object_iterator iterator;
+	struct object_datum *object;
+	long now = game_time_get();
+
+	object_iterator_new(&iterator, _object_mask_projectile, 0);
+	while ((object = (struct object_datum *)object_iterator_next(&iterator)) != NULL)
+	{
+		short player_index = distributed_player_of_object(object->object.owner_object_index);
+		struct damage_projectile_track *track = NULL;
+		real_point3d position;
+		short index;
+
+		if (player_index == NONE && object->object.owner_player_index != NONE &&
+			DATUM_INDEX_TO_ABSOLUTE_INDEX(object->object.owner_player_index) < MAXIMUM_TRACKED_PLAYERS)
+		{
+			player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(object->object.owner_player_index);
+		}
+		if (player_index == NONE)
+			continue;
+		for (index = 0; index < MAXIMUM_TRACKED_PROJECTILES; index++)
+		{
+			if (damage_projectiles[player_index][index].object_index == iterator.index)
+			{
+				track = &damage_projectiles[player_index][index];
+				break;
+			}
+		}
+		object_get_origin(iterator.index, &position);
+		if (!track)
+		{
+			track = &damage_projectiles[player_index][0];
+			for (index = 0; index < MAXIMUM_TRACKED_PROJECTILES; index++)
+			{
+				struct damage_projectile_track *other = &damage_projectiles[player_index][index];
+
+				if (other->object_index == NONE)
+				{
+					track = other;
+					break;
+				}
+				if (other->last_time < track->last_time)
+					track = other;
+			}
+			track->object_index = iterator.index;
+			track->first_time = now;
+			track->count = 0;
+			track->next = 0;
+			track->speed = 0.0f;
+			track->first = position;
+		}
+		else if (track->count > 0)
+		{
+			real_point3d const *last = &track->points[(track->next + PROJECTILE_TRACK_POINTS - 1) %
+				PROJECTILE_TRACK_POINTS];
+
+			track->speed = (real)sqrt(distributed_distance_squared(last, &position));
+		}
+		track->last_time = now;
+		track->points[track->next] = position;
+		track->next = (short)((track->next + 1) % PROJECTILE_TRACK_POINTS);
+		if (track->count < PROJECTILE_TRACK_POINTS)
+			track->count++;
+	}
+}
+
+/* the distance from the point to the segment from a to b, carried on past b
+by extension (world units), squared */
+static real distributed_segment_distance_squared(
+	real_point3d const *point,
+	real_point3d const *a,
+	real_point3d const *b,
+	real extension)
+{
+	real_vector3d segment = { b->x - a->x, b->y - a->y, b->z - a->z };
+	real length_squared = segment.i * segment.i + segment.j * segment.j + segment.k * segment.k;
+	real t = 0.0f;
+	real_point3d nearest;
+
+	if (length_squared > 0.0001f)
+	{
+		real length = (real)sqrt(length_squared);
+
+		t = ((point->x - a->x) * segment.i + (point->y - a->y) * segment.j + (point->z - a->z) * segment.k) /
+			length_squared;
+		t = PIN(t, 0.0f, 1.0f + extension / length);
+	}
+	nearest.x = a->x + segment.i * t;
+	nearest.y = a->y + segment.j * t;
+	nearest.z = a->z + segment.k * t;
+	return distributed_distance_squared(point, &nearest);
+}
+
+/* (hit_explosion_check) whether the epicenter was on the path of a
+projectile the host had of the player's since it could have gone off: its
+first point, the points kept, and where it is now (if still about), the
+last stretch carried on as far as it goes in a few ticks and the
+machine's round trip; or, for one that went off within a couple of ticks
+of its flight from where the host had the player could fire from (fired
+and gone off within one of the host's ticks, never seen), near there */
+static boolean distributed_explosion_tracked(
+	long machine_index,
+	short player_index,
+	struct distributed_hit_report const *report,
+	struct damage_reach const *reach)
+{
+	long round_trip = (long)distributed_machine_round_trip_ticks(machine_index);
+	long earliest = MIN(report->host_time, game_time_get() - round_trip - PLAYER_TRAIL_REPORT_SLACK_TICKS) -
+		TARGET_HISTORY_SLACK_TICKS;
+	real tolerance_squared = REPORT_PROJECTILE_PATH_TOLERANCE * REPORT_PROJECTILE_PATH_TOLERANCE;
+	short index;
+
+	for (index = 0; index < MAXIMUM_TRACKED_PROJECTILES; index++)
+	{
+		struct damage_projectile_track const *track = &damage_projectiles[player_index][index];
+		real_point3d previous;
+		real_point3d now_position;
+		real extension;
+		short point;
+		boolean live;
+
+		if (track->object_index == NONE || track->count == 0 || track->last_time < earliest)
+			continue;
+		extension = MIN(track->speed * (real)(3 + round_trip), REPORT_PROJECTILE_PATH_EXTENSION);
+		live = object_try_and_get_and_verify_type(track->object_index, _object_mask_projectile) != NULL;
+		if (live)
+			object_get_origin(track->object_index, &now_position);
+		previous = track->first;
+		for (point = 0; point < track->count; point++)
+		{
+			real_point3d const *next = &track->points[(track->next - track->count + point +
+				PROJECTILE_TRACK_POINTS) % PROJECTILE_TRACK_POINTS];
+			boolean last = point == track->count - 1 && !live;
+
+			if (distributed_segment_distance_squared(&report->damage.epicenter, &previous, next,
+					last ? extension : 0.0f) <= tolerance_squared)
+			{
+				return TRUE;
+			}
+			previous = *next;
+		}
+		if (live && distributed_segment_distance_squared(&report->damage.epicenter, &previous, &now_position,
+			extension) <= tolerance_squared)
+		{
+			return TRUE;
+		}
+	}
+	{
+		real speed = reach->projectile_speed;
+		real near = REPORT_PROJECTILE_PATH_TOLERANCE + 2.0f * PIN(speed, 0.0f, REPORT_PROJECTILE_TICK_MAXIMUM);
+		long time;
+
+		for (time = game_time_get(); time >= MAX(0, earliest); time--)
+		{
+			struct damage_sight const *sight = distributed_sight_at(player_index, time);
+
+			for (index = 0; sight && index < sight->count; index++)
+			{
+				if (distributed_distance_squared(&report->damage.epicenter, &sight->points[index]) <= near * near)
+					return TRUE;
+			}
+		}
+	}
+	return FALSE;
+}
+
+/* whether the material of the target's is one a hit there does more on:
+a head (damage.c's _damage_material_head_bit), or more than a body's */
+static boolean distributed_material_favored(
+	long object_index,
+	short material_index)
+{
+	struct object_definition const *definition = object_definition_get(object_get(object_index)->definition_index);
+	struct collision_model const *model;
+	struct damage_resistance_material const *material;
+
+	if (material_index == NONE || definition->object.collision_model.index == NONE)
+		return FALSE;
+	model = collision_model_definition_get(definition->object.collision_model.index);
+	if (material_index < 0 || material_index >= model->resistance.materials.count)
+		return FALSE;
+	material = TAG_BLOCK_GET_ELEMENT(&model->resistance.materials, material_index,
+		struct damage_resistance_material);
+	return (material->flags & 1) != 0 || material->body_damage_multiplier > 1.0f;
+}
+
+/* (hit_region_check) a ray along the shot's direction through the point
+(where the report has the impact on the target, put on the host's target as
+it is now, and offset) against the target alone: the material it hits
+first, NONE when it misses; with its node and region */
+static short distributed_region_ray(
+	struct collision_model_instance const *instance,
+	real_point3d const *impact,
+	real_vector3d const *direction,
+	real length,
+	struct collision_model_test_vector_result *result)
+{
+	real_point3d start;
+	real_vector3d vector;
+
+	start.x = impact->x - direction->i * length;
+	start.y = impact->y - direction->j * length;
+	start.z = impact->z - direction->k * length;
+	vector.i = direction->i * 2.0f * length;
+	vector.j = direction->j * 2.0f * length;
+	vector.k = direction->k * 2.0f * length;
+	if (!collision_model_test_vector(instance, FLAG(_collision_test_front_facing_surfaces_bit) |
+			FLAG(_collision_test_ignore_invisible_surfaces_bit), &start, &vector, result))
+	{
+		return NONE;
+	}
+	return result->bsp_result.material_index;
+}
+
+/* (hit_region_check) the client's word on where the hit landed, taken
+unless it is a material a hit does more on (a head) that the host does not
+find there, on its copy of the target as it is now (the impact put on it
+where the report has it on the target): along the surface's normal into
+the impact (the report's, the plane the hit landed on) and along the
+shot's direction through it; each through the impact and four more
+REPORT_REGION_TOLERANCE off it (a hit on the edge of the head); and a pill
+along the first when no ray touches the target (a fat projectile's hit).
+Not found, the hit lands where the host's first ray did (a body shot; with
+no material when it missed). TRUE when put right. */
+static boolean distributed_hit_region(
+	struct distributed_hit_report const *report,
+	long object_index,
+	short *node_index,
+	short *region_index,
+	short *material_index)
+{
+	struct object_datum *object = object_get(object_index);
+	struct collision_model_instance instance;
+	struct collision_model_test_vector_result result;
+	struct collision_model_test_vector_result first;
+	real_vector3d directions[2];
+	real_point3d origin;
+	real_point3d impact;
+	real length = object->object.bounding_sphere_radius + 1.0f;
+	short host_material = NONE;
+	short direction_count = 0;
+	short direction_index;
+	boolean touched = FALSE;
+
+	if (!distributed_material_favored(object_index, *material_index))
+		return FALSE;
+	object_get_origin(object_index, &origin);
+	impact.x = report->damage.origin.x - report->target_position.x + origin.x;
+	impact.y = report->damage.origin.y - report->target_position.y + origin.y;
+	impact.z = report->damage.origin.z - report->target_position.z + origin.z;
+	if (report->has_normal)
+	{
+		directions[direction_count].i = -report->object_normal.i;
+		directions[direction_count].j = -report->object_normal.j;
+		directions[direction_count].k = -report->object_normal.k;
+		if (normalize3d(&directions[direction_count]) > 0.0f)
+			direction_count++;
+	}
+	directions[direction_count] = report->damage.direction;
+	if (normalize3d(&directions[direction_count]) > 0.0f)
+		direction_count++;
+	if (direction_count == 0 || !collision_model_instance_new(&instance, object_index))
+	{
+		*material_index = NONE;
+		return TRUE;
+	}
+	for (direction_index = 0; direction_index < direction_count; direction_index++)
+	{
+		real_vector3d const *direction = &directions[direction_index];
+		real_vector3d across;
+		real_vector3d other;
+		short ray;
+
+		/* (two directions square to it) */
+		across.i = -direction->j;
+		across.j = direction->i;
+		across.k = 0.0f;
+		if (normalize3d(&across) <= 0.0f)
+		{
+			across.i = 1.0f;
+			across.j = 0.0f;
+		}
+		other.i = direction->j * across.k - direction->k * across.j;
+		other.j = direction->k * across.i - direction->i * across.k;
+		other.k = direction->i * across.j - direction->j * across.i;
+		for (ray = 0; ray < 5; ray++)
+		{
+			real_point3d point = impact;
+			short material;
+
+			if (ray > 0)
+			{
+				real_vector3d const *offset = ray < 3 ? &across : &other;
+				real sign = ray & 1 ? -REPORT_REGION_TOLERANCE : REPORT_REGION_TOLERANCE;
+
+				point.x += offset->i * sign;
+				point.y += offset->j * sign;
+				point.z += offset->k * sign;
+			}
+			material = distributed_region_ray(&instance, &point, direction, length, &result);
+			if (material == *material_index || distributed_material_favored(object_index, material))
+				return FALSE;
+			if (material != NONE && !touched)
+			{
+				touched = TRUE;
+				host_material = material;
+				first = result;
+			}
+		}
+	}
+	if (!touched)
+	{
+		struct collision_model_test_pill_result pill;
+		real_point3d start;
+		real_vector3d vector;
+
+		start.x = impact.x - directions[0].i * length;
+		start.y = impact.y - directions[0].j * length;
+		start.z = impact.z - directions[0].k * length;
+		vector.i = directions[0].i * 2.0f * length;
+		vector.j = directions[0].j * 2.0f * length;
+		vector.k = directions[0].k * 2.0f * length;
+		if (collision_model_test_pill(&instance, &start, &vector, REPORT_REGION_PILL_RADIUS, &pill) &&
+			pill.bsp_result.material_index == *material_index)
+		{
+			return FALSE;
+		}
+	}
+	else
+	{
+		*node_index = first.node_index;
+		*region_index = first.region_index;
+	}
+	*material_index = host_material;
+	return TRUE;
+}
+
 /* the points a shot is tried from: where the host had the player could see
 and fire from at ticks from the one the report was made at to now (the host
 hears of a client's player a round trip after the client saw it there),
@@ -2974,7 +3607,7 @@ game deals it, an explosion's direction and scale from the epicenter to the
 target. */
 static boolean distributed_report_valid(
 	long machine_index,
-	struct distributed_hit_report const *report,
+	struct distributed_hit_report *report,
 	struct damage_data *damage)
 {
 	short player_index = report->damage.owner_player_index;
@@ -2996,6 +3629,10 @@ static boolean distributed_report_valid(
 	real_point3d seen_position;
 	short grenade_type;
 	short throw_index = NONE;
+	short shot_index = NONE;
+	boolean impact_kept, same_impact;
+	long reported_object = report->object_index;
+	real_point3d reported_point = report->damage.origin;
 
 	/* that machine's player */
 	if (player_index == NO_PLAYER || player_index >= MAXIMUM_TRACKED_PLAYERS ||
@@ -3105,6 +3742,14 @@ static boolean distributed_report_valid(
 	{
 		return FALSE;
 	}
+#ifdef HALO_HALO2
+	/* The host's projectile owns these hits. Never spend a second throw. */
+	if (!melee && !collision && (area || grenade_type != NONE) && halo3_mode_active())
+	{
+		h3_report_quiet = TRUE;
+		return FALSE;
+	}
+#endif
 	/* what only a grenade of theirs deals, from one the host saw them throw
 	that has not gone off: its explosion once (the explosion's other objects
 	that tick come free, distributed_report_paid, and its other damage takes
@@ -3116,8 +3761,38 @@ static boolean distributed_report_valid(
 		if (throw_index == NONE)
 			return FALSE;
 	}
-	/* no more than the weapon fires */
-	if (!distributed_report_paid(player_index, report, rate, area && !melee && !collision,
+	/* Keep the original impact key even if the host's ray intercepts
+	 * another object. Repeats must match the incoming report. */
+	impact_kept = !area && !melee && !collision && damage_players[player_index].impact_time == now &&
+		damage_players[player_index].impact_definition_index == report->damage.definition_index &&
+		damage_players[player_index].impact_point.x == report->damage.origin.x &&
+		damage_players[player_index].impact_point.y == report->damage.origin.y &&
+		damage_players[player_index].impact_point.z == report->damage.origin.z &&
+		damage_players[player_index].impact_parent_index == object_get_ultimate_parent(report->object_index);
+	if (impact_kept && distributed_impact_object_hit(player_index, report->object_index))
+		return FALSE;
+	/* (past as many objects as kept, each pays) */
+	same_impact = impact_kept && damage_players[player_index].impact_object_count < MAXIMUM_IMPACT_OBJECTS;
+	if (damage_checks.shots && !area && !melee && !collision && grenade_type == NONE && !same_impact)
+	{
+		shot_index = distributed_shot_seen(player_index,
+			distributed_fired_earliest(machine_index, report->host_time, &fired_reach));
+		if (shot_index == NONE)
+		{
+			damage_report_waits_for_shot = TRUE;
+			return FALSE;
+		}
+	}
+	/* (hit_explosion_check) an explosion on the path of a projectile the
+	host had of theirs */
+	if (damage_checks.explosions && area && !melee && !collision &&
+		!distributed_explosion_tracked(machine_index, player_index, report, &fired_reach))
+	{
+		return FALSE;
+	}
+	/* no more than the weapon fires (the same impact's other objects
+	free) */
+	if (!same_impact && !distributed_report_paid(player_index, report, rate, area && !melee && !collision,
 		definition->cutoff_radius > 0.0f))
 	{
 		return FALSE;
@@ -3125,6 +3800,42 @@ static boolean distributed_report_valid(
 	/* (the grenade gone off: its throw spent) */
 	if (throw_index != NONE && area && !melee && !collision)
 		damage_players[player_index].throw_times[throw_index] = NONE;
+#ifdef HALO_HALO2
+	if (!melee && !collision && halo3_mode_active())
+	{
+		struct distributed_hit_report refired;
+		char const *reason = NULL;
+		int verdict = h3_hitreg_report(player_index, report, area, grenade_type != NONE, &refired, &reason);
+
+		if (verdict < 0)
+		{
+			h3_report_quiet = TRUE;
+			if (getenv("HALO_NET_HIT_REPORT_LOG"))
+				platform_log("hit report %ld: refused (%s): %s", now, reason, tag_get_name(report->damage.definition_index));
+			return FALSE;
+		}
+		if (verdict > 0)
+		{
+			/* A nearer object can intercept the shot. Recheck the actual
+			 * recipient before the gameplay and film paths share this copy. */
+			target = object_get(refired.object_index);
+			if ((independent_bsp && !distributed_machine_replication_bsp_matches(machine_index,
+					object_get_regional_bsp(refired.object_index))) ||
+				(independent_bsp && unit_index != NONE ?
+					game_engine_object_parked_for_unit(refired.object_index, target->object.type, unit_index) :
+					game_engine_object_parked(refired.object_index, target->object.type)) ||
+				!distributed_damage_indices_valid(refired.object_index, refired.node_index, refired.region_index,
+					refired.material_index) ||
+				h3_equipment_net_refuses_hit(player->unit_index, FALSE, &refired.damage.origin,
+					&target->object.bounding_sphere_center))
+			{
+				h3_report_quiet = TRUE;
+				return FALSE;
+			}
+			*report = refired;
+		}
+	}
+#endif
 	/* a melee blow from where the host had the player (its origin their
 	head, its epicenter their body); a collision from the vehicle they
 	drove */
@@ -3174,6 +3885,12 @@ static boolean distributed_report_valid(
 		if (!(distributed_distance_squared(&report->target_position, &origin) <= tolerance * tolerance))
 			return FALSE;
 		seen_position = origin;
+	}
+	if (HALO2(!halo3_mode_active() &&) damage_checks.aim_degrees > 0 && !area && !melee && !collision && grenade_type == NONE &&
+		!fired_reach.indirect && !(fired_reach.turn_radius > 0.0f) &&
+		!distributed_shot_aimed(machine_index, player_index, report, &fired_reach))
+	{
+		return FALSE;
 	}
 	/* port (this fork): a bullet's hit on a player through a solid wall, or
 	far from where its shooter aimed, refused; less sure ones noted
@@ -3266,13 +3983,43 @@ static boolean distributed_report_valid(
 	unit_index = distributed_living_unit(player);
 	if (!distributed_object_is_players(player_index, unit_index, damage->owner_object_index))
 		damage->owner_object_index = unit_index;
+	if (damage_checks.melee && melee)
+	{
+		struct object_datum *striker = unit_index != NONE ? object_try_and_get(unit_index) : NULL;
+		if (!striker)
+			return FALSE;
+		damage->epicenter = striker->object.bounding_sphere_center;
+	}
+	if (HALO2(!halo3_mode_active() &&) damage_checks.region && !area && !melee && !collision)
+		distributed_hit_region(report, report->object_index, &report->node_index, &report->region_index,
+			&report->material_index);
+	/* (its shot's hit spent; the impact noted) */
+	if (shot_index != NONE)
+		damage_players[player_index].shot_hits[shot_index]--;
+	if (!area && !melee && !collision)
+	{
+		struct damage_player *impact = &damage_players[player_index];
+
+		if (!impact_kept)
+		{
+			impact->impact_time = now;
+			impact->impact_definition_index = report->damage.definition_index;
+			impact->impact_point = reported_point;
+			impact->impact_parent_index = object_get_ultimate_parent(reported_object);
+			impact->impact_object_count = 0;
+		}
+		if (impact->impact_object_count < MAXIMUM_IMPACT_OBJECTS)
+			impact->impact_objects[impact->impact_object_count++] = reported_object;
+	}
 	return TRUE;
 }
 
-void network_damage_handle_reports(
+static void distributed_process_reports(
 	long machine_index,
 	void const *entries,
-	short count)
+	short count,
+	boolean *waiting,
+	boolean last_chance)
 {
 	struct distributed_hit_report const *reports = (struct distributed_hit_report const *)entries;
 	short index;
@@ -3288,8 +4035,8 @@ void network_damage_handle_reports(
 	}
 	for (index = 0; index < count; index++)
 	{
-		struct distributed_hit_report const *report = &reports[index];
-		struct distributed_hit_report matched;
+		struct distributed_hit_report matched = reports[index];
+		struct distributed_hit_report *report = &matched;
 		struct damage_data damage;
 
 		if (!distributed_hit_report_matches_structure_bsp(machine_index, report->damage.owner_player_index,
@@ -3312,18 +4059,32 @@ void network_damage_handle_reports(
 			long nearest = static_target_nearest(&report->target_position, NETWORK_RULES_STATIC_REPORT_REACH);
 
 			if (nearest != NONE)
-			{
-				matched = *report;
-				matched.object_index = nearest;
-				report = &matched;
-			}
+				report->object_index = nearest;
 		}
 		damage_report_refused_line_of_sight = FALSE;
+		damage_report_waits_for_shot = FALSE;
+		HALO2(h3_report_quiet = FALSE;)
 		if (!distributed_report_valid(machine_index, report, &damage))
 		{
+			if (damage_report_waits_for_shot && !last_chance)
+			{
+				if (waiting)
+				{
+					*waiting = TRUE;
+					return;
+				}
+				if (damage_pending_count < MAXIMUM_PENDING_REPORTS)
+				{
+					damage_pending[damage_pending_count].machine_index = machine_index;
+					damage_pending[damage_pending_count].queued_time = game_time_get();
+					damage_pending[damage_pending_count++].report = reports[index];
+					continue;
+				}
+			}
 			damage_rejected_reports++;
 			if (damage_report_refused_line_of_sight)
 				damage_line_of_sight_reports++;
+			HALO2(if (h3_report_quiet) continue;)
 			/* (counted for the server's moderators: host_evidence.h) */
 			host_evidence_note(machine_index,
 				damage_report_refused_line_of_sight ? _host_evidence_line_of_sight : _host_evidence_hit_report);
@@ -3331,6 +4092,8 @@ void network_damage_handle_reports(
 		}
 		damage_dealt_reports++;
 #ifdef HALO_HALO2
+		if (halo3_mode_active() && getenv("HALO_NET_HIT_REPORT_LOG"))
+			platform_log("hit report %ld: dealt: %s", (long)game_time_get(), tag_get_name(report->damage.definition_index));
 		/* Record only the target and hit accepted by distributed_report_valid. */
 		{
 			void h3_film_report_damage(struct damage_data const *damage, long object_index, short node_index,
@@ -3344,6 +4107,34 @@ void network_damage_handle_reports(
 		object_cause_damage(&damage, report->object_index, report->node_index, report->region_index,
 			report->material_index, report->has_normal ? &report->object_normal : NULL);
 		damage_dealing_report = FALSE;
+	}
+}
+
+void network_damage_handle_reports(
+	long machine_index,
+	void const *entries,
+	short count)
+{
+	distributed_process_reports(machine_index, entries, count, NULL, FALSE);
+}
+
+/* Revalidate identity, BSP and stamp on every retry, including after handoff. */
+static void distributed_retry_waiting_reports(void)
+{
+	short index = 0;
+
+	while (index < damage_pending_count)
+	{
+		boolean waiting = FALSE;
+		boolean last_chance = game_time_get() - damage_pending[index].queued_time >= SHOT_WAIT_TICKS ||
+			!damage_checks.shots || !damage_host;
+
+		distributed_process_reports(damage_pending[index].machine_index, &damage_pending[index].report,
+			1, &waiting, last_chance);
+		if (waiting)
+			index++;
+		else
+			damage_pending[index] = damage_pending[--damage_pending_count];
 	}
 }
 
@@ -3568,8 +4359,7 @@ void network_damage_host_tick(
 	struct distributed_damage_event_message message;
 	short limit = MIN(MAXIMUM_ENTRIES_PER_MESSAGE, RELIABLE_ENTRIES(struct distributed_damage_event));
 	long machine_indices[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
-	short machine_count = damage_event_count ?
-		distributed_client_machines(machine_indices, HALO_PORT_MAXIMUM_NETWORK_MACHINES) : 0;
+	short machine_count;
 	short machine_number;
 
 	distributed_log_reports();
@@ -3580,6 +4370,12 @@ void network_damage_host_tick(
 	network_fairplay_host_tick();
 	network_recording_host_tick();
 	distributed_note_stuck_projectiles();
+	if (damage_host && damage_checks.explosions)
+		distributed_note_projectiles();
+	if (damage_pending_count)
+		distributed_retry_waiting_reports();
+	machine_count = damage_event_count ?
+		distributed_client_machines(machine_indices, HALO_PORT_MAXIMUM_NETWORK_MACHINES) : 0;
 	if (!independent)
 		distributed_note_event_destinations();
 	for (machine_number = 0; machine_number < machine_count; machine_number++)
@@ -4031,12 +4827,19 @@ static void network_damage_clear_spatial_history(
 	short player_index;
 	short index;
 
+	damage_pending_count = 0;
 	if (!damage_host)
 		return;
 	for (index = 0; index < TARGET_HISTORY_TICKS; index++)
 		damage_history[index].time = NONE;
 	for (player_index = 0; player_index < MAXIMUM_TRACKED_PLAYERS; player_index++)
 	{
+		for (index = 0; index < MAXIMUM_TRACKED_PROJECTILES; index++)
+			damage_projectiles[player_index][index].object_index = NONE;
+		for (index = 0; index < MAXIMUM_SEEN_SHOTS; index++)
+			damage_players[player_index].shot_times[index] = NONE;
+		damage_players[player_index].impact_time = NONE;
+		damage_players[player_index].impact_object_count = 0;
 		damage_bsp_visits[player_index].index = NONE;
 		damage_bsp_visits[player_index].start = NONE;
 		damage_bsp_visits[player_index].unit_index = NONE;
@@ -4086,6 +4889,7 @@ void network_damage_host_tables_free(
 	if (damage_host)
 		system_free(damage_host);
 	damage_host = NULL;
+	damage_pending_count = 0;
 	damage_host_missing_logged = FALSE;
 }
 
@@ -4108,6 +4912,7 @@ void network_damage_new_game(
 		damage_predicted_pushes[player_index].vehicle_index = NONE;
 	csmemset(damage_players, 0, sizeof(damage_players));
 	damage_host_tables_reset();
+	HALO2(h3_hitreg_new_game();)
 	for (player_index = 0; player_index < MAXIMUM_TRACKED_PLAYERS; player_index++)
 	{
 		short index;
@@ -4120,7 +4925,7 @@ void network_damage_new_game(
 		for (index = 0; index < MAXIMUM_STUCK_PROJECTILES; index++)
 			damage_players[player_index].stuck[index].time = NONE;
 		damage_players[player_index].driven_time = -RECENT_WEAPON_TICKS - 1;
-		damage_players[player_index].hit_seconds = HIT_REPORT_BURST_SECONDS;
+		damage_players[player_index].hit_seconds = (real)damage_checks.burst_milliseconds / 1000.0f;
 		damage_explosions[player_index].time = NONE;
 		damage_explosions[player_index].count = 0;
 		damage_fire_origins[player_index].time = NONE;
@@ -4334,5 +5139,259 @@ static real h2_damage_dual_rate(
 	if (right != NONE && object_try_and_get(right))
 		right_rate = distributed_source_deals(object_get(right)->definition_index, damage_index, FALSE, &kinds, &reach);
 	return MAX(rate, left_rate + MAX(right_rate, 0.0f));
+}
+#endif
+
+#ifdef HALO_HALO2
+/* ---------- Halo 3 games: hits registered the way Halo 3's are (halo3/h3_hitreg.c)
+
+Halo 3 (Aaron Summers' Halo 3 decomp, summers-aaron, commit f0728e3) has
+the host fire every shot itself, and keeps no history:
+
+- a client's shot that travels instantaneously and hit an object in its
+  first update comes with the point it hit, in the object's node's space
+  (weapons.cpp:5366-5392). The host puts the point on its copy of the
+  object as it is now (simulation_game_weapons.cpp:1436) and fires at it
+  from where it has the shooter (:1456, :1489, weapons.cpp:5236-5259):
+  what its shot meets first is hit.
+- anything else (a shot that went further than its first update, a
+  rocket, a grenade, a plasma bolt) is the host's own projectile, fired
+  from where the host has the shooter.
+
+Here, a client's report of a hit at a point is that impact. On a Halo 3
+game the host takes it as Halo 3's does: when the damage is a shot that
+travels instantaneously and the point is within its first update's reach
+of the shooter, the host moves the point with the target (the report's
+target position to where the host has the target now) and fires a line
+from the shooter's camera through it; what the line meets first takes the
+damage at the host's own point, node and material (a head is the host's
+headshot). The line meeting the level, or nothing, is a miss. A report of
+anything else is refused, quietly (no evidence): the host's own copy of the
+projectile deals it (h3_hitreg_host_deals); an explosion's or a grenade's
+before it spends the throw the host saw. Melee and a vehicle's collision
+keep their own checks.
+
+Two more ways this differs from Halo 3's: the host's line
+starts at the shooter's camera, where Halo 3's projectile leaves the barrel
+(weapons.cpp:5245); and a shot the client had miss is not fired by the host
+at all (Halo 3's host fires it either way, simulation_game_weapons.cpp:1456,
+:1489), so the host's own first-update hit of it is held back and deals
+nothing.
+
+Forerunner also keeps its rate, fair-play and visibility checks on the
+resolved report. Its caller carries the corrected target and normal directly
+to damage and film recording, without a separate global result. */
+
+boolean halo3_mode_active(void);
+real h3_hitreg_instant_reach(long damage_definition_index);
+boolean h3_hitreg_noted_impact(struct damage_data const *damage, real *flown);
+boolean h3_equipment_projectile_line(real_point3d const *from, real_point3d const *to, boolean hit,
+	struct collision_result *collision);
+
+/* how much further than the shot's first update the host may have the
+point from its shooter: the client's own player is within #4686's 2.5 world
+units of the host's, and the muzzle is off the camera. Both sides use it: a
+report is re-fired within it (h3_hitreg_report), and the host's own copy of
+the shot is held back within it (h3_hitreg_host_deals), so that one hit is
+dealt once */
+#define H3_HITREG_REACH_SLACK 3.0f
+/* the host's line goes this far past the point, which is on a surface */
+#define H3_HITREG_PAST 0.25f
+/* the oldest report a re-fired hit is taken from: 1 s, the target history's
+length (32 ticks), in place of the 3 s every report has. The point is moved
+by the target's movement since the report, and a client this far behind
+would move it by movement the host saw long ago; honest play at 150 ms
+arrives within 14 ticks */
+#define H3_HITREG_MAXIMUM_AGE_TICKS TARGET_HISTORY_TICKS
+
+/* (the last re-fired hit: one shot that the client had pass through two
+objects is two reports of the same stamp, each naming its own object, and
+the host's line meets the first twice. Two shots taken in one tick, a burst
+or automatic fire, are not that: the second names the same object, or
+another stamp) */
+static struct
+{
+	short player_index;
+	long time;
+	long definition_index;
+	long host_time;
+	long report_object_index;
+	long parent_index;
+} h3_refire_last = { NONE, NONE, NONE, NONE, NONE, NONE };
+
+void h3_hitreg_forget(void);
+
+/* (a new game) */
+static void h3_hitreg_new_game(
+	void)
+{
+	h3_refire_last.player_index = NONE;
+	h3_refire_last.time = NONE;
+	h3_hitreg_forget();
+}
+
+/* -1 refused (reason), 0 not a Halo 3 game's (the usual checks), 1 the
+host's shot hit: refired is the report as the host's line met it */
+static int h3_hitreg_report(
+	short player_index,
+	struct distributed_hit_report const *report,
+	boolean area,
+	boolean grenade,
+	struct distributed_hit_report *refired,
+	char const **reason)
+{
+	struct player_datum *player;
+	struct collision_result collision;
+	real_point3d now_origin, predicted, camera, end;
+	real_vector3d direction;
+	real reach, length;
+	long unit_index;
+	long hit_parent;
+	boolean hit;
+
+	if (!halo3_mode_active())
+		return 0;
+	/* (an explosion, a grenade's: the host's own) */
+	*reason = "host_simulated";
+	if (area || grenade)
+		return -1;
+	reach = h3_hitreg_instant_reach(report->damage.definition_index);
+	if (reach < 0.0f)
+		return -1;
+	player = distributed_player(player_index);
+	unit_index = player ? distributed_living_unit(player) : NONE;
+	if (unit_index == NONE || !object_try_and_get(report->object_index))
+	{
+		*reason = "shooter";
+		return -1;
+	}
+	object_get_origin(report->object_index, &now_origin);
+	predicted.x = report->damage.origin.x + now_origin.x - report->target_position.x;
+	predicted.y = report->damage.origin.y + now_origin.y - report->target_position.y;
+	predicted.z = report->damage.origin.z + now_origin.z - report->target_position.z;
+	unit_get_camera_position(unit_index, &camera);
+	vector_from_points3d(&camera, &predicted, &direction);
+	length = normalize3d(&direction);
+	/* (further than its first update: the host's own shot flies there) */
+	if (length > reach + H3_HITREG_REACH_SLACK)
+		return -1;
+	/* (a re-fire from a report older than 1 s: refused, the lag cap) */
+	if (game_time_get() - report->host_time > H3_HITREG_MAXIMUM_AGE_TICKS)
+	{
+		*reason = "late";
+		return -1;
+	}
+	point_from_line3d(&predicted, &direction, H3_HITREG_PAST, &end);
+	if (global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
+	{
+		*reason = "missed";
+		return -1;
+	}
+	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_projectiles;
+	hit = collision_test_line(_collision_test_for_projectiles_flags, &camera, &end, object_get_ultimate_parent(unit_index),
+		&collision);
+	--global_current_collision_user_depth;
+	/* (a bubble shield between: what the shot meets, h3_equipment.c) */
+	hit = h3_equipment_projectile_line(&camera, &end, hit, &collision) || hit;
+	*reason = "missed";
+	if (!hit || collision.type != _collision_result_object || collision.object_index == NONE ||
+		!(object_try_and_get_and_verify_type(collision.object_index,
+			_object_mask_biped | _object_mask_vehicle | _object_mask_weapon | _object_mask_equipment) ||
+			static_target(collision.object_index)))
+	{
+		return -1;
+	}
+	hit_parent = object_get_ultimate_parent(collision.object_index);
+	if (h3_refire_last.player_index == player_index && h3_refire_last.time == game_time_get() &&
+		h3_refire_last.definition_index == report->damage.definition_index &&
+		h3_refire_last.host_time == report->host_time && h3_refire_last.report_object_index != report->object_index &&
+		h3_refire_last.parent_index == hit_parent)
+	{
+		*reason = "rate";
+		return -1;
+	}
+	h3_refire_last.player_index = player_index;
+	h3_refire_last.time = game_time_get();
+	h3_refire_last.definition_index = report->damage.definition_index;
+	h3_refire_last.host_time = report->host_time;
+	h3_refire_last.report_object_index = report->object_index;
+	h3_refire_last.parent_index = hit_parent;
+	*refired = *report;
+	refired->object_index = collision.object_index;
+	refired->damage.origin = collision.point;
+	refired->damage.epicenter = collision.point;
+	refired->damage.direction = direction;
+	object_get_origin(collision.object_index, &refired->target_position);
+	refired->node_index = collision.node_index;
+	refired->region_index = collision.region_index;
+	refired->material_index = collision.material_index;
+	refired->object_normal = collision.plane.n;
+	refired->has_normal = TRUE;
+	return 1;
+}
+
+/* (the host, a client's player's damage that no report brings) whether
+the host deals it on a Halo 3 game: an effect's (an explosion's: a
+grenade's, a rocket's, a bolt's, network_damage_from_effect), decided by
+the effect and not by what the host's tables have of the player (a throw a
+report spent, an explosion only a report notes); and its own copy of the
+player's projectile hitting at a point, unless the projectile travels
+instantaneously and the point is within the reach a report of it is
+re-fired from (h3_hitreg_report: the client's report is that hit). Not a
+melee blow or a collision, which come as reports.
+
+The two sides measure the same length: from the shooter's camera, as the
+host has it, to the point (the report's moved with its target, the host's
+own impact). They differ only where the point differs, by how far the
+client's copy of the target was off the host's, and where the shooter moved
+between the two (the report comes about a trip after the host's own shot):
+at the reach's edge a hit can then be dealt twice, or not at all, by that
+much. A shot the client had miss that the host's copy hit within the reach
+deals nothing: no report comes, and the host's is held back (Halo 3 fires
+the host's shot either way, simulation_game_weapons.cpp:1456, :1489; this
+favors the target). */
+static boolean h3_hitreg_host_deals(
+	struct damage_data const *damage,
+	long object_index)
+{
+	static int logs = -1;
+	struct player_datum *owner;
+	short player_index;
+	real flown;
+	boolean deals;
+
+	(void)object_index;
+	if (!halo3_mode_active() || damage->owner_player_index == NONE)
+		return FALSE;
+	player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(damage->owner_player_index);
+	if (player_index >= MAXIMUM_TRACKED_PLAYERS)
+		return FALSE;
+	if (h3_effect_damage_depth > 0)
+		deals = TRUE;
+	else if (h3_hitreg_noted_impact(damage, &flown))
+	{
+		real reach = h3_hitreg_instant_reach(damage->definition_index);
+		long unit_index;
+
+		(void)flown;
+		owner = distributed_player(player_index);
+		unit_index = owner ? distributed_living_unit(owner) : NONE;
+		deals = TRUE;
+		/* (no living shooter: its report is refused, "shooter") */
+		if (reach >= 0.0f && unit_index != NONE)
+		{
+			real_point3d camera;
+
+			unit_get_camera_position(unit_index, &camera);
+			deals = !(distance3d(&camera, &damage->origin) <= reach + H3_HITREG_REACH_SLACK);
+		}
+	}
+	else
+		deals = FALSE;
+	if (logs < 0)
+		logs = getenv("HALO_NET_HIT_REPORT_LOG") != NULL;
+	if (deals && logs)
+		platform_log("hit report %ld: host dealt: %s", (long)game_time_get(), tag_get_name(damage->definition_index));
+	return deals;
 }
 #endif
