@@ -8,7 +8,7 @@ struct h2_placement
 };
 struct h2_ballistics
 {
-	float initial, final, lower, upper, gravity, range;
+	float initial, final, lower, upper, gravity, range, damage, shield_scale, body_scale;
 };
 struct h2_weapon_spawn
 {
@@ -19,8 +19,15 @@ struct h2_weapon_spawn
 	float position[3], rotation[3];
 	long definition, scenario_index;
 };
+struct h2_target
+{
+	float position[3], yaw;
+	float body, shield, maximum, recharge, delay;
+	unsigned stunned;
+};
 struct h2_view_sink
 {
+	int (*target)(const struct h2_target *target);
 	int (*weapons)(const struct h2_weapon_spawn *items, unsigned count, const char *name);
 	int (*placements)(const struct h2_placement *items, unsigned count);
 	int (*texture)(long bitmap, unsigned width, unsigned height, const unsigned char *bgra);
@@ -35,10 +42,10 @@ unsigned h2_view_use(struct h2_weapon_spawn *weapons, const unsigned char *avail
 	int take, int drop);
 struct h2_fire_events
 {
-	unsigned fired, impacts, reloaded, invalid;
+	unsigned fired, impacts, reloaded, invalid, strikes;
 	float contact[3];
 };
-void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
+void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
 	int reload, struct h2_fire_events *events);
 void h2_view_leave(void);
 int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *sink);

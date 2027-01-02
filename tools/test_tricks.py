@@ -275,6 +275,10 @@ def test_native_lockout_burst(tmp_path):
     _native_lockout_route(tmp_path, "burst")
 
 
+def test_native_lockout_combat(tmp_path):
+    _native_lockout_route(tmp_path, "combat")
+
+
 def _native_lockout_route(tmp_path, route):
     """Exercise the native world without a CE match or a child Ark runtime."""
     from pathlib import Path
@@ -293,13 +297,36 @@ def _native_lockout_route(tmp_path, route):
         env = test_determinism.copy_environment(str(tmp_path / "view"), maps, test_determinism.loopback_address())
         env.update(FORERUNNER_H2_WALK_CHECK=route, FORERUNNER_H2_VIEW="lockout",
                    SDL_VIDEO_DRIVER="windows", HALO_RENDERER="vulkan", HALO_WINDOW_SIZE="960x540",
-                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="11",
+                   HALO_FULLSCREEN="false", HALO_MAX_FPS="60", HALO_EXIT_AFTER="18" if route == "combat" else "11",
                    HALO_SCREENSHOT_DIR=str(tmp_path))
         with (tmp_path / "view.log").open("wb") as log:
             net_compare.run_owned([os.path.abspath(binary)], cwd=tmp_path / "view/data", env=env,
                                   stdout=log, stderr=subprocess.STDOUT, timeout=35, check=True, operation="gameplay")
         output = (tmp_path / "view.log").read_text(errors="replace")
         assert "H2 view: submitted 960x540" in output and "invalid contacts" not in output
+        if route == "combat":
+            assert "H2 pickup: tick 101 row 0 " in output
+            assert "body 45.000 shield 70.000 delay 5.00 recharge 2.00 bullet 6.000" in output
+            hits = re.findall(r"H2 target: tick (\d+) shield ([\d.]+) body ([\d.]+)", output)
+            assert len(hits)==23 and hits[2]==("114","52.000","45.000"), hits
+            assert "H2 recovery: tick 264 shield 52.000 body 45.000" in output
+            assert "H2 recovery: tick 272 shield 61.333 body 45.000" in output
+            assert "H2 recovery: tick 299 shield 70.000 body 45.000" in output
+            assert hits[14]==("349","0.000","43.000") and hits[-1]==("392","0.000","0.000"), hits
+            assert "H2 recovery: tick 429 shield 0.000 body 0.000" in output
+            assert "H2 shot: 435 fired 1" in output and "invalid 1" not in output
+            # Fixed aim. The target must disappear on death without a camera cut.
+            def crop(t, x):
+                data=(tmp_path/f"h2-view-{t}.bmp").read_bytes()
+                assert len(data)==54+960*540*4
+                return [data[i:i+3] for y in range(150,385,3) for col in range(x,x+80,3)
+                        for i in (54+4*(y*960+col),)]
+            for x in (160,440):
+                before,after=crop(299,x),crop(429,x)
+                delta=sum(a!=b for a,b in zip(before,after))/len(before)
+                assert (delta<.02 if x==160 else delta>.35), (x,delta)
+            print("Lockout battle rifle shield recovery, overflow and lethal hit:",hits[-1])
+            return
         if route == "burst":
             assert re.search(r"H2 item: 0 .*\\battle_rifle\\battle_rifle ", output)
             assert "H2 pickup: tick 101 row 0 " in output

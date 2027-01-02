@@ -4,6 +4,8 @@
  * 527094c05220f83c0696a9f5b6b1a2f57ef83a37, b974aab2de593527472d67b5e5c330c35cf1d14e.
  * h2_level.c at 245c9bff3cee5126653f16de5f2b6330d070bbf7.
  * Forerunner streams one section at a time without generating a CE cache. */
+#include <stddef.h>
+
 struct h2_stream
 {
 	unsigned char const *p;
@@ -470,9 +472,6 @@ static void h2_view_dome(struct h2_view_source *source, unsigned long scenario)
 	h2_view_model(source,model,TRUE);
 }
 
-/* Primary barrel and projectile fields from BirchWoodGod's h2_weapons.c
- * (ChupathingyCE #3017, f8265a563fad02f6bc78d92fd7433265883630d0).
- * Only single-projectile magazine weapons can use this firing path. */
 static float h2_weapon_float(struct h2_cache *cache, unsigned long address)
 {
 	unsigned long bits=h2_cache_read32(cache,address);
@@ -481,6 +480,65 @@ static float h2_weapon_float(struct h2_cache *cache, unsigned long address)
 	return f;
 }
 
+/* h2_damage.c h2d_armor/h2d_table, BirchWoodGod #3017. Milenko's
+ * edb52fbed89dc4511235c0847fb315383f9ded61 credits KirkLazarus and
+ * contributors (kirklandsig/halo2-decompiled, damage_get_armor_multiplier).
+ * Resolve once per weapon definition, never per projectile tick. */
+static float h2_armor_scale(struct h2_cache *cache, unsigned long globals, unsigned long material,
+	unsigned long effect)
+{
+	long count,groups,entries;
+	unsigned long rows,table,classes;
+	if (!h2_cache_block(cache,globals+0x150,0xb4,&count,&rows) || count>4096 ||
+		!h2_cache_block(cache,globals+0xd0,8,&entries,&table) || !entries ||
+		!h2_cache_block(cache,table,12,&groups,&classes) || groups>4096) return 1.f;
+	long row;
+	for (row=0; row<count; row++)
+		if (h2_cache_read32(cache,rows+0xb4*row)==material) break;
+	if (row==count) return 1.f;
+	float scale=1.f;
+	for (unsigned i=0; i<2; i++)
+	{
+		unsigned long group=h2_cache_read32(cache,effect+0x50+4*i);
+		for (long j=0; j<groups; j++)
+		{
+			unsigned long modifiers;
+			long n;
+			if (h2_cache_read32(cache,classes+12*j)!=group) continue;
+			if (!h2_cache_block(cache,classes+12*j+4,8,&n,&modifiers) || n>4096) break;
+			for (unsigned k=0; k<2; k++)
+			{
+				unsigned long armor=h2_cache_read32(cache,rows+0xb4*row+0x10+4*k);
+				for (long m=0; m<n; m++)
+					if (h2_cache_read32(cache,modifiers+8*m)==armor)
+					{
+						float value=h2_weapon_float(cache,modifiers+8*m+4);
+						if (value>=0 && value<=100) scale*=value;
+						break;
+					}
+			}
+			break;
+		}
+	}
+	return scale;
+}
+
+static unsigned long h2_spartan_info(struct h2_cache *cache, struct h2_cache_tag *object)
+{
+	struct h2_cache_tag unit;
+	long count;
+	unsigned long info;
+	long id=h2_cache_tag_find(cache,'bipd',"objects\\characters\\masterchief\\masterchief_mp");
+	if (!h2_cache_tag_get(cache,id,&unit) || unit.size<0x3c ||
+		!h2_cache_tag_get(cache,h2_cache_reference(cache,unit.address+0x34),object) ||
+		object->group_tag!='hlmt' || object->size<0x68 ||
+		!h2_cache_block(cache,object->address+0x60,0xf8,&count,&info) || !count) return 0;
+	return info;
+}
+
+/* Primary barrel and projectile fields from BirchWoodGod's h2_weapons.c
+ * (ChupathingyCE #3017, f8265a563fad02f6bc78d92fd7433265883630d0).
+ * Only single-projectile magazine weapons can use this firing path. */
 static void h2_weapon_load(struct h2_cache *cache, struct h2_cache_tag weapon, struct h2_weapon_spawn *item)
 {
 	struct h2_cache_tag projectile;
@@ -530,6 +588,23 @@ static void h2_weapon_load(struct h2_cache *cache, struct h2_cache_tag weapon, s
 		  shot.initial>0 && shot.initial<=3000 && shot.final>=0 && shot.final<=3000 &&
 		  shot.lower>=0 && shot.lower<=10000 && shot.upper>=0 && shot.upper<=10000 &&
 		  shot.range>0 && shot.range<=10000 && shot.gravity>=0 && shot.gravity<=100)) return;
+	struct h2_cache_tag effect;
+	shot.damage=0;
+	shot.shield_scale=shot.body_scale=1;
+	if (h2_cache_tag_get(cache,h2_cache_reference(cache,a+0x148),&effect) &&
+		effect.group_tag=='jpt!' && effect.size>=0x28)
+	{
+		float upper=h2_weapon_float(cache,effect.address+0x24);
+		if (upper>0 && upper<=100000) shot.damage=upper;
+		struct h2_cache_tag object,globals;
+		unsigned long info=h2_spartan_info(cache,&object);
+		if (info && effect.size>=0x58 && h2_cache_tag_get(cache,h2_cache_tag_find(cache,'matg',"globals\\globals"),&globals) &&
+			globals.size>=0x158)
+		{
+			shot.shield_scale=h2_armor_scale(cache,globals.address,h2_cache_read32(cache,info+0x90),effect.address);
+			shot.body_scale=h2_armor_scale(cache,globals.address,h2_cache_read32(cache,info+4),effect.address);
+		}
+	}
 	item->shot=shot;
 	/* Match weapon initialization in source/items/weapons.c. */
 	item->capacity=capacity;
@@ -566,7 +641,6 @@ static void h2_view_weapons(struct h2_view_source *source, struct h2_cache_tag s
 		if (!pose || !h2_world_finite(pose,6)) continue;
 		memset(&items[used],0,sizeof(items[used]));
 		items[used].definition=id;
-		h2_weapon_load(cache,weapon,&items[used]);
 		memcpy(items[used].position,pose,12);
 		memcpy(items[used].rotation,pose+12,12);
 		items[used].scenario_index=i;
@@ -589,9 +663,32 @@ static void h2_view_weapons(struct h2_view_source *source, struct h2_cache_tag s
 			!h2_cache_tag_get(cache,h2_cache_reference(cache,weapon.address+0x34),&object) ||
 			object.group_tag!='hlmt' || object.size<8 ||
 			!h2_cache_tag_get(cache,h2_cache_reference(cache,object.address),&model)) continue;
+		h2_weapon_load(cache,weapon,&items[first]);
+		for (unsigned copy=first+1; copy<cursor; copy++)
+			memcpy(items+copy,items+first,offsetof(struct h2_weapon_spawn,position));
 		if (source->sink->weapons(items+first,cursor-first,h2_cache_tag_name(cache,id)))
 			h2_view_model(source,model,FALSE);
 	}
+}
+
+/* Standing drill opponent. Read the same MP biped as the player.
+ * Damage info offsets from BirchWoodGod's h2_damage_info_read, #3017. */
+static void h2_view_target(struct h2_view_source *source, const float start[4])
+{
+	struct h2_cache *cache=source->cache;
+	struct h2_cache_tag object,model;
+	struct h2_target target={0};
+	unsigned long info=h2_spartan_info(cache,&object);
+	if (!info || !h2_cache_tag_get(cache,h2_cache_reference(cache,object.address),&model)) return;
+	target.body=h2_weapon_float(cache,info+0x28);
+	target.shield=target.maximum=h2_weapon_float(cache,info+0x8c);
+	target.delay=h2_weapon_float(cache,info+0x98);
+	target.recharge=h2_weapon_float(cache,info+0x9c);
+	if (!(target.body>0 && target.body<=100000 && target.shield>=0 && target.shield<=100000 &&
+		target.delay>=0 && target.delay<=600 && target.recharge>=0 && target.recharge<=600)) return;
+	memcpy(target.position,start,12);
+	target.yaw=start[3];
+	if (source->sink->target(&target)) h2_view_model(source,model,FALSE);
 }
 
 /* The alternate check walks from an authored player start to the first
@@ -639,11 +736,15 @@ int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *
 		scenario.size>=0x108 && h2_cache_block(cache,scenario.address+0x100,0x34,&count,&starts) && count>0)
 	{
 		const char *route=getenv("FORERUNNER_H2_WALK_CHECK");
-		if (route && !strcmp(route,"burst")) starts=h2_view_item_start(cache,scenario,starts,count);
+		const char *practice=getenv("FORERUNNER_H2_TRAINING");
+		int training=(route && !strcmp(route,"combat")) || (!route && practice && !strcmp(practice,"1"));
+		if (training || (route && !strcmp(route,"burst"))) starts=h2_view_item_start(cache,scenario,starts,count);
 		const unsigned char *start = h2_cache_at(cache,starts,16);
 		if (start && h2_world_finite(start,4))
 		{
-			memcpy(eye_yaw,start,16);
+			float spawn[4];
+			memcpy(spawn,start,16);
+			memcpy(eye_yaw,spawn,16);
 			if (h2_cache_structure_load(cache,0,&bsp,&lighting,reason,sizeof(reason)) && bsp &&
 				h2_cache_block(cache,bsp+0xa4,32,&source.count,&source.materials))
 			{
@@ -654,6 +755,7 @@ int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *
 				{
 					h2_view_dome(&source,scenario.address);
 					h2_view_weapons(&source,scenario);
+					if (training) h2_view_target(&source,spawn);
 				}
 			}
 		}

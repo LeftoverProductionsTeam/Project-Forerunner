@@ -410,7 +410,35 @@ static real h2_flight_speed(const struct h2_ballistics *s, real distance)
 	return (s->initial+(s->final-s->initial)*PIN(t,0.f,1.f))/TICKS_PER_SECOND;
 }
 
-static int h2_flight_tick(struct h2_flight *f, struct h2_fire_events *events)
+/* Add the target capsule to the same nearest-contact query as the BSP
+ * and placed meshes. An earlier wall must win even within one substep. */
+static int h2_target_features(struct collision_feature_list *features, const struct h2_target *target)
+{
+	int n=features->count[_collision_feature_sphere];
+	int c=features->count[_collision_feature_cylinder];
+	if (n+2>MAXIMUM_COLLISION_FEATURES_PER_TEST || c>=MAXIMUM_COLLISION_FEATURES_PER_TEST) return 0;
+	struct collision_cylinder *torso=&features->cylinders[c];
+	memset(torso,0,sizeof(*torso));
+	torso->object_index=1;
+	memcpy(&torso->base,target->position,12);
+	torso->base.z+=h2_walk.radius;
+	torso->width=h2_walk.radius;
+	torso->height.k=h2_walk.height;
+	for (int j=0; j<2; j++)
+	{
+		struct collision_sphere *cap=&features->spheres[n+j];
+		memset(cap,0,sizeof(*cap));
+		cap->object_index=1;
+		cap->center=torso->base;
+		cap->center.z+=j*h2_walk.height;
+		cap->radius=h2_walk.radius;
+	}
+	features->count[_collision_feature_sphere]+=2;
+	features->count[_collision_feature_cylinder]++;
+	return 1;
+}
+
+static int h2_flight_tick(struct h2_flight *f, struct h2_target *target, struct h2_fire_events *events)
 {
 	struct collision_feature_list features;
 	struct collision_plane hit;
@@ -438,8 +466,28 @@ static int h2_flight_tick(struct h2_flight *f, struct h2_fire_events *events)
 			events->invalid++;
 			return 0;
 		}
+		if (target && target->body>0 && !h2_target_features(&features,target))
+		{
+			events->invalid++;
+			return 0;
+		}
 		if (collision_features_test_vector(&features,&f->position,&delta,&hit))
 		{
+			if (target && hit.object_index==1 && f->shot.damage>0)
+			{
+				/* Convert shield overflow back to raw damage before applying
+				 * body armor. A zero modifier makes a live shield immune. */
+				real raw=f->shot.damage;
+				if (target->shield>0)
+				{
+					real scaled=raw*f->shot.shield_scale;
+					raw=scaled>target->shield ? (scaled-target->shield)/f->shot.shield_scale : 0.f;
+					target->shield=MAX(0.f,target->shield-scaled);
+				}
+				target->body=MAX(0.f,target->body-raw*f->shot.body_scale);
+				target->stunned=(unsigned)(target->delay*TICKS_PER_SECOND+.99999f);
+				events->strikes++;
+			}
 			memcpy(events->contact,&hit.point,12);
 			events->impacts++;
 			return 0;
@@ -452,10 +500,16 @@ static int h2_flight_tick(struct h2_flight *f, struct h2_fire_events *events)
 	return f->distance<f->shot.range && --f->life;
 }
 
-void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
+void h2_view_fire(struct h2_target *target, struct h2_weapon_spawn *weapons, float yaw, float pitch, int trigger,
 	int reload, struct h2_fire_events *events)
 {
 	memset(events,0,sizeof(*events));
+	if (target && target->body>0)
+	{
+		if (target->stunned) --target->stunned;
+		else if (target->recharge>0)
+			target->shield=MIN(target->maximum,target->shield+target->maximum/(TICKS_PER_SECOND*target->recharge));
+	}
 	struct h2_weapon_spawn *w=h2_walk.equipped ? &weapons[h2_walk.equipped-1] : NULL;
 	int pressed=trigger && !h2_walk.trigger_down;
 	h2_walk.trigger_down=trigger;
@@ -505,6 +559,6 @@ void h2_view_fire(struct h2_weapon_spawn *weapons, float yaw, float pitch, int t
 		}
 	}
 	for (unsigned i=0; i<32; i++)
-		if (h2_walk.flights[i].life && !h2_flight_tick(&h2_walk.flights[i],events))
+		if (h2_walk.flights[i].life && !h2_flight_tick(&h2_walk.flights[i],target,events))
 			h2_walk.flights[i].life=0;
 }
