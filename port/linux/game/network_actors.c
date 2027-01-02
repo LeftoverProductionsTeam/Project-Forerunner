@@ -221,6 +221,7 @@ struct client_actor
 {
 	long unit_index;
 	long received_time;
+	long host_time;
 	struct unit_control_data control;
 	/* Local retry start and the first host sample of its three-entry burst. */
 	long throw_time, throw_host_time;
@@ -591,6 +592,7 @@ static boolean actor_state_apply(
 
 	/* the control, applied every tick until the next entry */
 	actor->received_time = now;
+	actor->host_time = host_time;
 	actor_receive_control_flags(actor, state->control_flags, now, host_time);
 	actor->control.animation_state = (char)state->animation_state;
 	actor->control.aiming_speed = (char)state->aiming_speed;
@@ -1273,6 +1275,25 @@ word network_actors_entry_size(
 	void)
 {
 	return sizeof(struct distributed_actor_state);
+}
+
+boolean network_actors_control_time(
+	long unit_index,
+	long *host_time,
+	long *received_time)
+{
+	short index;
+
+	for (index = 0; index < client_actor_count; index++)
+	{
+		if (client_actors[index].unit_index == unit_index)
+		{
+			*host_time = client_actors[index].host_time;
+			*received_time = client_actors[index].received_time;
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 /* client: entries from the host */

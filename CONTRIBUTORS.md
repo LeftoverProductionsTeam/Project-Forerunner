@@ -613,3 +613,8 @@ c9b8ef14ef7c #3478, 72c3591c8882 #3513). BirchWoodGod contributed weapon
 timing, impact effects and collision behavior (0e710b41e75f, 5576a6c2ef3c
 #3552, 0ec4f39fa693 #3558, dbecd6e28559). Original item and projectile
 recovery by Jonas Volman (0f4f9c347b99, 7b6bbfbb7a18).
+
+Halo 1 distributed shot timing, spread, impact diagnostics and the comparison
+tool adapted from [Milenko's ChupathingyCE implementation](https://github.com/ChupathingyCE/chupathingyce/commit/fcc8bd7d6e716df65873d3890fb88f8f42e9955f)
+(GPL-3.0-or-later), using the 245c9bff3cee5126653f16de5f2b6330d070bbf7
+title exclusion and Forerunner's existing regional snapshot admission.

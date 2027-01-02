@@ -251,6 +251,12 @@ symbols in this file:
 short pal_tags_first_person_frames(long graph_index, short animation_index, short frames);
 
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
+/* port: the shots' spread in a network game, and debug.network_test_shots' log
+(port/linux/game/network_distributed.c, network_test.c) */
+void network_shot_vector_in_cone3d(long unit_index, long weapon_index, short trigger_index, short marker_index,
+	short projectile_index, real_vector3d const *axis, real inner_cone_angle, real outer_cone_angle,
+	real_vector3d *result);
+void network_test_note_projectile(long projectile_object_index);
 #include "mcc_skulls.h" /* port: MCC's skulls on MCC maps */
 
 /* ---------- constants */
@@ -2886,9 +2892,9 @@ static void trigger_create_projectiles(
 					!TEST_FLAG(weapon->weapon.control_flags, _weapon_control_zoomed_bit))
 				{
 #ifdef HALO_HALO2
-					random_vector_in_cone3d(&data.forward, HALO2_ELSE(__extension__ ({ real h2_spec_dual_minimum(long, long, real); h2_spec_dual_minimum(weapon_index, owner_object_index, trigger_definition->projectile_error_inner_cone_angle); }), trigger_definition->projectile_error_inner_cone_angle), error, &data.forward);
+					network_shot_vector_in_cone3d(owner_object_index, weapon_index, trigger_index, marker_index, projectile_index, &data.forward, HALO2_ELSE(__extension__ ({ real h2_spec_dual_minimum(long, long, real); h2_spec_dual_minimum(weapon_index, owner_object_index, trigger_definition->projectile_error_inner_cone_angle); }), trigger_definition->projectile_error_inner_cone_angle), error, &data.forward);
 #else
-					random_vector_in_cone3d(&data.forward, trigger_definition->projectile_error_inner_cone_angle, error, &data.forward);
+					network_shot_vector_in_cone3d(owner_object_index, weapon_index, trigger_index, marker_index, projectile_index, &data.forward, trigger_definition->projectile_error_inner_cone_angle, error, &data.forward);
 #endif
 				}
 
@@ -2931,6 +2937,7 @@ static void trigger_create_projectiles(
 				projectile_object_index= object_new(&data);
 				if (projectile_object_index!=NONE)
 				{
+					network_test_note_projectile(projectile_object_index); /* port: debug.network_test_shots */
 #ifdef HALO_HALO2
 					HALO2({ void h2_spec_dual_projectile(long, long, long); /* port: Halo 2's lesser damage while both hands fire (h2_spec_play.c) */ h2_spec_dual_projectile(weapon_index, owner_object_index, projectile_object_index); })
 #endif

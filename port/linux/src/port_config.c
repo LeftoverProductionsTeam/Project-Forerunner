@@ -3262,6 +3262,17 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"remembered corpses: network handles, positions, health, seats and deaths,\n"
 		"with cinematic and BSP state. 0 never does. At most one snapshot per\n"
 		"tick, bounded by the actor capacity; intervals above an hour use an hour." },
+	{ "debug.network_test_shots", _config_boolean, "false", "HALO_NETWORK_TEST_SHOTS", _environment_value,
+		_platform_all,
+		"In a test game, each machine logs every round it fires, as the shots'\n"
+		"spread drew it, and where its projectile ended, for the machines' shots\n"
+		"to be compared (tools/shot_sync_check.py); a joining machine's player\n"
+		"holds the trigger a second in every three." },
+	{ "debug.network_shots_own_random", _config_boolean, "false", "HALO_NETWORK_SHOTS_OWN_RANDOM", _environment_value,
+		_platform_all,
+		"In a network game, each machine draws the rounds' error from its own\n"
+		"random numbers, as builds before 0.9.4 did, instead of alike on every\n"
+		"machine (for comparing the two)." },
 	{ "debug.network_test_bomb", _config_real, "0.0", "HALO_NETWORK_TEST_BOMB", _environment_value, _platform_all,
 		"For an automated test Bomb game (host:<map>:grifball). After this many\n"
 		"seconds, and again each time that long after, the last player is stood\n"

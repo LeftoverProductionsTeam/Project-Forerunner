@@ -542,6 +542,9 @@ short actor_motion_period(short period, struct distributed_vector const *velocit
 void network_actors_handle_states(long host_time, void const *entries, short count);
 void network_objects_note_actor_motion(long object_index, boolean integrated);
 void network_actors_client_bsp_changed(void);
+/* (a client) the host's game time of the latest control it sent for an AI
+unit, and this machine's game time when it came; FALSE for none */
+boolean network_actors_control_time(long unit_index, long *host_time, long *received_time);
 word network_actors_entry_size(void);
 /* (a client, in its tick where the host runs its actors) each actor's unit
 given the control the host last sent for it */
