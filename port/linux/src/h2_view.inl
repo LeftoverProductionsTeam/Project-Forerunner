@@ -9,12 +9,20 @@ static struct
 	unsigned bytes, triangles, draws, first, copies, placed;
 	float rows[4097][3][4];
 	float camera[4];
-	struct { long id; bgfx_texture_handle_t handle; } texture[256];
-	struct { int slot; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
+	int lights[4097], pages;
+	unsigned lit;
+	struct { long id; bgfx_texture_handle_t handle; } texture[1280];
+	struct { int slot, light; unsigned count, first, copies; bgfx_vertex_buffer_handle_t buffer; } part[2048];
 	bgfx_vertex_layout_t layout;
-	bgfx_uniform_handle_t eye, facing, row[3];
+	bgfx_uniform_handle_t eye, facing, row[3], lighting;
 	struct bg_shader *vs, *fs;
 } h2v;
+
+static int bg_h2_light(long id)
+{
+	for (int i=0; i<h2v.textures; i++) if (h2v.texture[i].id==id) return i;
+	return -1;
+}
 
 static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 {
@@ -23,6 +31,7 @@ static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 	h2v.copies = count;
 	for (unsigned i=0; i<count; i++)
 	{
+		h2v.lights[h2v.placed] = bg_h2_light(items[i].light);
 		float (*rows)[4] = h2v.rows[h2v.placed++];
 		for (int j=0; j<3; j++)
 		{
@@ -36,10 +45,11 @@ static int bg_h2_placements(const struct h2_placement *items, unsigned count)
 static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *pixels)
 {
 	unsigned bytes = w*h*4;
-	if (h2v.textures >= 256 || bytes > 128*1024*1024-h2v.bytes) return 0;
+	if (h2v.textures >= 1280 || bytes > 128*1024*1024-h2v.bytes) return 0;
 	bgfx_texture_handle_t tex = bgfx_create_texture_2d(w,h,false,1,BGFX_TEXTURE_FORMAT_BGRA8,
 		BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC,bgfx_copy(pixels,bytes),0);
 	if (!BGFX_HANDLE_IS_VALID(tex)) return 0;
+	if (id < -1) h2v.pages++;
 	h2v.texture[h2v.textures].id = id;
 	h2v.texture[h2v.textures++].handle = tex;
 	h2v.bytes += bytes;
@@ -47,7 +57,7 @@ static int bg_h2_texture(long id, unsigned w, unsigned h, const unsigned char *p
 }
 
 static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *indices,
-	const unsigned char *xyz, const unsigned char *uv)
+	const unsigned char *xyz, const unsigned char *uv, const unsigned char *light_uv, long light)
 {
 	int slot;
 	for (slot=0; slot<h2v.textures && h2v.texture[slot].id!=id; slot++) {}
@@ -61,12 +71,17 @@ static int bg_h2_triangles(long id, unsigned triangles, const unsigned char *ind
 		unsigned v = indices[2*i] | ((unsigned)indices[2*i+1]<<8);
 		memcpy(mem->data+32*i,xyz+v*12,12);
 		memcpy(mem->data+32*i+16,uv+v*8,8);
+		if (light_uv) memcpy(mem->data+32*i+24,light_uv+v*8,8);
 	}
 	bgfx_vertex_buffer_handle_t buffer = bgfx_create_vertex_buffer(mem,&h2v.layout,0);
 	if (!BGFX_HANDLE_IS_VALID(buffer)) return 0;
 	h2v.part[h2v.parts].first = h2v.first;
 	h2v.part[h2v.parts].copies = h2v.copies;
 	h2v.part[h2v.parts].slot = slot;
+	int chart = !light_uv ? -1 : h2v.first ? -2 : bg_h2_light(light);
+	h2v.part[h2v.parts].light = chart;
+	for (unsigned j=0; j<h2v.copies; j++)
+		if ((chart==-2 ? h2v.lights[h2v.first+j] : chart)>=0) h2v.lit += triangles;
 	h2v.part[h2v.parts].count = count;
 	h2v.part[h2v.parts++].buffer = buffer;
 	h2v.bytes += bytes;
@@ -81,6 +96,7 @@ static void bg_h2_finish(void)
 	for (int i=0; i<3; i++) if (BGFX_HANDLE_IS_VALID(h2v.row[i])) bgfx_destroy_uniform(h2v.row[i]);
 	while (h2v.parts) bgfx_destroy_vertex_buffer(h2v.part[--h2v.parts].buffer);
 	while (h2v.textures) bgfx_destroy_texture(h2v.texture[--h2v.textures].handle);
+	if (BGFX_HANDLE_IS_VALID(h2v.lighting)) bgfx_destroy_uniform(h2v.lighting);
 	if (BGFX_HANDLE_IS_VALID(h2v.eye)) bgfx_destroy_uniform(h2v.eye);
 	if (BGFX_HANDLE_IS_VALID(h2v.facing)) bgfx_destroy_uniform(h2v.facing);
 	h2v.enabled = -1;
@@ -100,6 +116,17 @@ static void bg_h2_view(void)
 		"float z=dot(p.xy,h2_facing.xy);\n"
 		"gl_Position=vec4(dot(p.xy,vec2(h2_facing.y,-h2_facing.x)),p.z*h2_facing.z,z-0.02,z);\n"
 		"xT0=a_normal;\n}\n";
+	/* BirchWoodGod, ChupathingyCE/chupathingyce #3017,
+	 * f8265a563fad02f6bc78d92fd7433265883630d0, h2_lighting.c PC H2 tier.
+	 * The full-resolution MCC texel holds half the light. Double the
+	 * product in the material pass, preserving highlights on dark albedo. */
+	static const char fragment[] =
+		"in vec4 xT0;\nuniform sampler2D tex0;\nuniform sampler2D tex1;\n"
+		"uniform vec4 h2_light;\nlayout(location = 0) out vec4 fragment_color;\n"
+		"void main()\n{\n"
+		"vec3 diffuse=texture(tex0,xT0.xy).rgb;\n"
+		"vec3 light=texture(tex1,xT0.zw).rgb*2.0;\n"
+		"fragment_color=vec4(diffuse*mix(vec3(1.0),light,h2_light.w),1.0);\n}\n";
 	if (h2v.enabled < 0) return;
 	if (!h2v.enabled)
 	{
@@ -111,13 +138,14 @@ static void bg_h2_view(void)
 		h2v.row[2] = bgfx_create_uniform("h2_z",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.placed = h2v.copies = 1;
 		for (int k=0; k<3; k++) h2v.rows[0][k][k] = 1;
+		h2v.lighting = bgfx_create_uniform("h2_light",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.eye = bgfx_create_uniform("h2_eye",BGFX_UNIFORM_TYPE_VEC4,1);
 		h2v.facing = bgfx_create_uniform("h2_facing",BGFX_UNIFORM_TYPE_VEC4,1);
 		bgfx_vertex_layout_begin(&h2v.layout,BGFX_RENDERER_TYPE_NOOP);
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_POSITION,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_add(&h2v.layout,BGFX_ATTRIB_NORMAL,4,BGFX_ATTRIB_TYPE_FLOAT,false,false);
 		bgfx_vertex_layout_end(&h2v.layout);
-		if (!BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
+		if (!BGFX_HANDLE_IS_VALID(h2v.lighting) || !BGFX_HANDLE_IS_VALID(h2v.eye) || !BGFX_HANDLE_IS_VALID(h2v.facing) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[0]) || !BGFX_HANDLE_IS_VALID(h2v.row[1]) ||
 			!BGFX_HANDLE_IS_VALID(h2v.row[2]) || !h2_view_load(name,h2v.camera,&sink) || !h2v.parts)
 		{
@@ -126,8 +154,9 @@ static void bg_h2_view(void)
 			return;
 		}
 		h2v.vs = bg_shader_get(vertex,FALSE,0,"H2 native world",TRUE);
-		h2v.fs = bg_shader_get(bg_blit_fragment_source,TRUE,0,"blit pixel",TRUE);
+		h2v.fs = bg_shader_get(fragment,TRUE,0,"H2 native lightmaps",TRUE);
 		h2v.enabled = 1;
+		platform_log("H2 view: %d lightmap pages, %u charted triangles",h2v.pages,h2v.lit);
 		h2v.scripted = getenv("FORERUNNER_H2_WALK_CHECK") && !strcmp(getenv("FORERUNNER_H2_WALK_CHECK"),"1");
 		platform_log("H2 view: %s %d parts %u triangles %d textures %u bytes %u placements",name,h2v.parts,h2v.triangles,h2v.textures,h2v.bytes,h2v.placed-1);
 	}
@@ -185,6 +214,12 @@ static void bg_h2_view(void)
 		for (int k=0; k<3; k++) bgfx_set_uniform(h2v.row[k],h2v.rows[h2v.part[p].first+c][k],1);
 		bgfx_set_vertex_buffer(0,h2v.part[p].buffer,0,h2v.part[p].count);
 		bgfx_set_texture(0,bg.samplers[0],h2v.texture[h2v.part[p].slot].handle,UINT32_MAX);
+		int light = h2v.part[p].light;
+		if (light==-2) light = h2v.lights[h2v.part[p].first+c];
+		float chart[4] = {0,0,0,light>=0 ? 1.f : 0.f};
+		bgfx_set_texture(1,bg.samplers[1],h2v.texture[light>=0 ? light : h2v.part[p].slot].handle,
+			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+		bgfx_set_uniform(h2v.lighting,chart,1);
 		bgfx_set_uniform(h2v.eye,h2v.camera,1);
 		bgfx_set_uniform(h2v.facing,facing,1);
 		bg_output_gamma_set(FALSE);

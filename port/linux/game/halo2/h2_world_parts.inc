@@ -139,7 +139,123 @@ struct h2_view_source
 	unsigned long materials;
 	long count;
 	long seen[256], used;
+	unsigned long pages, clusters, instances;
+	long cluster_count, instance_count;
+	unsigned short loaded[1024];
+	unsigned page_count;
 };
+
+/* BirchWoodGod, ChupathingyCE #3017, h2_level.c page_unused_texels_fill,
+ * lightmaps_begin and page_place. A single ring suffices for bilinear
+ * sampling the original MCC page without mipmaps or atlas resampling. */
+static void page_unused_texels_fill(unsigned char *bgra, long w, long h)
+{
+	unsigned char *used, *next;
+	long u, v, pass, unused = 0;
+
+	for (v = 0; v < w * h; v++)
+		unused += bgra[4 * v + 3] != 255;
+	if (!unused || unused == w * h)
+		return;
+	used = malloc((unsigned long)w * h);
+	next = malloc((unsigned long)w * h);
+	if (!used || !next)
+	{
+		if (used) free(used);
+		if (next) free(next);
+		return;
+	}
+	for (v = 0; v < w * h; v++)
+		used[v] = bgra[4 * v + 3] == 255;
+	for (pass = 0; pass < 1 && unused; pass++)
+	{
+		memcpy(next, used, (unsigned long)w * h);
+		for (v = 0; v < h; v++)
+		{
+			for (u = 0; u < w; u++)
+			{
+				long sum[3] = { 0, 0, 0 }, n = 0, du, dv, k;
+				unsigned char *c = bgra + 4 * (v * w + u);
+
+				if (used[v * w + u])
+					continue;
+				for (dv = -1; dv <= 1; dv++)
+				{
+					for (du = -1; du <= 1; du++)
+					{
+						long x = u + du, y = v + dv;
+
+						if ((du || dv) && x >= 0 && x < w && y >= 0 && y < h && used[y * w + x])
+						{
+							unsigned char const *o = bgra + 4 * (y * w + x);
+
+							for (k = 0; k < 3; k++)
+								sum[k] += o[k];
+							n++;
+						}
+					}
+				}
+				if (!n)
+					continue;
+				for (k = 0; k < 3; k++)
+					c[k] = (unsigned char)((sum[k] + n / 2) / n);
+				next[v * w + u] = 1;
+				unused--;
+			}
+		}
+		memcpy(used, next, (unsigned long)w * h);
+	}
+	free(used);
+	free(next);
+}
+
+static void h2_view_lighting(struct h2_view_source *source, unsigned long lighting)
+{
+	unsigned long group;
+	long count;
+	struct h2_cache_tag bitmap;
+	struct h2_cache *cache = source->cache;
+	if (!lighting || lighting>0xffffff77UL ||
+		!h2_cache_block(cache,lighting+0x80,0x68,&count,&group) || !count ||
+		!h2_cache_tag_get(cache,h2_cache_reference(cache,group+0x18),&bitmap) ||
+		bitmap.group_tag!='bitm' || bitmap.size<0x4c) return;
+	source->pages = bitmap.address;
+	h2_cache_block(cache,group+0x28,4,&source->cluster_count,&source->clusters);
+	h2_cache_block(cache,group+0x48,4,&source->instance_count,&source->instances);
+}
+
+/* Negative IDs keep lightmaps distinct from diffuse tag indices. NONE
+ * denotes an uncharted surface, even if the previous draw had a chart. */
+static long h2_view_page(struct h2_view_source *source, long index, boolean placed)
+{
+	struct h2_map_bitmap_image image;
+	unsigned long got = 0;
+	if (!source->pages || index<0 || index >= (placed ? source->instance_count : source->cluster_count)) return NONE;
+	const unsigned char *info = h2_cache_at(source->cache,
+		(placed ? source->instances : source->clusters)+4*index,4);
+	if (!info) return NONE;
+	unsigned page = h2_world_u16(info);
+	if (page>=0x8000) return NONE;
+	long id = -2L-page;
+	for (unsigned j=0; j<source->page_count; j++)
+		if (source->loaded[j]==page) return id;
+	if (source->page_count>=1024 || !h2_map_source_bitmap_image(source->cache,source->pages,page,&image) ||
+		!image.width || !image.height || image.width>4096 || image.height>4096 ||
+		(image.format!=10 && image.format!=11)) return NONE;
+	unsigned long size = 4UL*image.width*image.height;
+	unsigned char *pixels = h2_cache_texture_read_most(source->cache,image.reference,image.size,size,&got);
+	if (!pixels) return NONE;
+	int ok = 0;
+	if (got>=size)
+	{
+		page_unused_texels_fill(pixels,image.width,image.height);
+		ok = source->sink->texture(id,image.width,image.height,pixels);
+	}
+	free(pixels);
+	if (!ok) return NONE;
+	source->loaded[source->page_count++] = page;
+	return id;
+}
 
 /* BirchWoodGod, h2_level.c shader_for, #3017 (source above).
  * shad runtime properties name the diffuse texture. Never guess from
@@ -177,7 +293,8 @@ static boolean h2_view_part(void *context, const struct h2_world_part *part)
 		if (!ok) return FALSE;
 		source->seen[source->used++] = index;
 	}
-	return source->sink->triangles(index,part->triangles,part->indices,part->xyz,part->uv);
+	return source->sink->triangles(index,part->triangles,part->indices,part->xyz,part->uv,
+		part->light_uv,part->light_uv ? h2_view_page(source,part->cluster,FALSE) : NONE);
 }
 
 /* BirchWoodGod, ChupathingyCE #3017, h2_level.c instance placements.
@@ -215,6 +332,7 @@ static boolean h2_view_instances(struct h2_view_source *source, unsigned long bs
 		memcpy(&item->scale,row,4);
 		memcpy(item->axis,row+4,36);
 		memcpy(item->translation,row+40,12);
+		item->light = h2_view_page(source,n-1,TRUE);
 		if (!(item->scale>0 && item->scale<32768)) goto done;
 		for (int k=0; k<3; k++)
 		{
@@ -263,8 +381,11 @@ int h2_view_load(const char *name, float eye_yaw[4], const struct h2_view_sink *
 			memcpy(eye_yaw,start,16);
 			if (h2_cache_structure_load(cache,0,&bsp,&lighting,reason,sizeof(reason)) && bsp &&
 				h2_cache_block(cache,bsp+0xa4,32,&source.count,&source.materials))
+			{
+				h2_view_lighting(&source,lighting);
 				ok = h2_cache_world_parts(cache,bsp,h2_view_part,&source) && source.used && h2_view_spawn(cache,bsp,eye_yaw) &&
 					h2_view_instances(&source,bsp);
+			}
 		}
 	}
 	h2_cache_close(cache);

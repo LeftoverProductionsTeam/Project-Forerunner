@@ -298,6 +298,7 @@ def test_native_lockout_view(tmp_path):
         assert wall and 119 <= int(wall[1]) <= 125, output[-1200:]
         assert math.dist((float(wall[2]), float(wall[3])), (5.3498, -1.7450)) < .05
         assert "75 placements" in output
+        assert "65 lightmap pages, 12829 charted triangles" in output
         frames = []
         points = []
         for tick, grounded in [(12, 1), (37, 0), (64, 1), (86, 1)]:
