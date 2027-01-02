@@ -55,6 +55,7 @@ listed, with a cache block, a texture and channels of its own
 #include "cseries.h"
 #include "cseries_windows.h"
 #include "errors.h"
+#include "../../../linux/game/content_sha256.h"
 #include "math/real_math.h"
 #include "bitmaps/bitmap_group.h"
 #include "rasterizer/rasterizer_geometry.h"
@@ -634,7 +635,7 @@ static boolean ce_models_convert(
 	long tag_count,
 	struct ce_model_data *data)
 {
-	long models = 0, parts_converted = 0, indices_repaired = 0;
+	long models = 0, parts_converted = 0, vertices_repaired = 0, indices_repaired = 0;
 	long index;
 	/* (the parts made here are all at or above it: a geometry whose parts
 	are there was converted already, through another tag of the same model

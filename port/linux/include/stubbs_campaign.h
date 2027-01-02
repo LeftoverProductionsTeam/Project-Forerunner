@@ -42,6 +42,7 @@ char const *stubbs_campaign_level_name(short level, char const *halo_name);
 /* the campaign level a map's name is (main.c's
 main_get_solo_level_from_name), whatever its path or pack: NONE for a map
 not in Stubbs's campaign */
+boolean stubbs_campaign_map_name_allowed(void);
 short stubbs_campaign_level_from_name(char const *name, short halo_level);
 
 /* the GAMEPLAY HELP screen of the level a scenario is (ui_widget.c's
@@ -87,6 +88,7 @@ static __inline boolean stubbs_campaign_level_available(short local_player_index
 static __inline char const *stubbs_campaign_level_won(char const *map_name, short local_player_count)
 { (void)map_name; (void)local_player_count; return NULL; }
 static __inline char const *stubbs_campaign_level_name(short level, char const *halo_name) { (void)level; return halo_name; }
+static __inline boolean stubbs_campaign_map_name_allowed(void) { return FALSE; }
 static __inline short stubbs_campaign_level_from_name(char const *name, short halo_level) { (void)name; return halo_level; }
 static __inline char const *stubbs_campaign_help_screen(char const *scenario_name) { (void)scenario_name; return NULL; }
 static __inline boolean stubbs_campaign_map_completed(short difficulty) { (void)difficulty; return FALSE; }

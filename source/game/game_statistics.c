@@ -28,6 +28,10 @@ symbols in this file:
 #include "shadowrun_abilities.h"
 #include "shadowrun_mode.h"
 
+/* (game_engine_shadowrun.c: its engine's 0x98 and 0x9C money) */
+void game_engine_shadowrun_creature_killed(long dead_unit_index, long killing_object_index);
+void game_engine_shadowrun_assist(long player_index);
+
 /* ---------- constants */
 
 /* ---------- macros */

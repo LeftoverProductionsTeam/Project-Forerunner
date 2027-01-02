@@ -986,6 +986,12 @@ void hs_runtime_initialize_for_new_map(
 	return;
 }
 
+boolean hs_runtime_thread_is_console(
+	long thread_index)
+{
+	return thread_index != NONE && hs_thread_get(thread_index)->type==_hs_thread_type_console_command;
+}
+
 void hs_runtime_dispose(
 	void)
 {

@@ -187,6 +187,7 @@ boolean hs_evaluate_by_name(
 
 /* ---------- prototypes/HS_RUNTIME.C */
 
+boolean hs_runtime_thread_is_console(long thread_index);
 void hs_runtime_dispose(
 	void);
 

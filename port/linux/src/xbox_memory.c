@@ -643,7 +643,7 @@ static BOOL clear_block(void *address, size_t size)
 	if (size == PAGE_SIZE_BYTES)
 	{
 		memset(address, 0, size);
-		return;
+		return TRUE;
 	}
 #endif
 	if (end <= start || mmap((void *)start, end - start, PROT_READ | PROT_WRITE,

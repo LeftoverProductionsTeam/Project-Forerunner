@@ -329,10 +329,8 @@ twice the Xbox's, 8 MB, holding twice the sounds (xbox_sound_cache.c) */
 	!defined(HALO_CONSOLE_WINDOW_MAXIMUM) && !defined(HALO_CONSOLE_MEMORY_CLASS) && \
 	!defined(HALO_CONSOLE_XBOX_RENDER_SIZES) && !defined(HALO_SERVER) && !defined(HALO_VITA) && !defined(HALO_PSP)
 #if defined(HALO_ANDROID) && !defined(HALO_64BIT)
-#define HALO_PORT_SOUND_CACHE_SIZE 0x1000000 /* (0x400000) */
 #define HALO_PORT_SOUND_CACHE_SOUNDS 1024 /* (512) */
 #else
-#define HALO_PORT_SOUND_CACHE_SIZE 0x2000000 /* (0x400000) */
 #define HALO_PORT_SOUND_CACHE_SOUNDS 2048 /* (512) */
 #endif
 #endif

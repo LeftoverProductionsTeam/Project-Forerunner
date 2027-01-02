@@ -38,6 +38,7 @@ declared where the engine's table lists them (source/hs/hs_globals_external.c). 
 
 /* Level start and end (mcc_campaign_begin, mcc_campaign_dispose): every
 skull off, then the ones game.mcc_skulls names on, as MCC's menu would. */
+boolean mcc_skull_global(char const *name);
 void mcc_skulls_begin(void);
 void mcc_skulls_dispose(void);
 /* Native solo map lifecycle; leaves the existing MCC-owned state alone. */

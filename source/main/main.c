@@ -450,6 +450,7 @@ void platform_log(const char *format, ...);
 #include "mcc_cache.h"
 #include "mcc_main.h"
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
+#include "items/weapons.h"
 #include "stubbs_campaign.h" /* port: port/linux/game/stubbs_campaign.c */
 #include "ce_session.h"
 #include "lua_scripting.h"

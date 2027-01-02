@@ -13600,8 +13600,16 @@ the line that says so: a map that isn't run with its scripts says why */
 static char const *hs_scenario_syntax_data_problem(
 	struct scenario const *scenario)
 {
+	/* port: for a map read with OpenSauce's memory upgrades, and in SPV3
+	mode, OpenSauce's larger array too (opensauce_maps.c) */
+	long const maximum_nodes =
+		HS_SYNTAX_NODES_CAPACITY == OPENSAUCE_HS_SYNTAX_NODES_PER_SCENARIO &&
+		(spv3_mode_active() || opensauce_maps_memory_upgrades()) &&
+		scenario->hs_syntax_data.size ==
+			(long)(sizeof(struct data_array)+OPENSAUCE_HS_SYNTAX_NODES_PER_SCENARIO*sizeof(struct hs_syntax_node)) ?
+		OPENSAUCE_HS_SYNTAX_NODES_PER_SCENARIO : MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO;
 	long const syntax_data_size =
-		sizeof(struct data_array)+MAXIMUM_HS_SYNTAX_NODES_PER_SCENARIO*sizeof(struct hs_syntax_node);
+		sizeof(struct data_array)+maximum_nodes*sizeof(struct hs_syntax_node);
 	long const array_bytes = HALO2_SCRIPTS_LEVEL() ? scenario->hs_syntax_data.size : syntax_data_size;
 	/* (the tag cache the map's tags are in: a Custom Edition map's is its
 	own, cache_files.c) */
@@ -13927,6 +13935,7 @@ static boolean hs_scenario_spv3_ui = FALSE;
 (hs_scenario_functions_check): its scripts may call map_name, which names the
 campaign's next level (main_script_map_name: H1A and Custom Edition campaigns
 move on so), though no other map's may (hs_function_allowed_in_maps) */
+static boolean hs_scenario_pack_menus = FALSE;
 static boolean hs_scenario_campaign = FALSE;
 
 static boolean hs_name_listed(
@@ -14454,6 +14463,12 @@ static void hs_scenario_functions_check(
 		hs_map_name_set: opensauce_maps.c, spv3_mode.c. A known pack's own
 		ui.map names its levels through main_set_map_name) */
 		short rule = opensauce_maps_menus_level_rule(cache_file_loaded_map_name());
+
+		boolean map_pack_menus_known(void);
+
+		hs_scenario_pack_menus = map_pack_menus_known() && !csstrcmp(cache_file_loaded_map_name(), "ui");
+		if (hs_scenario_pack_menus)
+			error(_error_silent, "ui is a known map pack's menus: its scripts may call map_name");
 
 		hs_scenario_spv3_ui = rule == _opensauce_menus_spv3;
 		if (hs_scenario_spv3_ui)

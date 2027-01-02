@@ -411,6 +411,7 @@ symbols in this file:
 #include "cseries/cseries.h"
 #include "cache/cache_files.h"
 #include "ai/ai_script.h"
+#include "shadowrun_mode.h"
 #include "hs/hs.h"
 #include "hs/hs_library_internal.h"
 /* Empty reconstructed header removed; no declarations to include. */

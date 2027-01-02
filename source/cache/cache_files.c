@@ -2567,6 +2567,7 @@ long scenario_tags_load(
 		if (halo_pc_verified)
 		{
 			struct cache_file_ce_tag_header *ce_header;
+			unsigned long ce_tags_tail;
 			long image_tag_count;
 
 			/* port: an OpenSauce map's (one with OpenSauce's header) is
