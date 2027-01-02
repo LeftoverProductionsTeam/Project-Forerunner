@@ -272,6 +272,13 @@ def test_private_windows_notices_retain_owner_edits_and_pin_the_runtime(tmp_path
     third = tmp_path / "third"
     third.mkdir()
     pending = playtest.stage_runtime_notices(current, third, "33333333")
+    license_file = current / "LICENSE.txt"
+    original = license_file.read_bytes()
+    license_file.write_bytes(original + b"owner edit")
+    with pytest.raises(ValueError, match="Preserving changed"):
+        playtest.validate_runtime_notices(pending)
+    license_file.write_bytes(original)
+    playtest.validate_runtime_notices(pending)
     edited = document.read_bytes() + b"local notes"
     document.write_bytes(edited)
     with pytest.raises(ValueError, match="Preserving changed"):

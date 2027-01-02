@@ -11393,6 +11393,9 @@ static void internal_rasterize_target_name(
 			NUMBEROF(shown)), NUMBEROF(shown), target_name, NUMBEROF(target_name),
 			target_player->local_player_index == NONE ? target_player->network_player_data.machine_index : NONE);
 		alpha = linear_to_non_linear_alpha(hold_time * 0.1f) * 0.5f;
+#ifdef HALO_HALO2
+		HALO2({ boolean hud_h2_draw_aimed_player_name(long player_index); if (hud_h2_draw_aimed_player_name(player->player_display_index)) return; })
+#endif
 		game_engine_rasterize_message(target_name, alpha);
 	}
 

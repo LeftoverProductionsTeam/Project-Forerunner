@@ -44,6 +44,850 @@ cd85225d49 compiled browser_screen for Win64. test_ce_rotation_after_download pa
 
 89bc83802e Win64 cheats and menu objects compiled. Spark forgeHmv.ts exported Battle Creek layouts against the installed stock header. The Win32 harness decoded them, distinguished timed objects, player starts, wrong base checksum, missing physics and unavailable tags, and returned the supported fixed and phased copies for Spark readback. Tag lookup and physics availability simulated. No gameplay, rendered HUD or live editing claim. Peak job commit 90.8 MiB. Scratch empty.
 
+## Arrival debit retry
+
+6ac4f1f0bd Win64 extraction.c compiled. Ten Win32 transport-hover-home-fare cases across Pelican and Spirit with simulated movement, owner and storage. Temporary failure retried after one second and committed once. A second failure released the hold. Immediate detach during the wait remained free. Published-but-unconfirmed and ordinary trips passed the two-mission loop. Peak job commit 127.7 MiB. Scratch empty. No installed or live peer claim.
+
+## Paid escrow restart
+
+f1bcbbfe9f Win32 gear harness with win32_files.c, synthetic account and inventory. Redirected the generated gear folder to existing empty QA scratch. Four processes ran native-paid-first, second, read, read. Both writers exited after escrow without gear_close. Each subsequent open recovered the reward. Balances 50 → 13 → 63 → 26 → 76. One weapon ID persisted through reissue, reserve 50 → 43. Final 681 bytes identical across reads. Compile 1.08 s, peak job commit 37.6 MiB. Scratch empty. No authenticated service, installed gameplay or power failure claim.
+
+## Extraction payment confirmation recovery
+
+e8ec40348e Win32 native harness transport-hover-home-fare-pending-pelican and -spirit passed. Simulated save publication followed by lost confirmation at first arrival and after second return escrow. Each faction ran two occupied hover cycles with objective, stash, reissue and redeploy. Wallet 50 → 13 → 63 → 26 → 76. Confirmations did not advance the committed generation twice. Two operations, two extractions and one banked item with original ID. Compiler 3.64 s, peak job commit 127.4 MiB. Scratch empty. Simulated account, storage, movement and controls. No installed route, remote authentication or crash-restart claim.
+
+## Campaign codec through restart
+
+5570f285ba campaign_codec_source linked the network_messages_test capture driver, production Win64 packet table and four memory codec objects, extracted guest handlers and Windows journal backend. Direct delivery after the transport header, simulated client state, host identity and stock credit counter. Normal MCC win at difficulty 2, delayed packet rejection and missing game-over recovery at difficulty 3 yielded flags 12 after a fresh process reopened the file. Stock round 1 rejected at round 3, matching tag accepted, lobby switch did not double credit. Existing mock decoder case still passed. MinGW test string and stack probe adapters. Peak job commit 54.2 MiB. Scratch empty. No installed or live transport claim.
+
+## Stock win round tags
+
+89c3762f62 adds FR plus the 32-bit round before the packet type on stock co-op wins only. Win64 server and client objects compiled. Win32 pregame_load coop-round-rules, coop-restart and late-joiner-reports passed. Windows guest simulation rejected an earlier round and a short tag, accepted matching and legacy results. Production codec decoded the original credit with the tail, all 35 reference messages matched. Test-only MinGW string length and stack probe adapters, no sanitizer. Peak job commit 56.8 MiB. Scratch empty. Legacy senders still lack round identity, recovery marker remains 16-bit. Live mixed builds and restart pending.
+
+## Campaign frame boundaries
+
+17b16c931d Win64 client handler compiled. Both guest transitions rejected lengths 0–7 before a permissive mock decoder could consume the result. The existing eight-byte frame passed recovery and retry in test_coop_missing_game_over. Peak job commit 54.1 MiB. Scratch empty. No new wire format. The five private Delta bits are already assigned, so no implicit support for round-tagged stock game-over was assumed. Live acceptance open.
+
+## Delayed campaign wins
+
+026bd9ac2d Win64 main and client objects compiled. test_coop_missing_game_over passed with simulated transport and decoder, real Windows journal for MCC and counted stock credit. Stale MCC round and mismatched stock mission or difficulty left play active. Correct retry and recovery, zero and legacy transitions passed. Same-mission same-difficulty stock game-over packets cannot distinguish rounds. Live peers pending. Peak job commit 54.2 MiB, scratch empty.
+
+## Unreadable game-over recovery
+
+059f202cc6 Win64 client handler compiled. test_coop_missing_game_over exercised both production handlers with simulated transport and decoder. A short packet and failed decode left the guest in game. The matching lobby marker recovered the Windows MCC journal entry. Stock retry followed by lobby transition credited exactly once using a counter. Peak job commit 54.1 MiB. Scratch cleared. Live delivery and installed restart pending.
+
+## CE rejoin revision check
+
+b09889e85f compiled the Win64 browser object and passed test_ce_rotation_after_download with simulated catalog, network and file probes. Missing exact revision after completion prevented both a join and another offer despite a stale listing. Host rotation, timeout and side-by-side selection passed. Peak job commit 44.2 MiB. Live transfer and rejoin remain open.
+
+## Server cache verdicts
+
+f7990f12ad compiled the Win64 cache object. Native test_server_ce_revision_verdict with simulated file I/O passed revision, sibling path, timestamp, missing and unreadable file cases. Rejected replacements preserved the open handle and a repaired file reopened. Peak job commit 26.6 MiB. No installed multiplayer claim.
+
+## Workshop origin through client admission
+
+3fa38968d5. Win64 network_client_manager and mcc_share compiled. Native test_workshop_join with mocked transport, catalog and Steam preserved the packed item across localization. An unchanged offer retained consent. Changing only the item ID from 123456789 to 987654321 invalidated the current offer, closed the prompt and restarted negotiation once. CE alias conversion removed the Workshop tail. No live Steam or installed acceptance. Scratch empty.
+
+## Isolated lobby settings retry
+
+be1c39a1c2. Win64 handler compiled. Win32 pregame_load exercised production broadcast, flush and retry logic with simulated transport. Across four 250 ms flushes, the healthy guest received only its original settings and the failed guest retried once. A later change queued during delivery reached both. Restoring the global retry failed the control. Settings recovery, join send recovery and co-op round rules passed. Peak process tree commit 43.7 MiB. No live bandwidth claim.
+
+## Stock CE completion recovery
+
+39420bf832. Win64 main, server and client compiled. Win32 pregame_load passed coop-round-rules, coop-restart and late-joiner-reports. A10 Legendary round index 2 emitted 0x46524303 then 0x43000203. Native guest handler with simulated delivery accepted the latter once, rejecting a different mission, stale round, authored survival and wrong difficulty. Stock profile credit used a counter. MCC used the Windows journal. The separate Windows codec driver matched 35 wire expectations and 12 campaign word round trips across four difficulties. No sanitizer or live peers. The stock recovery tag repeats after 65,536 rounds. Peak observed child tree commit 56.3 MiB. Scratch empty.
+
+## Missed game-over recovery
+
+deff51e038. Win64 client and server objects compiled. Native guest fixture used the production switch handler and Windows journal with simulated transport and decode. A matching lobby switch recovered the badge without game-over. Wrong sender, failed decode, zero and stale round did not transition. Duplicate and normal postgame paths did not award again. Win32 server fixtures coop-round-rules, coop-restart and late-joiner-reports passed. The switch still uses one long. Live delivery, mixed builds and restart remain unverified.
+
+## Interrupted MCC replay
+
+966b7fdd3f compiled mcc_progress.c for Win64. test_replayed_torn_completion used the native Windows file backend. A different mission could not overwrite a 71-byte partial replay. Earning the matching difficulty again restored the exact 76-byte record and the next mission persisted in the 228-byte journal. Disposable workspace emptied. No gameplay or network claim.
+
+## CE cache refusal and handoff
+
+eabc55f6d0 compiled cache_files.c for Win64. Native test_ce_join_refusal_is_terminal exercised the production branch with stubbed services. Unavailable tag cache, invalid file, repository refusal and disappearing revision stopped before peer requests or download offers. Missing content reached both recovery steps. test_join_download_consent passed. No installed join claimed.
+
+## CE initial join and rotation
+
+Win64 browser_screen.c compiled. Native test_workshop_join.py::test_ce_rotation_after_download passed with simulated host and catalog. Wrong listed revision offered the advertised version, matching unlisted sibling joined, peer-only fallback remained available, and a vanished host timed out without a stale join. No installed network session.
+
+## Windows preset publication
+
+Win64 test_bound_playlist_rename subsequently ran a second process during
+the first process's source read. It opened the 50-point preset, failed
+to publish 85 or delete the original, confirmed 50 again and exited 42
+as required. The parent committed 60. Restart imported Revised at 70
+and deletion passed. Real TOML, storage and locks, simulated native
+profile callbacks. Workspace cleared. No installed UI claim.
+
+Follow-up Win64 test_bound_playlist_rename verified a case-only filename
+collision using an existing uppercase file and a valid lowercase creation
+request. The previous uppercase request was rejected by syntax alone.
+Held folder lock refused both a bound edit and deletion before native
+deletion. Retry, re-import on a second invocation, and removal passed.
+Two production units compiled. Contention used a held handle, not two
+simultaneous UI sessions. External editors need not honor the lock.
+
+New TOML presets use the existing publish_whole routine credited to
+Milenko (ChupathingyCE #3931 be007c845f and #3939 7866393dfb) in
+win32_files.c, with narrow paths and exclusive destination creation.
+Win64 test_bound_playlist_rename passed real storage and parser checks
+including case-equivalent collision, conflicting edits, rename to Revised
+and fresh-process import at 70. Profile callbacks simulated. Both production
+units compiled. No cross-file power-loss or installed menu claim.
+
+## Co-op campaign scaling preflight
+
+Win64 test_windows_host_save_writer passed on disk with native Windows
+threads, locks, replacement and zlib. Invalid tagged scaling before lock
+contention preserved the first save. Conflicting writer and synchronous
+fallback also passed, including CRCs and final 20,971,896-byte record.
+Peak process tree commit 68.4 MiB. Temporary profile removed.
+
+Win64 test_host_campaign_scaling_checkpoint and test_offline_host_checkpoint_record
+passed. Invalid tagged mode, percentage and multiplier failed before load callbacks
+with resealed synthetic records. Invalid capture preserved the old header. Legacy
+records and valid scaling still passed. Both game_state.c and coop_enemies.c
+compiled with the retained Windows x64 flags. Live Continue remains open.
+
+## CE desktop download recovery
+
+Win64 test_torrent_completion_has_one_owner passed the download callback
+with a host moved to row 11 of 11, LAN focus failure and LAN reselection.
+Source checks place retry after sorting and ordinary focus handling.
+menu_functions.c compiled Win64. Widget and button callbacks simulated.
+No live server rotation or installed UI claim.
+
+The LAN menu, declined host offer fallback and missing-cache fallback
+now share map_torrents_fetch_revision. The Win64 consent fixture passed
+with the real helper and stubbed catalog and transfer. Source assertions
+checked offer ordering at the other two call sites. All five affected C
+units compiled individually with the retained Windows x64 build flags.
+The grouped check took 5.78 s with peak child-tree commit 89.7 MiB.
+No full link, live rejoin or installed acceptance claimed.
+
+## CE revision fallback after a LAN download
+
+Win64 test_ce_revision_base_fallback passed with the actual resolver
+and suffix parser, two simulated search locations and synthetic hashes.
+With equal header checksums the second matching copy won, a conflict
+left no alias, and zero-prefix and plain-name cases passed. This covers
+base-name fallback only. Live network rejoin remains open.
+
+## CE LAN pre-join revision selection
+
+Win64 test_join_download_consent passed with the native menu function
+and archive parser. With a stub catalog and transfer, Always requested
+trial by its mixed-case suffix AbCdEf12, rejected a conflicting suffix
+and cleared the stale retry. Plain names and Ask remained covered.
+Live transfer, rejoin and installed binaries remain unverified.
+
+## CE server browser revision admission
+
+The Win32 browser fixture reproduced refusal of Sneak_af352483 with a
+zero host version before download. The corrected gate accepts the signed
+catalog row's suffix with no version or matching checksum, and refuses
+a checksum used as a suffix, wrong suffix or wrong version. All six
+negative controls caught their injected faults. Win64 browser_screen.c
+compiled. Catalog rows were synthetic. Public join is still open.
+
+## CE download selection by filename and host revision
+
+Win64 map_download.c and map_torrents.c compiled. The native download start
+fixture selected the second catalog row for trial_ab0000cd when the host
+omitted its version, kept the original host version for content checks and
+pinned the selected full digest. A conflicting approved checksum went to
+verified HTTP fallback, an unapproved version failed and a plain name used
+its original checksum. Transport was simulated. Public rejoin remains open.
+
+## CE transfer finalization on disk
+
+Both Win64 translation units compiled. With a disposable 15,522,412-byte
+copy of Sneak.map the archive completion path installed Sneak_af352483.map
+alongside an occupied filename. It refused a sibling with the last byte
+changed and write time restored, retained the download and accepted the
+restored duplicate. Used real Windows files, production piece hashing and
+rename with virtual paths mapped into one existing QA folder. Download
+tracking was counted. No public transfer or auto-rejoin was exercised.
+
+## Ark pending weapon transfers
+
+Partial transfer follow-up supersedes the original whole-record cancellation.
+Both CE ownership cases failed before the change when the other weapon was
+required before host refresh. All 14 Win32 retried inventory scenarios now
+pass, including immediate and delayed recipients. Ark 0081 passed 48 Win64
+slot combinations covering single, partial and multiple transfers with a
+simulated application callback. Both network_objects.c units compiled Win64.
+Updated Ark source SHA256 35a68fc15930fb0ae8ac4489956fd2a2cc2fcbfa1fae1c0dbaa95bda1470e14b
+on f901146bd0 plus 0026, 0053 and 0081. Live transfers remain open.
+
+Earlier revision evidence follows.
+
+Win64 object check passed for network_objects.c from ChupathingyCE
+f901146bd0d360575d3b602ae7c751ab5a0723ca with patches 0026, 0053 and
+0081, HALO_HALO2 and HALO_HALO3. Patched LF source SHA256
+afcad8b2b1e71b3c184b80556de28675943051d184472080e42a53efb29ebc8f.
+Clang emitted 221,877 bytes in 2.66 s. Peak tree commit 38.9 MiB.
+Overlay and output totaled 5,068,089 bytes at completion, then removed.
+No Ark link or live transfer claim.
+
+Patch 0081 applies in memory after earlier network_objects.c changes on
+f901146bd0. The Win64 fixture used Ark's queue and replay functions plus
+the patched receiver. All 16 sender/recipient slot pairs passed with the
+recipient ready and delayed (32 cases). An unrelated queued weapon still
+arrived. Object readiness and attachment were simulated. Generated credits
+passed. The installed component and live peer behavior remain unverified.
+
+## CE co-op checkpoint replica recovery
+
+The unchanged remote weapon case failed before the fix. The host snapshot
+carried 620 reserve and 9 loaded, but the receiver deferred replacement of
+12 reserve and 1 loaded while simulation was frozen. All 14 Win32 inventory
+cases passed after applying complete inventories immediately during recovery.
+Live firing still delays remote correction until after the predicted shot.
+Both empty and multi-batch recovery cases now use the production inventory
+receiver and passed. Transport and game objects were simulated.
+
+
+86 Win32 cases passed in one guarded build of coop_checkpoint_recovery.c
+(profile, default, late-kill, replica controls and native allegiance). The
+fixture now includes the production campaign reserve limit. With 200 incoming
+rounds it accepted 180 for the matching secondary starting profile in co-op
+and capped the same update at 120 outside co-op. Render, world construction
+and transport are simulated. Live checkpoint recovery remains open.
+
+## ODST Firefight spare lives on Win64
+
+The guarded native check passed 140 combinations. Forerunner's ark_odst_environment
+wrote the mission, insertion and lives to an isolated SDL environment for each
+of ten arenas. ChupathingyCE/chupathingyce at 0b53ca82180a consumed those values
+in h3_survival_begin and h3_survival_death (h3_survival.c last changed by Milenko,
+23a402337e5bb531fb3df6b3c06b51d84b1208dc). Each value from 0 through 10 allowed
+exactly that many respawn calls. Missing, -1 and 11 fell back to seven. Repeated
+fatal callbacks emitted game over once. Respawn and event sinks were counters.
+This verifies the launcher and nightly logic in isolation. Preview gameplay and
+physical respawn placement remain outside this result. Temporary files removed.
+
+## ODST Firefight arena discovery
+
+Alpha Site duplicate zone cases at insertion 0 and 8 failed before the
+launcher change. The corrected Win64 probe passed both, ignored inactive
+and campaign-only siblings and accepted installed sc130.mapinfo.
+A second guarded Win64 fixture used the launcher's inventory functions,
+installed SDL3, real Steam MCC ODST files, server_mode arena loop and
+server_json.c. Supplied Steam root and simulated executable availability.
+All ten arena file checks passed. Package permissions for absent, Nightly
+and companion were 0, 9 and 10 respectively. Injecting the metadata failure
+after inventory left only Alpha Site with files_verified false and
+file_problem info/sc130.mapinfo. Existing fields distinguish both failures.
+Peak commit 34.6 MiB. No child, full discovery executable or gameplay run.
+
+## Windows campaign and join packet compatibility
+
+Guarded x64 Windows compilation of network_messages and the four memory
+codec units with the existing native test driver. CRT strnlen for the port
+alias, no sanitizer. All 35 packet encodings matched, preserving the OpenCE
+reference prefix and checking the current join extension separately.
+Patterned joins checked 112, 346 and 348 bytes plus an extended tail.
+The former test expected a 112-byte default and omitted the agreement short.
+Game-over type 23 encoded 0x4d123454 through 0x4d123457 in network order
+and decoded each to the original value, class 4 version 1. Transport was
+captured in memory. No cross-fork session or live delivery claimed.
+
+The Windows join_request_version_test additionally exercised the actual
+network_rules tail selection and packet codec for OpenCE 40 and 41.
+Both produced 346-byte bodies and neither supplied a valid version to
+the simulated version 45 receiver. This verifies compatibility detection,
+not permission to enter a newer session. Peak job commit 20.4 MiB.
+
+## MCC guest journal linkage
+
+Windows test_coop_guest_completion failed to find posix.h without the journal
+backend. With journal=True the native handler and Windows file backend passed
+using two existing empty QA directories for the profile paths. Simulated
+host and guest aliases, replay, difficulty, wrong round, wrong content,
+teardown, non-cooperative mode, Extraction and authored Firefight checked.
+Each local journal ended at 76 bytes with both earned difficulties. Network
+delivery was simulated. Peak job commit 76.8 MiB. QA files removed.
+
+## Dedicated MCC campaign rotation
+
+45264b102c71 dirty 5dd0a518974f. The Windows campaign handler regression
+initially observed a local lobby call for a dedicated manifest win. After
+the fix both manifest and script wins passed NULL successor and the completion
+code to the round reset, without local badge writes or host lobby actions.
+Real journal and handler, simulated server and network reset. Production
+Win64 mcc_main compiled. Live dedicated rotation and guest credit still open.
+
+## MCC cooperative campaign ordering
+
+45264b102c71 dirty 2a74bc7cc53f. test_completion_uses_loaded_package
+failed before the change with local manifest ordering disabled on the guest.
+It passed after checking guest authority first. Script and ordinary wins
+wait for host settings without local badge credit. Solo and host opt-out
+still use their normal fallback. Native Windows journal, simulated roles,
+production Win64 mcc_main object compiled. Live transition still open.
+
+## Halo 2 Steam texture bank readability
+
+45264b102c71 dirty 965f516c5620. Win64 launcher compiled. Native probe
+passed seven size and short-read cases plus the installed 564824320-byte
+MCC textures.dat via stdio. Readability only, no texture decode or gameplay.
+Forerunner probe uses the entry layout described by BirchWoodGod in
+[ChupathingyCE](https://github.com/LeftoverProductionsTeam/chupathingyce/commit/f8265a563fad02f6bc78d92fd7433265883630d0).
+
+## Windows Spark discovery and logging
+
+45264b102c71 dirty 957eb72d0644. All three affected Windows units compiled.
+Guarded Win64 configuration harness with the native platform_log body, startup
+query assignment and a fixed debug.txt path passed 18 discovery invocations
+and two normal controls. Only controls wrote debug.txt. All retained stderr.
+Explicit 73 FPS and outstanding defaults were preserved. Compiler peak commit
+59.3 MiB. SDL, folder selection and argument transport were test substitutes.
+Full executable startup, detached stderr and directory snapshot remain open.
+
+## Ark menu level readiness
+
+Private Win64 console 45264b102c71-dirty.049ba896913a SHA-256
+9012c6946ee3409bbd118c96af71c63004fe3d8c05a2498710b8d857227b0baf.
+48 units refreshed, link at 26.51 s and group 28.11 s. Both halo3 and
+halo3odst reported level_verified true through native discovery. Authoring
+catalog passed and both executable names produced identical capability JSON.
+Compiled simulated IO covered empty files, second valid level, swapped title
+names, length mismatch and wrong footer precedence. Inventory tests separated
+shared, level and campaign readiness. No child launch or gameplay claim.
+
+## PC core image admission
+
+Win64 syntax passed on both game_state units. A compiled 32-bit fixture
+exercised the native core header reader, header validation and load dispatch
+with simulated file operations. All 36 cases passed across stock, custom and
+MCC names. Valid images loaded. Layout, map, roster, checksum, missing name
+terminator and three wrong file lengths stopped before payload reads and
+load callbacks. Short second reads and changed headers stopped before load
+callbacks. Simulated image rejection balanced both callbacks without a
+success event or console confirmation. This does not exercise persistent
+profiles, live co-op or the internals of game_state_image_accept.
+
+## Campaign load sequence
+
+The compiled test_campaign_route_states fixture exercised the native catalog
+assignment and lookup with a stand-in manifest reader. Invalid metadata
+returned unavailable for both missions. Absent metadata and disabled order
+returned standalone. Valid metadata advanced then ended, and removing the
+target returned unavailable. Win64 syntax passed for mcc_maps and mcc_main.
+Host lobby, checkpoint restoration and warning display remain untested here.
+
+
+Private Windows console SHA-256 387a295888697893f65a214962779def20a84df949641779c3601ecf8a228638.
+44 units refreshed, linked at 28.61 s, group 29.34 s. Native campaign
+admission on the two-header fixture in an existing empty directory returned
+second then first. Missing, repeated and parent-relative mission metadata,
+a multiplayer chapter and a missing cache each failed at chapter 2 with
+exit 3 and no success JSON. Link rejection compiled but was not exercised.
+
+
+Private playtest receipt regression passed with synthetic native log lines for missing entry, reversed opening, skipped chapter, and ordered recovery with repeated loads. This verifies reporting only. No new campaign gameplay or completion credit.
+
+## CE current installed pair admission
+
+Win64 follow-up on 45264b102c71 with local changes, private console SHA-256
+0577a70a2cda6ea8465ccf5fbc0ab91b7a2a85a0762000494b7b3f364d671c12.
+The 43-unit incremental group linked at 29.80 s and finished in 35.42 s.
+The native --spark-check-map fixture passed with a space and U+96EA in
+the filename and an escaped JSON filename. Both installed pairs below
+retained their hashes and modes. No campaign folder or gameplay claim.
+
+
+Win64 private link 45264b102c71-dirty.7c2996545411 SHA256 0707e84543f08dc20ec25d23472f7c1401f00548a1e8e3d589aba21f79e5e65f. 42 refreshed units, link at 25.22 s, group 30.23 s. Native Spark admission fixture passed including missing sidecar, malformed syntax, valid 32767-byte receipt, oversized 32768-byte receipt, changed payloads and custom rules. No spurious missing-file suffix. Access-denied case not injected. Installed MCC13 multiplayer pairs passed --spark-check-map and remained byte-identical. Extraction megaworld_19_extraction_supply c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400 / 3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707. zombieSurvival zombie_apocalypse_restored 941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff / 10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043. No rendered gameplay or promotion.
+
+## Notice preservation before promotion
+
+Exercised stage_runtime_notices, validate_runtime_notices and install_runtime_notices using two existing empty test directories. A newly appearing notice prevented the license from being written. Edited unchanged license and removed unchanged notice were rejected. Normal creation, replacement and identical content passed. The subsequent Windows install_payload test used disposable stand-in binaries and redirected transaction paths to five existing empty directories. Two normal installs passed. A simulated locked notice after both executables changed restored both originals and retained the old document. A locked primary also rolled back the compatibility copy. Settings and Windows hidden attribute checks passed. Test files removed. This covers caught exceptions, not power loss or recovery of already published documents after a readback failure.
+
+## CE private identity and updater input coverage
+
+Win64 private console build 45264b102c71-dirty.a6a4d3429f11, SHA256 dd62e118290c18f2f44364e608c265c5a4bc283c70f405e0aac04b2d9acf39df. Recompiled 41 units including build_identity, updater and port_config with the private revision override. Link at 24.00 seconds, group 25.83 seconds. Both names returned identical capabilities and expected identity. Unsupported versions rejected, authoring assertions passed. Source fingerprint unchanged before/after. The updater fingerprint now covers server and untracked nonignored build inputs. A focused test distinguished server edits, new file addition, modification and removal. This private dirty identity is deliberately ineligible for release. No installed or gameplay claim.
+
+## CE grouped discovery after browser rotation
+
+Private x64 console link with 39 refreshed C units including browser_screen.c, no injected test entrypoints. SHA256 6b9081aa71905a68f6607d7752f76593f5f4fb1732c129d31876956b9300b9ef, 38,103,040 bytes. Compilation and link 23.33 s, through checks 25.03 s. First attempt lacked adjacent SDL3 and failed delay loading. With installed SDL3 and OpenXR DLLs beside the private executable, native discovery, five unsupported version refusals and authoring contract assertions passed. Identical JSON after renaming forerunner.exe to halo.exe. The isolated directory omits Ark. Cached build identity b68808b4 predates working tree 45264b102c plus edits, so this binary is unsuitable for promotion. No game session. Temporary output removed.
+
+## Ark Preview fresh connections
+
+Patch 0080 applies in memory to the pinned f901146bd0 stamp and client sources with earlier relevant patches. Win64 extracted state and timer logic passed simulated fresh-join reset of stale physics, refusal and acknowledgement, single timeout at 20 seconds, first acknowledgement before polling, same-map stall and a timeout spanning 32-bit tick wrap. The updated network_client_manager.c (96,947 bytes of object code and metadata) and h2_net_stamp.c (9,026) compiled for Win64 with HALO_HALO2 and both objects contained h2_net_stamp_begin_join. First attempt picked up local Delta declarations. Corrected with the pinned Delta headers and client include path. Temporary overlay 5,158,818 bytes including its manifest, removed with both objects. No linked client or mixed-version session evidence for this revision.
+
+## CE browser revision rotation
+
+Win64 syntax check and native test_ce_rotation_after_download passed. Extracted completion and wait_for_host logic with mock server advertisement, local lookup and join. Waiting, unchanged identity, alternate revision already available, fetchable revision, unavailable revision, changed map and unknown-to-known revision covered. The installed map lookup itself was exercised separately below. Live lobby rotation remains open.
+
+## CE peer side by side restart
+
+Private Win64 fdba2108f7117614d17ae413275f77b938c1385539f201041b29428a1894942a, 24.73 s, 54,200,606 tracked output bytes before disposal. Injected the same Sneak frames with a preexisting non-map sentinel named Sneak.map. Real cache validation and map-list refresh enabled, CE searches redirected to existing empty test space and resource lookup to Latest/maps_ce first. Original sentinel unchanged. Sneak_af352483.map matched SHA256 cdc3f14b7634eb244789a8a7202b585c7bd5dbef7a190532e81134737b828249. Fresh process accepted requested revisions 4f8d6f69, af352483 and 7b4ae7d1, rejected 11223344 and detected nonzero resource needs. No network or rendered gameplay inferred.
+
+## CE peer frame installation
+
+Private Win64 probe 7da3251cf09d98c67b24deb2209597d496b2df440a23476e351e3d172c0ecb5f, 22.53 s grouped run, 54,136,049 tracked bytes before cleanup. Native download_offered accepted Sneak version 7b4ae7d1 with the installed catalog digest. Supplied hashes to frame_hashes and reverse-order pieces in up to 4096-byte blocks to frame_block. Native piece accounting, close and rename produced a byte-identical 15,522,412-byte map (SHA256 cdc3f14b7634eb244789a8a7202b585c7bd5dbef7a190532e81134737b828249) and Sneak@ce plus Sneak.map records. Redirected destination to existing empty QA space. Injected requests and current session, bypassed playable cache lookup, progress and reseeding. No sockets, lobby, playable resource banks or rejoin tested.
+
+## Ark child launch and CE peer install failures
+
+Win64 extracted launcher test passed with HALO_H2_NO_VEHICLES inherited. The child clears it on local launch and refuses direct join if removal fails. Ark h2_vehicles_gather checks presence alone (0052 patch context). No vehicle gameplay claim.
+
+CE map_share_restart passed ten native cases with simulated storage, including a final flush error on file two. The test caught deliberately ignoring close failure and skipping rollback after a refused rename. All mutation patterns still apply. No live peer transfer claimed.
+
+## Ark Windows object checks through 0080
+
+With ChupathingyCE f901146bd0 and the staged stack through 0080, Win64 Clang emitted objects for the 18 changed C files in 0071–0075, plus h3_level.c (includes h3_level_parts.inc) and ragdolls_props.c with HALO_JOLT. Initial failures used CE event, controller and renderer headers. Recovered with the pinned Ark source and inline files, platform include flags and the two unmodified headers defines.h and c99/bgfx.h from bkaradzic/bgfx a84e4ddbd280976537944d55f3d77d6bf17fc6ef (BSD-2-Clause, Ark tools/bgfx_build.py). No dependency replacement. Overlay snapshot 10,080,637 bytes before renderer object output. Temporary files removed. No full link, Elongation conveyor result or frame comparison inferred.
+
+## Direct MCC party selection
+
+Private Win64 8b6229e2a7ce80f80ad98acc66a599c06619bad15e24111047f9a943dde6a289, 35 refreshed units, 25.47 s grouped check and 42,756,991 bytes before cleanup. Native launcher selection and child environment fixture passed. With three players in disposable TOML, --spark-capabilities 1 agreed with file readiness and package limits on 20 campaign entries across Nightly, Preview, simulated partial companion, empty base and simulated absent companion. Latest supplied actual package files for the first two. Profile bytes unchanged. No controllers, gameplay or installation tested.
+
+## MCC shared cache discovery
+
+Private instrumented Win64 26317976a886c7bdf74f7cfbde2f8141757b4d73eb40404432a22fb79fdcbdab used Latest as the Ark base with Nightly selected. Native --spark-capabilities 1 returned shared_verified true for both titles and files_verified for 11/11 Halo 3 campaign rows and 19/19 ODST mission and arena rows. Injected empty base yielded installation and zero ready rows. Configuration unchanged. The separate native inventory fixture isolated a missing campaign cache from a bad shared cache. 35 refreshed units, 22.59 s grouped run, 42,562,462 bytes measured before disposal. No gameplay or promotion.
+
+## CE peer revision and download records
+
+Instrumented Win64 1748bf2a1b3fa04f87445f76dd877f662b972e734428ec564d502438484ab04f, 38 refreshed units, 26.62 seconds. Loaded Latest/map_torrents.txt and called the native peer revision predicate on Sneak. Header, share and whole-file BLAKE2b versions accepted the exact digest and rejected a final-byte difference. A private downloaded_maps.txt fixture confirmed old physical file names apply to @ce siblings without marking their plain base or Halo PC names. Verified the in-memory mark then appended the peer-format record in the fixture and restarted the process to confirm readback. No transport, gameplay or peer writer exercised. tools/test_map_download.py covers the predicate and name cases.
+
+## CE browser rotation and cancellation
+
+Win64 browser syntax and the three compiled test_workshop_join.py fixtures
+passed with simulated network, catalog and transfer state. Rotation now
+checks a different name even with the same advertised version, discovers a
+matching sibling despite stale menu state and retains unversioned behavior.
+Back during transfer drained success, failure and cancellation both from
+the browser and pending rejoin. A finished download invalidated the catalog
+timer without joining. Workshop cancellation passed its independent fixture.
+No rendered browser or live server session claimed.
+
+## CE secondary HTTP mirror recovery
+
+Mixed 503/404 locator results, instrumented Win64 SHA-256
+4bb06b6a3f3fe0ca1156defd4bc37a375d451e0434064550242ff3daac7c3bd1,
+48 units and two loopback runs in 28.84 s. Each ordering made exactly
+three requests. Only the 404 server received the direct ZIP request.
+Both installed byte-identical Sneak.map for 4f8d6f69 with empty quarantine.
+Same isolation as below. The reusable test_community_mirror_selection
+fixture separately passed nine compiled cases with simulated transport,
+including alternate spelling, cancellation, hash read failure and blocking.
+
+
+Legacy header follow-up, instrumented Win64 SHA-256
+9cc01ba3f1154a8e04ee3c2b62cbaf5f51d4435ded8e54f9a3e991a9604c1612.
+48 refreshed units and four loopback runs in 36.12 s. All requested
+4f8d6f69. The first ZIP carried one changed byte at offset 4096 and intact
+header. Locator and direct ZIP paths both retried and installed only the
+byte-identical 15,522,412-byte second candidate. A subsequent 404 preserved
+the mismatch and installed nothing. An injected block returned blocked
+after one request with no file installed. Quarantine emptied in each case.
+Remote index refresh and alternate signed repository disabled for isolation.
+
+
+Instrumented Win64 SHA-256 32a0b65aee8565aa0ada776e6bcb33add61d0e4aee661a1657ade98b3117aac4,
+48 refreshed units, 30.08 s including three asynchronous checks. Two loopback
+URL prefixes, installed torrent index, torrents off, redirected scratch,
+remote index refresh and alternate signed repository disabled. A malformed
+HTTP 200 ZIP followed by a 404 failed with the ZIP error and no installed file.
+A malformed first ZIP followed by the valid second ZIP succeeded through
+the locator (7b4ae7d1) and direct /maps/Sneak.zip (af352483 after two locator
+404s). Both matched all 15,522,412 source bytes and cleared refusal state.
+Quarantine emptied after each case. No external host or automatic join tested.
+
+## CE asynchronous revision checks
+
+Private Win64 6de6758d115c9a3bfe72341337334b7fbec46f7eb1d85adb84298f9090cac147, 38 refreshed units, 25.48 seconds including local HTTP. The normal map_download_start and map_download_get path used Latest/map_torrents.txt, torrents off, redirected quarantine and install paths, remote refresh and secondary mirror disabled. Sneak.map installed byte-identically for header 4f8d6f69, OpenCE share af352483 and whole-file BLAKE2b-256 7b4ae7d1. A re-zipped copy with a single changed byte at 4096 and intact header was rejected as an approved-revision mismatch without installation. The preceding ec1cfa6c build also refused deadbeef without issuing HTTP. Native catalog snapshot test passed. Both scratch directories empty after disposal. No public mirror, torrent or gameplay join exercised.
+
+## CE local HTTP installation
+
+Private Win64 104eac407071df15698219a53da93a8b062db6983e60da26a7429d0ebf4f106f, 36 refreshed units and three local HTTP runs in 23.66 seconds. A loopback-only repository served a 6,260,314-byte in-memory ZIP of the installed Sneak.map. Before Winsock initialization the HTTP-first path failed to resolve 127.0.0.1. With the fix the native download worker retrieved and unpacked the map, passed header and layout checks and installed 15,522,412 bytes identical to source CDC3F14B7634EB244789A8A7202B585C7BD5DBEF7A190532E81134737B828249. Injected hash-read failure and late cancellation each prevented installation and left quarantine empty. Instrumentation invoked the worker directly, redirected paths to existing empty directories and suppressed remote refresh and secondary repository fallback. 54,126,241 bytes in tracked files before cleanup, excluding already deleted archive and objects. Both directories empty afterward. No live host, public repository or automatic rejoin claim.
+
+## Transfer ownership
+
+The browser consent and exclusive completion tests passed. A private Win64 link with 35 refreshed units (21.33 s, 42,342,464 bytes of measured files before cleanup) exercised the native fetch function offline. Both active and ready requests retained ownership on identical retries and lost it on a changed version or map even when the replacement was absent from the index. Four cases passed with injected transfer state. The subsequent browser change passed the extracted native consent and ownership tests, including a new join with an installed map or Ask policy clearing an earlier pending retry. No live peers or release replacement.
+
+## Guide and Ark development delta
+Halo 2 and 3 Play and Join route discovery. Private instrumented Win64
+86b1ea4f4dc271d692b5282b042df1a22ea2b78764ae365ce61063a179fecf90
+redirected package root to Latest for verified Nightly and Preview 68.
+Both titles selected the requested route and reported it usable. With an
+injected missing companion notice and separately an empty package root,
+Preview stayed selected but unavailable on both. No edit to installed
+files. Four settings inputs unchanged. 21.89 seconds with 31 objects and
+four queries, 42,562,633 bytes before disposal. Launcher control checks
+passed. No rendered Join or network acceptance implied.
+
+Win64 5ccae0c21b79e662c9e085830b04e79c705211ed061ac8ae6e009a2aa1a8baf5,
+31 rebuilt objects, 28.64 seconds including linked discovery and three refusals,
+42,014,878 bytes before cleanup. Steam MCC Reach marker present and support reserved.
+--mode=reach, --mode HaloReach and --mode=maps_haloreach each returned 3 with
+No playable runtime. Test settings identical. H3 and ODST discovery retained 30
+entries, and absent Stubbs and Shadowrun reported separate file problems.
+No Reach gameplay, rendered UI or installed update claimed.
+
+Win64 private linked discovery 51eb340a802c3ae98b0975808cc8f495323769ff7f7e37622cf1687592834fd0.
+31 rebuilt objects, 20.19 s including readback, 42,077,362 bytes before cleanup.
+Two missing-data timeouts exposed an interactive data root lookup. After separating
+read-only discovery, the process returned JSON in the same 15 s limit. Missing
+Stubbs and Shadowrun reported their own repair paths. All 30 MCC starts and arenas
+retained file recognition with Ark binaries absent and no launch allowed. Config
+unchanged. Native Stubbs fixture in the reused workspace distinguished missing,
+PC, Xbox v5 build 400, bad signature, size, build, version and short header.
+No original game assets used in the header fixture. Full gameplay pending.
+
+
+Shadowrun Select Game and Spark marker check. Native helper passed three path variants, directory and empty file rejection, missing root and truncation using simulated file metadata. Windows launcher and discovery objects compiled. Credits passed. Full linked JSON and prototype gameplay pending.
+
+Win64 CE unmodified-source private console link, 29 rebuilt objects plus existing cache, SDL import library from OpenRemix prefix. SHA256 861b18e605b3dfb2857984cf3353bc63cddbf2849fa5763ad90647e633281ce1, 18.84 s including discovery, 41,838,900 bytes of retained test files immediately before cleanup. With no adjacent Ark package, --spark-capabilities 1 reported four unavailable components and independently found Steam MCC files for 11 Halo 3 starts, nine ODST starts and ten arenas. All campaign package limits were zero, all arena starts disallowed and the test config was unchanged. Corrected the fixture assumption that absent binaries imply absent maps. No gameplay or release promotion.
+
+Select Game now clears inherited HALO_H2_BUILD_STAMP_TEST and HALO_H3_HOST_MIGRATION_TEST_START for the child. Windows native campaign and join environment tests exercised unset failure. Two SDL child processes using the extracted launcher function saw neither override nor HALO_NETWORK_TEST, with no connect address offline and only the requested loopback address on join. Parent stamp remained 4. No game launch or real session implied.
+
+Ark 0080 staged only. Win64 Clang compiled h2_net_stamp.c with the preceding patch stack on f901146bd0. A pending refusal now ignores later matching packets until the network manager consumes the refusal. Three Windows receiver sequences (wrong title, generation or nonzero cross-set digest followed by a valid packet) retained the rejection and unchanged physics. Each fresh state accepted the valid packet. Transport, time and digest inputs were simulated. Native Windows sender and receiver extracted from the patched pin, with simulated transport and digest, ignored a non-host sender, rejected another title, stamp 4 and a cross-set digest mismatch without adopting physics, then accepted matching physics. First fixture shadowed its digest and was corrected. Package credits passed. Live mixed-version join remains pending.
+
+Ark patches 0076 through 0079 reached Windows x64 object compilation for all 18 touched C files. Clang used the cached Windows game flags with HALO_HALO2, Ark unit prefix where applicable, pinned f901146bd0 sources with preceding patches applied in memory, a temporary header overlay and local generated MSVC tags. Initial overlay missed the Windows prefix, host_rules and bot POSIX paths. Correcting include resolution yielded 16 Ark objects in the 12.27 s batch and the two remaining bot and unit objects in the 3.61 s follow-up. Minimum available RAM 18725 MiB, commit 27861 MiB. Objects and overlays discarded. This does not verify the full build configuration, link, peer compatibility, or gameplay. Installed patch level unchanged.
+
+Ark 0079 adapted #4459 to f901146bd0 and the preceding patch stack. Windows Clang ran the staged header through stable ties up to 4095 rows and 4096 inputs each for sine, atan2 and power versus double rounded to float. Credit checks passed. Full level generation, cache replacement and peer digest equality are pending.
+
+Ark 0078 against f901146bd0 with preceding patches matched all 11 files in memory. Guarded Windows Clang check executed the H3 maneuver selector for neutral, no brake, boost suppression, left, right, loop and forward. The native trigger helper passed 48 combinations of AI/player, secondary, melee and boost across ordinary, H3 and H2 mappings with simulated tag flags and boost. Both source-credit and package-notice checks passed. Full component linking, weapon firing and flight in multiplayer remain unverified.
+
+Compiled Win64 guide_record.c and exercised tile_name_fit with native guide_layout_wrap and a simulated width function across 7 names and 25 widths. Checked the 264-unit Guide body including the armor row and HUD toggle. Compiled the 0076 aim lookup and pitch expression for four view indices, two games and 20 half tangents, including a centered view. The 0077 native cooldown test checked same and different turret, elevation, distance and 119/120 second boundaries. Both source changes matched the pinned Ark base in memory. The credits packaging check passed. No complete Ark link, visual or bot gameplay claim.
+
+## CE sibling files
+
+Private Win64 5a1d4569afd1472f5b4c48460c7de7ab662f67b8aa329f6ec54d840071d6aa32 exercised HTTP placement with real file operations and hashes on synthetic bytes. Six independent launches covered plain duplicates with and without version, hashed host to existing base, alternate installation, identical sibling and conflicting sibling. The original copy survived and conflicting input remained available for caller cleanup. Temporary paths and entry point redirected. Batch took 23.39 s with 42,725,905 bytes measured before disposal. No live HTTP or multiplayer transfer.
+
+Private Win64 1bfbec8e (21.56 s, 42,486,284 bytes measured) called archive completion on synthetic files with redirected folders. Native hashes, moves and download list persistence verified. The original survived, qa_install_8ac5df2d.map was installed, identical input reused it and different content at that path refused completion without losing either file. Both CE names persisted. Separate HTTP placement compiled on Win64. Nine test_map_put_in_place cases passed with temporary path redirection, simulated file APIs and digest stand-ins, including equal prefixes with different bodies. The harness now passes hashed host and base repository names in production order. No live transfer claimed.
+
+## CE live map catalog refresh
+
+Private Win64 e3e078a5a98c6a8ae0ab97bff6756f439eed1025d68434c02ea90ef689d6b807, hidden OpenGL setup with isolated save, log and cache paths. Early Quit exited in 1.59 s without a partial document. The 6.5 s wait then Quit completed in 7.92 s. The native client logged successful index and mirror checks from https://maps.chupathingy.org and persisted signed files of 19,474 and 229 bytes plus the 150-byte rollback floor. No .part remained in either case. The separate torrent list refresh was disabled for isolation. Grouped build and verification took 29.99 s, largest client tree peak commit 736.9 MiB, sampled desktop VRAM delta 131 MiB. All temporary outputs including the Delta cache removed. No hosted match or map downloads exercised.
+
+## CE map selection after disconnect
+
+Private Win64 fd9b3f68 (32 units, 20.39 s, 42,194,588 temporary bytes at check) used two same-name cache version 7 headers with different checksums in the existing empty maps fixture. Halo PC and HaloMD each accepted unspecified and matching versions and refused the other checksum at probe and after selecting the host revision. Temporary files removed. No live clients or original map data used.
+
+Follow-up private Win64 68b66101 rebuilt 32 units and linked in 20.92 s (42,199,160 temporary bytes measured). Synthetic CE headers verified refusal of suffix 0000000d carrying checksum 14 when requesting 13, selection of checksum 11 over a saved alias, and restoration after two alternating host revisions. Download planning uses the read-only probe too. No PC/CE equivalence is claimed. The stock pair table contains no entries and installed stock caches are version 5.
+
+Private Win64 probe 16a778dd rebuilt 31 units and linked against cached objects in 21.41 s. Four cycles verified that probing a legacy checksum left the selected local revision unchanged before joining and restored it after disconnect. Synthetic headers only. Stock PC/CE pairs and live joins remain unverified for this change. Temporary files measured 42,187,743 bytes at link check and were removed.
+
+Private Win64 69c59672 selected three 2 KiB CE header fixtures under one name by both header checksum and runtime whole-file hash prefix (six selections). A hash-looking filename with a different revision was rejected. 19.72 s, 41,870,382 tracked bytes at completion. Native test_disconnect_restores_map_selection returned 14 before correction (stale revision, overwritten local choice, reused permanent slot) and passed afterward. Win64 4589af8f with freshly compiled map_families.c alternated revisions 12 and 11 across four cycles and restored the owner's separate revision 14 after every map_family_aliases_forget. 19.62 s, 41,922,725 tracked bytes at completion. Real file lookup and disconnect cleanup routine, synthetic headers and direct calls. No gameplay or peer claim.
+
+## CE open slot revision
+
+Win64 probe 657264993f723bdca1c1f7aecbc7c93298f2a83c8b1d4fbf72614e8c23892cfd, 18.38 seconds, 41,859,420 tracked output bytes. Native map_family_set_game_version and ce_map_open with one arena@ce name. Read installed Sneak and fissurefall headers through native file handles. Revision 11 reused the slot without a second lookup, 12 failed validation, 13 failed resolution and both kept the first handle. Revision 14 accepted the same file rejected under 12 and replaced the old slot. Clearing the game version reopened for local use. Probe substituted the version-to-path mapping, resource availability, deep tag verdict and refusal diagnostics. Unmodified production cache_files_windows.c compiled separately. Actual peer transfer and live map revision switching remain open.
+
+## Ark direct map readback
+
+Private Win64 2813336c260761bf6d8134375138a6af8d56a8fe857803590e452dc7516d516f capability query with package base redirected to Latest found 11 Halo 3, 9 ODST and 10 Firefight entries with matching files. Empty base reported installation for all 30. No settings change. Guarded build and queries 18.66 s, 41,936,830 measured output bytes at completion. Native test_direct_mcc_inventory with substituted cache checks verified broken shared and campaign caches, both h100 arenas and missing Alpha Site metadata without blocking Security Zone. File admission only. No rendered start claimed.
+
+## ODST Alpha Site launcher
+
+Private Win64 OpenGL, RTX 4070 Ti, 720×540. With companion absence and row selection injected, 877c526e rendered ONI Alpha Site campaign help within two lines. 555d98e4 ran the Firefight launch guard and rendered its two-line Alpha Site warning. Cycling left selected Security Zone, cleared status and removed the companion warning in the rebuilt row. These are launcher observations only. Builds and checks took 21.22 s and 21.14 s, measured outputs 45,487,637 and 45,536,540 bytes before cleanup. No installed binaries replaced.
+
+## Ark companion feature flags
+
+Private Win64 f1d080a3, 32 units and cached objects, 22.22 s, 42,637,653 bytes measured before disposal. Real capability JSON with substituted package roots and simulated errors passed check_ark_campaign_routes for each title. Halo 3 Nightly disabled all three flags while ODST retained its companion. Preview enabled both titles. Partial, missing and simulated absent companion disabled all three for both. No game launch, controller, save or editor UI acceptance implied.
+
+## Ark campaign and Firefight package readback
+
+Private Win64 a7eeae75789b544f7434f63daeb4f5d2ccb07cf5ffff04d396cc874925b56ac7, 20.69 s, 41,928,983 tracked output bytes at completion. Five real --spark-capabilities processes queried 11 Halo 3 entries, 9 ODST entries and 10 arenas each. Verified installed Latest package hashes via redirected base with Nightly and Preview settings, simulated absent and broken companions, then used an empty package location. All 150 row checks passed. Halo 3 Nightly limited to one, verified Preview allowed four except movies. Absent ODST companion allowed Nightly solo except sc130 and gated the companion-only arena. Partial ODST blocked starts. Config unchanged in all five. Discovery only, excludes content, controller and gameplay acceptance.
+
+## Ark child session isolation
+
+Seven native launcher tests passed covering campaign and arena state, offline mode, address checks, Preview controls, preferences, renderer choices and Halo 2 settings. A separate Windows helper compiled the launcher environment functions and started three real SDL child processes against Latest/SDL3.dll. Menu, direct join and offline children discarded inherited HALO_NETWORK_TEST, dedicated mode and mission. Only join had HALO_CONNECT (127.0.0.1:2302), offline disabled online services and the parent retained its original test and connection values. Compile 0.31 s, process check 0.12 s, peak job commit 31.5 and 4.4 MiB respectively. Child payload was a probe. Installed gameplay switching remains open.
+
+## CE indexed preset restart
+
+Windows probe e7405c97b8e606c4a2f15e123507282ae5f1976bf8745a791c8171addb176369, 18.61 seconds, 41,847,142 bytes of tracked outputs at check completion. Three processes used an isolated index at d:\build\qa.idx and HALO_DATA_ROOT set to the checkout. Native mutexes, mapfile lookup, path translation, open, atomic replacement, read and close ran. A writable variant index rejected both a player profile and a read-only variant at the same slot for open and write. A writable variant then opened, survived forced companion failure with byte-exact rollback and saved on retry. The next process read 41 minutes, 7 infected, 173 speed, melee demotion off. Corrupting byte 264 restored defaults 0, 1, 150, on in the third process. The fixture supplied the index, bypassed UI eligibility, cleanup of variant fields and title synchronization, and simulated companion publication. Same-kind slot identity, real directory enumeration, UI and TOML reconciliation are outside this check.
+
+## CE preset process restart
+
+Private Windows probe 2e3cd1b6, 18.33 s, 41,842,032 bytes of tracked temporary outputs at link and check completion. The writer forced failed companion publication, checked rollback and retried. A second process read the 512-byte file and playlist_profile_get_options recovered time limit 41, initial infected 7, speed 173 and melee demotion off. After a one-bit change at offset 264 a third process recovered defaults 0, 1, 150 and on. The probe used posix_gear_read for block access after an earlier relative file_reference attempt failed. Slot lookup, metadata, mutex, variant cleanup and companion publication were substituted. This verifies the option payload across processes only. Native menu discovery and restart remain open.
+
+## CE same-name preset rollback
+
+Private Win64 561fc602 forced companion rejection while a second lock attempt failed. The prior 512 bytes were restored exactly and retry committed the replacement. Private bf0f17dd exercised playlist_profile_save_with_options through native block assembly, checksum, GPVO serialization and Win32 replacement. Rejection returned false, restored the prior bytes, and a successful retry returned true. Simulated display name and directory binding, mutex, metadata and mirror callback. Variant cleanup and preflight bypassed. The UI failure return precedes clearing edit data by source inspection only. Neither test simulates power loss or a rename. Guarded checks took 17.81 and 17.59 seconds with 41,802,671 and 41,837,295 output bytes before cleanup.
+
+## CE version 45 settings across processes
+
+Private Win64 c5eee48a244b80d22eb851c058895b06e28e50f4dafba3034e811dc9fe64174b. Two guarded processes on 127.0.0.1, 146 send attempts, second fragment deliberately suppressed before transmission, 145 received datagrams checked against independently encoded bytes. Guest applied all 36 complete records with matching variants and options, alternating team and deferred-start checks across version, metadata and content changes. Both exited zero. Test-only UDP acknowledgement per delivered datagram, forced v45, synthetic roster and substituted map admission. No production session negotiation, live lobby, map installation or gameplay claim. Build and check 18.66 s, 42,082,121 measured bytes before cleanup.
+
+## CE peer catalog revision
+
+The native map_share_trust catalog-revision case passed and caught all three mutations (old catalog, wrong hash and stale disabled connection). Simulated catalog and peer, actual current_files_update, current_file_with_hash and connection_match_files. Production Win64 syntax passed.
+
+## CE host map offers
+
+Host map_share_trust passed 10 native cases and rejected five deliberate faults. Included CE wire alias retry timing, explicit revision mismatch, revision change during hashing, a queued legacy zero-version request and a subsequent map switch. Native harness uses simulated files and peers. Win64 production syntax passed.
+
+## CE transfer revision changes
+
+map_share_restart passed eight native cases, including retaining a matching high-bit version and releasing peer piece state on a same-name version change. Removing the version comparison failed revision-change as expected. Win64 production syntax passed. No network download or installed game run.
+
+## Deferred start and map identity
+
+Win64 db81020a936bbdb8ede16ff3843ef593bedd286e8ca4300009c627f2c15bdb77, 17.20 s, 42,066,316 bytes before cleanup. In-process v45 packet harness passed 36 client record applications with two synthetic players, alternating team assignments, options and local loaded state. Nine unchanged identities retained the deferred start. Nine changes each to version, content digest and metadata digest cancelled it. Injected pending state, substituted transport, map admission and precache. Production client manager passed separate Win64 syntax check. No live transfer claim.
+
+## CE settings packet recovery
+
+Private Win64 8764b49340f94e8565cb05ef8dba2235e44702f51d31d209dbef15c3b0fc53fe, 18.31 s, 41,893,352 bytes before cleanup. In-process network_game_server_send_settings_pieces through native encode/decode and network_game_client_receive_game_settings_piece with version fixed at 45. Interrupted the first record on the second send. No partial delivery. All 36 following 13,200-byte records reached the application boundary exactly once with variant and 44 option bytes identical, including alternating melee demotion and team starts. 146 send attempts including interruption. Transport and final game application substituted, no live peer or negotiation claim.
+
+## CE host preset handoff
+
+Private Win64 02f61d2e5d86f396ab45a73ac8e1ba967615c3037b53431ac8e54885dd32ea09, 18.53 s, 41,928,008 bytes at cleanup. All 36 server_gametype_defaults bases passed 144 checks. With time limit, Infection count and speed, melee demotion and forced team starts set as sentinels, player_ui returned the exact variant and network_game_server_variant_options returned all 44 option bytes. Flipping the teams flag yielded defaults both before and after selecting that changed variant without overrides. This checks storage and selection only, not rule applicability or transmission.
+
+## Ark package recovery menu
+
+Private Win64 0f4ecb3b5c1b5a948236583b5788f0747f8ebf8d7740f8f1fea114571ea5da94, 17.50 s, 41,895,363 bytes before cleanup. ARK_MENU_OK. Real file presence and hash checks passed against Latest. Missing files detected under build. Native build_rows with four simulated package states (missing base file, Nightly only, incomplete companion, full installation) showed 0/4/3/4 Ark titles, respectively. With four players saved, reset remained reachable whenever the base was available. No rendered interaction claim.
+
+## Ark package readiness
+
+Private Win64 cd88018bc5cbd85b1e68589795429c2e4c7b14be0109dbd2e1379a307d19c2d0, 17.67 s and 41,631,632 bytes at cleanup. Discovery v1 emitted 28,207 bytes. All four modes and nested components identified the absent Ark/chupathingy.exe beside the private executable. A separate native probe of the same verification function against Latest passed all six pinned files. Launcher isolation and campaign eligibility source checks passed. No installed query or rendered game switch claim.
+
+## Ark child settings isolation
+
+Private Win64 2eb3ae50ddddd41859fb8baa7334140a39eebc21a0cd1c35e15c18d28c4c73a8, 18.78 s and 41,885,242 bytes measured before cleanup. ARK_CHILD_SDL_OK. Seeded four stale flags, constructed real SDL child environments for Halo 2 Preview direct join, Halo 3 Preview and ODST sc100 solo. Confirmed selected settings and unchanged parent overrides. Focused arena harness checked failure on each unset. No child process or gameplay acceptance.
+
+## Ark solo selection recovery
+
+Private Win64 cb4c11bcd1618d05f1898f726beda128554b240cb87f893d71df037abff69055, 17.41 s and 41,819,174 bytes measured at cleanup. Set companion unavailable and invoked the actual launcher cycle handler on a constructed campaign players row. Isolated config started at four. Solo selection and Sierra 117 eligibility passed in a fresh process with Heroic preserved. Native environment harness checked 320 combinations. Menu visibility checked in source only. No rendered or game progress claim.
+
+## Desktop gametype import conflicts
+
+Private Win64 9021c71c0b43181baee0c3d0ec1d032befddbffc1a7613f49e8526e6c68819ba, 17.78 seconds, measured outputs 41,560,061 bytes, peak probe commit 634.2 MiB. Real three-file import, profile callbacks simulated. Test and TEST both skipped, Unique accepted. Removed second file, both imported. External edit blocked preflight and mirror. Restored text permitted export. Standalone test_duplicate_titles_never_overwrite_profiles passed with fresh processes and real filesystem. No installed menu claim.
+
+## CE preset write and recovery
+
+Private Win64 e33303c9cfd808f0ef4d2d3be1aeaa36faae794dd03d70dfd0d64d4b50a833d7, 17.62 s including two probe processes, 41,657,337 output bytes and peak job commit 634.9 MiB. Real Win32 lock, replacement, checksum and options readback on one disposable 512-byte block across 36 bases (time limit 41). Rejected mismatched player writer and read-only index. Second process held staging file exclusive from parent. Failed update preserved bytes and suppressed mirror. Simulated creation conflict did not delete. Only a newly created placeholder requested rollback on failure. Directory lookup, mutex, metadata, creation/deletion and mirror callback simulated. Earlier redirected fopen probe triggered CE setup and was discarded. No installed UI or restart claim.
+
+## Ark Direct IP normalization
+
+Win64 C test failed at mapped IPv4 case 6 before correction. Launcher address tests and CE loopback harness passed after correction. Covers mapped and native IPv6 distinction, decimal octets and ports, output size, absolute names and malformed labels. No live network claim. Reuses Milenko's ChupathingyCE direct_address.h (0b622670a6, GPL-3.0-or-later).
+
+## Ark automatic campaign discovery
+
+Private instrumented Win64 11c1109744a97c6af2775203be3045622b57d9aef9aef9f89ff3cfcf343d1836. Automatic MCC lookup opened CE setup before the fix. Explicit own-library control succeeded. After isolating CE download initialization, the same unseeded query found both Steam folders and printed STEAM_OK 11 9 10 through ark_mcc_ready including Alpha Site. Separate fixed-root SDL harness rejected both wrong-title mission requests. 15.73 s including 0.25 s probe, 41,732,665 bytes measured at cleanup, 635 MiB peak probe job commit. File admission only.
+
+## Direct campaign and arena identity
+
+Win64 syntax passed for launcher and discovery. Native extracted name and length check accepted all 40 Halo 3 and 13 ODST installed MCC cache headers against actual file sizes and rejected wrong requested names on all 53. Synthetic tests covered truncation, case, missing terminator, empty name and prefix mismatch. Header validation only, no map content or gameplay claim.
+
+## Ark direct MCC discovery, private Win64
+
+22 units rebuilt, 1332 link inputs, 15.52 s. SHA-256 534e65a501ad63563d874a01d2bf9763a970ac46d86635506b9b96df5ce57a5b. Discovery passed root counts, first choices and Alpha Site metadata for H3 and ODST, excluded H2 and Shadowrun. Both Steam paths observed. Test variable shadowed cleanup list. Matched digest and 41,401,670 bytes before removing exact outputs and verifying absence. Gameplay pending.
+
+## Desktop dedicated-file compatibility
+
+Guarded Win64 DIRECT_OK covered all 26 stock and seven OpenCE presets.
+The profile parser declined each dedicated file. Native file creation,
+gametype_files_read_game and removal used one reusable file under build.
+Engine, score 73, time 13 and team-start flags matched. Wrong engine,
+solo team starts, mixed score vocabularies, unsupported Bomb vocabulary
+and unknown rule all rejected. Private linked harness took 11.41 seconds,
+40,688,713 temporary bytes at final measurement. No map or UI loaded.
+
+## Host preset discovery and admin controls
+
+Private Win64 cf04228b96bd88dcde3c922c92134a4cc617fb64d7c5215ef534709e03a93022
+returned 36 bases, seven OpenCE file markers, three Delta Bomb requirements
+and nine typed defaults through spark_runtime.discover(authoring=True).
+Integer defaults passed range checks. Build/link 10.16 seconds, 40,638,655
+temporary bytes measured before cleanup. The web editor passed Node syntax
+and isolated mock DOM controls for choice, boolean, number bounds,
+selection retention, fixed teams, Gun Game score and read-only built-ins.
+No installed browser or online server assertion.
+
+## Dedicated admin name precedence
+
+Windows isolated resolver check passed 36 names in three states (absent,
+valid override, malformed file). The original 17 reserved names retained
+priority. The 19 additions respected valid files and failed on malformed
+ones. Extracted native admin resolver and listing predicate with real
+server_config parser, redirected file paths and test variant sinks.
+No live dedicated-server claim. An earlier full-link probe entered
+startup and migrated build/windows64/config.toml before termination.
+The isolated rerun took 1.28 seconds. Temporary samples removed.
+
+## Classic host preset parity
+
+Win64 CLASSIC_OK compared the 26 stock and seven OpenCE bases against
+server_gametype_build. Universal rules, engine rules and PC options matched.
+Capture after renaming selected the same preset for all 33. Bomb and both
+Grifball presets remain separate from that comparison. All 36 host choices
+passed native name lookup, parse, format, reparse and team-default checks.
+Corrected the private test's assumption that all entries after index 16
+were OpenCE. The grouped rerun passed in 10.61 seconds (40,683,002
+temporary bytes measured before cleanup). No rendered gameplay claim.
+
+## Host team start rules
+
+Guarded Win64 check TEAM_STARTS_OK verified the 24 registered defaults
+against native builders, then checked omitted, enabled and disabled teams
+with options.force_team_spawns enabled (72 cases). Valid combinations
+retained the option through build and capture. The host editor hid it
+for CTF and cleared it on switching to Gun Game. Expanded randomized
+file suite passed, 9.05 seconds including compile and link. This covers
+selection and serialization. No rendered match or BSP traversal claim.
+
+## Windows host TOML persistence
+
+Seven extended bases passed file_write and gametype_files_read_game in
+separate private Win64 processes. Only the folder and log destinations
+were redirected. Reopened native LF and Windows CRLF files at 17 minutes,
+saved at 23, then reopened in a fresh process with engine, mode, Hardcore
+and all applicable mode values intact. A fourth process refused to
+overwrite seven files with similar but nonmatching markers. All seven
+remained byte-identical. Guarded CRLF batch took 9.24 seconds and used
+40,428,863 temporary bytes at final measurement, removed after the run.
+No player profile directory, game startup or live session involved.
+
+## Infection and Gun Game host rules
+
+Win64 native harness reached MODE_PROFILE_OK and PRESET_VALIDATED.
+336 individual values across eight fields passed editor assignment,
+native build, in-memory playlist block write and checksum-checked read,
+capture, TOML format, parse and rebuild. Switching to Slayer cleared and
+hid the mode fields. Wrong-base samples rejected. Existing randomized
+server round trips passed with the expanded schema. Linked test took
+9.30 seconds including compile and run, with 40,460,150 temporary bytes.
+The harness extracted the real editor functions and playlist codecs.
+Rendered menu navigation, disk restart and multiplayer remain open.
+
+## CE host and admin preset round trip
+
+Guarded Windows x64 incremental link against 1,332 inputs (13 rebuilt)
+passed in 9.06 seconds with 40,407,801 bytes of disposable outputs.
+Private native check ran before game startup. All 24 server bases parsed
+with time_limit 17 and selected the expected engine. SWAT, Infection,
+Gun Game and four Hardcore presets matched game_modes.c. Capture as
+Renamed, format, parse with the profile header and rebuild preserved
+mode, hardcore, time, loadout, radar and map weapon availability.
+Unmarked external samples for all seven were refused by the profile
+parser to preserve file-only handling. No live host or profile disk
+acceptance claimed. Temporary binaries and objects removed.
+
+Follow-up Win64 native check passed 5,000 randomized server game type
+file round trips and 48 host editor cases (24 bases with both previous
+team overrides). Extracted host edit functions ran with isolated menu
+state against linked game code. Required teams stayed fixed, contradictory
+team files failed with a diagnostic, active mode matched the selected
+mode and Gun Game hid the score limit owned by its weapon ladder.
+13.42 seconds, 40,436,968 disposable bytes. No rendered UI or live match.
+
+## Ark MCC campaign and Firefight launch selection
+
+Win64 SDL3 check compiled launcher.c cache readers with the installed MCC
+library path supplied directly. All 11 Halo 3 entries (including 2 movies),
+9 ODST missions and 10 arenas passed header and length checks, including
+the separate Alpha Site insertion metadata check. Exact order, IDs, local
+limits and insertion values matched Latest --spark-capabilities 1.
+A separate native child-environment check used injected settings and SDL
+environments. Across four difficulties, player counts 1 through 5 yielded
+296 valid selections and 104 expected refusals. All 440 ODST arena, lives
+(0 through 10) and difficulty combinations passed. A follow-up built the real Win64 registry, Steam library and file
+resolution code with empty configured paths. The installed D: Steam
+library was found automatically. All 30 launch checks matched discovery
+again with no supplied library path. Halo 2 resolved via ChupathingyCE
+0b53ca82180a halo2_files.h's halo2/h2_maps_win64_dx11. Reach resolved
+as a folder only. This does not test child launch, controller input or
+progression. Neither check changed installed files.
+
+## Ark installed package readback
+
+Guarded Win64 private integration build including Gun Game and negotiation,
+8 changed translation units, 5.48 s, 53.8 MiB peak process tree commit,
+39,546,199 bytes tracked output. Expat LNK4217 warnings. SHA-256
+2a8b452f38aab975514c31f7a464c3b232969ca3d4d02e906f3d26f5c6d0b1dd.
+Spark discovery read all four Ark modes. Checked against Latest nightly
+0b53ca82180a and Preview 68. License blob f288702d matches upstream.
+Main notices hash taken from installed nightly. Independent changes to
+each expected hash in memory returned mismatch. Simulated missing child
+with retained notices also returned mismatch on the older Latest catalog.
+Removed private link outputs. No gameplay or promotion in this check.
+
+## CE Gun Game weapon draw
+
+A stale nonempty desired slot reproduced a permanent missing weapon in
+gun_game_inventory before the repair. The host now reissues once at the
+earned level and deletes only verified weapon objects. The guest leaves
+inventory alone. Guarded 32-bit simulated cases passed for inventory,
+retry, ammunition, battery-full, battery-spent, rounds and no-magazines.
+No live network or installed claim.
+
+The replacement path in source/units/units.c sets desired_weapon_index
+before current_weapon_index is ready. With that timing, the old equip
+check recreated the weapon on the next update. The native game_modes
+harness failed before the change, then passed gun_game_inventory,
+gun_game_retry and gun_game_ammunition. Disabling the desired-slot check
+reproduced the failure. Includes simulated respawn, missing slot, grenade
+delay, client authority, battery and ammo exhaustion. Win64 syntax passed.
+The inventory stub models the draw gap. Live animation remains unverified.
+
+## CE Gun Game ladder logic
+
+Guarded 32-bit asset-free check. Extracted gun_game_levels_build,
+gun_game_initialize_for_new_map, gun_game_player_level, level accessors
+and gun_game_player_killed_player with the native Slayer kill, score,
+adjustment and player update functions. All 255 nonempty weapon subsets
+passed strongest-first, weakest-first and shuffled order (765 cases).
+Checked exact membership without repeats, ordered direction, score target,
+suicide floor, melee demotion, no duplicate score or victory from a guest
+kill callback, and host end only on the last step. The harness supplied
+weapon availability, random draws, player data, guest role and end callback.
+This did not exercise physical weapon grants, packet delivery or live wins.
+
+## Enemy vehicle entry negotiation - source 45264b102c
+
+Focused native harness passed the OpenCE 45 distributed offer without
+roster preview, host admission and rotation, and lifetime/raw advertisement.
+Covered frozen round rules on late join, slot reuse and unknown feature
+rejection. These checks do not establish live cross-fork play.
+
+Compiled against ChupathingyCE 3983044258bd82eb0b2a847e43c4d2be6160e1ea
+(source/networking/opence_wire.c and its header with upstream join and
+advertisement constants). All eight combinations of preview, dedicated
+and in-progress on distributed 45 produced Forerunner word 0x802d.
+Upstream decoded version 45 and feature 0x8000, admitted enemy entry,
+and rejected that word with feature reading disabled. Upstream's own
+client emits 0xc02d or 0xe02e with preview for those flags. This does
+not validate reverse hosting or negotiate UTF-8 or lobby status here.
+
+Follow-up source check: network_rules_test and enemy_vehicle_host passed
+with combined 0xc02d accepted for seat entry on 45 only. Native 44 has
+no version field and its seat decoder does not grant this combination.
+Unknown bits, malformed lengths and 46 lobby words remain unsupported.
+Explicit network.protocol=opence hosts advertising 45 now use 0x08
+without the FR marker. All four dedicated/in-progress combinations
+produced 0xc02d from the upstream client encoder and 0x802d locally.
+Auto and Delta retain private signaling. Win64 server and peer syntax,
+seat harness and raw advertisement checks passed. No UTF-8 enablement.
+Live reverse join and older Forerunner guest behavior on explicit OpenCE
+remain open. These changes have not shipped in Latest.
+
+Win64 join_request_version_test passed using the game packet table,
+cached memory codecs and current rules (without sanitizers). Requests
+of 348 bytes preserved 0x802d, 0xc02d, 44 and 45 byte-for-byte. The
+server no longer retries failed checks against a layout without a version
+field. For the standard versioned 45 tail, network_rules_test accepted
+plain 44 and refused mis-sized tails and 44 with the seat bit. Host
+admission/rotation passed and the Win64 handler passed syntax checking.
+
+Guarded Win64 integration link, 5.64 s. Recompiled all six changed runtime
+units using cached Ninja flags, SDL 3.4.16 headers/import library from
+build/openremix-win64/sdl-prefix and the existing 1,332-input link graph.
+Omitted debug symbols and map output. Expat LNK4217 warnings in menu_files.
+Private executable 38,075,904 bytes, SHA-256
+d6f005e45bb17a9edf8047a58a8aa7728109b55609fddb331cb982b5352b8934.
+Tracked disposable outputs totaled 39,273,244 bytes before cleanup.
+Peak process tree commit 54 MiB. Not run, packaged or promoted.
+
+Separate installed Blood Gulch check: Ark host 7de2c23c (wire 41) and
+Forerunner guest 63b903a0 (wire 44) did not complete discovery in SWAT
+or the Slayer control. The manifest warning alone does not explain this.
+Neither installed executable included the new guest negotiation changes.
+
 ## Installed Win64 63b903a0 and provider 0014
 
 Latest/Update Latest.bat --no-pause, guarded incremental Windows64 -j4.
@@ -19911,7 +20755,7 @@ held mask returned to 0x1 and the 646292-byte neighbor remained available
 as a preview. At tick 900 the held mask was 0x9 again, using 7967292 bytes
 in a 54802992-byte window.
 
-| Peer | FPS / 1% low | P50 / P95 / P99 ms | Worst 5�30 s ms | Worst first second ms | Peak working set MiB |
+| Peer | FPS / 1% low | P50 / P95 / P99 ms | Worst 5�30 s ms | Worst first second ms | Peak working set MiB |
 |---|---|---|---:|---:|---:|
 | Host | 45.0 / 41.1 | 22.22 / 22.68 / 23.19 | 30.26 | 152.81 | 793.7 |
 | Guest | 45.0 / 41.6 | 22.22 / 22.77 / 23.36 | 25.67 | 227.43 | 823.0 |
@@ -19932,6 +20776,155 @@ joined the same map using the null renderer. The guest walked five transfers
 including two returns before timeout. The host confirmed the same split and
 reunion masks at ticks 600, 750 and 900. P99 loop times were 1.246 / 1.439 ms.
 
+### CE host discovery, private Win64 41a7c50a
+
+Guarded incremental link 10.88 s, 40,680,703 bytes of temporary outputs removed. Native authoring discovery returned 64 unique dedicated keys with descriptions, inherited defaults, integer bounds and choice lists. All 33 dedicated names matched the eligible desktop bases. Discovery only. No installed update or gameplay claim.
+
+Private Win64 46bd24d6, 10.83 s incremental build, 40,682,219 temporary bytes removed. Native discovery exposed 64 unique editable profile fields with inherited defaults and populated choice lists alongside the original nine rules. Only Gun Game advertised weapon ladder scoring. No gameplay or installed acceptance inferred.
+
+### CE editable preset native round trip, private Win64 f1cd82df
+
+5,007/5,007 single-field cases covered 73 fields across 36 bases. Native TOML format, profile parser, variant build and scalar readback matched both integer endpoints, booleans and each choice after engine, mode and team filtering. Initial unmarked OpenCE cases were correctly excluded from profile import. Used the editor header for these seven bases only. No protection bypass. King multiplies by TICKS_PER_MINUTE and timed Oddball by 60 * TICKS_PER_SECOND. Corrected the dedicated description and Spark contract. Terminator is untimed. These checks do not prove in-match outcomes. Guarded batch 11.36 s, test tree peak commit 634.2 MiB, temporary files 40,753,986 bytes removed.
+
+### CE card preview, private Win64 8d1bfaaa
+
+108 native text cases across 36 presets with in-memory playlist getters and Chupathingy menus enabled. Checked time versus score for all three Oddball types and King, timed and untimed Infection with zombie respawn text, all three Gun Game orders without fixed score, and short buffer bounds. No rendering or disk profile read claimed. Guarded 12.17 s, 40,803,422 temporary bytes removed.
+
+### Single-read CE selection, private Win64 051dac7a
+
+36 bases x 5 paths passed with real native checksum and profile option code and simulated file reads. One read per call for valid selection, damaged variant with valid options (Slayer fallback discards those options), damaged options (defaults from selected variant), variant-only compatibility and failed read. Editor description now uses one snapshot instead of three reads. Host selection, file comparison and previews share that path. No claim about frame time, physical disk latency or live peers. Guarded batch 13.12 s, temporary outputs 41,001,952 bytes removed.
+
+## CE host lobby changes
+
+Deferred pregame settings lost the countdown hold on a failed write.
+The native settings-recovery harness reproduced the loss and passed after
+repair. Covered layout wait, one-second retry across clock wrap, refusal,
+independent holds, superseding broadcast and slot replacement. Treating
+failure as delivery broke the test. Win64 handler syntax and three source
+checks for MCC identity and version layouts passed. The transport and
+negotiation were simulated. Live peer acceptance remains open.
+
+The host lost a late start after a failed settings send. The guarded
+join-send-recovery case now passes simulated settings and begin failures,
+one-second retry spacing across clock wrap, settings hold, one successful
+start and disconnect cancellation. Removing retry failed the case.
+Join deadline, split hint, state reset and Win64 syntax passed. No live
+transport failure or release update claimed.
+
+Slot reuse reproduced a pending start surviving disconnect. The host now
+clears that slot immediately and treats clock zero as a valid join time.
+Twelve native disconnect cases and two join timing cases passed with
+simulated transport, including clock rollover, a queued player at the
+deadline, the settings hold and exactly one start. Reintroducing stale
+wait state or the zero-clock bug failed its respective check. Live
+reconnect and installed acceptance remain open.
+
+Team count at pregame publication was stale before the fix. The guarded native harness now passes FFA to teams, options-only updates and return to FFA with default options. Thirteen pregame cases passed including campaign restart and timeout paths. Added PC split-hint case passed for unknown, invalid and two-player hints with a settings hold, covering the existing Milenko ChupathingyCE #2984 adaptation (368271421c47). Removing the team update or ignoring the hint failed its respective test. Win64 server manager syntax passed. Simulated transport and player hints, no live peers. Removed redundant MCC restart lookup. Actual MCC restart pending.
+
+### Ark game switch isolation — private source check
+
+Forerunner launcher change informed by ChupathingyCE 0b53ca82180a
+(halo2_mode.c, halo2 menus and h3_campaign.c). No upstream code copied.
+An inherited HALO_TEST_COMMANDS can bypass the menu. Child launches now
+clear scripted inputs and campaign drivers without changing the parent.
+Win64 launcher and server syntax passed. Compiled test_ark_odst_filters_starts_and_keeps_campaign_clean
+passed including failed removal on Join and successful local cleanup for
+25 additional keys. Existing scratch folder empty afterward. No rendered
+switch or installed release claim.
+
+### Ark first-launch profile paths
+
+Compiled test_ark_child_profile_paths ran the launcher path loop with
+simulated filesystem and environment calls. Nightly H2/H3, corrected ODST
+and Preview H2/H3 kept shared data and expected save/config/log/cache
+paths. All nine simulated directory failures stopped before launch.
+Preview isolation assertions and Win64 launcher/server syntax passed.
+No child game launched, actual profile writes and gameplay remain open.
+
+### Ark MCC source selection and campaign discovery
+
+Private Win64 45264b102c71-dirty.14455c3b167a SHA256
+816da2ee608e054c9de8430b0c3bfce58189a08123b1f6e2a2cceaa436db90c0.
+Guarded compilation and link 26.42 s, total 28.03 s. Identical discovery
+under forerunner.exe and halo.exe. Halo 3 and ODST both selected Steam,
+nested_maps false, level_verified and campaign_verified true. Native
+inventory fixture also covered invalid shared cache, missing campaign,
+scenario mismatch and stale selection reset. No mission gameplay claim.
+
+### Spark campaign staging and sequence receipts
+
+Private Windows tool tests test_campaign_stage_metadata and
+test_campaign_load_order_with_recovery passed using an existing empty
+workspace. Ten invalid metadata cases, two accepted kind forms, missing
+and wrong first loads, partial reloads, skips, restart and full ordered
+reload sequence covered with synthetic headers and logs. No game run.
+
+### Scripted travel cancellation
+
+Win64 main.c syntax and seven compiled coop_wipe cases passed (delay,
+policy, authority, roster, save, new-map, firefight). Delay now checks
+cancellation of a pending script win and preservation of an unrelated win.
+An isolated compiled check used production map_name, clear, reset, revert
+and loss handlers with simulated local game state and resolver. Each
+cancelled a pending target and rejected a later request during recovery.
+This does not demonstrate rendered or networked checkpoint recovery.
+
+### Ark Preview stamp exchange
+
+Windows Clang compiled the sender, receiver, join reset and refusal logic
+from ChupathingyCE f901146bd0 with 0053, 0056 and 0080 applied in memory.
+The harness passed the emitted eight bytes to the receiver, simulating the
+transport, title, physics selector, map digest, clock and UI. H2 and H3,
+each with Classic and Rukus, rejected wrong title, build and differing
+nonzero cross-set digest (12 combinations). Peer-origin messages were
+ignored. No refused join adopted host physics even with a subsequent
+matching packet before refusal dispatch. Each fresh matching join adopted
+the requested physics and stayed accepted for 25 simulated seconds.
+No installed build, network traffic or vehicle simulation tested.
+
+### MCC difficulty records
+
+Windows Clang and the Windows file backend, with temporary profile paths
+redirected to existing empty QA folders. Completion journal passed lock,
+damaged tail, failed replace, duplicate, profile isolation and capacity
+checks. At 4096 entries all four difficulty bits could be credited for an
+existing mission without growing the file or accepting a new mission.
+Compiled guest completion handlers with simulated network state rejected
+stale awards and combined two earned difficulties into 76 bytes per profile.
+The selector returned mask 12 instead of 4 at +2 ms. No live match or
+user profile writes. QA files removed.
+
+### Cutout gloss and campaign integration
+
+Forerunner original change using the existing OpenRemix 0008 gloss modes.
+64 compiled binding cases covered masks, alpha test, detail presence,
+provider capabilities and roughness. Cutouts with masks 1/2 use detail
+gloss only. Mode 3 remains unmasked on cutouts. Providers lacking layer
+gloss retain detail colors and report the limitation.
+
+Private 51-unit Win64 refresh including campaign cancellation, MCC1 and
+provider changes. 45264b102c71-dirty.039d1b9922ea SHA256
+8d3b749add4d77b1dc8ccf1ca63af39af4d16953581be1d7bf237f0cce322922.
+27.74 s through link and 29.44 s through both discovery names. Catalog
+and Steam H3/ODST file checks passed. No rendered parity claim.
+
+### OpenRemix 0014 GPU coverage
+
+Private Vulkan provider 355bd37709cbef2f207731c815209b37002a07610d2207c0bf90810cb8bff25d.
+OpenRemix contributors, Apache-2.0, revision 13c3a1001be4d5eb40a8037c136ca6efca8461eb,
+tests/pathtrace/alpha_coverage.cpp. Temporary Windows adaptation for
+DLL dispatch, a 256x128 HWND, synchronous capture and recapture while the
+preparation panel edge remained. Upstream pixel assertions unchanged.
+Initial default and hidden capture attempts failed and the early-exit
+test process faulted. Active backend alone also captured preparation UI.
+Settled run exited normally and passed seven cases each for ray and raster
+primary visibility, including cutouts, alpha, tint, empty stack and shadow.
+25 pipelines created, 49 reused, 0 failures, cold preparation 16.958 s,
+2421 presentations, longest interval 65.199 ms. Process 57.66 s, 4178.4 MiB
+peak commit, desktop VRAM delta 451 MiB. Test waits affect timing.
+31,844,438-byte cache, captures and probe removed. No gameplay FPS,
+Forerunner material binding or rendered game acceptance inferred.
+
 ### Forerunner cutout gloss GPU response
 
 Private OpenRemix 0014 355bd37709cb, same Apache-2.0 OpenRemix contributors
@@ -19949,6 +20942,187 @@ not verified. Controlled geometry, no in-game or visual parity claim.
 Final run 32.78 s, 3473.6 MiB peak commit, 563 MiB desktop VRAM delta,
 23 created pipelines, zero failures. Cache and QA captures removed.
 
+Same-ID follow-up on the same private provider and fixture held detail
+ID 41 constant. Resubmitting the texture AND rebinding the material at
+each change restored the same 0.208 → 0.180 → 0.208 response under both
+ray and raster visibility. Outer samples stayed 1.000. Texture submission
+alone remains insufficient. 33.02 s, 3430.2 MiB peak commit, 482 MiB
+desktop VRAM delta, 23 pipelines created, zero failures. Both scratch
+locations empty of files after cleanup. No Spark live edit or game run.
+
+### Layer gloss discovery
+
+Private Win64 45264b102c71-dirty.2efe23bdd685 SHA256
+15c17e9a5d75c8ed7f75e7d50c29e22944d554886752cd5188a899474b9ca162
+linked in 33.91 s including compilation. Native discovery, authoring catalog
+including layer gloss metadata and alias discovery equality passed in
+35.50 s total. Provider rendering verified separately above. No installation.
+
+### Missing Halo 3 Preview campaign component
+
+The launcher now rejects a missing selected Preview even for one player
+during campaign help and preflight, before reading MCC caches. The
+existing native launcher fixture passed all listed Halo 3 and ODST
+missions with 1–4 players, both build selections and both component
+states, including matching errors and no rejected mission/player writes.
+Direct launch ordering passed. This does not verify interactive play.
+
+### Launcher to Ark direct campaign settings
+
+test_ark_odst_filters_starts_and_keeps_campaign_clean now passes the launcher
+environment to the actual 0007/0008 campaign selector and difficulty code.
+Four native processes passed 296 campaign selections (18 playable missions
+times 1–4 players plus two solo cinematics at four difficulties), 40 ODST
+arena starts and 40 same-scenario returns to two-player campaign. Includes
+both sc130 and h100 arena choices. Checked cleared insertion/lives, selected
+mission, player string, applied difficulty and lobby call. In-memory SDL
+environment and launcher lists with instrumented game callbacks, no claim
+of actual child startup, controller assignment or campaign play.
+
+### Full legacy MCC1 journals
+
+Win64 syntax and compiled test_completion_journal with win32_files.c passed.
+At 4096 records, a new mission reclaimed one duplicate while retaining both
+difficulty bits for case-equivalent paths at opposite ends of the file.
+4096 unique missions still reject an extra entry. Damaged final checksum
+and locked replacement file both prevented replacement. Unlock and retry
+succeeded at 311296 bytes. Disposable profiles only, no installed gameplay.
+
+### Win64 deferred map cache allocation
+
+Five extracted cache-copy cases passed, including failed allocation,
+failed size query, warm slot retention and interrupted header handling.
+A disposable Win64 file probe ran the production open and copy control
+functions with six real files, adapted I/O callbacks, a synthetic header
+and the Win32 posix_truncate implementation. Fresh lengths all zero.
+Only slot 3 grew to 49283072 bytes. Last byte read zero. Reopen rejected
+the interrupted copy and found the completed header on subsequent restart.
+Three trials per implementation with the same deferred slot logic,
+47 MiB extension through 2 MiB written and flushed to the OS, Windows
+clock in milliseconds. CRT 69/89/71, native EOF 1/1/1. No disk durability,
+gameplay latency or Ark executable claim. No cache or guard limits changed.
+
+Private Win64 45264b102c71-dirty.db5808255b96 SHA256
+282db5fa49b146465eab83636e7fd63e3229ab39d03c43728847e3560a5f1a9f
+52 refreshed units including win32_files, cache_files_windows and MCC1.
+32.20 s through link, 34.02 s with catalog and both executable names.
+No promotion. Installed rendering, full copy latency and traversal pending.
+
+### Cache worker completion and stock Chill Out
+
+Win64 syntax and six compiled cache-control cases passed including injected
+late failure, partial payload, cancellation, prior read error and short raw
+header transfers. Failed requests clear their pending bit. A separate guarded
+probe used installed maps/chillout.map read-only, SHA256
+81819e9d7037a6b6c4e9a7472a431ebb53ed25ea00d8af634ac8384f1fe13d8b.
+Native open, slot selection, completion and publication logic with adapted
+synchronous I/O and linked port zlib uncompress. Failed final write left
+no map on reopen. Successful retry reopened slot 3 and all 41967104 bytes
+matched an independent Python zlib decode including the header, SHA256
+52bc3e23b9142cf479770d1d601fe08b13d78fe3eb05eca72d313b7ebbd21ffb.
+Remaining slot padding zero, five empty files. Temporary fixtures removed.
+Not a threaded game run or installed client update.
+
+### Threaded stock cache recovery
+
+Guarded Win64 production cache_files_decompress_windows object and port
+zlib against a disposable Win32 adapter for XDK events, threads, files and
+overlapped completion. Signature-only header checker, no rendering or title
+startup. One worker ran four Chill Out requests with blocking status polling.
+Cancellation before header read drained in 20 ms. Injected failure on final
+payload completion took 125 ms and rejected first write took 31 ms. Each
+write failure logged one expected diagnostic. All three failures had zero
+pending requests and zero identifying header writes. Same-worker retry
+completed in 123 ms, one header write, no assertions, 41967104 bytes matched
+52bc3e23b9142cf479770d1d601fe08b13d78fe3eb05eca72d313b7ebbd21ffb.
+Eight extracted control cases passed including failure during blocking wait,
+invalid handle cleanup and queuing Blood Gulch after a failed Chill Out copy.
+Private Win64 45264b102c71-dirty.b173b7cbb147 linked in 29.05 s, SHA256 1ff06b3e9378034ad6f79d3e5526c3c53ad91475ca48192acffc14d73b1425d3. Native discovery and catalog passed with identical responses under forerunner.exe and halo.exe. Total 30.62 s. Temporary outputs removed, 9935298343 bytes before and after. No gameplay or installation.
+Follow-up after private link, Win64 worker only. Cancellation immediately after submitting the destination blank header or source header read drained with 1 or 2 submissions respectively (30/18 ms), no payload, no outstanding callbacks, no identifying header, no assertions. Both injected write failures returned 2. Same worker retried in 124 ms with all 41967104 bytes matching the digest above. No installed gameplay claim.
+Win64 threaded worker payload bounds. Compiled callback checks passed for 16/17/18 bytes against a 17-byte tail. Injected short first block rejected in 19 ms (read failure). An initial simulated EOF also changed destination size, so excluded. Physical 2065-byte Chill Out prefix rejected in 29 ms after exactly three submissions, no identifying header, pending callbacks or assertions. Same worker then matched the full stock output above in 124 ms. Private adapter, no installed gameplay claim.
+
+### Desktop custom game rename recovery
+Win64 test_playlist_rename_rollback compiled the native block writer, in-place metadata rename, index synchronization and playlist publisher with actual Windows storage. Simulated menu lookup, index failure and companion response. Name collision and rejected index did not publish. Both failures and a rejected export preserved all 4096 bytes and the original title on disk and in the mock index. Success changed both. Both production units passed Win64 syntax checks. No installed UI or TOML re-import claim.
+Grouped Win64 cache and rename build 45264b102c71-dirty.bfa9c1650048 SHA256 8fc1cef277b89136f40bb936f13e182efa0b2f7415378b7df42745b2c7684705 linked in 28.88 s. Discovery and authoring catalog passed with identical runtime reports under both names in 30.47 s total. Disposable binary only.
+Bound native playlist follow-up (after grouped link). Five Windows units passed syntax checks and rollback suite passed with prior title supplied. test_bound_playlist_rename used actual Windows folder writes, server formatter/parser and gametype_files_import with simulated profile callbacks. Private 50 to Private 60 to Revised kept only custom_slot.toml. A reserved destination and intervening file edit were refused. Second process imported Revised score 70 exactly once, no second write on unchanged import. Separate editor Save As path unchanged. No installed gameplay or UI claim.
+
+### Ark campaign transition isolation
+Forerunner launcher clears 24 further child-only overrides including H2 run inputs, H3 test join, scripted death, NEXT_MISSION and NEXT_STOP_PARTS. Source reviewed in https://github.com/ChupathingyCE/chupathingyce at 0b53ca82180a897d584881acdf241f2add0f3d03 and f901146bd0d360575d3b602ae7c751ab5a0723ca. BirchWoodGod c0d7447a9ff08d2e93fae25aafd7422ddb3668fe (BSP worker stop), ea417d7d33c90b7ff1a47492b512a9141a3f764d (co-op lobby). No copied runtime source.
+Win64 syntax and compiled launcher isolation test passed. Compiled both pinned h3_campaign.c mission_next and mission_won_update functions with the launcher environment and simulated clock, BSP, map, lobby and menu callbacks. Inherited zero values reproduced the stalled win. After cleanup each of ten H3 edges per local revision and ten Preview-base server edges requested the correct next mission once at tick 90 after worker stop, never at 89. Epilogue and Survival returned to menu. Unmodified upstream function tests, no rendered progression, network or ODST mission chain claim.
+
+### Preview BSP join continuity
+Ark f901146bd0 h3_level_parts.inc increments halo_map_generation on an in-game BSP install. halo2_mode_map_loaded increments halo_scenario_generation on a full load. Compiled the actual stamp timeout function with the staged patches in memory and simulated clock and generation inputs. After host acknowledgement at 101 ms, another look at 1101 and a 4200 ms BSP stall, 26 one-second looks produced one false refusal before and zero after. A subsequent full scenario load without a new stamp still refused once. A prompt new stamp passed. Missing initial stamp still timed out across a BSP stall. Patch parsed by git apply --numstat. No real transport or installed component claim.
+
+### Ark staged series, storage-limited Win64 check
+Git accepted the combined 80 patches against f901146bd0d360575d3b602ae7c751ab5a0723ca in an isolated index. Four source credit and notice checks passed. A temporary Clang overlay produced 33 substantive Win64 objects using local CE build inputs and pinned Ark source. Count includes h2_level.c (2694525 bytes) once, excludes six empty standalone include fragments. browser.c failed on halo_windows_open under main-unit flags. Using the browser platform flags resolved the mismatch (221911 bytes). No link, gameplay or release acceptance.
+
+### CE grouped Windows link after playlist and launcher changes
+Private 45264b102c71-dirty.59f39454582b rebuilt 53 units against cached objects, linked a 38111744-byte console-subsystem test executable SHA256 360c6dcb420d738a1399923ea4f51c992cf1d61619fb1cef36e87a95306500ea. Link reached at 27.95 s, alias check at 29.5 s. Minimum available RAM 18458 MiB and commit headroom 27162 MiB. Native discovery and authoring catalog passed. Steam Halo 3 and ODST level and campaign flags true. Renamed halo.exe produced identical discovery JSON to forerunner.exe. Scratch removed, 9935321463 project bytes before this entry. No packaged GUI, Ark link or gameplay claim.
+Ark child combat isolation. Reviewed pinned f901146bd0 h2_ai.c scripted squad placement, camera, movement and kill inputs. Original Forerunner launcher cleanup now covers 18 more inherited AI, melee, boarding, objective and dual-wield test keys. Compiled test_ark_odst_filters_starts_and_keeps_campaign_clean passed difficulty 0 through 3 with simulated environment failure and removal. No installed gameplay claim.
+
+### Direct MCC selection files on Windows
+Compiled current launcher.c ark_mcc_file_matches, ark_h3_cache, ark_has_level, ark_alpha_site_info and ark_mcc_level_problem with ark_component.h and SDL3. Read Steam MCC halo3/maps and halo3odst/maps in place. Both shared and campaign caches passed, as did all 11 Halo 3 and 9 ODST mission selections and 10 ODST arena selections including Alpha Site insertion metadata. These are menu entries, some share files. No scenario load, rendering or progression claim. Check took 0.09 s with 2.8 MiB peak job commit. Temporary files removed.
+
+### Halo 2 MCC native BSP inspection
+Win64 private 45264b102c71-dirty.a28213c0e6c0 SHA256 7d1a2463901ed802a437b3a33809c34d6c4184a504342a4ba1e397f7e2338efe linked 54 rebuilt units and cached objects at 28.66 s. Ran --halo2-check-map on each Steam halo2/h2_maps_win64_dx11 level, excluding mainmenu, shared and single_player_shared. All 15 campaign files (65 BSPs) and 25 multiplayer files (25 BSPs) passed scenario and structure loading. Spark catalog and dual-name discovery passed at 33.06 s total. Inspector messaging distinguishes inspection from Ark play. No rendered or disc launch claim.
+
+### Halo 2 picker recovery
+Private Win64 test entry point called the native reader with a summary buffer. Confirmed distinct errors for absent XISO, wrong suffix, excessive path length, missing map and truncated MCC Lockout (2048 bytes). Steam MCC shared.map incorrectly succeeded with 23131 tags and one BSP. Reused the resource filename table for level checks. Follow-up rejected shared, MAINMENU and single_player_shared with support-file guidance and accepted Lockout (one BSP, 23131 tags). No visual picker or release claim.
+
+### CE versioned join word space
+Win64 Clang C11 warnings-as-errors network_rules_test and native44 passed. Added all 65536 network words to the existing versioned 45 layout fixture. Compiling the server message handler admission expression separately with that same layout found no disagreement with the 236-byte precheck. Plain 44 and 45 passed, only 802d and c02d hex negotiated enemy entry. Decoded 44 gate allowed only 802d hex for entry. Without layout facts the precheck has no version field and defers to decoding. This is a policy check, not a live join or seat grant.
+
+### Halo 2 Steam inventory
+Private Win64 45264b102c71-dirty.b30b4afde339 SHA256 aa9efd8fb7987dad5e87f9bc80fa72ce2728237bb0ada28f7f207a7840e638dd linked at 27.53 s. Steam support files present on real MCC, catalog and identical dual executable reports passed by 29.08 s. Isolated compiled reader with substitute folder lookup passed nine cases including absent folder, four missing files, expected headers, empty textures, swapped menu and short shared header. Renamed support scenario rejection compiled only. No installed or gameplay claim.
+
+### Halo 2 renamed levels and Steam bounds
+Win64 single-thread MCC reader with test logging, timing and lock shims and real zlib rejected Steam shared, mainmenu and single_player_shared by scenario under the same arena.map filename. Renamed Lockout succeeded with one BSP and 23131 tags. Largest disposable copy 44841472 bytes, one at a time. Steam probe previously accepted 256-byte fragments. Compiled updated launcher function passed 25 cases using SDL3 and substituted folder lookup including real Steam files, missing resources, header fragments, missing or oversized chunk tables, exact-fit table bounds and swapped names. No payload integrity or installed runtime claim.
+
+### CE custom match edit conflicts
+The ordinary save path reached the profile writer after a same-title TOML edit injected between initial lookup and final read. Passing the existing bound slot through file_write now applies the rename stamp check to edits. Compiled Windows regression with real TOML and folder code and simulated profile callbacks preserved the intervening score 55, left a deleted file absent, allowed an unchanged-source save to 60, and re-imported the renamed preset at 70 in a new process. The menu already reports a rules conflict. No guarantee against writers after the final read.
+
+### Interrupted recovery link
+Windows recover_executables exercised with four existing empty folders mapped to test paths and real file identities, checksums, hard links and replacements. Split pair and interruption after rollback link creation restored both originals. Wrong identity with same bytes, swapped link during idle check, unexpected link with both candidates installed and changed target were refused. Owner settings retained in all six cases. Directory removal was simulated by checking emptiness. Full updater process interruption suite awaits staging space.
+
+### Windows SDL dependency recovery
+Ninja dry run requires regeneration. Standard SDL3 3.4.16 VC package is absent. Updated Windows SDK check requires SDL.h, SDL_version.h and both DLL/import library pairs to be nonempty. Temporary archive closes on failure. Offline Windows test with a flat local fixture passed cache hit, each missing and zero-size input, timeout, checksum mismatch, interrupted extraction and successful retry with no residual archive. No real dependency download or release build performed.
+
+Ark Preview 80 handshake, focused native clock test against f901146bd0 plus staged patches. After a 250 ms scenario change without a renewed host stamp, the original check never refused over 26 one-second samples. Removing the load-duration condition yielded one refusal. A 4.2 s same-scenario BSP change retained the valid stamp, a pending timeout still fired, and a fresh scenario stamp passed. This tests the extracted client decision function only. Live two-peer switching and promotion remain pending.
+
+Patch 0080 follow-up (supersedes timestamp comparison above). Native Win64 harness used staged receive and refusal functions with controlled clock, local digest and host bytes. A previous acknowledgement sharing the last poll timestamp expired once on scenario change. A fresh packet before the next poll passed, and a mismatched digest set neither acknowledgement nor physics. Same-scenario BSP stall and pending timeout passed. All 80 patches passed Git application check against f901146bd0. No live peers or release promotion.
+
+Ark Select Game child environment. Compared ChupathingyCE f901146bd0 h2_cinematics.c, h2_menu.c, h2_weapons.c, h3_campaign.c, h3_campaign_devices.inc, h3_gameplay.c, h3_level.c and h3_effects.inc. Forerunner launcher now clears 13 inherited cinematic, profile, spawn, seat and effect overrides. Native test_ark_odst_filters_starts_and_keeps_campaign_clean passed including refusal on failed cleanup before connection and successful local reset. Patch 0080 vehicle physics getter also passed test_scenario_vehicle_physics and the combined staged receipt check. Source and focused harness only. Installed campaign and peer gameplay pending.
+
+Private Windows x64 console validation 45264b102c71-dirty.c74e2e239267, SHA256 d24831b4ce7aef33dc65e3fb9498dc7dba11981372e0f406f369d3edd37bc8cb. Recompiled 54 units including launcher and reused remaining cached link inputs. 38,114,816 bytes, 26.78 s through link, 28.97 s through alias check. Shared guard minimum free RAM 18,458 MiB and commit 27,575 MiB. Spark catalog passed, Steam H2 support files found and H3/ODST level and campaign discovery reported true. Both forerunner.exe and halo.exe returned identical discovery and accepted installed megaworld_19_extraction_supply (extraction) and zombie_apocalypse_restored (zombieSurvival) via --spark-check-map, cache 13 scenario 1. Disposable console build only. No Ark 80 link, rendered gameplay or promotion.
+
+Halo 2 MCC support discovery. Win64 launcher object compiled. Extracted SDL range check passed eight synthetic cases and the installed shared, mainmenu and single_player_shared maps (173, 65 and 266 chunks). The initial overlap fixture exposed an in-file extent crossing into the table. Corrected and reran successfully. No payload decompression or gameplay claim.
+
+CE transfer isolation. PC uses OpenCE map sharing, not HALO_HOST_MAP_DOWNLOADS (disabled in halo_console_features.h). Prior startup sweep evidence covers the optional legacy path only. New host staging uses .map.received and never sweeps plain .map names. Active Windows HTTP workers now use one archive and one partial per process to avoid cross-client deletion. Native controlled PID and mock enumeration checks passed after fixing test macro shadowing and string escaping. Both Win64 download objects compiled. No live simultaneous download claim. Forced process termination can leave a PID-specific partial.
+
+### CE concurrent HTTP cancellation on Windows
+Guarded local HTTP server and two concurrent native workers. Compiled current posix_browser.c with the production paths, receive and posix_process_id functions. Both requested the same map name and received HTTP 200. After a 4096-byte first segment, test progress cancelled PID 46132 and discarded its archive. PID 45952 stayed active with the only remaining archive and completed all 262144 bytes byte-for-byte. The harness supplied progress, logging, offline policy and cleanup. No live server, archive installation, rendering or peer-session claim. Both worker trees and the fixture were disposed.
+
+### CE concurrent repository installation
+Three guarded local HTTP pairs, two native Windows processes per case. Each server response held after 120 bytes until both clients were connected. Used test_map_download.py protected-scenario CE609 fixture (12,288 bytes), current HTTP reader, PID staging paths, receive, unpack_and_check and put_in_place, cached archive and quick check objects, whole-file comparison through map_archive_map_hash. Harness redirected installation to an empty existing QA folder, used a fixed matching header checksum, supplied logging, cleanup and uncached hash adapters. No mirror approval, gameplay or live server join tested.
+
+* 47536/47808 both succeeded with one identical testmap.map. Neither was cancelled.
+* 40964/33764 both succeeded with a one-byte payload difference and identical header checksum. Exact outputs testmap.map and testmap_2dc3440a.map, both byte-compared.
+* 19420 rejected the 16-byte-truncated ZIP, 47120 installed the unchanged original. No .download residue in any case. Peak observed build process-tree commit 54.9 MiB. Disposable outputs removed.
+
+### CE download cache replacement
+Win64, same staging path, size 12288 and forced identical FILETIME, one byte changed at 9000. Before correction both revisions reported b24444ec and the old SHA-256. After explicit invalidation, b24444ec changed to 422fda9d and SHA-256 changed. Both cached lookup variants were discarded and an unrelated entry remained. Compiled map_download and map_file_hash objects. Local HTTP pair 44552/47320 with current hash cache and Win32 lock adapter installed both distinct fixtures byte-for-byte as testmap.map and testmap_d9e2bc53.map without partials. No public server or game session.
+
+CE MCC campaign completion — local main 45264b102c with working changes. Win64 mcc_main.c compiled. test_completion_uses_loaded_package ran the native win handler with simulated cache, journal and transition callbacks. Solo manifest advance, host scripted destination, guest deferral and absent cache identity passed. Actual aliased package LAN progression and installed acceptance remain open.
+The expanded test subsequently passed with the actual desktop journal, Windows file backend and selector flag cache. Solo Heroic was visible immediately at the same timestamp, host Legendary merged to 0xC, a different package with the same mission leaf stayed clear and the client branch granted no Normal badge. Network roles, map catalog and transition callbacks remain simulated. The runner missed the empty companion lock during teardown. Removed that file and confirmed the QA directory was empty.
+
+Private Win64 CE 45264b102c71-dirty.fafb159af2f9, 55 recompiled objects plus cached inputs, console link 27.61 s, SHA256 97d2b87e1fab9f66d40ad017085be54b1fa90b684d37dcbffd3478274d005b3f. At 29.86 s both executable names agreed on discovery and admitted Latest megaworld_19_extraction_supply (extraction) and zombie_apocalypse_restored (zombieSurvival), both version 13. Authoring catalog passed. No rendered session or release promotion. Peak observed child tree commit 635.7 MiB. Following Expat link warnings the Windows menu consumer was compiled separately with XML_STATIC. llvm-nm confirmed all 11 former __imp_XML_ references now target the same bundled functions directly. Final release relink pending.
+Halo 2 Steam support discovery. Win64 launcher compiled. test_h2_support_ranges passed 13 table cases, including a second table batch with a complete stored page and short final page, undersized pages and empty deflate payload. Installed shared.map, mainmenu.map and single_player_shared.map passed read-only range checks. No decompression or gameplay claim.
+Ark 0080 follow-up on f901146bd0. All 80 patches apply in order. The patched receiver and timer compiled on Windows with simulated transport and clock. A valid host followed by a wrong title no longer exposed the previous solver before or after refusal consumption. A fresh join recovered, a new scenario without confirmation timed out once at 20 s and reported missing confirmation. test_scenario_vehicle_physics passed. Live paired acceptance pending.
+Windows executable recovery. Exercised _restore_executable_pair under the guard with small real NTFS hard links and replacements in the existing QA directory. Unstarted, split, restore link, restored-before-cleanup and complete states passed. Swapped peer, foreign link, missing pending peer and changed candidate were refused without mutation. Added restored and peer_swap to test_interrupted_executable_pair. Full process interruption and promotion suite pending staging space and permission for temporary directories.
+CE profile and playlist identity — Win64 xbox_xapi.c compiled. test_metadata_identity_and_failed_creation used real Windows reads for seven metadata cases (including maximum length, torn UTF-16, embedded NUL and overlength). Simulated directory and open calls confirmed a short destination fails before creation, and an exclusive metadata open failure tries to remove only the empty container while returning the original error. No installed profile modification or full menu restart.
+
 ## Traced terrain mip continuity
 
 Forerunner original change. test_terrain_mip_chain and test_trace_upload_plan passed with Windows Clang. Compared the staged 1024×512 and 512×256 images against an independent full-image reference for all 655,360 pixels including alpha, borders and 128 untouched guard pixels. One 3,072-byte luminance allocation for both levels versus the old 524,288 bytes for level zero alone. This measures temporary CPU storage only. GPU appearance and frame pacing remain unverified.
+Private Win64 45264b102c71-dirty.4c5e7d1ded34 linked in 28.06 s, SHA256 647b2ad3e0d343490d3bc61726a2da25a1ca53a40db9a79eaf6c519844f70b63. Read-only discovery with explicit config failed directory snapshot equality before inventory. Changed paths were not reported. Older cached build did not reproduce. Added changed-path reporting and guarded pending defaults and both answers during answer-only operations. Windows checks exercised those entry guards with simulated initialization. Root cause unconfirmed. No promotion.
+Spark read-only settings isolation. test_spark_read_only passed on Windows LLVM-MinGW with warnings as errors, port_config.c, native config publication and TOML parsing, test SDL and command-line argument adapters. Four query modes retained the unanswered defaults and exact profile bytes after both answers and an attempted write. Discovery and authoring read 73 FPS from the minimal owner fixture without extending the file. First build mixed SDK headers, second strict inline fixture had an unused header function. Corrected with MinGW includes and the test header. This isolates the config subsystem only. The full private discovery directory difference remains unresolved.

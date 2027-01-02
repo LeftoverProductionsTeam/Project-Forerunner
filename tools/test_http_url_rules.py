@@ -65,6 +65,60 @@ def test_updater_is_https_only():
     assert get.index("parse_url(url,") < get.index("connection_open(")
 
 
+def test_document_stream_bounds(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (SOURCE / "map_repo_game.c").read_text()
+    run_c(tmp_path, r"""
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <assert.h>
+enum { CHUNK_SIZE = 4, DOCUMENT_DEADLINE_MILLISECONDS = 1000 };
+struct playlist_sha256 { int unused; };
+struct map_repo_game_hooks { int (*stop)(void *); void (*progress)(unsigned, unsigned); };
+typedef int (*stream_write)(void *, const char *, int);
+#define playlist_sha256_begin(h) ((void)0)
+#define playlist_sha256_add(h,d,n) ((void)0)
+#define playlist_sha256_end(h,d) ((void)0)
+#define build_identity_user_agent() "test"
+static int length_hint, remaining, closed, deadline_set;
+static int posix_browser_download_open(const char *url, const char *agent, int *status, int *length, char *why, int n) {
+    *status = 200; *length = length_hint; return 1;
+}
+static void posix_browser_download_deadline(int id, int ms) { deadline_set = ms; }
+static void posix_browser_download_close(int id) { ++closed; }
+static int posix_browser_download_read(int id, char *data, int capacity) {
+    int n = remaining > capacity ? capacity : remaining;
+    if (n <= 0) return n;
+    memset(data, remaining == 4 ? 'A' : 'B', n);
+    remaining = remaining == 10 ? -1 : remaining - n;
+    return n;
+}
+""" + ''.join(function(source, name) for name in ('stream_get', 'write_document', 'game_get_document')) + r"""
+int main(void) {
+    int bodies[] = {8, 9, 10, 0, 4, 7}, i;
+    for (i = 0; i < 6; ++i) {
+        char data[10], why[128] = "";
+        int status, ok;
+        long size;
+        memset(data, '!', sizeof(data));
+        remaining = bodies[i]; length_hint = i == 4 ? 9 : -1;
+        deadline_set = 0;
+        ok = game_get_document(NULL, "test", "index", data, 8, &size, &status, why, sizeof(why));
+        assert(closed == i + 1 && deadline_set == 1000 && data[9] == '!');
+        if (i == 0 || i == 3 || i == 5) {
+            assert(ok && size == bodies[i] && !data[size]);
+            if (!i) assert(!strcmp(data, "BBBBAAAA"));
+        } else assert(!ok && size == -1 && !data[0] && *why);
+    }
+    return 0;
+}
+""")
+
+
 def test_documents_get_a_short_body_deadline_and_no_second_open():
     """The map repository's index and mirror list hold the shared TLS lock
     ten minutes at most (a slow link still gets a full index through), a

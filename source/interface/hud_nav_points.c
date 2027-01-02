@@ -877,6 +877,9 @@ void custom_render_nav_point(
 	ab = a * b;
 	bx = b * screen_position.x;
 	ay = a * screen_position.y;
+#ifdef HALO_HALO2
+	real edge_theta = 0.0f;
+#endif
 	theta = 0.f;
 
 	if (waypoint_type == _waypoint_off_screen || ab * ab <= bx * bx + ay * ay)
@@ -887,6 +890,9 @@ void custom_render_nav_point(
 		screen_position.y *= factor;
 		waypoint_type = _waypoint_off_screen;
 
+#ifdef HALO_HALO2
+		edge_theta = -arctangent(screen_position.x, screen_position.y);
+#endif
 		if (!TEST_FLAG(arrow->flags, _hud_waypoint_dont_rotate_offscreen_bit))
 		{
 			theta = -arctangent(screen_position.x, screen_position.y);
@@ -896,6 +902,9 @@ void custom_render_nav_point(
 	screen_position.x += (render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0) / 2;
 	screen_position.y += (render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0) / 2;
 	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 615, waypoint_type!=NONE);
+#ifdef HALO_HALO2
+	HALO2({ extern short h2_hud_nav_point_arrow(char const *); extern int h2_hud_nav_point_draw(short, short, short, real, real, real, real); short h2_arrow = h2_hud_nav_point_arrow(arrow->name); if (h2_arrow != NONE) { h2_hud_nav_point_draw(local_player_index, h2_arrow, waypoint_type, screen_position.x, screen_position.y, waypoint_type==_waypoint_off_screen ? edge_theta : 0.0f, distance); return; } /* port: a Halo 2 level's multiplayer goal as Halo 2's waypoint arrow of its kind, no distance (h2_hud.c) */ })
+#endif
 	{
 		long bitmap_index = hud_globals->waypoint.arrow_bitmap.index;
 		struct bitmap_data const *bitmap = NULL;
@@ -1138,6 +1147,9 @@ void hud_render_nav_points(
 	}
 
 	game_engine_render_nav_points(local_player_index);
+#ifdef HALO_HALO2
+	HALO2({ extern void h3_hud_waypoints_players(short local_player_index); h3_hud_waypoints_players(local_player_index); /* port: a Halo 3 level's teammates' waypoints (h3_hud_waypoints.c) */ })
+#endif
 	/* port: MCC campaign markers have separate state (mcc_campaign.c) */
 	mcc_campaign_render(local_player_index);
 	hud_render_medical_nav_points(local_player_index);

@@ -5,9 +5,103 @@ results are excluded from the master completion counters.
 
 ## Active checkpoint
 
+- Private Win64 dc22d1e93e (bd17ac0161e923afb59528f10ea1f9e319aeadb99e1bd327979758c92d5a3616).
+  FORERUNNER_TEST_H3_MODEL=1 with Guardian graph loaded all 9,831 model triangles in native Vulkan Lockout.
+  The 2-1 match took 57.97 s, peak commit 2,524 MiB, desktop VRAM delta 357 MiB.
+  Tick 120 combat capture showed the posed helmet, rifle and body together. Only base colour drawn.
+  Armour colour masks, normals and specular response remain open. No full Gen3 gameplay claim.
+
+- Win64 private 5e4663e723 + 4aaf2d93b0 (SHA-256 0d5641e2999ab7eb0a917d5d22954864ebd76f9939f793a64c60ae5e706d5bce).
+  Native MCC 010_jungle and sc100 scenario/BSP inspection passed. With FORERUNNER_TEST_H3_GRAPH=guardian,
+  test_native_lockout_match used Guardian's 697 animation records, built 514 clips with no missing slots,
+  and posed 3,426 vertices at idle and both strafe directions in a 2-1 Vulkan practice match.
+  56.83 s, peak commit 2,492 MiB, desktop VRAM delta 435 MiB. Opt-in cross-title animation only.
+  Full Gen3 gameplay remains external. No release promotion or title completion change.
+
+Latest 256ee7cbf3 Win64 6b0f8427ddb48fff7d4e8265c8e361e41b2145443c249951bf6c3a37fea70d2c both names. Added native standing/crouch capsule (0.725/0.500, radius 0.175). Separate opt-in Lockout collision check decoded 3162 surfaces and landed vertical jumps at 66/66 starts (15 overhead contacts). Private aea492c578 Vulkan 960x540 Lockout native development view (no CE match or Ark child): 78 parts, 6973 triangles, 14 diffuse textures. Scripted eye Z -7.7800 to -6.6978 and back, then 1 unit forward. Central samples changed 99.86% jumping, 0% after landing and 99.81% walking. Private 4a97a9e597 drew Lockout (75 placements, 14077 triangles) and Zanzibar (62 placements, 21871 triangles) at 960x540. Lockout player hit placed geometry at tick 122 after jumping, landing and walking. Private 00f8c7ceeb bound authored MCC lighting on clusters and placements, 65 pages covering 12829/14077 triangles on Lockout and 113 covering 21317/21871 on Zanzibar. Vulkan captures inspected. Private 2914995085 rendered the first authored Zanzibar sky dome (+60 triangles) during Vulkan 960x540 jump, landing and walk. Lockout movement and collision regression passed. Private 5d3b79f362 resolved 14 Lockout weapon placements and verified grounded Needler pickup, drop and reacquisition (row 7, ticks 164/172/181) with Vulkan frame comparisons. Single-permutation collections only. Private e750b3a6bd verified six native Needler floor impacts, visible contact, 30-tick reload and ammo retention through drop and pickup on Vulkan Lockout. Private 741906627f verified native Lockout battle rifle pickup, three bursts from three trigger presses including a long hold, nine world contacts, 13-tick reload lockout and 57-tick refill. Private b7864e68ef Vulkan Lockout verified BR hits on a stationary MP Spartan practice target, shield recharge after 150 ticks, shield overflow, lethal hit at 392 and post-death removal. Private ba636d5b3a verified lateral target motion, missed shots at its previous location and tracked BR damage on native Lockout. Private Win64 037f397a1b (SHA256 2b28f0c6b3e767cdcb58f5d5ed65ddb658cf3459bf862a55707bf8eeaebed5a4) Vulkan 960x540 Lockout scripted practice verified return fire with independent BR ammo. Player survived 18 hits with 7 body and defeated opponent at tick 392. Without replying, player fell at hit 20 tick 413. Private 2d46378f5a SHA256 db928084dcd075f11e0ee4755290021e8d0c21af5d571bf3499557d17168263d played native scripted Lockout practice to two wins in one Vulkan session. Round ticks 392/413/392, confirmed score pixels 1-0, 1-1, 2-1 and fresh rifle and shields each round. Private fe13105337 SHA256 e62488de42858affc59683c8ac32cc0c76e084e3fd1f35b8c64004cb55d4fe7f entered through Select Game without a view override, Vulkan 960x540, same 2-1 final and score pixels. Upstream material decoder resolved 123 parts, 70 detailed, 28 blended. Upstream storage and inflate fixtures passed, embedded Workshop map gameplay and reference visual comparison pending. Private eb325416d9 SHA256 4c889616d4cad42c0cbb133fec15a8e376d7560a7d11efadde4282952e663c33 native Vulkan selector match 2-1 with ChupathingyCE graph 33 nodes, 605 animations, rifle idle and strafe clips 83/88/89 observed. Inspected tick 120 helmet and hand marker after rigid section fix. Other clips, sound event playback and full material parity unverified. Simple timed fire. Other weapon behavior, guidance, animation, combat AI, authoritative replication, additional sky layers, full material fidelity and matching MCC references remain open. No native multiplayer Lockout match. Native local CE Spartan Movement (Classic default). MCC Lockout bipd 22291, same Blood Gulch spawn and jump input, 210 ticks. Rise 1.086079 with Halo 2 vs 0.652616 Classic and 0.652616 network host with option enabled. Vulkan 960x540 Steam autodiscovery confirmed. Setting persisted and reset. Slope/ground hold integrated but not independently measured. MegaWorld and forest rendered simulation checks passed. Full title simulation still external. Sierra profile check stopped under GPU contention.
+
+Prior f73888e698 Win64 100b4d7efd8696d47d7938b22ba3b4b5379ab241a0b8d7368000d95550f06b83 both names. Select Game > Halo 2 MCC Campaign with Stable and All Levels selected Cairo Station by scenario ID and reached difficulty confirmation. Nightly fresh profile retained Campaign Options. Both returned cleanly. Spark discovery matched 15 MCC scenario headers, not gameplay clearance. MegaWorld and forest rendered simulation checks passed. External Ark still handles simulation. Stable 070e322b MCC Cairo Station Normal, Vulkan 960x540. Existing SDL boarding inputs reached automatic checkpoint 2061 (39 ms). New process, All Levels off, Resume first sample exactly matched tick 2061, unit -428538874, XYZ (82.538322,-24.789396,4.000019), zero velocity, full body and shield. Body 0.018375 and shield 0 by tick 2761. Direct component test, isolated profile disposed. No full mission or co-op claim.
+
+Prior ba531cd5c8 Win64 8ecc4837e75539bd8e46b0c1435fbc603737a063b00b8d76c7b2fd6dbe17af96 both names. Halo 2 MCC Campaign Options opened on Stable and Nightly. Stable Cairo Station level selection with All Levels enabled, Normal, restarted profile Resume via Select Game, returned cleanly with installed map layout. Empty Nightly profile stayed in Campaign Options. Stable MCC Unlocked fresh profile, Normal. Resumed 00a_introduction after process exit. Native win unlocked 2/15 and started 01a_tutorial at the same difficulty. campaign_h2.txt completed 0 to 1 and last 0 to 1. Exact checkpoint position and subsequent missions remain open. Both names expose Resume to Spark. MegaWorld and forest rendered simulation passed.
+
+Prior 830402de12 Win64 db36845f15c214d7ba987e82609b9294b52501f4070cfd79a6d5be3a9b2bd6ba both names. MegaWorld and forest rendered simulation passed. Select Game returned from Halo 2 Stable and ODST in one session. Transitional Halo 2 Stable 273268a15d2 build 4 private Lockout Slayer dedicated join passed with original ui.map plus bloodgulch.map in disposable assets_halo/maps and observed loopback UDP 5150 (25150 override ineffective). Guest tick 720 and host 714 saw death, respawn and movement. Dedicated startup without ui.map failed before bind. Private 830402de12 (db36845f) Select Game > Halo 2 MCC > This PC passed Stable Lockout on 127.0.0.1:5150. Vulkan guest recorded network tick 301 and host tick 570 with a live player. Automatic exit returned to Select Game (0). Peak desktop VRAM delta 1615 MiB. Public joining, clipboard address entry and native simulation remain open. CE c3b4aa7364 included. Beaver Creek headless pair with events passed 22 seconds, zero mismatched seconds, 11 corrections.
+
+Prior 3d8424e792 Win64 6c49e43b30d596e6caf1263f887c507235f5d466d2f0fd7148d734eb8df337af both names, MegaWorld and forest simulation passed. Ark 245c9bff3c restored (08797a0e). Rendered Cyclotron Slayer, Sierra 117 and Tayari Plaza. Spark edited 1aaeb752 and 9fd35370 played, blue lines and sky seam open. Private 211c03b19d defaults Classic, optional Native/Super. Select Game to Sierra 117 1080p Vulkan 60 cap fresh profiles: cold/warm Ark cache loading 8786/6786 ms, worst entry 3100/937 ms, pipeline work 237/51 ms, 50 warm hits. Prior Super handoff 3840x2160 internal reached checkpoints 55/173/340. Next isolate warm first draws and saved-profile relaunch (same-profile second run had no 010_jungle frame samples). Matched MCC reference, shader parity and full transitions pending. No visual promotion.
+
+Earlier 6384937a48 · Win64 8a18e15dd93dd27c9723d8c37014c98cb0e94b913670a7a8e9af9838eb9122ba verified under both names. Rendered MegaWorld and forest simulation passed before promotion. OpenGL comparison below. 2d166785f7 separates load-to-frame delay from the interval spanning load. Matched 720p MSAA2x replay hashes, fresh profiles (driver cache uncontrolled), GL/D3D11/Vulkan. Blood Gulch 360 ticks: 130/54/50 ms after load. Sidewinder 450 ticks: 101/56/122 ms. All six peaks at tick 1. Sidewinder after tick 60 P99 2.06/1.93/3.06 ms, worst 6.21/6.42/15.02 ms. Next isolate first-frame preparation on Sidewinder Vulkan. Entry stalls and live Firefight transport acceptance remain open.
+
+Latest bb9a10dd61 passed assisted B40 → C10 with matching Normal credit on separate local profiles, three paired samples through C10 tick 900 and guest frame 1ef8a71d. Private Win64 c850f178 (15dfab7c3e test changes) passed Black Echo CE bce7a0a3 Heroic save → restart with Normal default → Heroic Continue, both simulation-only and rendered (guest e721587a). Tick 184 restored, six paired samples through 360 with zero max position delta. Solo sentinel unchanged. Earlier GPU pressure resolved. Independent machines and unassisted campaign runs remain separate.
+
+bb9a10dd61 · Latest only, both Win64 names SHA-256 1a9432570f9d97bdfa32c19dec734b36cdb844ab5908daf2ab8174dab5986717. Managed cap 20 decimal GB supersedes older 10 GB holds. Guarded build 77.25 s, incremental correction 5.72 s. Fixed local server rejecting its own completed round. Six local guests also passed scripted dedicated B30 easy → A30 hard on installed bb9a10dd61, all armed through ticks 1200 and 960 respectively, one rendered guest sampled each mission. 105.22 s, staged 7,649,399,660 bytes, VRAM delta 5,823 MiB, minimum commit headroom 5,204 MiB. Independent PCs and natural mission endings remain open. Two local clients passed dedicated B30 easy → A30 hard (28.41 s), stock host checkpoint 184 and restart through tick 360 (54.22 s, solo slot preserved). Peak staging 3,428,822,416 bytes, minimum available RAM 16,365 MiB. Black Echo CE paired checkpoint and restart passed on 4853f4ae before the rotation correction. MegaWorld and original forest passed rendered load and simulation on the final binary. Full missions and independent computers remain outside this evidence.
+
+25a8509002 · Spark standalone CE lighting. Reproduced scenario replacement before hashing and new sidecar during discovery. Staged checks rejected both before private profile creation and removed temporary files. Admission fixtures only.
+
+86cf00b8f2 Live baked lightmap group, table or count changes invalidate traced BSP geometry and history once. Native fallback recovery and unchanged frames passed. Win64 provider compiled. Rendered live replacement pending.
+
+56aa84fe83 Same-index sky updates now refresh traced lighting and history once per change. Native direction, radiance, diameter, fallback and baked exposure checks passed. Win64 OpenRemix unit compiled. Rendered acceptance pending. f0a7d5196f · Vulkan tracing. Native fixture reproduced stale history on local-light return. The first traced frame after fallback now resets once, retaining history on consecutive frames. Win64 provider compiled. Next grouped live check should toggle the only light in an unbaked indoor scene with a fixed camera and compare the history epoch and image. Managed build storage gate unchanged.
+
+75375bae01 Native reconnect regression reproduced 99 kills inherited from a rejected extra screen. Fixed result kept the prior 4-kill quit until the fresh player scored 3. Pending proof and Win64 dedicated compilation passed. Live rejoin pending. ee1e8c0577 / a389301f0b Matchmaking roster growth and expiry. Reproduced stale invite before correction. Native deadline, extension, loading and in-game transition checks passed. Win64 dedicated unit compiled. Native director reproduced acceptance of a changed minimum, then preserved both rosters and the invite on rejection and admitted a corrected offer. Live service verification pending.
+
+c008c71aae / af7f7b2471 · Matchmaking. Guarded Win64 object compilation passed for client and dedicated game_state, coop_enemies and port_config plus dedicated server_matchmaking using dedicated.c flags and the identical client tags generation rule. Peak job commit 59.4 MiB, scratch cleaned. No link or gameplay claim. Native director withheld an undersized split-screen invite, admitted exact fit, retired a shrinking lobby and rejected a minimum above server capacity. Live service acceptance pending. Reproduced a one-player ticket retaining admission while a second player triggered removal. Native pregame retry and active split-screen settlement now release the seat immediately and retain only the owner's four kills and quit. Win64 dedicated unit compiled. Verify live service rejoin and settlement in the next admitted build.
+
+0e088b1527 / e739a2d27b / 408f49cd8b · Co-op. Win64 --server director compiled. Native lobby preserves configured limits of 6 after deferred MCC admission and 24 on a subsequent stock selection. Live rotation and capacity unverified. Native lobby reproduced a six-player cap resetting to 16 on difficulty change, now preserves six in the outgoing update. Client and dedicated Win64 units compiled. Verify the advertised limit in the paired restart. Private offline Continue applies the selected stock or CE host checkpoint difficulty before admission. Native selection regression and Win64 network_test compile passed. Next paired restart should use a non-Normal save on the same host profile and CE wire map. Local split-screen remains session-only. Installed acceptance pending the same managed build reservation below.
+
+f1f8849090 / 9625a9f1cc / 12753be0ae · Campaign passenger recovery. Native local and Windows host writers rejected unreadable replacements after reproducing both failures. Retained CE save reopened. Legacy duplicate seats resolved in final boarding order without altering preview state or shifting queued riders. Invalid superseded seats still rejected. Reboarding duplicated a rider before roster cleanup. Native profile round-trip now retained both distinct passengers in seats 3 and 4. Installed bb9a10dd61 B30 Continue restored tick 601 after host slot reversal. Both peers agreed on each separate Pelican and seat across ten resumed samples, on foot by 1230. Mid-drop tick 1471 survived repeated rewinds, restart and party wipe, with Ghost replacement at 1980 and no persistent actor divergence across 169 resumed samples. Shared-aircraft duplicate-seat migration remains fixture-only. Duplicate-name profile isolation passed rendered restart on installed B30 and private c850f178 Heroic Black Echo. Both resumed tick 184 through 360 with the second profile and solo sentinel unchanged.
+
+9dcb3152b1 · Bigger Battles reuses scheduled campaign ownership. Native fixture eliminated 64 repeat searches after scheduler initialization. Authored control, local checkpoint, waiting and authority passed. Installed campaign performance pending the same build gate.
+
+2659f5a390 / 5d67d70a30 · Desktop GL geometry reuse. OpenGL Buffers, Infection Look and Bigger Battles passed native Windows defaults, save, restart and reset checks. Menu layout and section checks passed after correcting the split game table. Win64 renderer and config compiled. Mock GL rotated three pairs for nine frames without replacing storage after setup, with allocation and fence fallback covered. 6384937a48 makes the additional 80 MiB opt-in. RTX 4070 Ti 621.40, GL Blood Gulch Slayer 1280x720 MSAA2x 600 ticks, first 90 excluded. Matched simulation, ring off/on/on/off FPS 725.8/472.8/551.4/787.4. Default bb9a10dd vs candidate, alternating order: FPS 496.1→668.0 and 495.6→632.4, P95 ms 2.61→1.93 and 2.60→2.01, P99 3.01→2.32 and 2.98→2.33. 1% lows 284.1→242.4 and 296.0→374.9. Worst gameplay 5.28→35.96 and 4.62→5.48 ms. Candidate entry-inclusive max 377.34 then 105.91 ms. Hitch not resolved. Native default, explicit opt-in across restart and reset passed.
+
+125cf10511 and 519ae32803 — Firefight. Temporary recording exhaustion aborted boarding before correction. Simulated Pelican and Spirit approach, unloading, departure, retirement and bounded failure passed with occupied and foreign recording controls. Blocked default and mixed Flood orders can use additional starts of the same variant. Native retry, placement and quota checks passed, both Win64 director units compiled. a06e8b739f reproduced stale seat lookup after loading craft loss. Native boarding and failure cleanup controls passed for missing, dead, scripted and idle vehicles. Both Win64 director units compiled. Rendered blocked starts and dual flights require a compiled scenario with ff_pelican and ff_spirit plus both recorded legs per aircraft. Neither binding found in the installed custom caches.
+
+f5fb0c4ef0 — Windows interrupted promotion now retains recovery data after same-byte owner swaps during notice publication. Three cases failed before correction. All 20 isolated interruption cases passed, peak commit 73.1 MiB. c0e00275b1 — native ground orders rejected stale pass-by and retry renewal, Win64 client/server compiled. Spark Marine route and installed promotion pending.
+
+043472e22d and a36cf03441 — native dedicated admission reproduced and fixed a stale waiting invite after service settlement and a repeated offer. Unrelated acknowledgments preserved the lobby. Windows host save and offline restore passed with invalid replacement metadata rejected. Affected Win64 units compiled. Live matchmaking and paired campaign restart pending.
+
+1d76f0036a — bgfx shader preparation. A second sweep of 64 alternating programs takes at most 128 key comparisons (previous linear algorithm requires 2,144). Native declaration, collision and table bounds fixtures passed and Win64 d3d8_gl compiled. Entry frame timing remains open until guarded native build admission.
+
+Multiplayer 9e02afea43 — same-region body replacement between samples inherited aim history before correction. Full unit identity now gates independent combat history. Native replacement, unaffected peer, delivery and checkpoint tests passed. Both Win64 damage objects compiled. Verify respawn during live regional combat with d9ccb9b27a.
+
+Multiplayer 1dcc75ea17 and 23074738eb. Native terrain fixture also passed an off-center projectile hit across a rotated boundary at 75% of the flight segment, with no edge-only transfer. Guided shots ignore targets outside their recorded region even when the host views the source BSP. Native tests passed separation, view changes, reacquisition across a seam and classic fallback. Client and dedicated Win64 units compiled. Live combat pending.
+
+Multiplayer 1c586158b4 through 477d5bd0c0. Regional handoff, stationary arrivals and recovery from rejected inventory without duplicate creation passed native fixtures. Loaded peers receive reliable actor state after the object marker. Native fixtures passed region selection, sleeping vitality, suppressed persistent fire, rejected queue retries and vehicle release. Both Win64 targets compiled affected units. Live join and health divergence reproduction pending.
+
+Multiplayer e28fe4439e. Idle AI damage counter clear survived two simulated packet losses without replaying movement. Win64 client and server units compiled. Live combat, including separate body vitality drift, remains open.
+
+Multiplayer 7b1f7855d2 vs e58a09b797. Native paired host/client lookup comparisons in 30 warm passes at 32/128/512 stable actors fell from 31680/495360/7879680 to 1920/7680/30720. Reuse and compaction passed, both Win64 units compiled. Actor checker rejects skipped peer samples and untracked damage. Live regional combat and frame-time comparison pending.
+
+CE patrol 90ff6af1e2 prevents early pass-by while steering is thwarted. Native regression failed at tick 11 before correction and passed with steering restored at tick 12. Win64 client and server units compiled. CE patrol 5998b01816 and ca3782dc54. Native regression caught removal of authored floor handling. Spark 414560aa Marine playback pending. Infantry on recovered or authored walkable floor with no set_radius now uses native tolerance and bounded retries. Simulated initial path rejection and arrival passed, both Win64 targets compiled affected units. Spark Marine movement on 414560aa remains unverified.
+
+Firefight 2dca28a4dc and 6438392d26. Native dispatcher retained the wave slot after failed body placement and guest proximity rejection, then admitted one safe replacement. Blocked mixed Flood retries rotate among Flood starts without changing the queued variant or quota. Native dispatcher and transform cases passed, Win64 client and server units compiled. 788de644b6 verified two successive one-passenger trips per faction through tick 511 with native seat selection and simulated boarding, exit and recording. Live mixed-wave verification pending.
+
+CE joining e01581c40c. Correction to a62494bef3: the unversioned helper already checked disk. Versioned joins avoid the extra lookup. Native rotation, alias refusal and owner restoration passed, Win64 affected objects compiled. Pending public download and rejoin.
+
+Matchmaking 6330d69a30, 6224483ab8 7938dc73e7 through 7ccfb96fb9. Guide and browser fixture verified cancellation remains available and repeat searches are refused through the final outstanding check. Lost search replies permit three status checks without replaying search. Native Guide fixture verified the retry bound and owner reset, preserved queued searches through transient playlist failures and refused queued work on 404. Both Windows browser targets compiled. Live service verification pending. Native simulated first-frame cancellation preserves the active roster and recorded quit score. Pregame cancellation closes each split-screen transport once. Both failures reproduced before correction. Native simulated verified account replacement now releases the seat and excludes mixed scores. Rejoin, fresh player binding, temporary proof gaps and unlinked reservations passed. Win64 dedicated unit compiled. Pending live authenticated rejoin and result submission.
+
+Survival c0b45f9508. Nine simulated authenticated identities rotated through two seats. Early and late reconnects restored individual points, mismatched identity was rejected and round change freed history. Both Win64 Slayer units compiled. Live account verification pending.
+
+Extraction 103b093148. Simulated Pelican and Spirit crews disconnected during a storage outage. Each aircraft aborted once. Replacement account received no loot, both original run receipts recovered and repeat access paid nothing extra. Live authenticated restart remains open.
+
+Extraction 91c6064957 and Survival 4fda939d87. HQ deployment and stash access require a new body after an account swap on loss. Native direct and delayed cases passed. Duplicate deployment now preserves the active objective and reports status. Reproduced same-body redeployment on account change. Native immediate loss, delayed write, normal respawn and refund cases passed. Client and server Win64 units compiled. Pending live account change through victory after build admission.
+
+Campaign save integrity (6658c504fe through c2754052a2, 7ff4990051). Windows host writer rejected invalid and missing campaign guidance before replacement and reopened the retained CE checkpoint. Co-op Continue rejects payload corruption before host launch in the Windows fixture. Windows preview and full-image reads agree on native CRC, reject payload corruption and retain the prior checkpoint under replacement contention. Client and dedicated storage units compiled. Installed Save and Quit, restart and Continue remain open under the project storage gate.
+
+After e0af080abd, reserved map rejoin checks the assignment before selecting a player or opening the tunnel and again before dispatch. Native simulated expiry at both boundaries, changed invites and LAN fallback passed. Win64 browser compiled. CE patrol floor recovery passed synthetic native BSP traversal, including breakable rejection. Pending guarded build under the existing 10 GB cap, then live reserved rejoin and Spark Marine route.
+
+CE local vehicle placement (ChupathingyCE #4658, OpenCE #988): native placement and existing variant resolver fixtures passed. Client and dedicated Win64 game_engine objects compiled. Live map counts pending. Native client offer, retry, round grant and legacy fallback passed. OpenCE 45 host negotiation passed native simulated mixed, empty, late and recycled connection tests plus exhaustive join-word checks. All affected Windows units compiled. Live listen, dedicated and cross-fork sessions pending.
+
+aefa6adf0e through dc7da36bd1: native host Continue notices, infantry facing on slopes, HUD message validation and queued objective replay passed. Seven simulated browser cases passed including conflicting stock, CE revision and Workshop notices before menu activation. Affected Win64 objects compiled. Installed campaign restart, authored patrol, live guest HUD and public map rejoin remain open.
+
+cdd7805192 matchmaking: party follow preserves pending joins. Valid transfers restore the connection window without extending ticket expiry. Native simulated handoff passed at 29,999 ms including denied, cancelled and mismatched cases. Both Win64 objects compiled. 043127139f binds queued join results to match and full invite. Native poll replacement and Guide cases passed. Win64 Guide, browser and social compiled. e1e561f7f3 native patrol QA now uses actual tolerance (ground default 0.5, minimum 0.2) and separates ai order from ai control. Host, ground sequence, arrival and plane cases passed. Both Win64 modules compiled. 6544b2b4ba co-op Continue pins the profile directory. Native same-index switch, missing path and switch during restoration passed. Both Win64 modules compiled. a24e752350 keeps missing-directory and no-profile sessions from adopting replacement owners across transitions. Native Win64 regression and both objects passed. 18626b6c2c keeps rejected saves protected through stock restart and CE mission change. Win64 host fixture and both objects passed. Installed profile isolation pending. c06dc317ff retains host ownership through mission changes and gates completion credit. Native Continue and profile worker reopen passed, client and dedicated Win64 objects compiled. ca05b26247 pins picker directory. 50f79a13cf adds one separate CE co-op checkpoint per profile via Game Setup > Difficulty past Legendary. 97979f5f93 Windows fresh-process reopen passed with case changes, independent CE and stock files, mismatched scenario, wire, roster and checksum refusal. Native picker and ownership passed. Win64 modules compiled. Image publication and gameplay callbacks simulated. 8a50857784 fixed local @ce vs wire identity. Native family parser, chooser, Windows fresh-process reopen and Win64 module builds passed. 32d140a684 CE host discovery experimental. Native stock/CE/server JSON and Win64 module checks passed. Next run test_windows_campaign_sessions with FORERUNNER_TEST_COOP_CE=be_native on a guarded candidate, verify Spark a80d1fb9 paired restart when available, then compare Spark CE Marine patrol 414560aa and a867c588 using f5a3a0d25e order/navigation readback when a guarded candidate is available. cf822de286 cleared stale matchmaking state on player change. Simulated delayed poll and replacement passed, Windows client and server browser compiled. e42366379f releases pending seats on proof rejection. Native director passed with simulated delayed removal and retry. 8a04b13deb full-lobby delayed-ticket reconnect failed before and passed after separating attendance from live claims in the native fixture. 446dc73aef fixes stale director discovery. Win64 dedicated and matchmaking units compiled, regenerated Windows dedicated and Linux 32/64 graphs include the object. Full link pending. 1a12e4e1ec prevents reverse-time client damage evidence. f84e9f64fd reclaims retired AI slots under capacity pressure. Native replacement, vehicle release and Win64 module checks passed. 7ae42d2272 preserves health and seat updates at full live guest capacity. Native regression and both Win64 modules passed. b021ae7952 reclaims expired controls before drive. Native timeout boundary and vehicle release passed, both Win64 modules compiled. Recheck affected overlapping samples before accepting live AI damage. 9f7bc02dc6 Battle Creek palette and generated B30 campaign HMV passed native/Spark round trip including checksum and rotation rejection. Live campaign capture pending. ff2c93472c protects host saves after pre-load Continue rejection. Profile return failed before and passed after, including automatic map change and explicit fresh selection. 71fef41bad revalidates retained tickets at delayed proof. Native director rejected simulated expiry and admitted valid return after reproducing stale admission. 2a36b1f47e native director reproduced premature no_players at 45 s, then passed bounded pending proof, duplicate and occupied reservation checks. At 2a36b1f47e, Win64 client and dedicated co-op and game_state objects compiled, plus director (dedicated host flags), control_link and protocol. llvm-nm confirmed checkpoint load/store, director update, ticket and pending proof definitions. 749135c20d rejected ground patrol pass-by reproduced at tick 8 and corrected to tick 10 after route recovery. Both Win64 objects compiled. Marine gameplay pending. 69b30b3ba7 pure scenery roll failed before, passed host send/refresh/reset and replacement after. Both Win64 units compiled. Guest rendering pending. 6dc4bd3561 unnamed co-op replica lookup now resolves a mismatched salt by slot without scanning. Native marker ordering and both Win64 units passed. No gameplay timing claim. d92dab9fc0 and 8714d6f04a Continue captures the fresh scene and restores linked groups. Native host ordering, door power/position, tiny scenery moves and group 99 of 100 on first refresh and join passed without replaying activation. Win64 co-op client/server compiled. Paired restart pending. Live profile handoff and public rejoin pending. e09fb06eff co-op host save failure notification. Native file lock contention preserved prior bytes, reported failure once and allowed CE recovery. Client/server modules compiled. HUD and paired restart pending. 387076ec0d fresh host setup locks save and credit ownership before loading. Recycled slots and absent owners passed native checks. Win64 menu and both co-op units compiled. Live lobby switch pending. 286c3e9a5d invalidates traced BSP copies once per live shader/bitmap change. Native lifecycle and Win64 object passed. Rendered same-ID reload pending. Latest 63b903a0 unchanged. Managed build reserve last exceeded the 10 GB limit by 987,025,233 bytes.
+
+- c63da98415 co-op treatment: duplicate hold leaked weapon swap before correction. Native targeting, ownership transfer at input and resolution, interruption, revival and replica checks passed. Win64 extraction compiled. Live peer hold through recovery pending.
+- 31d0f98265 medical recovery: stale player links and repeated pending deaths guarded. Restore failed before correction. Native restore, checkpoint, bleedout, replica and gear passed, Win64 extraction object compiled. Live co-op recovery pending.
+
+Co-op scoreboard recovery reproduced slot-only kill and death transfer to a replacement. Native restore now requires the original datum or a live roster repair binding. Replacement, ordinary revert, repeated late spawn, reuse after restore and machine roster fixtures passed. Win64 network_coop compiled. Live linked revert remains pending.
+
 Latest only supersedes all older retention directives. Never recreate Previous or archive releases. Keep Git history, assets, settings, saves and transaction recovery. Clean temporary rollback data on success or verified restoration.
 
-Host cadence after 514920d40b: same aimed target at 30 units with hidden scoped second viewer, 16 to 12 send decisions over 24 ticks, now every second tick. Visible scoped viewer required all 24. Hidden, reappearance and changed-state cases passed, Win64 host object compiled. Fixture only, no wire or frame-time claim. Base c53de3bbff. Traced normal slope fixture passed. Native CE visible player scheduling adapted from Milenko #4702 passed network_rules_test and Win64 network_distributed object compilation. Next compare LAN packet rates and remote motion at equal loss, zoom and player count, then matched-camera traced normals when build admission permits. No installed performance claim. After 1783ddeb69: native control link now queues reservations, snapshots the offer and checks tickets against the accepted roster. Win64 link syntax passed. Control test 5000 passed (39,610 checks, 12.14 s compile, 66.1 MiB peak commit), including a poll racing host acceptance, late and original tickets, and cancellation. After 2b6234dd82, #4877 ticket refresh checks the roster prefix, setup, signing key, expiry and split-screen seats before replacing the accepted roster. Native control suite 39,624 checks passed, Win64 link syntax passed, compile 12.47 s and 66.1 MiB peak commit. Host lifecycle wiring remains open. Rendering e3edeb8582 passed patch applicability and Vulkan shader compilation only, pending provider build and matched rendering. Delta Peer MATCH_TICKET transport after 2948a9f8e9 passed C89 syntax and native two-node tests with 200,000 random inputs, including ticket refresh, private Forge separation and session retirement. Compile 1.86 s, peak commit 73.9 MiB. Game adapter after ec262110cc compiled for Windows x64 client and dedicated server. Native Delta peers accepted same-grant renewal and refused changed destinations or identities, including a redirect before machine assignment. After b67ca002a9, opt-in CE playlist/search worker and ticket parser compiled as Win64 objects with cached SDL 3.4.16 headers. Native Guide data tests passed map eligibility and mismatched/oversized ticket rejection. Following 2fed4e285e, the explicit match join path binds the grant to the resolved host. Win64 browser and network objects compiled. Native tests rejected replaced invites, wrong IDs, cancellation and both expiration boundaries. After ae6e3a5087, Guide > Party > Matchmaking compiled with the Win64 client manager. Native Guide fixture passed playlist filtering, search/cancel, exact invite join reporting and delayed failure using simulated browser responses. After 3071de9def, HALO_DEDICATED_MATCHMAKING opts the native server into unlisted reservation, admission, countdown and result handling. Four Win64 server objects compiled with cached shared tags. Synthetic seats exercised ticket timeout, repeated proof deadlines, account mismatch, duplicate slot rejection, team assignment, reconnect and excess local players. Veto, bot fill and loadout overrides are declined. After a0d1d86c7a, Win64 director compiled and synthetic lobby passed live seat minimums, pending removals, countdown interruption/restart and deadline failure. After a29840a884, the native control feed and director fixture passed delayed lobby readiness, cancellation plus stale replay, invite rotation, replacement, unlink and simultaneous completion/offer. After bdf5736dbf, first-frame disconnect lost kills before the fix. Win64 director compiled and native result serialization passed immediate quit, reconnect precedence, recycled datum rejection and no-player expiry. After 47df292a24, a late offer replayed the last settled match after result timeout. Fixed and verified with Win64 director compilation and native status, unlink, wrong acknowledgment, timeout, replay rejection and simultaneous acknowledgment/replacement checks. Transport, player data and lobby inputs simulated. Same-update reconnect passed both machine-index directions in the native admission fixture, including duplicate-seat rejection. Win64 server matchmaking object compiled. After 48ce4a3e7a, the native reconnect fixture reproduced stale scores after a second quit. The newest played admission now reports nine kills instead of four through settlement, excluding recycled data. Win64 object passed. Live reconnect remains open. Full build admission short by 732,567,570 bytes (10 GB cap, 4 GiB reserve). Pending server link/build, rendered Guide, real profile proofs, linked lobby and end-to-end match settlement. Ark recovery: Latest 63b903a0 reports package absent. Preview 68 patches applied to f901146bd0 in disposable QA. Need exact approved nightly and companion payloads or new qualified builds. After 896a8406ba, Win64 SteamCMD regression reproduced and fixed direct-root discovery without CE maps. Manifest requirement and standard-install precedence passed. Native Workshop and launcher inventory with Latest SDL3 and configured D:/Games/SteamLibrary found H2 support files, 11 H3 campaign entries, 9 ODST missions and 10 arenas including Alpha Site. File checks only. After 533c238edf, Windows update fixtures reproduced and closed base-only incompatibility, base and child mutation, orphan notices and late child addition. Synthetic recovery rejected mismatched pins and launcher changes. Actual Windows idle check passed, both Latest names still 400da259. After 50c0e695e6, native campaign routing reproduced orphan notices silently selecting Nightly. Win64 launcher compiled and all 64 simulated package and campaign states passed using the actual companion detector. Ark binaries and gameplay remain open.
+Host cadence after 514920d40b: same aimed target at 30 units with hidden scoped second viewer, 16 to 12 send decisions over 24 ticks, now every second tick. Visible scoped viewer required all 24. Hidden, reappearance and changed-state cases passed, Win64 host object compiled. Fixture only, no wire or frame-time claim. Base c53de3bbff. Traced normal slope fixture passed. Native CE visible player scheduling adapted from Milenko #4702 passed network_rules_test and Win64 network_distributed object compilation. Next compare LAN packet rates and remote motion at equal loss, zoom and player count, then matched-camera traced normals when build admission permits. No installed performance claim. After 1783ddeb69: native control link now queues reservations, snapshots the offer and checks tickets against the accepted roster. Win64 link syntax passed. Control test 5000 passed (39,610 checks, 12.14 s compile, 66.1 MiB peak commit), including a poll racing host acceptance, late and original tickets, and cancellation. After 2b6234dd82, #4877 ticket refresh checks the roster prefix, setup, signing key, expiry and split-screen seats before replacing the accepted roster. Native control suite 39,624 checks passed, Win64 link syntax passed, compile 12.47 s and 66.1 MiB peak commit. Host lifecycle wiring remains open. Rendering e3edeb8582 passed patch applicability and Vulkan shader compilation only, pending provider build and matched rendering. Delta Peer MATCH_TICKET transport after 2948a9f8e9 passed C89 syntax and native two-node tests with 200,000 random inputs, including ticket refresh, private Forge separation and session retirement. Compile 1.86 s, peak commit 73.9 MiB. Game adapter after ec262110cc compiled for Windows x64 client and dedicated server. Native Delta peers accepted same-grant renewal and refused changed destinations or identities, including a redirect before machine assignment. After b67ca002a9, opt-in CE playlist/search worker and ticket parser compiled as Win64 objects with cached SDL 3.4.16 headers. Native Guide data tests passed map eligibility and mismatched/oversized ticket rejection. Following 2fed4e285e, the explicit match join path binds the grant to the resolved host. Win64 browser and network objects compiled. Native tests rejected replaced invites, wrong IDs, cancellation and both expiration boundaries. After ae6e3a5087, Guide > Party > Matchmaking compiled with the Win64 client manager. Native Guide fixture passed playlist filtering, search/cancel, exact invite join reporting and delayed failure using simulated browser responses. After 3071de9def, HALO_DEDICATED_MATCHMAKING opts the native server into unlisted reservation, admission, countdown and result handling. Four Win64 server objects compiled with cached shared tags. Synthetic seats exercised ticket timeout, repeated proof deadlines, account mismatch, duplicate slot rejection, team assignment, reconnect and excess local players. Veto, bot fill and loadout overrides are declined. After a0d1d86c7a, Win64 director compiled and synthetic lobby passed live seat minimums, pending removals, countdown interruption/restart and deadline failure. After a29840a884, the native control feed and director fixture passed delayed lobby readiness, cancellation plus stale replay, invite rotation, replacement, unlink and simultaneous completion/offer. After bdf5736dbf, first-frame disconnect lost kills before the fix. Win64 director compiled and native result serialization passed immediate quit, reconnect precedence, recycled datum rejection and no-player expiry. After 47df292a24, a late offer replayed the last settled match after result timeout. Fixed and verified with Win64 director compilation and native status, unlink, wrong acknowledgment, timeout, replay rejection and simultaneous acknowledgment/replacement checks. Transport, player data and lobby inputs simulated. Same-update reconnect passed both machine-index directions in the native admission fixture, including duplicate-seat rejection. Win64 server matchmaking object compiled. After 48ce4a3e7a, the native reconnect fixture reproduced stale scores after a second quit. The newest played admission now reports nine kills instead of four through settlement, excluding recycled data. Win64 object passed. Live reconnect remains open. Managed --incremental server-windows and server-windows64 now select the matching Windows toolchain with the same guards. Win64 admission refused before Ninja: 6,692,057,937 bytes plus 4 GiB reserve exceeds the 10 GB cap by 987,025,233 bytes. No retry until capacity changes. Reserved lobby team drift reproduced and corrected. Native countdown rejected both team-to-FFA and FFA-to-team changes under the same named variant, cleared invite and released roster. Win64 module compiled. Same-index machine reuse now retires the reservation binding immediately on disconnect. Ticket-only returns preserve prior quit and score until a new player appears. Win64 director and network manager compiled, native fixture passed and both removed protections failed independently. Live transport remains open. Native status fixture reproduced zero output for 128 escaped names and large negative scores. Shared 24 KiB link limit and compact rows delivered 128 intact records (15,498 bytes including test newline). Separate 16-slot settlement passed split-screen, quit and no-show. Win64 commands and link modules compiled. No 128-client gameplay claim. Pending server link/build, rendered Guide, real profile proofs, linked lobby and end-to-end match settlement. Ark recovery: Latest 63b903a0 reports package absent. Preview 68 patches applied to f901146bd0 in disposable QA. Need exact approved nightly and companion payloads or new qualified builds. After 896a8406ba, Win64 SteamCMD regression reproduced and fixed direct-root discovery without CE maps. Manifest requirement and standard-install precedence passed. Native Workshop and launcher inventory with Latest SDL3 and configured D:/Games/SteamLibrary found H2 support files, 11 H3 campaign entries, 9 ODST missions and 10 arenas including Alpha Site. File checks only. After 533c238edf, Windows update fixtures reproduced and closed base-only incompatibility, base and child mutation, orphan notices and late child addition. Synthetic recovery rejected mismatched pins and launcher changes. Actual Windows idle check passed, both Latest names still 400da259. After 50c0e695e6, native campaign routing reproduced orphan notices silently selecting Nightly. Win64 launcher compiled and all 64 simulated package and campaign states passed using the actual companion detector. Ark binaries and gameplay remain open.
 
 Survival a86428bb38 passed native full weapon and grenade bank cases, regular win and managed transport stash-space. Installed CE 63b903a0 unchanged. Next verify these changes in installed gameplay when build admission permits. Promotion tests: guarded replacement recovery, rollback conflict and both executable names passed.
 
@@ -19,17 +113,23 @@ Native survival-refund-disconnect and survival-issued-disconnect passed with wri
 
 ## Survival refund and reissue
 
+ded6ab13e5 / 4564bf68ec · Windows process death and denied replacement preserved the full reservation. A synthetic account recovered all 32 weapon records in order and both grenade limits once across two reopens. Shared gear validation now rejects unrefundable preparations. Native bank reopened at exact capacity after rejecting both weapon and grenade overflow. Client and dedicated Win64 gear objects compiled. Authenticated restart remains open.
+
 Native harness cases survival-refund-win and survival-refund-loss passed against the Firefight lobby decision and Extraction gear code. Both held the lobby through a failed refund retry, returned once after storage recovered, restored the original weapon ID and issued seven loaded rounds next match. Guarded batch 3.36 s, peak commit 131.3 MiB. Fixture storage and units only. Installed gameplay and authenticated restart remain open.
 
 ## Survival lobby settlement
 
 Both final outcomes wait for connected players' loss and cancellation retries. A storage outage can delay automatic lobby return until recovery or disconnect. Win64 extraction compiled. Six native Survival cases passed, including failure before loss persistence, recovery without a reward, departure, normal defeat, victory retry and restore. Real online storage and lobby transitions remain open.
 
+Extraction squad-reconnect-deferred-escrow-repeat passed in the native fixture. Two failed publications, disconnects and recoveries preserved the redeployed weapon ID, two extractions and two squad completions. Reopening the settled account retained the second receipt and exact balance. Simulated identity and storage in that fixture. Separate Windows paid settlement test reproduced abandoned .gear.new on denied replacement. After cleanup fix, two blocked settlements retained exact escrow bytes and retried across processes with one weapon, 76 credits and two completions. All 17 gear file cases passed and both Win64 file modules compiled. Live authenticated restart remains open.
+
 ## Extraction rollback into an unloaded hub
 
 Rollback uses the same region activation and pose path as insertion, preserving the original orientation. A delayed return refreshes facing and input readiness after the pose succeeds. Win64 players and extraction compiled. Native pool-unloaded, pool-rollback, pool-replacement and regional-deployment-hold passed. The fixture refused hub activation, then allowed it and observed one restore and one gear refund. Installed multiplayer acceptance remains open.
 
 ## Extraction deployment rollback
+
+472f1e395a HQ terminal. Reproduced stuck reservation after published write returned failure. Armed and unarmed native cases recovered the original stash after storage returned, rejected stale requests and redeployed once. Client and dedicated Win64 units compiled. Live account recovery pending.
 
 If gear confirmation and immediate pose restoration both fail, cancellation keeps the original unit handle, region and pose. Refund and position retries can recover independently. A replacement body is never moved and occupied seats wait for disembarkation. Win64 extraction compiled. Native pool-rollback, pool-replacement, confirmation-outage and regional-pool-run passed with fixture storage and placement. Authenticated live recovery remains open.
 
@@ -39,7 +139,9 @@ Committed pool deployment retains the host-observed destination while waiting fo
 
 ## Passenger recovery before first destination report
 
-A successful independent vehicle transfer now retains the destination for each live rider while awaiting input. A delayed source report cannot return a rider to the old region after body removal. Win64 players and network_coop compiled. Native shared-rider, independent-host, duplicate-rider and independent input cases passed. Vehicle transfer and input recovery were tested separately with fixture objects. Live multiplayer acceptance remains open.
+11a2cea55a refreshes retained guest scenes on validated arrival and sends the stationary device correction at unchanged position. 93601be3b7 also refreshes moved switches without replay and schedules retained and foreground fracture snapshots within existing queue limits. Native input and scene fixtures passed. Win64 client and dedicated modules compiled. Live reunion pending.
+
+A successful independent vehicle transfer now retains the destination for each live rider while awaiting input. A delayed source report cannot return a rider to the old region after body removal. Win64 players and network_coop compiled. Native shared-rider, independent-host, duplicate-rider and independent input cases passed. d9ccb9b27a reproduced stale foreground controls while a live vehicle lacked cluster references. The native crossing fixture now carries the rider through transfer, partition loss, death, removal and independent acknowledgment. Queue recovery, slot reuse and combat controls passed with simulated objects. Both Win64 co-op units compiled. Live multiplayer acceptance remains open.
 
 ## Independent vehicle handoff identity
 
@@ -58,6 +160,8 @@ A mismatched input report gates controls while retaining the host region through
 Departed and recycled player records no longer delay a shared switch. A connected owner still owes load acknowledgement during death. Only live owned bodies initiate transitions or reserve local host leadership. Replaced the queue stub with native policy. Win64 players compiled. Five native cases passed across the batch covering admission, overlapping routes, majority, independent host and preview. Final admission case includes death, host respawn, guest timeout and server cooldown. Live campaign transitions remain open.
 
 ## Patrol command sequence
+
+1ac2de1bca · Reproduced steering completion inside the authored ground radius before path arrival refreshed. Native arrival now accepts that stop and rejects distant intermediate steps. Client and dedicated Win64 units compiled. For Spark’s stationary Marine, correlate ai order and ai control by tick and unit to distinguish missing orders, rejected paths and zero throttle. Live cause remains unverified.
 
 Win64 action_obey compiled with the initial byte sentinel explicit. Native ground-command-sequence exercised the production dispatcher and selected command branches for radius 0.30, stop, pause 0.25 and stop. A rejected second request stayed active until simulated navigation recovered and the actor reached point two. Removing recovery in the generated test copy failed the sequence as expected. Grounded aircraft halt passed. Position and navigation were supplied by the fixture. After 159a4a318d, completed paths outside the authored radius no longer renew retries indefinitely. Win64 object compiled, three native ground-command cases passed and restoring the old condition failed recovery. Live Blood Gulch remains open.
 
@@ -87,9 +191,15 @@ Ordinary network first-spawn placement now checks the actual teammate's disembar
 
 ## Campaign checkpoint and late join anchor ownership
 
+bcd895f330 Continue pins the selected header CRC through lobby and load. Native same-mission save replacement refused before callbacks, explicit reselection restored it. Windows reopen, picker, host ownership and Win64 module builds passed. Paired restart pending.
+
+703e2a1bff CE Continue checks the selected cache header at selection and launch. Windows reopen rejected changed checksums, missing and truncated headers, then restored the same checkpoint after map replacement. Host setup and selection passed, both Win64 targets compiled affected units. Paired restart pending. c7e6ad5a3f Continue rejects version 2 sections shorter than the three-word reinforcement header. Offline restore, Windows writer and setup passed. Win64 client and server modules compiled. 4d16156757 System Link host Game Setup > Difficulty toggles Continue for a matching checkpoint. CE direct selection, fresh difficulty restoration, stock cycling and stale mission rejection passed native fixture. Win64 menu compiled. Installed 63b903a0 predates CE support 50f79a13cf. Paired restart pending.
+
 After 94e4b724a2, stranded rescue now requires continuous time for the live owner, body and BSP. All six replacement, region, quit, dead and foreign-body cases failed on the prior source and passed with the fix. Crowded, solid and vehicle controls passed. Win64 players compiled. Live recovery pending. Co-op now binds the disembark wait to the full player and unit handles and resets elapsed eligibility on a BSP change. Checkpoint and ground sampling reject quit, foreign, dead and pending-death bodies. Win64 player object compiled. Native fixture passed same-slot replacement, 119/120 tick boundary, replacement body, pending death, foreign ownership, faction placement and wipe recovery. Live campaign transitions and six-player acceptance remain pending.
 
 ## Survival reconnect score and kill counter
+
+406d2064a5 Verified first eligible update at tick 31 restored 32,770 points, zero repeat identity reads over 301 idle updates and a new proof check on the next kill. Native Survival fixture and Win64 client/server compilation passed. Live authenticated reconnect pending.
 
 Reproduced loss of points on reconnect after 32,770 simulated Survival kills. Host recovery now retains native long score separately from the visible kills attributable to that account in the current slot. Two transfers preserved unrelated kills and score. Both Win64 modules compiled. Native long-recovery, recovery and survival passed with simulated peer identity. No wire changes or live account acceptance.
 
@@ -99,17 +209,21 @@ Reproduced a replacement account adding an NPC kill to the prior deployment befo
 
 ## Firefight destroyed transport recovery
 
+Transient banking at hover reproduced wave failure. Both simulated aircraft now wait within the existing unload deadline, unload level, depart and clear once. Grounded, inverted, occupied, timeout and wreck controls passed. Win64 director compiled. 235f552a7d simulated stalled settlement departure now retires the empty aircraft once after deadline, protecting riders and active recordings. Both Win64 director objects compiled. Rendered flight still pending.
+
 After 571a83fe85, settlement-inbound reproduced an empty arrival stranded at match end. Native approach, departure and single cleanup passed after correction alongside the occupied and recovery controls. Win64 director compiled. Rendered acceptance pending. After 4777904b39, both settlement-flight and settlement-rider failed before and passed after the director kept empty unloading and outbound aircraft active during settlement. Win64 director compiled, flight, recovery, crash, occupied, terminal and regional regressions passed. Simulated riders and storage only. Live deployment and lobby transition pending.
 
 Inbound and unloading wrecks release tracked AI via native seat exit. Already detached passengers keep their roster slots. The director deletes only empty wrecks and grants no synthetic kills. Occupied outbound wrecks, invalid seats, player riders and stale attached handles still fail safely. Win64 director compiled. Thirteen native fixture cases passed, including crash through final victory, detached survivors, paid returns and unsafe cleanup refusal. Seat placement, damage and remote replication require a linked gameplay test.
 
 ## Firefight director and airlift recovery
 
+c9ffd4e4d7 Late final exit with busy recording slot reproduced wave failure. Pelican and Spirit fixtures now depart at tick 316 and retire once at 436. Native pursuit suite and Win64 client/server units passed. Rendered flight pending.
+
 Restored director extraction after the local campaign changes and included the actual final-wave respawn gate. Thirteen native fixture cases passed including paid spawn and quit after departure loss, final slot reuse, flight recovery, scripted scaling and Flood retry. Empty outbound loss preserves the squad. Unconfirmed inbound, unloading or occupied loss still aborts. Aircraft and player state are simulated here. Rendered multiplayer acceptance remains open.
 
 ## Invite discovery and transport session selection
 
-PC invite discovery and connection now select the same unique open advertisement. Wait through overlapping sessions on host restart instead of using a closed or ambiguous map listing. Win64 client manager compiled. Native selector fixture passed closed, unrelated, unique, overlapping and expired entries. Live restart and download acceptance remain pending.
+PC invite discovery and connection now select the same unique open advertisement. Wait through overlapping sessions on host restart instead of using a closed or ambiguous map listing. Win64 client manager compiled. Native selector fixture passed closed, unrelated, unique, overlapping and expired entries. 5b513adbd3 rechecks maps after discovery gaps and skips CE offers on incompatible or expired assignments. Native simulated rotation and reserved rejoin passed, Win64 browser compiled. 114c298f1b revalidates at transfer start. Simulated repository, peer and Workshop starts passed expiry and unrelated-selection controls. Live restart and download acceptance remain pending.
 
 ## Host rotation during connection retries
 
@@ -117,7 +231,9 @@ While transport waits for an address, recheck the current advertisement before r
 
 ## Map download automatic rejoin
 
-Bound pending pre-join downloads to their originating browser mode. Require one matching host identifier before moving focus or posting Join. The Win64 menu object compiled. Native ownership and consent fixtures passed including browser change, duplicate LAN and online hosts, reordered pages, missing widgets and cancellation. Public transfers and live automatic rejoin remain pending.
+29103fd2ab LAN and online browsers explain missing or ambiguous hosts after install. Native ownership, expiry and consent cases passed. Win64 menu compiled. Installed display and public rejoin pending.
+
+Bound pending pre-join downloads to their originating browser mode. Require one matching host identifier before moving focus or posting Join. The Win64 menu object compiled. Native ownership and consent fixtures passed including browser change, duplicate LAN and online hosts, reordered pages, missing widgets and cancellation. 02c08e23ff corrected lost reservation identity after download. Win64 browser compiled. Native handoff passed exact invite, changed suffix, LAN, expired grant, cancellation and Workshop cases with simulated transport. 1ae728833d reproduced premature Guide failure after 30 seconds and passed native timeout and transfer checks with simulated service responses. Both Win64 objects compiled. Public transfers and live automatic rejoin remain pending.
 
 ## C-001 projectile surface identity
 
@@ -164,6 +280,14 @@ All 11 native Windows parser cases passed. The former every-rule fixture combine
 Windows native menu save and independent process reopen passed for Infection and Gun Game. Changing the score retained all six Infection fields, both Gun Game fields and the appropriate team-start flag in original.toml. Free-for-all Gun Game rejected forced team starts. Used real Windows filesystem and parser with profile storage and variant application stubbed. Interactive UI and live dedicated rotation still pending.
 
 ## Desktop and dedicated match rules
+
+af0f08b2e5 restored full-length rotation readback. Native 4096-byte round trip, append and HTTP request bounds passed. Both Win64 command, HTTP and rotation targets compiled. Win64 HALO_SERVER config fixture wrote and reopened all 4096 characters in separate processes including wizard:slayer+score=50. Rotation PUT now reports disk persistence. Live-only draft retry passed in dashboard logic and console, HTTP and director compiled for desktop and dedicated Win64. Win64 config fixture forced replacement failure, preserved prior file and restart value, then retried all 4096 characters successfully. Native rotation gate rejected fallback-only, partial and truncated edits while accepting explicit Blood Gulch. Live admin and dedicated gameplay restart remain open.
+
+a7fe49edd4 adapted Milenko, ChupathingyCE/chupathingyce e269e7b8704ceca1954ed938c8800b69aae6bbea (#1132). Native director consumed MCC refusal once and advanced past failed rotation and one-off picks. Both Win64 objects compiled. 5d4abed58b restored configured Blood Gulch fallback after late rejection with space available. 808bd6e9a6 also passed a full 64-entry rotation with byte-identical serialized configuration and preserved rejections. Eight Win64 modules compiled across both targets. Native parser/director passed disabled, missing and failed fallback cases with simulated file availability. Both Win64 objects compiled. Live package failure pending.
+
+796a9fd8c2 native director now holds countdown on CE revision mismatch or pending MCC verification. Cooperative chooser, package completion, revision and lobby policy fixtures passed. Both director objects compiled. db824d070e dedicated countdown: reproduced start with all players downloading. Native fixture held for no ready map owner or missing regional support, resumed after negotiation and allowed late downloads alongside a ready player. Desktop and dedicated Win64 network managers compiled. Live rotation and regional peers pending.
+
+3aade82b90 fixed bracketed CE rotation rejection. 5643d735ac retained explicit CE paths and rules through saved admin Play. UI logic and native HTTP rotation-play passed separately. Both Win64 targets compiled HTTP and rotation modules. 5c71cacbeb extended native Play through sv_map to a captured director call. CE and MCC paths and rules survived, overlong or conflicting commands refused. Both Win64 command and HTTP objects compiled. Live handoff pending. Mixed-case extension, explicit spaces and plus, malformed type, listing and resolution passed on synthetic headers with both Win64 objects compiled. 00fce9e299 rotation discovery: stock direct header opens measured 2 to 1. Direct CE also passed one open. Native case, version, kind and both listings passed. Desktop and dedicated Win64 objects compiled. Live server rotation remains open.
 
 Win64 compiled five desktop and three dedicated units using the existing
 common generated tag header. The native control fixture passed 20,225
@@ -365,7 +489,7 @@ Reused TEST_EVIDENCE.md Windows metadata checks. Seven native reads passed inclu
 
 ## Traced terrain and cutout materials
 
-Win64 provider compiled. Native layer coverage (64 combinations), terrain mip reference (655,360 pixels) and upload planning passed. Three rows use 3,072 temporary bytes at width 1024. Spark discovery reports compile support separately from provider availability. Reused controlled OpenRemix 0014 results in TEST_EVIDENCE.md. Installed terrain appearance, same-ID updates and frame pacing remain open.
+Win64 provider compiled. Native layer coverage (64 combinations), terrain mip reference (655,360 pixels) and upload planning passed. Three rows use 3,072 temporary bytes at width 1024. Spark discovery reports compile support separately from provider availability. Reused controlled OpenRemix 0014 results in TEST_EVIDENCE.md. 9721f68d5e shares the 2 MiB layer reserve across CE and MCC by trimming largest eligible base levels first. Mixed upload and native material budget fixtures passed and Win64 provider compiled. Installed terrain appearance, same-ID updates and frame pacing remain open.
 
 ## Direct join and version negotiation
 
@@ -530,6 +654,204 @@ The 4 GiB build reservation exceeds the 10 GB cap. No installed acceptance added
 - Native LAN consent and cache refusal fixtures passed. [CE legacy rejoin](TEST_EVIDENCE.md#ce-legacy-rejoin) passed in simulation. Verify installed wrong-revision replacement and automatic rejoin next.
 - C-001 native Play and revision passed. Spark CONTAMINATION.md (2026-12-30), private 1f1069bb and installed Forerunner SHA-256 400da259a371 verified against Latest. Zanzibar sign bac53c04 and changed artwork b20ece8c both loaded, spawned and stopped in local CE Slayer. Each compiled cache had 12 ice and 12 metal_thin triangles across 336 collision samples. Visual alignment and live surface impacts remain open. Win64 aimed material probe compiled.
 
+[CE browser revision selection](TEST_EVIDENCE.md#ce-initial-join-and-rotation) passed focused native checks. Live download and automatic rejoin remain open.
+
+[Per-guest retry](TEST_EVIDENCE.md#isolated-lobby-settings-retry) passed simulated transport. Include a failed guest send during the next live lobby transition.
+
+## CE co-op checkpoint inventory
+
+[Stock CE completion recovery](TEST_EVIDENCE.md#stock-ce-completion-recovery) passed Windows host, guest and codec checks. Next exercise a lost game-over followed by lobby transition and profile readback on two live clients.
+
+[Campaign scaling preflight](TEST_EVIDENCE.md#co-op-campaign-scaling-preflight) passed native capture, record and on-disk Windows writer checks. Installed Continue remains open.
+
+[Remote ammo restoration and ordered batches](TEST_EVIDENCE.md#ce-co-op-checkpoint-replica-recovery) passed in native fixtures. Live two-player revert remains open.
+
+## MCC campaign badges
+
+[Codec through journal restart](TEST_EVIDENCE.md#campaign-codec-through-restart) passed on Windows. Still need installed two-peer transition and profile readback.
+
+[Delayed win rejection](TEST_EVIDENCE.md#delayed-campaign-wins) passed native simulation. Truncated frames rejected in both handlers. [Stock win round tags](TEST_EVIDENCE.md#stock-win-round-tags) passed native host, guest and codec tests. Live mixed builds still open.
+
+[Unreadable game-over recovery](TEST_EVIDENCE.md#unreadable-game-over-recovery) passed native guest checks. Live transition remains open.
+
+[Missed game-over recovery](TEST_EVIDENCE.md#missed-game-over-recovery) passed native handler checks. Next exercise suppressed game-over, new lobby and guest restart together on two clients.
+
+[Interrupted replay](TEST_EVIDENCE.md#interrupted-mcc-replay) recovered on Windows. Installed guest completion and restart remain open.
+
+[Windows journal and guest checks](TEST_EVIDENCE.md#mcc-difficulty-records) passed for additional difficulties, including at capacity. Live co-op acceptance remains separate.
+
+[Mixed campaign preferences](TEST_EVIDENCE.md#mcc-cooperative-campaign-ordering) passed the Windows handler regression. Live host and guest transition remains open.
+
+[Dedicated MCC rotation](TEST_EVIDENCE.md#dedicated-mcc-campaign-rotation) passed handler tests. [Guest journal tests](TEST_EVIDENCE.md#mcc-guest-journal-linkage) passed with simulated delivery. Live scheduling and guest receipt remain open.
+
+[Campaign and join packet tests](TEST_EVIDENCE.md#windows-campaign-and-join-packet-compatibility) passed native Windows encoding and completion round trips. 0cad8fc07a reproduced and corrected premature guest transition on delayed MCC postgame switches. Win64 handler compiled. Native codec and Windows journal reopen passed with stale MCC and stock markers, truncated FR and valid recovery using CRT string and stack-probe adapters. Live delivery remains open.
+
+## Spark campaign admission
+
+[Windows native package checks](TEST_EVIDENCE.md#campaign-load-sequence) passed for manifest order and five chapter failures. This does not qualify mission transitions or recovery. [Staging and sequence receipts](TEST_EVIDENCE.md#spark-campaign-staging-and-sequence-receipts) passed focused tool checks. [Scripted travel cancellation](TEST_EVIDENCE.md#scripted-travel-cancellation) passed native handler checks for loss, restart and revert.
+
+## Extraction payment recovery
+
+[Arrival failure handling](TEST_EVIDENCE.md#arrival-debit-retry) passed both faction harnesses. Installed aircraft acceptance pending.
+
+[Paid escrow restart](TEST_EVIDENCE.md#paid-escrow-restart) passed across four native processes using a synthetic owner. Live authentication remains open.
+
+[Two paid cycles per faction](TEST_EVIDENCE.md#extraction-payment-confirmation-recovery) passed with simulated storage failures. Installed routes and authenticated restarts remain open.
+
+## Installed Spark pairs
+
+[Native admission](TEST_EVIDENCE.md#ce-current-installed-pair-admission) verified the installed MegaWorld Extraction and original forest Survival packages against the private CE candidate. This covers file identity and mode selection only.
+
+## Halo 3 MCC selection
+
+Explicit Play and Join now check shared cache readiness before starting Ark. The native inventory fixture passed with simulated missing or incomplete files after isolating the MCC functions from unrelated Shadowrun SDL code. Launcher and CE menu compiled for Win64. [Private Spark discovery](TEST_EVIDENCE.md#mcc-shared-cache-discovery) passed all 30 direct entries and missing-root diagnostics. [Local party selection](TEST_EVIDENCE.md#direct-mcc-party-selection) passed native discovery across 100 mission and package combinations. Installed Play and Join remain open.
+
+[Ark menu level readiness](TEST_EVIDENCE.md#ark-menu-level-readiness) verified on private Win64 for both Halo 3 and ODST. Rendered Play and Join remain open.
+
+## Ark Preview join compatibility
+
+[0081 weapon ownership](TEST_EVIDENCE.md#ark-pending-weapon-transfers)
+passed 48 partial-transfer cases and Win64 object compilation. CE passed 14 retry scenarios. Live peer
+transfers and promotion remain open.
+
+[Host and guest stamp exchange](TEST_EVIDENCE.md#ark-preview-stamp-exchange) passed in-process. Two-machine transport remains open.
+
+[Win64 object checks](TEST_EVIDENCE.md#ark-windows-object-checks-through-0080) cover 0071–0075, the spatial include parent and Jolt props. [Fresh connection reset](TEST_EVIDENCE.md#ark-preview-fresh-connections) passed timer tests and both updated 0080 translation units compiled for Win64. Matching packets during pending rejection no longer change physics in the three receiver tests. Live mixed-version join and promotion remain open.
+
+## CE peer revision matching
+
+[Private Win64](TEST_EVIDENCE.md#ce-peer-revision-and-download-records) passed three peer revision formats against the installed catalog, rejected differing digests and recognized downloaded sibling names after restart. [Peer frame installation](TEST_EVIDENCE.md#ce-peer-frame-installation) reproduced Sneak byte for byte from injected frames. [Side-by-side restart](TEST_EVIDENCE.md#ce-peer-side-by-side-restart) passed native cache admission for all three revision forms while preserving the occupied filename. Live transfer and rejoin remain open.
+
+## CE approved HTTP revisions
+
+[Windows asynchronous download](TEST_EVIDENCE.md#ce-asynchronous-revision-checks) passed three revision formats and rejected a changed payload with the original header. The local resolver also accepts whole-file BLAKE2b revisions. [Secondary HTTP mirror recovery](TEST_EVIDENCE.md#ce-secondary-http-mirror-recovery) passed on loopback for locator and direct ZIP paths, including stale payloads sharing the approved header. An injected block stopped further mirror requests. Public mirrors and live peer negotiation remain open.
+
+## CE download handoff
+
+[Browser admission](TEST_EVIDENCE.md#ce-server-browser-revision-admission) now resolves the CE share suffix before offering an approved download. Native fixture passed.
+
+[Hash-suffixed selection](TEST_EVIDENCE.md#ce-download-selection-by-filename-and-host-revision) passed Win64 download-start tests with simulated transport.
+
+[Transfer ownership](TEST_EVIDENCE.md#transfer-ownership) passed focused checks for active and completed downloads. [Rotation and Back handling](TEST_EVIDENCE.md#ce-browser-rotation-and-cancellation) passed native fixtures. [Post-download host selection](TEST_EVIDENCE.md#ce-desktop-download-recovery) passed native callback checks. Live server rotation and automatic rejoin remain open. No counter change.
+
+## CE sibling installation
+
+[Private archive installation](TEST_EVIDENCE.md#ce-sibling-files) passed on disk. Direct HTTP placement now reads the suffix from the host name and verifies complete hashes on duplicate paths. Six Windows file cases passed, including reuse of plain-name duplicates without a host version. Live transfers remain open.
+
+Torrent and archive completion now check both full map-share hashes before reusing an occupied hash-suffixed path. Download tracking records both the session name and installed sibling for scenario maps. Win64 map_torrents.c compiled and eight native decision cases passed in test_torrent_sibling_requires_whole_hash with simulated storage and transport (match, final-byte mismatch, unreadable and absent sibling). [On-disk archive finalization](TEST_EVIDENCE.md#ce-transfer-finalization-on-disk) passed including a same-timestamp edit. Live transfer and promotion remain open.
+
+## CE repository cleanup
+
+Forerunner now streams the index and mirror list into the caller's bounded buffer. This removes the process-specific staging files left on early exit. The existing signature checks, accepted cache publication and playable map download path are unchanged. Win64 map_repo_game.c compiled. Six synthetic stream cases and deadline checks passed in tools/test_http_url_rules.py. [Live repository refresh and early launcher exit](TEST_EVIDENCE.md#ce-live-map-catalog-refresh) passed on private Windows e3e078a5. [Local HTTP transfer and installation](TEST_EVIDENCE.md#ce-local-http-installation) passed with a real CE map, including refusal on hash-read failure and cancellation. Public transfer and rejoin remain open.
+
+## CE map selection recovery
+
+Halo PC and HaloMD now require the advertised revision when specified. Same-name native resolver checks passed for both families. Live host replacement remains open.
+
+[Disconnect cleanup](TEST_EVIDENCE.md#ce-map-selection-after-disconnect) now clears the host revision and restores the local choice. Native regression and four Windows resolver cycles passed. Browser and peer download probes passed with installed and missing revisions in the Windows harness. Approval lookup and stock offer/message checks passed offline. Network disconnect during gameplay remains open.
+
+## CE cache revision
+
+[Server cache verdicts](TEST_EVIDENCE.md#server-cache-verdicts) passed focused checks. Live server replacement remains open.
+
+[Windows slot replacement](TEST_EVIDENCE.md#ce-open-slot-revision) passed with controlled file selection and validation. The loader now keys open and refused entries by network revision and uses the existing version resolver. End-to-end host replacement remains open.
+
+## CE peer catalog revision
+
+CE seeders invalidate the catalog on same-name revision changes and check the map hash against the advertised version. Focused native regression passed. Live peer transfer remains open.
+
+## CE host map offers
+
+Host verifies the requested CE revision, retires obsolete offers and compares canonical wire names for retry timing. Refused, failed and finished transfers now ignore late progress until a new offer succeeds. All 12 native trust cases passed and three negative controls detected refusal, invalid-state and terminal-report regressions. Win64 map_share.c compiled. Live peer transfer remains open.
+
+## CE transfer revision changes
+
+CE peer transfer now rechecks the advertised version before completion even when the replacement is already installed. Nine native restart cases passed, including disconnect and stale replies. Private Win64 c76ed019 with a substituted current game rejected revision 11 offers and peer sources before the next frame on revision 12, retired the old transfer on frame update and retained a current request. Live replacement during transfer is still open.
+
+## Deferred start and map identity
+
+[Workshop origin](TEST_EVIDENCE.md#workshop-origin-through-client-admission) passed native admission and consent checks. Live host item rotation during a join remains open.
+
+Deferred client starts now expire when an accepted map revision changes under the same filename. Private client application passed 36 cases. Live map replacement during download remains open.
+
+## CE settings packet recovery
+
+Version 45 in-process packet encoding, reassembly and interrupted transfer recovery passed for all 36 presets. Two Win64 processes also passed 36 native preset applications over a loopback UDP test transport after an interrupted first record. Production lobby delivery and peer gameplay remain open.
+
+## CE host preset handoff
+
+Private Win64 passed host option selection and stale option rejection across all 36 bases. Rendered lobby edits and live client receipt remain open.
+
+## Ark direct map admission
+
+[Installed map readback](TEST_EVIDENCE.md#ark-direct-map-readback) passed for all 30 campaign and arena entries through private Windows discovery. The launcher and Spark query now share file selection and validation. Promotion and editor consumption remain open.
+
+## Ark package-aware Spark discovery
+
+Private Windows f1d080a3 passed [companion feature flags](TEST_EVIDENCE.md#ark-companion-feature-flags) for split-screen, difficulty and solo restart across five package states for Halo 3 and ODST. No change to the gameplay counter.
+
+[Five Windows package cases](TEST_EVIDENCE.md#ark-campaign-and-firefight-package-readback) passed selected-route and per-entry availability checks. Spark consumer UI and installed runtime acceptance remain open.
+
+## Ark session isolation
+
+[Child environment checks](TEST_EVIDENCE.md#ark-child-session-isolation) passed. All Ark launch paths now clear inherited CE network test commands before applying the chosen session. Pending installation.
+
+## Ark package recovery menu
+
+Select Game reports incomplete Ark files and retains Halo 3 solo recovery when the companion is incomplete. Private Win64 menu construction passed four simulated package states. Hidden OpenGL capture at 960x540 prompted shorter help. At 720x540 both revised repair messages fit, including Ark/odst/THIRD-PARTY-NOTICES.txt, with Halo 3 and the saved four-player control visible for a missing companion. Guarded build and capture took 18.77 s, with 41,899,111 bytes of measured build output before cleanup. Private Win64 launcher input with a simulated missing companion hid Preview-only controls, reset four players to solo and selected Nightly. Saved TOML readback passed. The same injected inputs during a Spark query left the test config byte-identical after fixing config_reset. Eight native config cases passed and removing the reset guard failed as expected. Win64 ODST route check passed all four combinations of discovered and current companion presence. Changes require restart before profile selection. Stable presence selected the verified companion, stable absence selected Nightly. The private harness substituted MCC readiness and package roots and stopped before child environment creation. Rendered switching remains open.
+
+## Ark package readiness
+
+Spark discovery and Ark launch now share the package checks. Missing base diagnostics and installed file verification passed privately. Spark UI consumption, installed discovery and gameplay remain open.
+
+## Ark child settings isolation
+
+Launcher isolates Preview menu and vehicle physics flags per child. Private Win64 SDL configuration and failure-path checks passed. Rendered title switching remains open.
+
+## Ark solo selection recovery
+
+MCC Campaign Players reset after removing the optional companion passed a private Win64 config restart. Menu rendering and real campaign play remain separate.
+
+## Desktop gametype import conflicts
+
+CE native TOML import conflict regression passed. Duplicate display names no longer overwrite the saved profile in enumeration order. Same-name desktop saves restore the previous native block under lock when a bound companion rejects publication. Private Win64 failure and retry passed. Preset deletion now returns the native result to both UI paths and checks the imported companion again after native deletion. Private Win64 49fea7c0 verified refusal, external edits and successful removal with real TOML and simulated native deletion. Create Game treats changed titles as Save As. Private Win64 30f3c608 with real TOML and simulated profile storage verified collision rejection with byte preservation, case-insensitive same-title editing, unimported file protection, full slot failure and retry. [Exclusive preset publication and two-process edit/delete contention](TEST_EVIDENCE.md#windows-preset-publication) and [native rename rollback](TEST_EVIDENCE.md#desktop-custom-game-rename-recovery) passed controlled Windows checks. Power loss between file commits and installed menu restart remain open.
+
+## CE preset write and recovery
+
+[Desktop preset write and recovery](TEST_EVIDENCE.md#ce-preset-write-and-recovery) passed native block replacement and forced failure for existing saves. First-save rollback and default-preset Save As retry passed with simulated directory operations. Private Win64 7c254a0b verified unchanged-name rejection, creation conflict, open, seek, write and close failures, then successful retry. Draft and options survived, the original index was closed before cleanup, and only successful creation cleared the editor. File operations and the final save callback were substituted. The three uninstrumented production units also compiled. [Indexed preset restart](TEST_EVIDENCE.md#ce-indexed-preset-restart) passed native lookup, stale type and read-only rejection, rollback, recovery and corrupt-data fallback using an isolated index. Menu, actual profile-directory lifecycle and full restart remain open.
+
+## Ark automatic campaign discovery
+
+Ark Steam discovery before CE data setup passed in a private Win64 probe. All 11 Halo 3 campaign entries including cinematics, 9 ODST missions and 10 ODST arenas passed installed file admission. Gameplay and promotion remain separate.
+
+## CE custom game preset compatibility
+
+The host editor and admin parser now include all 26 native CE presets,
+seven OpenCE presets and three Bomb-family entries. Native rule parity
+passed for the 33 shared presets. Desktop native file loading also passed
+for dedicated TOML on all 33 bases with five invalid cases rejected. See Classic host preset parity in
+TEST_EVIDENCE.md. Editable profile round trips passed 5,007 single-field
+cases. Menu card formatting passed 108 native cases. Rendered menus and
+installed gameplay verification remain open. Native single-read selection
+and checksum recovery passed 180 simulated profile cases (051dac7a).
+
+Native parser and variant round trip passed for seven additional OpenCE
+bases using the existing game_modes.c builders. All eight Infection and Gun Game options passed in-memory playlist and
+TOML round trips. Seven host rules files passed save, fresh-process reload,
+edit and second reload with native and Windows line endings. Rendered menu
+save, full player-profile restart and dedicated peer gameplay remain open. No release or counter change.
+
+Pregame team changes and split-screen late-join timing passed the
+[host harness](TEST_EVIDENCE.md#ce-host-lobby-changes). Peer receipt remains open.
+
+## Ark campaign selection
+
+The launcher now reports a missing ODST companion before map checks for ONI Alpha Site campaign and Alpha Site Firefight. Security Zone remains eligible. The campaign helper and Spark discovery share the scenario rule. Native launcher helper checks passed all 320 campaign selection combinations plus the two arena predicates. [Rendered missing-companion checks](TEST_EVIDENCE.md#odst-alpha-site-launcher) passed. Installed gameplay remains open.
+
+[Installed MCC map and launch checks](TEST_EVIDENCE.md#ark-mcc-campaign-and-firefight-launch-selection)
+passed automatic Steam lookup for 20 story entries and 10 arenas. These verify selection and
+child settings only. Campaign progression and co-op remain separate.
+
 ## Installed CE provider 0014
 
 [Win64 63b903a0](TEST_EVIDENCE.md#installed-win64-63b903a0-and-provider-0014)
@@ -541,7 +863,11 @@ observation. This supersedes the earlier staging hold.
 
 [Carousel](TEST_EVIDENCE.md#carousel-gun-game-peer-progression) verified
 one kill, score, weapon advancement and respawn across two local peers.
-Full multiplayer ladder victory remains open.
+[Native ladder logic](TEST_EVIDENCE.md#ce-gun-game-ladder-logic) passed
+765 map-availability and order combinations with simulated player data.
+[Pending weapon draw](TEST_EVIDENCE.md#ce-gun-game-weapon-draw) corrected
+in source and checked with simulated inventory timing. Not installed.
+Native full and shortened ladders reached the host victory decision. Full multiplayer ladder victory remains open.
 
 ## Wizard timed multiplayer comparison
 
@@ -635,7 +961,7 @@ No installation or online claim.
 passed. Count one new focused case. Include an authored CE mip chain
 in the pending traced material comparison. Check that detail and
 metal masks remain visible under pressure, with unmodified lightmaps.
-No provider build or installation during Streaming Mode.
+After streaming, bcc89a4390 fixed the reproduced 0014/0015 shader conflict. CPU filter and mask exclusions passed. Seven combined Vulkan stages compiled, optimized and passed SPIR-V validation, peak commit 2582.9 MiB, scratch cleared. Private 0015 linked in 306.4 s, peak commit 4534 MiB. Provider b17d7d4ce8ff5c79a656ad5961b54b1aab3a3b00a1f0085b25601ae5c13ac3cc, client b68808b4/e5ddfe3f. Fissurefall CE fixed overhead/grazing, RGB 34583c05 and white dd1051ee, 640x480 Vulkan capped 30. Ray e5ua1lto/pr2v_mv9 and Path 8kv4ck_k/1kqf24z2 reached tick 1680 with 1 RGB mask, 14 tints, zero/one indirect bounce and identical decoded hashes for four pages. P99 33.341-33.350 ms, worst 60.987 ms. Frame 0 black at startup in ray captures. Matched 0014 Ray baseline tsr7pux6 passed against e5ua1lto with identical page hashes, camera ticks and bindings. P99 33.342 vs 33.344 ms, worst 35.577 vs 58.394 ms. Mean absolute RGB difference across central 80% of each dimension 3.86/255 overhead and 0.41/255 grazing. No speed or shimmer improvement inferred. Ray sweeps 6f87z5s5 (0014) and qnbaz7xy (0015) matched at ticks 810/870/930, camera X -4.0/-4.6/-5.2, same four pages through capture and both reached tick 1680. Two-second sampling verifies traversal only. Frame-to-frame shimmer, mip pressure and release client remain open. Private provider excluded from promotion.
 
 ## Streaming Mode — CE and Ark source checks
 
@@ -1851,6 +2177,7 @@ Alpha Site, and kept the original campaign spawn on the ONI bridge
 through checkpoint save. Tayari Plaza rendered from the installed files. Preserve official Ark for other
 titles. Full-wave progression, ODST mission transitions, Internet play
 and hardware acceptance are open. Reach remains discovery only.
+Private Win64 5ccae0c21b detected the real Steam MCC Reach marker through discovery v1 and refused three explicit launch forms. Installed promotion remains pending.
 See TEST_EVIDENCE.md for exact build and acceptance boundaries.
 
 ### Installed Windows x64 313b4b9447
@@ -6334,3 +6661,32 @@ vehicle and viewmodel FOV/offsets, projection and reticle options. Existing
 options count only where their renderer consumer works. Classic defaults,
 Linux/Windows support, VR eye consistency, bounded GPU use and resource-limited
 targets remain mandatory. Source presence is not hardware/performance proof.
+
+[Private Vulkan coverage](TEST_EVIDENCE.md#openremix-0014-gpu-coverage) passed 14 provider pixel checks. Game-scene cutout gloss remains open.
+
+[Cutout gloss GPU response](TEST_EVIDENCE.md#forerunner-cutout-gloss-gpu-response) passed on controlled geometry with production binding and distinct texture IDs. In-game and same-ID live changes remain open.
+
+Same-ID provider follow-up passed with explicit material rebinding on both visibility paths. Spark live editing and in-game appearance remain unverified.
+
+[Direct campaign settings](TEST_EVIDENCE.md#launcher-to-ark-direct-campaign-settings) passed launcher-to-consumer native checks across four difficulties and ODST arena returns. Gameplay transitions remain open.
+
+[Legacy MCC1 capacity](TEST_EVIDENCE.md#full-legacy-mcc1-journals) passed native file tests for duplicate recovery at the existing limit. Pending grouped client qualification.
+
+[Win64 deferred map cache allocation](TEST_EVIDENCE.md#win64-deferred-map-cache-allocation) passed controlled file checks and private link. Pending client gameplay. Keep existing disk reservations for maximum occupancy.
+
+[Cache publication](TEST_EVIDENCE.md#cache-worker-completion-and-stock-chill-out) passed controlled error injection and real stock payload reopen. Full threaded game verification pending.
+- [Threaded stock cache recovery](TEST_EVIDENCE.md#threaded-stock-cache-recovery) passed controlled cancellation, failed writes, retry and private Win64 discovery. In-game map switching remains open.
+- [Desktop custom game rename recovery](TEST_EVIDENCE.md#desktop-custom-game-rename-recovery) passed Windows storage failure injection and grouped private client link. Installed menu and re-import still open.
+- Bound native playlist rename passed Windows TOML round-trip and fresh-process import with simulated profile callbacks. Installed menu acceptance remains open.
+- [Ark campaign transition isolation](TEST_EVIDENCE.md#ark-campaign-transition-isolation) verified launcher cleanup and 30 H3 next-level decisions. Rendered and two-peer transitions remain open.
+- [Preview BSP join continuity](TEST_EVIDENCE.md#preview-bsp-join-continuity) fixed in staged 0080. Compiled timing checks passed, pending live co-op traversal.
+Ark staged 0080 remains open. Series application, four attribution checks and 33 object checks passed. Native link and gameplay pending. See TEST_EVIDENCE.md.
+CE private 45264b102c71-dirty.59f39454582b passed grouped Windows link and dual-name Spark discovery after launcher and playlist changes. Installed gameplay remains open.
+- [Direct MCC selection files](TEST_EVIDENCE.md#direct-mcc-selection-files-on-windows) passed all 30 selectable mission and arena entries on local Steam assets. Launch and gameplay gates separate.
+- [Halo 2 MCC native BSP inspection](TEST_EVIDENCE.md#halo-2-mcc-native-bsp-inspection) passed 40 levels and 90 BSPs. Ark campaign and multiplayer gameplay remain separate.
+- [Halo 2 support file detection](TEST_EVIDENCE.md#halo-2-renamed-levels-and-steam-bounds) passed native renamed-file and discovery bounds checks. Updated discovery awaits release integration.
+- [CE custom match edit conflicts](TEST_EVIDENCE.md#ce-custom-match-edit-conflicts) reproduced and corrected for bound files edited or removed before final read. Installed UI still pending.
+
+[Concurrent CE HTTP cancellation](TEST_EVIDENCE.md#ce-concurrent-http-cancellation-on-windows) passed for two native Win64 processes using the same requested map name. Joining a live server through installation remains separate.
+
+[CE concurrent repository installation](TEST_EVIDENCE.md#ce-concurrent-repository-installation) passed same-content deduplication, preservation of distinct same-name revisions and truncated ZIP isolation with two local Win64 workers. Public server acquisition and playable join remain open.

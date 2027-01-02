@@ -14,7 +14,27 @@
 - [#4671](https://github.com/ChupathingyCE/chupathingyce/pull/4671) 7e254080e5350b49a79b31ce7269d77bda06be51 H2 sword lunge
 - [#4887](https://github.com/ChupathingyCE/chupathingyce/pull/4887) 30bcad9fb90b8a0f9399d7f805573140b6dabb39 H2 carrier gravity lifts
 
-#4877 calls server_link_use_match after grow_match updates the roster. The host matchmaking module is absent here. Do not change client ticket checks or advertise stamp 7 without matching protocol support. GoatH1 master remains at Paul Hontz's af139068780e66d85a6f53fe79944521b836cf9b, see existing integration entries below.
+ChupathingyCE main/nightly 245c9bff3cee5126653f16de5f2b6330d070bbf7. Milenko's #4736 desktop GL policy adapted with existing pacing fences, native lifetime fixture passed, driver comparison pending. #4877 accepted roster refresh integrated in server/src/server_matchmaking.c and server/platform/control_link_protocol.c. Do not change client ticket checks or advertise stamp 7 without matching protocol support. GoatH1 master remains at Paul Hontz's af139068780e66d85a6f53fe79944521b836cf9b, see existing integration entries below.
+
+## ChupathingyCE through 14157dd9bb
+
+Stable v0.9.3 eda0408063 and Nightly 0b53ca8218 unchanged. Compared
+[0c94ea36ec to 14157dd9bb](https://github.com/ChupathingyCE/chupathingyce/compare/0c94ea36ec...14157dd9bb).
+Milenko's #4460 is adapted in CE Guide source. #4463 (zoom) and #4467
+(turret approach recovery) are staged against f901146bd0 in patches
+0076 and 0077. [Verification boundaries](TEST_EVIDENCE.md#guide-and-ark-development-delta).
+Patch 0079 stages Milenko's #4459 level generation fix (version 28).
+Native sort and math checks passed. Matching host/client digests remain open.
+Patch 0078 stages Milenko's #4443 fighter physics with #4455
+and #4456 weapon and maneuver changes. Integrated flight verification pending.
+Patch 0081 adapts Forerunner CE c6f9255c24 to birchwoodgod's
+[ChupathingyCE #1432](https://github.com/ChupathingyCE/chupathingyce/pull/1432)
+(b5381933fc998dc2429ab5d77112c8df82fd9b8a, GPL-3.0-or-later).
+[Ownership recovery](TEST_EVIDENCE.md#ark-pending-weapon-transfers)
+is partially integrated, compiled and fixture-tested. Live acceptance pending.
+
+Patch 0080 separates the changed Preview vehicle and level data from stamp 4.
+Its [scenario-boundary check](TEST_EVIDENCE.md#preview-bsp-join-continuity) passed compiled timeout tests. Live peer traversal remains open. No change to shipped Ark pins.
 
 ## CE enemy vehicle entry on version 45
 

@@ -1024,6 +1024,12 @@ def test_windows_link_stats_inventory(tmp_path):
     assert report["scratch"]["native_objects"] == {
         "windows": {"files": 1, "bytes": 20}, "windows64": {"files": 1, "bytes": 10}}
     assert report["scratch"]["used_bytes"] == 33
+    storage = report["storage"]
+    assert storage["project_bytes"] == 33 + len(log) + 4
+    budget = min(build.PROJECT_LIMIT - storage["project_bytes"], build.SCRATCH_LIMIT - 33,
+                 storage["disk_free_bytes"] - build.MINIMUM_FREE)
+    assert storage["remaining_after_reserve_bytes"] == budget - build.INCREMENTAL_RESERVE
+    assert storage["incremental_shortfall_bytes"] == max(0, build.INCREMENTAL_RESERVE - budget)
     assert report["scratch"]["remaining_after_reserve_bytes"] == build.SCRATCH_LIMIT - 33 - build.INCREMENTAL_RESERVE
     with pytest.raises(ValueError, match="storage limit"):
         build.scratch_usage(root, 32, object_totals={})

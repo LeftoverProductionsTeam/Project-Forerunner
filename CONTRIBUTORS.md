@@ -646,3 +646,12 @@ PR #3256, 901798671f0a PR #3497). Milenko contributed weapon animation sets,
 sounds and sway (d6ffe546c7e5, 3f7493ea3680, 9653efa9ec1f PR #3568).
 Jonas Volman reconstructed first-person weapons (6d351b357823, 6ddd4c8a9863).
 Forerunner retains its own tracked-hand, inspection and spectator adapters.
+
+Native Ark HUD integration from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/245c9bff3cee5126653f16de5f2b6330d070bbf7/source/interface)
+under GPL-3.0-or-later. BirchWoodGod contributed title HUDs, fonts, seat
+prompts and motion tracking (c378ff1d862c, 2899ec4f3db5, 95e9a57b6815,
+11394769e5fe PR #3561). Milenko contributed warning sounds, prompts,
+messages, Assault, player names and waypoints (b48fe97d643b, 1256b824dea9,
+6a0468bebbb9, af08254fedbb PR #3203, cd79fa2db8a3 PR #3164, fa63bbaaa41d
+PR #3490). Navigation builds on Jonas Volman's renderer (0fab2931436f).
+Forerunner retains its own VR, Forge and operation message handling.

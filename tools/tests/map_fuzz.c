@@ -576,6 +576,11 @@ int map_file_hash_version(const char *path, unsigned int *version)
 	*version = 0;
 	return 0;
 }
+int map_file_hash_version_for(const char *path, unsigned int requested, unsigned int *version)
+{
+    (void)requested;
+    return map_file_hash_version(path, version);
+}
 
 /* (cseries.c's: an assertion a map reaches halts the game, as display_assert) */
 void release_assert_failed(char const *information, char const *file, long line, boolean fatal)

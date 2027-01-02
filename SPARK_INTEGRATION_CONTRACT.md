@@ -267,6 +267,9 @@ networking, editing or compilation support. Requery after installing files.
 Select Game rechecks on launch. No serialized setting or live edit.
 
 Build stamp 4 and the official default runtime are unchanged.
+Staged Preview 80 uses stamp 32847 for vehicle version 14 and level make 28.
+Pair identical Preview builds using the reported network_build_stamp and executable hash.
+Do not infer compatibility from a common upstream base or map name.
 
 On Windows x64, Vulkan World Tracing accepts the existing native
 environment highlight intensity, perpendicular tint and extra-shiny bit.
@@ -364,6 +367,12 @@ Never compare cache-local item numbers between editions. The network
 uses tag group and name. Halo 3 still requires the same edition.
 This is launch-time selection without live editing. Lockout is the
 tested pairing, other combinations are not implied.
+
+## Custom Edition host recovery and patrol diagnostics
+
+Source 50f79a13cf adds a separate profile checkpoint (`coop-ce.bin`). Select the original host profile and matching `@ce` mission in network co-op host setup. Local split-screen and dedicated hosts are excluded. Installed 400da259 predates this path. Spark campaign a80d1fb9 still needs a save and restart on a newer build.
+
+For patrols, sample the host with `HALO_NETWORK_TEST_ACTORS=0.1`. Match `network test: ai control` by tick and unit. Check action and destination before interpreting `path` (valid/step/count), arrived, distance and throttle. A stationary unit alone cannot establish a pathfinding failure.
 
 ## Halo CE campaign Continue — airborne passengers
 
@@ -1055,6 +1064,15 @@ to Continue Checkpoint, confirm the mission and saved difficulty, then Start
 Game. All four regular difficulties start fresh. In the Gearbox menus choose
 Host Co-op → Singleplayer → Continue, then start from Server Setup. This path uses installed stock Xbox-format CE campaign maps.
 Stock Continue excludes MCC, custom scenarios, Extraction, Firefight, Survival and other titles.
+
+For a stationary campaign actor, sample the local or listen host with
+`HALO_NETWORK_TEST_ACTORS=0.1`. Match `network test: actor` and
+`network test: ai control` by tick and unit. Action 11 means obey.
+Read `path` as valid/step index/step count. Compare moving, arrived,
+throttle and position over several samples. The target can be a steering
+waypoint. Where available, match `network test: ai order` for the infantry
+command list, command index and authored destination. Older builds such as
+400da259 lack this line. Its absence cannot establish a script failure.
 
 Only offer experimental Custom Edition Continue when the selected runtime
 returns `host_coop_continue.custom_edition`. Select the same `basename@ce`
@@ -1819,7 +1837,16 @@ directory to read the native manifest order and check each solo cache header.
 Success returns JSON with `mode` set to `campaign`, `cacheVersion` 13,
 `scenarioType` 0 and ordered `chapters`. The private launch compares this
 order to the staged files. `launch.json` pins the inputs and `result.json`
-lists observed `campaignLoads`. Opening chapter one confirms a load only.
+lists observed `campaignLoads`. The first load in the selected package must
+be its opening chapter. `campaignOrderedLoads` records the matching prefix,
+ignoring consecutive reloads. `campaignOrderMismatch` identifies the first
+unexpected chapter if present. The private Windows playtest tool reports
+`campaignSequenceLoaded` only as true for a full ordered sequence without
+a mismatch. `campaignNextExpected` names the first missing chapter after
+the matching prefix. Missing fields in older receipts mean unknown.
+These fields confirm loads only. Spark staging requires ModInfo Engine
+Halo1 and GameModContents.HasCampaign true. CampaignMapKind must be
+absent or Default (ASCII case insensitive), matching native admission.
 Progression requires observing subsequent chapters and mission outcomes.
 
 ### MCC campaign chapter changes
@@ -2526,7 +2553,10 @@ Team Spawns, or a dedicated rotation such as
 `bloodgulch:team_king+force_team_spawns=true`. A server gametype file takes
 `force_team_spawns = true` in `[options]`. Supply both red and blue CTF-compatible
 starts in each active BSP. Without both, native starts apply. CTF already
-uses team starts. This option is off by default.
+uses team starts. This option is off by default. The pending PC host
+editor exposes **General > Use team starts** for other team games. Switching
+to solo rules clears the override. The shared server parser rejects an
+enabled override on a free-for-all base unless teams are enabled.
 
 The dedicated Gametypes form and `/api/gametypes` expose the following
 `[slayer]` rules. Rotation overrides use the same keys after `+`.
@@ -2974,7 +3004,11 @@ over when Action offers that aircraft. Stepping away restores the marker.
 Cancel in the same menu before boarding to remove the waypoint and
 restore the available balance without a wallet transaction.
 The first valid arrival in the booked aircraft charges the gear account
-once. An interruption before arrival requires no refund. Emergency return,
+once. If the write fails before publication, the host retries once after one
+second while the rider remains aboard at the stop. Disembarking before
+retry or a second failure releases the hold without charge. Published
+debits awaiting confirmation use the existing save retry without another
+debit. An interruption before arrival requires no refund. Emergency return,
 ground calls and cargo keep their own rules. No exploration timer is added.
 
 #### Integrated wall-terminal playtest
