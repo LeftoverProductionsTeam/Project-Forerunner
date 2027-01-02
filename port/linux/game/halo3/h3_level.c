@@ -29615,7 +29615,7 @@ H3_ALIGN static struct h2_graph *spartan_graph_make(struct build *build, unsigne
 		defaults[n].scale = 1.0f;
 	}
 	why[0] = 0;
-	graph = h3_animation_graph_make_from(build->cache, "spartan", (char const (*)[32])names, defaults, parents, (short)node_count, why,
+	graph = h3_animation_graph_make_from(build->cache, h3_level_odst(), "spartan", (char const (*)[32])names, defaults, parents, (short)node_count, why,
 		sizeof(why));
 	if (!graph)
 		platform_log("h3 level: the Spartan's graph not made (%s): Halo CE's graph stays", why[0] ? why : "?");
