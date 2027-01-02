@@ -704,6 +704,36 @@ boolean distributed_ark_forge_peer(long machine_index)
 	return FALSE;
 #endif
 }
+unsigned short h2_medals_network_entry_size(void);
+void h2_medals_network_send(boolean refresh);
+void h2_medals_network_send_all(long machine_index);
+void h2_medals_network_handle(void const *entries, short count, long machine_index);
+unsigned short h2_emblem_net_entry_size(void);
+void h2_emblem_net_host_tick(void);
+void h2_emblem_net_send_all(long machine_index);
+void h2_emblem_net_client_tick(void);
+void h2_emblem_net_handle(void const *entries, short count, long machine_index);
+unsigned short h2_dual_wield_network_entry_size(void);
+void h2_dual_wield_network_host_tick(void);
+void h2_dual_wield_network_handle(void const *entries, short count, long machine_index);
+unsigned short h3_appearance_net_entry_size(void);
+void h3_appearance_net_host_tick(void);
+void h3_appearance_net_send_all(long machine_index);
+void h3_appearance_net_client_tick(void);
+void h3_appearance_net_handle(void const *entries, short count, long machine_index);
+unsigned short h3_equipment_net_entry_size(void);
+void h3_equipment_net_host_tick(void);
+void h3_equipment_net_send_all(long machine_index);
+void h3_equipment_net_handle(void const *entries, short count, long machine_index);
+unsigned short h3_host_migration_entry_size(void);
+void h3_host_migration_host_tick(void);
+void h3_host_migration_handle(void const *entries, short count, long machine_index);
+void h3_host_migration_client_tick(void);
+void h3_objphys_network_host_tick(void);
+void forge_network_send_all(long machine_index);
+void h3_static_state_send_all(long machine_index);
+boolean h2_net_kind_known(int type);
+void h2_net_kind_sent(int type, int size);
 boolean h2_net_kind(int type);
 boolean h2_net_kind_held_back(int type);
 unsigned short h2_net_stamp_entry_size(void);
@@ -1679,8 +1709,7 @@ static boolean distributed_fill_header(
 	struct distributed_message_header *header = (struct distributed_message_header *)message;
 
 #ifdef HALO_HALO2
-	if (h2_net_kind_held_back(type) ||
-		(h2_net_kind(type) && type != _distributed_message_props_states && type != _distributed_message_h2_build_stamp))
+	if (h2_net_kind_held_back(type) || type == _distributed_message_h2_boot_request)
 		return FALSE;
 #endif
 	/* Until the ordered snapshot finishes, surviving local replicas are
@@ -1695,6 +1724,9 @@ static boolean distributed_fill_header(
 	header->checkpoint_epoch = distributed_checkpoint_epoch;
 	header->header = 0;
 	build_message_header(&header->header, size, 2, 0);
+#ifdef HALO_HALO2
+	h2_net_kind_sent(type, size);
+#endif
 	distributed_statistics.sent++;
 	return TRUE;
 }
@@ -6421,8 +6453,8 @@ static boolean distributed_kind_known(
 	byte type)
 {
 #ifdef HALO_HALO2
-	if (type == _distributed_message_props_states || type == _distributed_message_h2_build_stamp)
-		return h2_net_kinds_on();
+	if (h2_net_kind(type))
+		return type != _distributed_message_h2_boot_request && h2_net_kind_known(type);
 #endif
 	/* Extensions keep their wire IDs, including gaps. */
 	return (type >= _distributed_message_player_prediction && type <= _distributed_message_pings) ||
@@ -7034,6 +7066,18 @@ void distributed_finish_client_ready(long machine_index, boolean loaded)
 		coop_enemies_firefight_send_status(machine_index);
 		network_actors_send_baseline(machine_index, NULL, 0);
 	}
+#ifdef HALO_HALO2
+	if (h2_net_kinds_on())
+	{
+		h2_medals_network_send_all(machine_index);
+		h2_emblem_net_send_all(machine_index);
+		h3_appearance_net_send_all(machine_index);
+		h3_equipment_net_send_all(machine_index);
+		if (distributed_ark_forge_peer(machine_index))
+			forge_network_send_all(machine_index);
+		h3_static_state_send_all(machine_index);
+	}
+#endif
 }
 
 static void distributed_handle_client_ready(long machine_index, boolean again)
@@ -7380,8 +7424,18 @@ void network_distributed_tick(
 				distributed_send_statistics(game_time_get() % STATISTICS_REFRESH_TICKS == 0);)
 		distributed_statistics_due = FALSE;
 #ifdef HALO_HALO2
-		ragdolls_props_network_host_tick();
-		if (halo3_mode_active()) forge_network_host_tick();
+		if (h2_net_kinds_on())
+		{
+			h2_medals_network_send(game_time_get() % STATISTICS_REFRESH_TICKS == 0);
+			h2_emblem_net_host_tick();
+			h3_appearance_net_host_tick();
+			h2_dual_wield_network_host_tick();
+			h3_objphys_network_host_tick();
+			h3_equipment_net_host_tick();
+			h3_host_migration_host_tick();
+			ragdolls_props_network_host_tick();
+			if (halo3_mode_active()) forge_network_host_tick();
+		}
 #endif
 		if (game_time_get() % PING_INTERVAL_TICKS == 0)
 			profile_scope(distributed_tick_send_pings_section, distributed_send_pings();)
@@ -7415,6 +7469,14 @@ void network_distributed_tick(
 		profile_scope(distributed_tick_objects_client_tick_section, network_objects_client_tick(bsp_ready);)
 		profile_scope(distributed_tick_damage_client_tick_section, network_damage_client_tick();)
 		profile_scope(distributed_tick_coop_client_tick_section, network_coop_client_tick();)
+#ifdef HALO_HALO2
+		if (h2_net_kinds_on() && distributed_checkpoint_synchronized)
+		{
+			h2_emblem_net_client_tick();
+			h3_appearance_net_client_tick();
+			h3_host_migration_client_tick();
+		}
+#endif
 	}
 	/* (when this tick's messages were sent: the round trips that name it
 	are timed by it) */
@@ -9235,6 +9297,12 @@ static word distributed_kind_entry_size(
 	case _distributed_message_damage_animations: size = network_objects_damage_animation_entry_size(); break;
 	case _distributed_message_coop_screen_effect: size = network_coop_screen_effect_entry_size(); break;
 #ifdef HALO_HALO2
+	case _distributed_message_h2_medals: size = h2_medals_network_entry_size(); break;
+	case _distributed_message_h2_emblems: size = h2_emblem_net_entry_size(); break;
+	case _distributed_message_h2_dual_wield: size = h2_dual_wield_network_entry_size(); break;
+	case _distributed_message_h3_appearance: size = h3_appearance_net_entry_size(); break;
+	case _distributed_message_h3_equipment: size = h3_equipment_net_entry_size(); break;
+	case _distributed_message_h3_host_migration: size = h3_host_migration_entry_size(); break;
 	case _distributed_message_props_states: size = ragdolls_props_network_entry_size(); break;
 	case _distributed_message_h2_build_stamp: size = h2_net_stamp_entry_size(); break;
 #endif
@@ -9437,6 +9505,12 @@ static void distributed_handle_message(
 	case _distributed_message_damage_animations: entry_size = network_objects_damage_animation_entry_size(); break;
 	case _distributed_message_coop_screen_effect: entry_size = network_coop_screen_effect_entry_size(); break;
 #ifdef HALO_HALO2
+	case _distributed_message_h2_medals: entry_size = h2_medals_network_entry_size(); break;
+	case _distributed_message_h2_emblems: entry_size = h2_emblem_net_entry_size(); break;
+	case _distributed_message_h2_dual_wield: entry_size = h2_dual_wield_network_entry_size(); break;
+	case _distributed_message_h3_appearance: entry_size = h3_appearance_net_entry_size(); break;
+	case _distributed_message_h3_equipment: entry_size = h3_equipment_net_entry_size(); break;
+	case _distributed_message_h3_host_migration: entry_size = h3_host_migration_entry_size(); break;
 	case _distributed_message_props_states: entry_size = ragdolls_props_network_entry_size(); break;
 	case _distributed_message_h2_build_stamp:
 		entry_size = h2_net_stamp_entry_size();
@@ -9543,6 +9617,11 @@ static void distributed_handle_message(
 	default:
 		break;
 	}
+#ifdef HALO_HALO2
+	if (h2_net_kind(header.type) && (!entry_size || !header.count ||
+		size != sizeof(header) + header.count * entry_size))
+		return;
+#endif
 	distributed_statistics.received++;
 
 	/* (the kinds a client sends only over its stream: in a datagram, which
@@ -9563,6 +9642,19 @@ static void distributed_handle_message(
 		if (machine_index == NONE ? game_connection() != _game_connection_network_client :
 			game_connection() != _game_connection_network_server || distributed_handling_batch ||
 			!distributed_handling_stream_message || network_connection_last_read_was_unreliable()) return;
+		break;
+#endif
+#ifdef HALO_HALO2
+	case _distributed_message_h2_emblems:
+	case _distributed_message_h3_appearance:
+	case _distributed_message_h3_host_migration:
+		if (machine_index == NONE && network_connection_last_read_was_unreliable())
+			return;
+		/* fall through */
+	case _distributed_message_h2_dual_wield:
+		if (machine_index == NONE ? game_connection() != _game_connection_network_client :
+			game_connection() != _game_connection_network_server || !distributed_handling_stream_message)
+			return;
 		break;
 #endif
 	case _distributed_message_structure_bsp:
@@ -9744,6 +9836,12 @@ static void distributed_handle_message(
 		distributed_handle_bsp_world_snapshot(header.type, header.game_time, entries, header.count);
 		break;
 #ifdef HALO_HALO2
+	case _distributed_message_h2_medals: h2_medals_network_handle(entries, header.count, machine_index); break;
+	case _distributed_message_h2_emblems: h2_emblem_net_handle(entries, header.count, machine_index); break;
+	case _distributed_message_h2_dual_wield: h2_dual_wield_network_handle(entries, header.count, machine_index); break;
+	case _distributed_message_h3_appearance: h3_appearance_net_handle(entries, header.count, machine_index); break;
+	case _distributed_message_h3_equipment: h3_equipment_net_handle(entries, header.count, machine_index); break;
+	case _distributed_message_h3_host_migration: h3_host_migration_handle(entries, header.count, machine_index); break;
 	case _distributed_message_h2_build_stamp:
 		h2_net_stamp_handle(entries, header.count, machine_index);
 		break;

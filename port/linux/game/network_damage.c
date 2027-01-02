@@ -3570,6 +3570,122 @@ void network_damage_host_tick(
 
 /* ---------- a client */
 
+#ifdef HALO_HALO2
+enum { _damage_event_static_state_bit = 7 };
+/* ---------- Halo 3 levels: scenery and machines broken before a machine loaded
+
+A static target's damage goes to the other machines as an event when it is
+dealt (_damage_event_static), and each replays it on its own copy. A machine
+that loads the level later was sent none of the events before it, so its
+copies were whole for the rest of the game where the host's were hurt or
+dead. When a machine reports that it has loaded, the host sends it, reliably,
+what each of its static targets that is not as the map made it has now: its
+damage flags and its body and shield vitality, in a static event marked as a
+state (_damage_event_static_state_bit of its kill flags), with no damage (its
+definition none, which a build that does not know the mark drops) and the
+object's place. The machine sets its copy to that, with no effect played and
+nothing dealt.
+
+Only on a Halo 3 level, on both sides (h3_level_direct_loaded). */
+boolean h3_level_direct_loaded(void);
+
+/* the damage flags that last on a static target */
+#define H3_STATIC_STATE_FLAGS ((word)(FLAG(NUMBER_OF_OBJECT_DAMAGE_FLAGS) - 1))
+
+/* (the host) to the machine, every static target's state that is not a new
+one's */
+void h3_static_state_send_all(
+	long machine_index)
+{
+	struct distributed_damage_event_message message;
+	short limit = MIN(MAXIMUM_ENTRIES_PER_MESSAGE, RELIABLE_ENTRIES(struct distributed_damage_event));
+	short count = 0;
+	struct object_iterator iterator;
+	struct object_datum *object;
+
+	if (game_connection() != _game_connection_network_server || !h3_level_direct_loaded())
+		return;
+	object_iterator_new(&iterator, STATIC_TARGET_TYPES, 0);
+	while ((object = object_iterator_next(&iterator)) != NULL)
+	{
+		struct distributed_damage_event *event;
+
+		if (!static_target(iterator.index))
+			continue;
+		if (!(object->object.damage_flags & H3_STATIC_STATE_FLAGS) && object->object.body_vitality == 1.0f &&
+			!(object->object.maximum_shield_vitality > 0.0f && object->object.shield_vitality != 1.0f))
+		{
+			continue;
+		}
+		event = &message.events[count++];
+		csmemset(event, 0, sizeof(*event));
+		event->kind = _damage_event_static;
+		event->player_index = NO_PLAYER;
+		event->kill_flags = FLAG(_damage_event_static_state_bit);
+		event->object_index = iterator.index;
+		event->damage.definition_index = NONE;
+		event->damage.owner_player_index = NO_PLAYER;
+		event->damage.owner_team_index = NONE;
+		event->damage.owner_object_index = NONE;
+		object_get_origin(iterator.index, &event->damage.origin);
+		event->being_damaged_flags = object->object.damage_flags & H3_STATIC_STATE_FLAGS;
+		event->body_damage = object->object.body_vitality;
+		event->shield_damage = object->object.shield_vitality;
+		event->body_part = NONE;
+		event->node_index = NONE;
+		event->region_index = NONE;
+		event->material_index = NONE;
+		if (count == limit)
+		{
+			distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_damage_events, count,
+				(word)(sizeof(message.header) + count * sizeof(struct distributed_damage_event)));
+			count = 0;
+		}
+	}
+	if (count)
+	{
+		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_damage_events, count,
+			(word)(sizeof(message.header) + count * sizeof(struct distributed_damage_event)));
+	}
+}
+
+/* (a client) whether the event is a static target's state, and so not
+damage to replay; on a Halo 3 level its copy of the target takes it (the one
+of the host's index, or, where that names no object here, the nearest to
+the host's place, as a static event's is found) */
+static boolean h3_static_state_take(
+	struct distributed_damage_event const *event)
+{
+	long object_index = event->object_index;
+	struct object_datum *object;
+
+	if (event->kind != _damage_event_static || !TEST_FLAG(event->kill_flags, _damage_event_static_state_bit))
+		return FALSE;
+	if (!h3_level_direct_loaded() || !distributed_real_valid(event->body_damage) ||
+		!distributed_real_valid(event->shield_damage) || !distributed_real_valid(event->damage.origin.x) ||
+		!distributed_real_valid(event->damage.origin.y) || !distributed_real_valid(event->damage.origin.z))
+	{
+		return TRUE;
+	}
+	if (distributed_object_index_valid(object_index) && !static_target(object_index) &&
+		network_rules_of_version(NETWORK_RULES_STATIC_SHIELDS_VERSION) &&
+		DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index) < MAXIMUM_OBJECTS_PER_MAP &&
+		!object_try_and_get_and_verify_type(object_index, -1))
+	{
+		object_index = static_target_nearest(&event->damage.origin, network_rules_static_event_reach(FALSE, 0.0f));
+	}
+	if (!distributed_object_index_valid(object_index) || !static_target(object_index))
+		return TRUE;
+	object = object_get(object_index);
+	object->object.damage_flags = (word)((object->object.damage_flags & ~H3_STATIC_STATE_FLAGS) |
+		((word)event->being_damaged_flags & H3_STATIC_STATE_FLAGS));
+	object->object.body_vitality = event->body_damage;
+	object->object.shield_vitality = event->shield_damage;
+	return TRUE;
+}
+
+#endif
+
 void network_damage_handle_events(
 	void const *entries,
 	short count)
@@ -3582,6 +3698,10 @@ void network_damage_handle_events(
 		struct distributed_damage_event const *event = &events[index];
 		struct damage_data damage;
 
+#ifdef HALO_HALO2
+		if (h3_static_state_take(event))
+			continue;
+#endif
 		if (!distributed_damage_numbers_valid(&event->damage) || !distributed_damage_to_data(&event->damage, &damage) ||
 			!distributed_real_valid(event->shield_damage) || !distributed_real_valid(event->body_damage) ||
 			!distributed_real_valid(event->body_damage_multiplier) || !distributed_real_valid(event->total_damage))
